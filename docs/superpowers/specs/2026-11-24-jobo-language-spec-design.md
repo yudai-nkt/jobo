@@ -29,8 +29,13 @@ keyboard firmware. The owner wants it because:
   - **Per-key policies require hand-written C.** Example the owner wants to
     write declaratively: a Backspace on a tap-hold key should auto-repeat when
     held alone, while other keys resolve to their hold action.
+  - **Key Overrides are yet another separate mechanism.** (e.g. Shift +
+    Backspace → Delete.) The owner wants them handled uniformly with tap-hold
+    and the other behaviours. The concrete abstraction is not drawn yet.
   - **Generated-header black magic.** `QMK_KEYBOARD_H` is generated per
     keyboard, so tooling (LSP) cannot work across multiple keyboards.
+  - **This list is not exhaustive.** The owner has more pain points that they
+    cannot recall concretely right now; they will be added as they surface.
 - The owner is new to language implementation (but knows keyboard firmware
   frameworks somewhat) and develops with coding agents.
 
@@ -39,7 +44,7 @@ be readable by them, not only by language experts.
 
 ## 2. Goals, non-goals, anti-goals
 
-### Goals (of the language, from the owner's blog draft and README)
+### Goals (of the language)
 
 - Firmware small enough to run on RP2040 and nRF52840.
 - Rich keyboard-specific language features; keyboard vocabulary (keycodes,
@@ -80,7 +85,6 @@ be readable by them, not only by language experts.
 - Compiler implementation (for now).
 - Jobo compile time, firmware compile time, self-hosting.
 - Re-implementing HAL, HID stacks, or drivers.
-- A string type (not needed so far).
 - RGB / OLED support (out of scope initially).
 - Pointing devices in the MVP (in the full vision; see above).
 - Programmable scanning (custom scan algorithms written in Jobo).
@@ -211,7 +215,9 @@ behaviour lowers to a finite state machine. The spec defines the meaning of
 the sequential surface in terms of that state-machine semantics. (Analogy: Rust
 `async fn` lowered to state machines.)
 
-Illustrative only — syntax is not decided:
+Illustrative only. Concrete syntax (spelling, keywords, punctuation) is
+deliberately *not* decided at this stage; it is settled last, in ch. 10,
+after the structure and meaning of programs are fixed:
 
 ```
 behavior bspc_shift(k) {
@@ -232,7 +238,11 @@ Jobo is a small core, not a general-purpose language and not a closed DSL:
 
 - **In:** user-defined functions with parameters; enums and records;
   behaviours as values (so policies can take tap/hold keycodes, timeouts, or
-  other behaviours as arguments).
+  other behaviours as arguments); **pattern matching with exhaustiveness
+  checking** (owner proposed, Claude agreed). Pattern matching is how a
+  behaviour branches on which awaited event arrived and how enums and records
+  are taken apart; exhaustiveness checking makes "an event case was
+  forgotten" a static error.
 - **Out (owner agreed):** generics; closures (functions capturing variables
   from their surroundings); unbounded loops; unbounded recursion.
 - All configuration a policy needs is passed as explicit arguments, e.g.
@@ -288,7 +298,7 @@ in the MVP subset.
    state machines and the restrictions that guarantee it
 7. Keymaps and layers
 8. Standard library of resolution policies, written in Jobo (Permissive Hold
-   etc.), plus the Backspace example
+   etc., Key Override equivalents), plus the Backspace example
 9. Program structure and modules (including how multiple keyboards share code
    without generated headers)
 10. Concrete syntax (grammar)
@@ -329,6 +339,11 @@ them:
   `duration`).
 - **Combos (ch. 6–8):** in or out of the full vision; how they interact with
   tap-hold buffering.
+- **Key Overrides (ch. 6–8):** how they fit the behaviour model. Unlike
+  tap-hold they depend mainly on *which other keys/modifiers are currently
+  held* rather than on timing, so the model must let a behaviour observe
+  that state (and decide what happens to the overridden modifier in the
+  output).
 - **Errors (ch. 4–6):** whether runtime failures (panics) exist at all, or
   every failure is static.
 - **Modules (ch. 9):** how keyboards, keymaps and shared libraries are
