@@ -311,8 +311,28 @@ chapters is illustrative.
 
 Chapters are drafted one at a time, each preceded by a discussion with the
 owner of the open questions it touches (§8). The owner approves each chapter.
-Suggested order: 2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10 → 1. Chapter 1 is
-written last as the summary.
+Suggested order: 2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10 → 1.
+
+Two principles drive the order: **write what is referred to before what
+refers to it**, and **settle meaning before spelling**.
+
+| Step | Chapter | Why here |
+|---|---|---|
+| 1 | 2 Domain model | The vocabulary (keys, events, time, keycodes, layers) used by every other chapter. Involves no syntax, so it is the easiest for the owner (strong in keyboards, new to language implementation) to discuss. Deciding what a keycode is (e.g. is `KC_PLUS` Shift+`=`?) shapes the type design in ch. 4. |
+| 2 | 3 Hardware layer | Pure data, the simplest part, expressible with ch. 2's vocabulary alone. A low-stakes place to try out the format of rules and test vectors. Also fixes the layer-boundary contract (timestamp precision, latency) that ch. 6 relies on, and contains much of the MVP core. |
+| 3 | 4 Types and core language | Turns ch. 2's concepts into types. Effects and behaviours are expressed in types, so this precedes ch. 5 and 6. |
+| 4 | 5 Effects | The catalogue of what a behaviour can do (emit, wait, buffer, …). Ch. 6 defines how these act over time, so the catalogue comes first. |
+| 5 | 6 Behaviour semantics | The hardest chapter and the heart of the language; tackled once vocabulary, types and effects exist. |
+| 6 | 7 Keymaps and layers | A keymap assigns behaviours to physical positions, and layer changes interact with pending behaviours, so it sits on top of ch. 6. |
+| 7 | 8 Standard library | Writes Permissive Hold, Key Override equivalents, etc. in Jobo itself. Doubles as the **expressiveness check of ch. 4–7**: anything that cannot be written sends us back to fix earlier chapters. |
+| 8 | 11 MVP summary | Selects the MVP subset once the semantic chapters (3–8) exist. Placed before 9 and 10 so those can prioritise what the MVP needs. This placement is the least strongly motivated; putting it after ch. 10 would also work. |
+| 9 | 9 Program structure and modules | How programs are organised across files and keyboards. Can only be designed once the kinds of declarations are known (hardware, behaviours, keymaps, libraries). Not part of the semantic core, so it can wait. |
+| 10 | 10 Concrete syntax | Spelling is decided after every construct exists (see §4.5). |
+| 11 | 1 Introduction | Written last as the summary. |
+
+The order is the order of **first drafts**, not a one-way pipeline. Going
+back and forth is expected, especially among ch. 4–6 (types, effects,
+semantics) and when ch. 8 reveals gaps in earlier chapters.
 
 ## 8. Open questions (to be settled with the owner while drafting)
 
