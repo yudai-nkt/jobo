@@ -1,0 +1,346 @@
+# Jobo Language Specification — Design of the Spec Project
+
+Date: 2026-11-24
+Status: Draft for owner review
+
+This document designs the *specification* of Jobo, not its compiler. The
+deliverable of the project it describes is a written language specification
+(domain model, type system, effects, semantics). No compiler code is in scope
+yet.
+
+## 1. Intent and why
+
+Jobo is a statically typed programming language specialised for building
+keyboard firmware. The owner wants it because:
+
+- They are drawn to languages that bake a domain's concepts into the language
+  so that mistakes become static errors (prior art they cite: SATySFi for
+  typesetting, Numbat for physical units, Flow's `hook` declarations and
+  render types for React).
+- QMK, which they like and know reasonably well, has concrete pain points:
+  - **Lossy keycode encoding.** Keycodes are 16-bit integers with packed
+    fields. `MT(MOD_LCTL, KC_PLUS)` silently taps `=` because `MT` masks the
+    tap keycode with `0xFF`; `LM(17, MOD_RALT)` silently activates layer 1
+    because `LM` masks the layer with `0xF`. These must be static errors.
+  - **Tap-hold is a zoo of flags.** Permissive Hold, Chordal Hold, Flow Tap,
+    Quick Tap, `TAPPING_TERM` etc. are separate knobs. The owner wants one
+    unified formulation with tap/hold at the core, and easier-to-understand
+    timing tuning.
+  - **Per-key policies require hand-written C.** Example the owner wants to
+    write declaratively: a Backspace on a tap-hold key should auto-repeat when
+    held alone, while other keys resolve to their hold action.
+  - **Generated-header black magic.** `QMK_KEYBOARD_H` is generated per
+    keyboard, so tooling (LSP) cannot work across multiple keyboards.
+- The owner is new to language implementation (but knows keyboard firmware
+  frameworks somewhat) and develops with coding agents.
+
+The specification is therefore also a learning artefact for the owner: it must
+be readable by them, not only by language experts.
+
+## 2. Goals, non-goals, anti-goals
+
+### Goals (of the language, from the owner's blog draft and README)
+
+- Firmware small enough to run on RP2040 and nRF52840.
+- Rich keyboard-specific language features; keyboard vocabulary (keycodes,
+  durations, events, layers, tap/hold) as first-class primitives.
+- Static typing and an effect system: sending keycodes and other side effects
+  are visible in types.
+- Memory safety, thread safety, an async runtime, performance, power
+  efficiency.
+- (Low priority) a compiler small enough to run in the browser, e.g. via WASM.
+
+### Goals (of this spec project)
+
+- A specification precise enough that a compiler can be built from it, and
+  that the owner can read and reason about.
+- An explicitly marked **MVP subset**: enough to build firmware for
+  **KeyFuda03** (Keeb-On!, sold by Yushakobo), a handheld macropad with
+  4 key switches, 1 rotary encoder, 1 tact switch and 2 LEDs, a diode-less
+  PCB (keys wired directly to pins), and a Pro Micro footprint. Building
+  firmware with basic input for it with Jobo is the MVP.
+  - The original Pro Micro (ATmega32U4) is not a Jobo target. *Claude's
+    call:* the MVP assumes a Pro Micro pin-compatible RP2040 board, USB only
+    (simplest; well supported by candidate foundations). BLE Micro Pro
+    (nRF52840) also fits physically but adds wireless scope.
+  - **MVP core:** direct-pin scanning, static keymap, encoder rotation mapped
+    to keycodes (incl. consumer/media keys).
+  - **MVP stretch (owner: "if possible in MVP, definitely in the final
+    language"):** layers and tap-hold.
+  - *Claude's call:* **Nape** (owner's other candidate; a ZMK-based wireless
+    trackball kit on XIAO BLE nRF52840 with a PMW3610 optical sensor) is not
+    the MVP target, because it adds pointer output, a sensor driver and BLE
+    at once. It is a **future target**, so the domain model must leave room
+    for pointing devices (motion events in, pointer reports out).
+- The core (event/time model, types, effects) is designed for the full vision
+  (tap-hold policies, layers, combos) from the start, even though the MVP uses
+  only a subset. Retrofitting the core later is what we want to avoid.
+
+### Non-goals
+
+- Compiler implementation (for now).
+- Jobo compile time, firmware compile time, self-hosting.
+- Re-implementing HAL, HID stacks, or drivers.
+- A string type (not needed so far).
+- RGB / OLED support (out of scope initially).
+- Pointing devices in the MVP (in the full vision; see Nape above).
+- Programmable scanning (custom scan algorithms written in Jobo).
+- Runtime keymap changes (VIA/Vial-style remapping, settings persisted to
+  flash). Keymaps are fixed at compile time (owner agreed).
+- Generics, closures, unbounded loops (owner agreed; see §4.6).
+
+### Anti-goals (would make this a failure even if technically complete)
+
+- Re-creating QMK's flag zoo: a fixed menu of tap-hold modes that grows a new
+  flag for each use case.
+- Semantics that cannot guarantee bounded memory on an MCU.
+- A spec that depends on the build artefact format (native binary vs WASM on
+  WAMR vs other).
+- A spec the owner cannot follow.
+
+## 3. Constraints
+
+- Targets: RP2040, nRF52840 class MCUs.
+- Builds on existing low-level foundations (e.g. Rust's Embassy/RMK are
+  candidates); Jobo does not re-implement them. Which foundation is chosen is
+  an implementation question and must not leak into the spec.
+- Build artefact format is an **open question** (single native binary, WASM
+  on WAMR, or something else). The spec defines only observable behaviour.
+- Documentation committed to the repo is written in English.
+
+## 4. Decisions made with the owner
+
+### 4.1 Two-layer program structure
+
+A Jobo program has two layers with different natures:
+
+1. **Hardware layer: typed declarations, pure data.** No computation, time, or
+   effects. Describes MCU, scan method and pins, debounce, physical layout,
+   encoders, split halves. The compiler *checks* it and *hands the values to*
+   the existing runtime's implementation. `scanner` is a type of declared
+   value, not something users program.
+2. **Behaviour layer: the only part with program semantics.** Keymaps, layers,
+   tap-hold, combos, macros. Types, effects, and time live here.
+
+The compiler is responsible for: checking the hardware layer, defining and
+checking the behaviour layer, checking consistency between them (e.g. keymap
+arity matches layout), and generating firmware. It is not responsible for scan
+algorithms, HID stacks, or drivers.
+
+Placement of borderline features (proposed by Claude, not objected to by the
+owner):
+
+| Feature | Placement |
+|---|---|
+| Debounce | Hardware-layer parameter |
+| Rotary encoder | Declared in hardware layer; rotation arrives as events in the behaviour layer |
+| Split-keyboard link | Declared in hardware layer; behaviour layer sees one keyboard |
+| RGB / OLED | Out of scope initially |
+
+### 4.2 Scan methods
+
+Scanning is chosen from a fixed set of methods with parameters. The required
+set: **direct pin** (one key per pin; required by KeyFuda03, hence MVP),
+ordinary diode matrix, "二乗マトリクス" (round-robin style matrix using
+n pins for up to n(n−1) keys; includes a low-power variant), and
+Charlieplexing. Each method has static validity rules in the spec (e.g. key
+count bound by pin count, diode requirements, no pin used twice, pins exist on
+the MCU).
+
+Low-power scanning may pause or thin out scanning. Therefore the spec must
+state a **layer-boundary contract**: what the behaviour layer may assume about
+event timestamps (precision) and delivery latency. Tap-hold timing semantics
+depend on this.
+
+Implementing scanners that the chosen foundation lacks is runtime-library
+work, outside the spec.
+
+### 4.3 Observable semantics
+
+The meaning of a program is the timed sequence of HID reports (and other
+externally observable outputs) produced in response to a timed sequence of
+physical input events (key press/release, encoder steps). How a backend
+realises this is free.
+
+*Claude's calls on the vocabulary:*
+
+- Outputs: keyboard reports and consumer (media) reports are in scope;
+  pointer reports are in the full vision but not the MVP.
+- 6KRO vs NKRO is a backend choice, not a language concern.
+- Host-to-device inputs (Caps Lock/LED state, USB suspend/resume, later BLE
+  connection changes) are modelled as input events too.
+
+### 4.4 Behaviour model: a key's behaviour is a process, not a value
+
+Established from the owner's Backspace example:
+
+- Whether a press is a tap or a hold depends not only on duration but also on
+  other events during the press (e.g. another key pressed).
+- The outcome is not necessarily binary (e.g. a third outcome "auto-repeat").
+- Decisions can change over time: owner's current preference is that if
+  Backspace is auto-repeating and another key is pressed, repeating stops and
+  the key acts as Shift from then on. The owner is not certain this covers
+  every use case — hence the next point.
+- **Resolution policies are user-writable.** Common policies (Permissive Hold,
+  Chordal Hold, Flow Tap equivalents, etc.) are provided as a standard library
+  written in Jobo itself. Users normally select them declaratively; only
+  special cases (like the Backspace one) are written by hand.
+- **Pending vs committed.** The semantics distinguish
+  - *pending*: undecided; other events may be buffered and interpreted after
+    resolution (as QMK does internally);
+  - *committed*: output already sent. HID output cannot be retracted. "Changing
+    a decision" means changing future behaviour only.
+
+Reference behaviour for the Backspace key (hold = Shift):
+
+```
+press ─┬─ release (short)                       → tap Backspace once
+       ├─ another key pressed while held        → act as Shift
+       └─ no other key within timeout           → commit to auto-repeat Backspace
+                └─ another key pressed later    → stop repeat, act as Shift
+other tap-hold keys:
+press ─┬─ release (short)                       → tap keycode
+       └─ otherwise                             → hold keycode
+```
+
+### 4.5 Surface style: sequential code with `await`, lowered to finite state machines
+
+Users write behaviours as sequential code that awaits events and timeouts;
+waiting, emitting, and buffering are effects visible in types. The language is
+restricted (e.g. no unbounded recursion, bounded buffering) so that every
+behaviour lowers to a finite state machine. The spec defines the meaning of
+the sequential surface in terms of that state-machine semantics. (Analogy: Rust
+`async fn` lowered to state machines.)
+
+Illustrative only — syntax is not decided:
+
+```
+behavior bspc_shift(k) {
+  match await first_of(release(k), other_press(), after(200ms)) {
+    release     => emit tap(Bspc)
+    other_press => hold(LShift) until release(k)
+    timeout     => match await first_of(release(k), other_press()) while repeat(Bspc) {
+                     other_press => hold(LShift) until release(k)
+                     release     => ()
+                   }
+  }
+}
+```
+
+### 4.6 Size of the core language
+
+Jobo is a small core, not a general-purpose language and not a closed DSL:
+
+- **In:** user-defined functions with parameters; enums and records;
+  behaviours as values (so policies can take tap/hold keycodes, timeouts, or
+  other behaviours as arguments).
+- **Out (owner agreed):** generics; closures (functions capturing variables
+  from their surroundings); unbounded loops; unbounded recursion.
+- All configuration a policy needs is passed as explicit arguments, e.g.
+  `key(0) = tap_or_hold(tap: Bspc, hold: LShift, term: 200ms)`. Because
+  keymaps are fixed at compile time, every behaviour value and its arguments
+  are known at compile time, so no dynamic allocation is needed. This
+  supports the bounded-memory guarantee.
+
+### 4.7 No foreign-function escape hatch (for now) — Claude's call
+
+User programs cannot call Rust/C. Foundation-dependent features (bootloader
+jump, reset, later BLE profile switching) are defined as built-in vocabulary
+with declared effects. Whether an escape hatch is ever needed stays open
+(§8).
+
+### 4.8 Rigour of the specification — Claude's call
+
+Each chapter has prose rules with plain-English readings, examples, negative
+examples, and **conformance test vectors**: tables of timed input events and
+the expected timed outputs (or the expected static error). These double as
+future compiler tests. No proof assistant or model checker.
+
+## 5. Approaches considered for the behaviour model
+
+| Approach | Trade-off | Outcome |
+|---|---|---|
+| A. Declared state machines | Easiest to check statically (exhaustiveness, bounded memory) and to formalise; but sequential logic is fragmented across states, and states multiply when combined with layers/combos | Kept as the **semantic foundation** |
+| B. Sequential coroutines with effects (`await`) | Reads like the timeline; matches the effect-system and async-runtime goals; but requires precise rules for how events are delivered to multiple concurrently waiting behaviours | **Chosen by the owner** as the surface |
+| C. Stream / FRP combinators | Declarative and compositional; but pending vs committed is awkward to express and bounded memory is hard to guarantee | Rejected |
+
+## 6. Proposed structure of the specification (Claude's call)
+
+Location: `docs/spec/` in this repository, Markdown, one file per chapter.
+Each chapter contains: informal explanation for the owner, precise rules
+(typing rules / semantics in semi-formal notation with plain-English
+reading), examples, and **negative examples** (programs that must be
+rejected, including the QMK pitfalls from §1). Chapters mark which parts are
+in the MVP subset.
+
+1. Introduction, design principles, notation guide (how to read the rules)
+2. Domain model: keys, positions, events, time, keycodes, layers, reports —
+   the vocabulary before any syntax
+3. Hardware layer: declarations, scan methods and their validity rules,
+   encoders, split, the layer-boundary contract (§4.2)
+4. Types and core language: primitive types (`keycode`, `duration`,
+   `event`, `layer`, `scanner`, `int`, `bool`, …), keycode typing that makes
+   `MT`/`LM`-style truncation impossible, functions, enums, records,
+   behaviours as values, name resolution, compile-time evaluation (§4.6)
+5. Effects: catalogue (emit, wait/await, buffer, repeat, layer changes, …) and
+   how they appear in types
+6. Behaviour layer semantics: processes, `await`, pending vs committed,
+   buffering, event delivery among concurrent behaviours, lowering to finite
+   state machines and the restrictions that guarantee it
+7. Keymaps and layers
+8. Standard library of resolution policies, written in Jobo (Permissive Hold
+   etc.), plus the Backspace example
+9. Program structure and modules (including how multiple keyboards share code
+   without generated headers)
+10. Concrete syntax (grammar)
+11. MVP subset summary (KeyFuda03: core and stretch)
+
+Abstract syntax and semantics come before concrete syntax; syntax in early
+chapters is illustrative.
+
+## 7. Process
+
+Chapters are drafted one at a time, each preceded by a discussion with the
+owner of the open questions it touches (§8). The owner approves each chapter.
+Suggested order: 2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10 → 1. Chapter 1 is
+written last as the summary.
+
+## 8. Open questions (to be settled with the owner while drafting)
+
+Questions whose answer changes the spec, grouped by the chapter that settles
+them:
+
+- **Domain model (ch. 2):** what exactly a "keycode" is. Note `KC_PLUS` is
+  really Shift+`=`; whether shifted characters are distinct values, a
+  combination type, or something else determines keycode typing.
+- **Hardware layer (ch. 3):** exact timestamp-precision / latency contract;
+  how encoder steps are modelled as events; how the tact switch and LEDs on
+  KeyFuda03 are treated (LEDs may need a minimal output vocabulary even
+  though RGB is out of scope).
+- **Effects (ch. 5):** the full effect catalogue; whether user-defined effects
+  exist.
+- **Behaviour semantics (ch. 6):** event delivery order and priority when
+  several behaviours are waiting (e.g. two tap-hold keys pressed together,
+  rolls); what happens to buffered events when a decision is made; buffer size
+  bounds and what happens on overflow.
+- **Layers (ch. 7):** layer model (stack vs set, momentary/toggle/default),
+  interaction of layer changes with pending behaviours.
+- **Timing tuning (ch. 5–8):** how timeouts like `TAPPING_TERM` are expressed
+  so they are easier to understand and tune (per key, per policy, units via
+  `duration`).
+- **Combos (ch. 6–8):** in or out of the full vision; how they interact with
+  tap-hold buffering.
+- **Errors (ch. 4–6):** whether runtime failures (panics) exist at all, or
+  every failure is static.
+- **Modules (ch. 9):** how keyboards, keymaps and shared libraries are
+  organised.
+- **Build artefact format:** remains open; spec must stay independent of it.
+- **Escape hatch to Rust/C:** none for now (§4.7); revisit if built-in
+  vocabulary proves insufficient.
+
+## 9. Left to the builder (spec writer)
+
+- Exact formal notation (e.g. inference rules vs tables), as long as each rule
+  has a plain-English reading.
+- Illustrative syntax in examples before ch. 10 settles the grammar.
+- Chapter file names and internal organisation.
