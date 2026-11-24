@@ -17,32 +17,31 @@ keyboard firmware. The owner wants it because:
   so that mistakes become static errors (prior art they cite: SATySFi for
   typesetting, Numbat for physical units, Flow's `hook` declarations and
   render types for React).
-- Existing keyboard firmware frameworks, which the owner likes and knows
-  reasonably well, have pain points rooted in their design and architecture
-  (not bugs or missing features). Specific frameworks are discussed with the
-  owner but deliberately not named in committed documents:
-  - **Lossy keycode encoding.** Packed fixed-width integer keycodes mean a
-    tap-hold key can silently lose part of its tap keycode (a shifted symbol
-    taps its unshifted key), and a layer-plus-modifier key can silently wrap
-    the layer number. **Jobo removes these limits altogether:** any keycode
-    can be a tap or hold action and any layer can be used anywhere. That
-    truncation becomes inexpressible is a consequence, not the goal.
-  - **Tap-hold resolution is a zoo of flags.** Independent options decide
-    whether another key press forces a hold, apply opposite-hand rules or
-    typing-streak rules, plus global timing constants. The owner wants one
+- QMK, which they like and know reasonably well, has concrete pain points:
+  - **Lossy keycode encoding.** Keycodes are 16-bit integers with packed
+    fields. `MT(MOD_LCTL, KC_PLUS)` silently taps `=` because `MT` masks the
+    tap keycode with `0xFF`; `LM(17, MOD_RALT)` silently activates layer 1
+    because `LM` masks the layer with `0xF`. **Jobo removes these limits
+    altogether:** any keycode can be a tap or hold action and any layer can
+    be used anywhere. That such truncating code becomes inexpressible is a
+    consequence, not the goal.
+  - **Tap-hold is a zoo of flags.** Permissive Hold, Chordal Hold, Flow Tap,
+    Quick Tap, `TAPPING_TERM` etc. are separate knobs. The owner wants one
     unified formulation with tap/hold at the core, and easier-to-understand
     timing tuning.
-  - **Per-key policies require hand-written host-language code.** Example the
-    owner wants to write declaratively: a Backspace on a tap-hold key should
-    auto-repeat when held alone, while other keys resolve to their hold
-    action.
-  - **Key overrides are yet another separate mechanism** (e.g. Shift +
-    Backspace → Delete). The owner wants them handled uniformly with tap-hold
+  - **Per-key policies require hand-written C.** Example the owner wants to
+    write declaratively: a Backspace on a tap-hold key should auto-repeat when
+    held alone, while other keys resolve to their hold action.
+  - **Key Overrides are yet another separate mechanism.** (e.g. Shift +
+    Backspace → Delete.) The owner wants them handled uniformly with tap-hold
     and the other behaviours. The concrete abstraction is not drawn yet.
-  - **Build-time code generation defeats tooling.** Per-keyboard generated
-    headers mean editor tooling (LSP) cannot work across multiple keyboards.
+  - **Generated-header black magic.** `QMK_KEYBOARD_H` is generated per
+    keyboard, so tooling (LSP) cannot work across multiple keyboards.
   - **This list is not exhaustive.** More pain points may be added at any
-    time; they are surveyed across several existing frameworks.
+    time, including design- and architecture-level limits of ZMK and RMK.
+- The plan and the spec chapters (`docs/spec/`) describe pain points
+  generically and never name a framework's pitfalls; this section is the
+  exception because it records the owner's motivation.
 - The owner is new to language implementation (but knows keyboard firmware
   frameworks somewhat) and develops with coding agents.
 
