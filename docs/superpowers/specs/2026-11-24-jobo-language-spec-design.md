@@ -54,24 +54,23 @@ be readable by them, not only by language experts.
 
 - A specification precise enough that a compiler can be built from it, and
   that the owner can read and reason about.
-- An explicitly marked **MVP subset**: enough to build firmware for
-  **KeyFuda03** (Keeb-On!, sold by Yushakobo), a handheld macropad with
-  4 key switches, 1 rotary encoder, 1 tact switch and 2 LEDs, a diode-less
-  PCB (keys wired directly to pins), and a Pro Micro footprint. Building
-  firmware with basic input for it with Jobo is the MVP.
-  - The original Pro Micro (ATmega32U4) is not a Jobo target. *Claude's
-    call:* the MVP assumes a Pro Micro pin-compatible RP2040 board, USB only
-    (simplest; well supported by candidate foundations). BLE Micro Pro
-    (nRF52840) also fits physically but adds wireless scope.
+- An explicitly marked **MVP subset**: enough to build firmware with basic
+  input for a **small macropad**. The concrete MVP board is not fixed, so the
+  spec describes the MVP by a hardware profile instead of a product. If the
+  board finally chosen falls outside this profile, the profile is adjusted.
+  - **MVP hardware profile (Claude's call):** a handful of key switches wired
+    one key per pin (diode-less, direct pin), one rotary encoder, optionally
+    an extra switch and simple LEDs; an RP2040-class board connected over USB
+    only. Wireless (nRF52840 + BLE) is not needed for the MVP.
   - **MVP core:** direct-pin scanning, static keymap, encoder rotation mapped
     to keycodes (incl. consumer/media keys).
   - **MVP stretch (owner: "if possible in MVP, definitely in the final
     language"):** layers and tap-hold.
-  - *Claude's call:* **Nape** (owner's other candidate; a ZMK-based wireless
-    trackball kit on XIAO BLE nRF52840 with a PMW3610 optical sensor) is not
-    the MVP target, because it adds pointer output, a sensor driver and BLE
-    at once. It is a **future target**, so the domain model must leave room
-    for pointing devices (motion events in, pointer reports out).
+  - *Claude's call:* pointing devices (e.g. trackballs with an optical
+    sensor, typically wireless) are outside the MVP because they add pointer
+    output, a sensor driver and BLE at once. They are in the full vision, so
+    the domain model must leave room for them (motion events in, pointer
+    reports out).
 - The core (event/time model, types, effects) is designed for the full vision
   (tap-hold policies, layers, combos) from the start, even though the MVP uses
   only a subset. Retrofitting the core later is what we want to avoid.
@@ -83,7 +82,7 @@ be readable by them, not only by language experts.
 - Re-implementing HAL, HID stacks, or drivers.
 - A string type (not needed so far).
 - RGB / OLED support (out of scope initially).
-- Pointing devices in the MVP (in the full vision; see Nape above).
+- Pointing devices in the MVP (in the full vision; see above).
 - Programmable scanning (custom scan algorithms written in Jobo).
 - Runtime keymap changes (VIA/Vial-style remapping, settings persisted to
   flash). Keymaps are fixed at compile time (owner agreed).
@@ -140,7 +139,7 @@ owner):
 ### 4.2 Scan methods
 
 Scanning is chosen from a fixed set of methods with parameters. The required
-set: **direct pin** (one key per pin; required by KeyFuda03, hence MVP),
+set: **direct pin** (one key per pin; required by the MVP hardware profile),
 ordinary diode matrix, "二乗マトリクス" (round-robin style matrix using
 n pins for up to n(n−1) keys; includes a low-power variant), and
 Charlieplexing. Each method has static validity rules in the spec (e.g. key
@@ -293,7 +292,7 @@ in the MVP subset.
 9. Program structure and modules (including how multiple keyboards share code
    without generated headers)
 10. Concrete syntax (grammar)
-11. MVP subset summary (KeyFuda03: core and stretch)
+11. MVP subset summary (hardware profile; core and stretch)
 
 Abstract syntax and semantics come before concrete syntax; syntax in early
 chapters is illustrative.
@@ -314,9 +313,9 @@ them:
   really Shift+`=`; whether shifted characters are distinct values, a
   combination type, or something else determines keycode typing.
 - **Hardware layer (ch. 3):** exact timestamp-precision / latency contract;
-  how encoder steps are modelled as events; how the tact switch and LEDs on
-  KeyFuda03 are treated (LEDs may need a minimal output vocabulary even
-  though RGB is out of scope).
+  how encoder steps are modelled as events; how extra switches and simple
+  LEDs in the MVP profile are treated (LEDs may need a minimal output
+  vocabulary even though RGB is out of scope).
 - **Effects (ch. 5):** the full effect catalogue; whether user-defined effects
   exist.
 - **Behaviour semantics (ch. 6):** event delivery order and priority when
