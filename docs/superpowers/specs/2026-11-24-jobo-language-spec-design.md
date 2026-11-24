@@ -17,25 +17,32 @@ keyboard firmware. The owner wants it because:
   so that mistakes become static errors (prior art they cite: SATySFi for
   typesetting, Numbat for physical units, Flow's `hook` declarations and
   render types for React).
-- QMK, which they like and know reasonably well, has concrete pain points:
-  - **Lossy keycode encoding.** Keycodes are 16-bit integers with packed
-    fields. `MT(MOD_LCTL, KC_PLUS)` silently taps `=` because `MT` masks the
-    tap keycode with `0xFF`; `LM(17, MOD_RALT)` silently activates layer 1
-    because `LM` masks the layer with `0xF`. These must be static errors.
-  - **Tap-hold is a zoo of flags.** Permissive Hold, Chordal Hold, Flow Tap,
-    Quick Tap, `TAPPING_TERM` etc. are separate knobs. The owner wants one
+- Existing keyboard firmware frameworks, which the owner likes and knows
+  reasonably well, have pain points rooted in their design and architecture
+  (not bugs or missing features). Specific frameworks are discussed with the
+  owner but deliberately not named in committed documents:
+  - **Lossy keycode encoding.** Packed fixed-width integer keycodes mean a
+    tap-hold key can silently lose part of its tap keycode (a shifted symbol
+    taps its unshifted key), and a layer-plus-modifier key can silently wrap
+    the layer number. **Jobo removes these limits altogether:** any keycode
+    can be a tap or hold action and any layer can be used anywhere. That
+    truncation becomes inexpressible is a consequence, not the goal.
+  - **Tap-hold resolution is a zoo of flags.** Independent options decide
+    whether another key press forces a hold, apply opposite-hand rules or
+    typing-streak rules, plus global timing constants. The owner wants one
     unified formulation with tap/hold at the core, and easier-to-understand
     timing tuning.
-  - **Per-key policies require hand-written C.** Example the owner wants to
-    write declaratively: a Backspace on a tap-hold key should auto-repeat when
-    held alone, while other keys resolve to their hold action.
-  - **Key Overrides are yet another separate mechanism.** (e.g. Shift +
-    Backspace → Delete.) The owner wants them handled uniformly with tap-hold
+  - **Per-key policies require hand-written host-language code.** Example the
+    owner wants to write declaratively: a Backspace on a tap-hold key should
+    auto-repeat when held alone, while other keys resolve to their hold
+    action.
+  - **Key overrides are yet another separate mechanism** (e.g. Shift +
+    Backspace → Delete). The owner wants them handled uniformly with tap-hold
     and the other behaviours. The concrete abstraction is not drawn yet.
-  - **Generated-header black magic.** `QMK_KEYBOARD_H` is generated per
-    keyboard, so tooling (LSP) cannot work across multiple keyboards.
+  - **Build-time code generation defeats tooling.** Per-keyboard generated
+    headers mean editor tooling (LSP) cannot work across multiple keyboards.
   - **This list is not exhaustive.** More pain points may be added at any
-    time.
+    time; they are surveyed across several existing frameworks.
 - The owner is new to language implementation (but knows keyboard firmware
   frameworks somewhat) and develops with coding agents.
 
@@ -126,7 +133,7 @@ AI) against this document:
 
 ### Anti-goals (would make this a failure even if technically complete)
 
-- Re-creating QMK's flag zoo: a fixed menu of tap-hold modes that grows a new
+- Re-creating a flag zoo: a fixed menu of tap-hold modes that grows a new
   flag for each use case.
 - Defining features (Mod-Tap, Combo, Tap Dance, One-shot, …) individually
   with pairwise composition rules between them. That needs on the order of N²
@@ -225,7 +232,7 @@ Established from the owner's Backspace example:
   special cases (like the Backspace one) are written by hand.
 - **Pending vs committed.** The semantics distinguish
   - *pending*: undecided; other events may be buffered and interpreted after
-    resolution (as QMK does internally);
+    resolution (as existing firmware does internally);
   - *committed*: output already sent. HID output cannot be retracted. "Changing
     a decision" means changing future behaviour only.
 - **One composition mechanism.** When several behaviours are pending at once
@@ -329,8 +336,9 @@ Location: `docs/spec/` in this repository, Markdown, one file per chapter.
 Each chapter contains: informal explanation for the owner, precise rules
 (typing rules / semantics in semi-formal notation with plain-English
 reading), examples, and **negative examples** (programs that must be
-rejected, including the QMK pitfalls from §1). Chapters mark which parts are
-in the MVP subset.
+rejected). Pain points from §1 are covered by examples and test vectors
+without naming any framework. Chapters mark which parts are in the MVP
+subset.
 
 Chapters are numbered in reading order; dynamic semantics comes before
 static semantics (types), because the behaviour is what represents the
@@ -353,8 +361,9 @@ domain, and types exist to rule out wrong behaviour (owner's decision).
    how they appear in types (e.g. a notation like `~tx -> unit` from the
    owner's notes is one direction)
 6. Types, core language and static analysis: primitive types (`keycode`,
-   `duration`, `event`, `layer`, `scanner`, `int`, `bool`, …), keycode
-   typing that makes `MT`/`LM`-style truncation impossible, functions, enums,
+   `duration`, `event`, `layer`, `scanner`, `int`, `bool`, …), keycodes and
+   layers that keep their full identity everywhere (no width limits),
+   functions, enums,
    records, pattern matching, behaviours as values, name resolution,
    compile-time evaluation (§4.6); plus static checks beyond types (conflicts,
    timing consistency, reachability) and their error / warning /
@@ -383,7 +392,7 @@ program does before what the type system rules out**.
 
 | Step | Chapter | Why here |
 |---|---|---|
-| 1 | 2 Domain model | The vocabulary (keys, events, time, keycodes, layers) used by every other chapter. Involves no syntax, so it is the easiest for the owner (strong in keyboards, new to language implementation) to discuss. Deciding what a keycode is (e.g. is `KC_PLUS` Shift+`=`?) shapes the type design in ch. 6. |
+| 1 | 2 Domain model | The vocabulary (keys, events, time, keycodes, layers) used by every other chapter. Involves no syntax, so it is the easiest for the owner (strong in keyboards, new to language implementation) to discuss. Deciding what a keycode is (e.g. is `+` a key of its own, or Shift with `=`?) shapes the type design in ch. 6. |
 | 2 | 3 Hardware layer | Pure data, the simplest part, expressible with ch. 2's vocabulary alone. A low-stakes place to try out the format of rules and test vectors. Also fixes the layer-boundary contract (timestamp precision, latency) that ch. 4 relies on, and contains much of the MVP core. |
 | 3 | 4 Behaviour semantics | The heart of the language and what represents the domain. Discussed through concrete timelines and test vectors ("press, another key 150 ms later, release — what is sent?"), which is keyboard territory where the owner is strong. Effects are used informally. |
 | 4 | 5 Effects | Pins down the catalogue of what behaviours did in ch. 4 (emit, wait, buffer, …) and how it shows in types. |
@@ -408,8 +417,8 @@ chapter is precise when drafted (§4.8).
 Questions whose answer changes the spec, grouped by the chapter that settles
 them:
 
-- **Domain model (ch. 2):** what exactly a "keycode" is. Note `KC_PLUS` is
-  really Shift+`=`; whether shifted characters are distinct values, a
+- **Domain model (ch. 2):** what exactly a "keycode" is. On a US layout `+`
+  is really Shift+`=` at the HID level; whether shifted characters are distinct values, a
   combination type, or something else determines keycode typing. Also: the
   structure and scope of state (held keys, active layers, one-shot state) and
   how layers relate to state; how actions relate to effects; units,
@@ -444,8 +453,43 @@ them:
   held* rather than on timing, so the model must let a behaviour observe
   that state (and decide what happens to the overridden modifier in the
   output).
-- **Errors (ch. 4–6):** whether runtime failures (panics) exist at all, or
-  every failure is static.
+- **Runtime errors (ch. 4–6):** a *language* question, because whether a
+  program can fail at runtime and what is then observable are part of its
+  meaning. Claude's recommendation: aim for no runtime errors in user code
+  (bounded buffers, compile-time keymaps and defined arithmetic make most
+  failure sources static); environmental happenings (USB disconnect,
+  suspend) are input events, not errors. Any failure that remains is an
+  effect, so it is visible in types. The implementation only chooses the
+  recovery mechanism within what the spec allows (e.g. reset vs. halt).
+- **Language vs implementation boundary (ch. 5–6):** the user-visible part
+  of each of these is decided in the spec; the mechanism is left to the
+  implementation.
+  - *Type inference:* the spec defines which programs are well-typed and
+    where annotations are required. The algorithm (HM-based, bidirectional,
+    …) is the implementation's; with no generics, local or bidirectional
+    inference is likely enough.
+  - *Memory management:* the spec fixes value semantics and static memory
+    (no dynamic allocation, §4.6). Whether aliasing or mutation is visible
+    is a spec decision; given those, ownership or reference counting
+    (e.g. Perceus) may be unnecessary altogether.
+  - *Effects:* whether users can write effect handlers (algebraic effects
+    with handlers) or only annotate effects is a language feature, decided in
+    ch. 5. Handlers would also let tests replace time and output (see
+    "Toolchain"). How effects are compiled is the implementation's.
+- **Toolchain (ch. 4, 5, 9, 10):** test runner, formatter and LSP are
+  *implemented* after the MVP, but some language decisions must anticipate
+  them:
+  - *Test:* whether tests are a language construct (e.g. a `test` block of
+    timed inputs and expected outputs, the same shape as the spec's test
+    vectors), needing simulated time and replaceable output.
+  - *Format:* the grammar should admit one canonical layout and keep
+    comments attached to syntax nodes (ch. 10).
+  - *LSP:* the module system must let tools resolve every name without
+    build-time generation (ch. 9); the grammar should allow error recovery
+    for editing (ch. 10).
+- **Grammar formalism (ch. 10):** EBNF, PEG, or another method, weighed
+  against ambiguity, readability for the owner, and fit with parser and
+  editor tooling.
 - **Modules (ch. 9):** how keyboards, keymaps and shared libraries are
   organised.
 - **Build artefact format:** remains open; spec must stay independent of it.
