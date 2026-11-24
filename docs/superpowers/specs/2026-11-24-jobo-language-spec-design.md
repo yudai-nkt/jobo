@@ -34,8 +34,8 @@ keyboard firmware. The owner wants it because:
     and the other behaviours. The concrete abstraction is not drawn yet.
   - **Generated-header black magic.** `QMK_KEYBOARD_H` is generated per
     keyboard, so tooling (LSP) cannot work across multiple keyboards.
-  - **This list is not exhaustive.** The owner has more pain points that they
-    cannot recall concretely right now; they will be added as they surface.
+  - **This list is not exhaustive.** More pain points may be added at any
+    time.
 - The owner is new to language implementation (but knows keyboard firmware
   frameworks somewhat) and develops with coding agents.
 
