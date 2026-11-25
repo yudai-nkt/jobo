@@ -45,8 +45,10 @@ keyboard firmware. The owner wants it because:
 - The owner is new to language implementation (but knows keyboard firmware
   frameworks somewhat) and develops with coding agents.
 
-The specification is therefore also a learning artefact for the owner: it must
-be readable by them, not only by language experts.
+The specification is therefore also a learning artefact for the owner. Its
+target reader is a fluent programmer (the owner is comfortable with
+programming) who has not designed or implemented a programming language:
+programming knowledge is assumed, programming-language theory is not.
 
 ## 2. Goals, non-goals, anti-goals
 

@@ -37,7 +37,7 @@ than deviating silently.
 ## Rules
 
 This chapter has principles instead of rules. Each principle has a
-statement, a reading, and its consequences for the specification.
+statement and its consequences for the specification.
 
 ### Principle 1.1: Expressiveness and static analysability together
 
@@ -45,10 +45,6 @@ Users can write the keyboard behaviour they want naturally, and that
 behaviour can be checked statically — not only for type consistency but
 also for event conflicts and timing consistency. Neither is traded away
 for the other.
-
-*Reading:* Jobo should be pleasant to write *and* catch mistakes early.
-If a feature is easy to write but cannot be checked, or checkable but
-awkward to write, the design is not finished.
 
 *Consequences:* every chapter includes both test vectors showing that
 intended behaviour works and vectors showing that wrong programs are
@@ -66,25 +62,25 @@ language; keyboard behaviour is modelled as its own system of concepts.
 Existing firmware is a source of use cases and pain points, not a
 blueprint.
 
-*Reading:* Jobo starts from what keyboards do, not from how some existing
-firmware happens to implement it.
-
 *Consequences:* artificial limits found in existing firmware — such as a
 tap action that cannot be an arbitrary keycode, or layer numbers that
 silently wrap — do not exist in Jobo. Any keycode can be a tap or hold
 action, and any layer can be used anywhere.
 
-### Principle 1.3: Keyboard vocabulary is first-class
+### Principle 1.3: Keyboard vocabulary and abstractions
 
-Physical keys,
-keycodes, events, durations, layers, and tap/hold are primitive concepts
-of the language, known to its type system and its semantics.
-
-*Reading:* The language itself knows what a key, a keycode and a
-millisecond are; they are not encoded as plain integers.
+The language offers vocabulary and abstractions that match how people think
+about operating a keyboard — pressing, releasing, tapping, holding, rolling
+from one key to another, pressing several keys together, layers, the
+passage of time — so that keyboard behaviour can be written simply. Such
+concepts (for example physical keys, keycodes, events, durations, layers,
+tap and hold) are known to the type system and the semantics rather than
+encoded as plain integers.
 
 *Consequences:* a physical key and a keycode are distinct and never
-confused (ch. 2); durations carry units (ch. 2, ch. 6).
+confused; durations carry units. The list above is illustrative: the full
+set of built-in concepts is established in ch. 2, and later chapters may
+add to it.
 
 ### Principle 1.4: Declarative by default, one semantics
 
@@ -96,10 +92,6 @@ behaviours and get their meaning from the same semantics; there is no
 separate semantics for them. (Hardware-layer declarations are a different
 thing: pure data that is checked, with no behaviour of its own; see
 ch. 3.)
-
-*Reading:* Most of the time you say *what* a key does, not *how*. When you
-need something special you can write it out, and both mean the same kind
-of thing underneath.
 
 *Consequences:* every declarative form in ch. 7 and ch. 8 is defined by
 its translation into behaviours (ch. 4).
@@ -116,10 +108,6 @@ physical key movement, and how soon a committed output must reach the
 host, are bounded by the layer-boundary contract (ch. 3), not left
 open.
 
-*Reading:* A keyboard running Jobo never "sometimes" does something
-different. If you can describe what your fingers did and when, the
-specification tells you exactly what the computer receives.
-
 *Consequences:* ch. 4 defines every boundary case; test vectors cover
 them.
 
@@ -131,11 +119,6 @@ events are delivered, held back, committed, and cancelled. Features such
 as tap-hold, combos, key overrides, or one-shot keys are behaviours built
 on those rules, not separate mechanisms with their own pairwise
 interaction rules.
-
-*Reading:* There is one answer to "what happens when two things want the
-same key press", and every feature uses it. Adding a feature never
-requires a new special case for how it interacts with every other
-feature.
 
 *Consequences:* composition is defined once, in ch. 4. Its rules may
 refer only to general properties of behaviours (e.g. what they are
@@ -150,9 +133,6 @@ Sending output, waiting for
 events or time, holding back events, and changing shared state are
 effects, and a behaviour's type shows which effects it may perform.
 
-*Reading:* You can tell from a function's type whether it can send a key
-to the computer or wait for time to pass, without reading its body.
-
 *Consequences:* ch. 5 lists the effects; ch. 6 shows them in types.
 
 ### Principle 1.8: Static analysis beyond types, with clear verdicts
@@ -163,10 +143,6 @@ checked, and classifies every finding as an **error** (the program has no
 meaning), a **warning** (the program has a meaning but is probably not
 what was intended, e.g. unreachable behaviour), or **resolved by rule**
 (not a mistake; the composition rules decide the outcome).
-
-*Reading:* Jobo checks more than types — conflicts, timing, unreachable
-cases — and always says clearly whether something is wrong, suspicious,
-or fine.
 
 *Consequences:* ch. 6 catalogues the analyses and their verdicts; a
 conflict that the composition rules resolve (e.g. a tap-hold key that is
@@ -186,12 +162,6 @@ between events; every behaviour can be compiled to a finite state machine.
 Buffers of held-back events have a capacity known at compile time, and
 what happens when one is full is defined by the specification.
 
-*Reading:* If a program compiles, it cannot run out of memory on the
-keyboard because of something the user typed, and it always gets through
-each key press quickly. Behaviours may still last as long as you like —
-a key can auto-repeat or a layer can stay on for hours — because waiting
-costs nothing.
-
 *Consequences:* the language leaves out features that would break this,
 such as closures; ch. 4 states the restrictions that guarantee finite
 state machines and defines buffer overflow.
@@ -204,23 +174,19 @@ the build artefact format, the underlying hardware libraries, the
 scheduling strategy — is left to the implementation and never affects
 what a program means.
 
-*Reading:* Two correct Jobo compilers may build very different firmware,
-but a keyboard behaves identically with either.
-
 *Consequences:* no chapter refers to a particular implementation; test
 vectors are stated in terms of inputs and outputs only.
 
-### Principle 1.11: Readable by its users
+### Principle 1.11: Readable by programmers new to language design
 
-The specification is written
-to be followed by someone who knows keyboards but is new to language
-design. Every precise rule comes with a plain-English reading.
-
-*Reading:* You should not need a degree in programming languages to read
-this document.
+The specification is written for readers who are fluent programmers but
+have not designed or implemented a programming language. Programming
+knowledge is assumed; programming-language theory is not. Wherever a rule
+uses formal notation, it comes with a reading that explains the notation.
 
 *Consequences:* the rule format in the [README](README.md) requires a
-reading for every rule; ch. 4 starts with a primer on its notation.
+reading for every rule stated in formal notation; ch. 4 starts with a primer
+on its notation.
 
 ### Principle 1.12: Policies are programs, not flags
 
@@ -230,13 +196,32 @@ users can write themselves. The standard library offers such policies as
 small behaviours that can be chosen and combined, not as one behaviour
 with an ever-growing set of switches.
 
-*Reading:* If the built-in way to decide tap versus hold does not suit
-you, you write your own instead of waiting for a new option to be added.
-
 *Consequences:* a library behaviour like
 `tap_or_hold(permissive: bool, chordal: bool, quick_tap: duration, …)`
 fails this principle even if it is built on the general composition rules
 (Principle 1.6); ch. 8 provides composable policies instead.
+
+### Principle 1.13: Small core, ergonomic surface
+
+The core of the language has few concepts, and they are orthogonal.
+Convenience — shorthand, declarative forms, library behaviours — is defined
+by translation into the core, not by adding new core concepts.
+
+*Consequences:* every convenience feature in ch. 7, ch. 8 and ch. 10 states
+its translation into core constructs. A proposal that adds a core concept
+must show that the same effect cannot reasonably be achieved by
+translation. This is how Principle 1.1 (expressive) and a small, checkable
+specification are reconciled.
+
+### Principle 1.14: Correct fixes over small fixes
+
+When a problem is found in the specification, it is fixed at its cause in
+the design, even if that touches several chapters. A special case or local
+patch chosen only because it changes the least text is not acceptable.
+
+*Consequences:* a gap found while writing a later chapter (e.g. ch. 8
+showing that a behaviour cannot be written) is fixed by revising the
+chapter where the cause lies, including ch. 1 itself if needed.
 
 ## Examples
 
@@ -268,6 +253,13 @@ All principles apply to the MVP as well as to the full language.
   agreed anti-goal against pairwise feature rules and the single
   composition mechanism (§2, §4.4). Principle 1.12 comes from the agreed
   anti-goal against a flag zoo and user-writable policies (§2, §4.4).
+- Principles 1.3 (vocabulary and abstractions), 1.13 (small core,
+  ergonomic surface) and 1.14 (correct fixes over small fixes) come from
+  the owner's own principles. 1.3 merges the owner's point with the earlier
+  "first-class vocabulary" principle; 1.13 resolves the owner's "simple yet
+  ergonomic" by putting ergonomics in translations to the core.
+- The owner asked that ch. 1 have no readings, and that the target reader
+  be a fluent programmer new to language design (Principle 1.11).
 - *Claude's calls:* Principles 1.3, 1.7, 1.9, 1.10 and 1.11 were promoted
   from the design doc's goals, anti-goals and decisions (§2, §4) to
   principles, so that later chapters can be checked against them too.

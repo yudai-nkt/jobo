@@ -38,8 +38,9 @@ Every chapter uses these sections, in this order. A section may say
 "None." but is not omitted. A chapter may add chapter-specific sections
 after the last one (e.g. ch. 1's notation guide).
 
-1. **Overview** — what the chapter is about and why it matters, in plain
-   language, for a reader new to language design.
+1. **Overview** — what the chapter is about and why it matters, for the
+   target reader: a fluent programmer who has not designed or implemented a
+   programming language.
 2. **Concepts** — the terms the chapter introduces, each with a short
    definition. Terms from earlier chapters are linked, not redefined.
 3. **Rules** — the precise statements (format below).
@@ -53,9 +54,10 @@ after the last one (e.g. ch. 1's notation guide).
 
 ## Rule format
 
-Each rule has a number, a name, a precise statement, and a plain-English
-reading. Formal notation is allowed in the statement; the reading must make
-sense without it.
+Each rule has a number, a name, and a precise statement. A rule stated in
+formal notation also has a plain-English *Reading* that explains the
+notation; it assumes programming knowledge but not programming-language
+theory. (Ch. 1 states principles without readings.)
 
 > **Rule 4.3 (Release before timeout).** If a behaviour is awaiting
 > `first_of(release(k), after(d))`, and `release(k)` arrives at time
@@ -129,7 +131,8 @@ Before a chapter goes to review, check:
 
 - [ ] Nothing in the chapter deviates from the design principles in ch. 1
       (or a revision of ch. 1 is proposed alongside).
-- [ ] Every rule has a plain-English reading.
+- [ ] Every rule in formal notation has a *Reading* pitched at a fluent
+      programmer (not a beginner).
 - [ ] Every rule is exercised by at least one test vector.
 - [ ] Every test vector follows from the rules (its "Follows from" line is
       correct).
