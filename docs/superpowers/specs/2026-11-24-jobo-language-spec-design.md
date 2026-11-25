@@ -472,7 +472,7 @@ them:
     inference is likely enough. The owner wants room to add generics later,
     so the type system should not preclude extending to HM-style inference.
   - *Memory management:* the spec fixes value semantics and a memory
-    bound known at compile time (ch. 1, Principle 1.9); a correct program
+    bound known at compile time (ch. 1, Principle 1.11); a correct program
     never runs out of memory. How memory is managed within that bound
     (static allocation, shared pools, reference counting such as
     Perceus, …) is the implementation's. Whether aliasing or mutation is
