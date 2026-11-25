@@ -51,7 +51,10 @@ statement, a reading, and its consequences for the specification.
 >
 > *Consequences:* every chapter includes both test vectors showing that
 > intended behaviour works and vectors showing that wrong programs are
-> rejected.
+> rejected. Expressiveness is judged concretely by ch. 8: the standard
+> library (tap-hold policies, combos, key overrides, …) must be writable in
+> Jobo, readably. A rule that makes those library behaviours awkward to
+> write fails this principle.
 
 > **Principle 1.2 (An independent model of keyboard behaviour).** Jobo is
 > not a configuration language for any existing firmware framework.
@@ -81,9 +84,11 @@ statement, a reading, and its consequences for the specification.
 > **Principle 1.4 (Declarative by default, one semantics).** Everyday
 > programs declare what keys do — a keymap, or the choice of a library
 > behaviour — without procedural detail. Procedural code is needed only for
-> custom behaviour. Declarations are shorthand for behaviours and get their
-> meaning from the same semantics; there is no separate semantics for
-> declarations.
+> custom behaviour. Declarations in the behaviour layer are shorthand for
+> behaviours and get their meaning from the same semantics; there is no
+> separate semantics for them. (Hardware-layer declarations are a different
+> thing: pure data that is checked, with no behaviour of its own; see
+> ch. 3.)
 >
 > *Reading:* Most of the time you say *what* a key does, not *how*. When you
 > need something special you can write it out, and both mean the same kind
@@ -93,10 +98,14 @@ statement, a reading, and its consequences for the specification.
 > its translation into behaviours (ch. 4).
 
 > **Principle 1.5 (Deterministic semantics).** The same timed sequence of
-> inputs always produces the same timed sequence of outputs. Event order,
-> time boundaries, state transitions, and conflict resolution are defined
-> precisely, including events with the same timestamp and events exactly at
-> a timeout.
+> input events always produces the same timed sequence of outputs. Event
+> order, time boundaries, state transitions, and conflict resolution are
+> defined precisely, including events with the same timestamp and events
+> exactly at a timeout. "Input events" are events as delivered to the
+> behaviour layer, with their timestamps; how far those may lag behind the
+> physical key movement, and how soon a committed output must reach the
+> host, are bounded by the layer-boundary contract (ch. 3), not left
+> open.
 >
 > *Reading:* A keyboard running Jobo never "sometimes" does something
 > different. If you can describe what your fingers did and when, the
@@ -117,8 +126,12 @@ statement, a reading, and its consequences for the specification.
 > requires a new special case for how it interacts with every other
 > feature.
 >
-> *Consequences:* composition is defined once, in ch. 4. The standard
-> library (ch. 8) is written in Jobo and is the check that this is enough.
+> *Consequences:* composition is defined once, in ch. 4. Its rules may
+> refer only to general properties of behaviours (e.g. what they are
+> waiting for, when they started waiting), never to a particular feature
+> by name or identity. Whether a general rule is a *good* rule is decided in
+> ch. 4 on its merits. The standard library (ch. 8) is written in Jobo and
+> is the check that this is enough.
 
 > **Principle 1.7 (Effects are visible).** Sending output, waiting for
 > events or time, holding back events, and changing shared state are
@@ -143,19 +156,29 @@ statement, a reading, and its consequences for the specification.
 >
 > *Consequences:* ch. 6 catalogues the analyses and their verdicts; a
 > conflict that the composition rules resolve (e.g. a tap-hold key that is
-> also part of a combo) is not an error.
+> also part of a combo) is not an error. "Resolved by rule" applies to the
+> conflict itself; if, as a result, part of the program can never run
+> (e.g. a hold branch that a combo always pre-empts), that part still gets
+> a warning. When several verdicts apply to one finding, the most severe
+> one is reported (error over warning over resolved by rule).
 
-> **Principle 1.9 (Bounded resources).** Every Jobo program runs in memory
-> and time bounded at compile time. There is no dynamic memory allocation,
-> no unbounded recursion or loop, and no unbounded buffering of events;
-> every behaviour can be compiled to a finite state machine.
+> **Principle 1.9 (Bounded resources).** Every Jobo program has a memory
+> footprint known at compile time, and a bounded amount of work for each
+> input event or timer expiry. There is no dynamic memory allocation, no
+> unbounded recursion, and no loop without a bound on the work it does
+> between events; every behaviour can be compiled to a finite state machine.
+> Buffers of held-back events have a capacity known at compile time, and
+> what happens when one is full is defined by the specification.
 >
 > *Reading:* If a program compiles, it cannot run out of memory on the
-> keyboard because of something the user typed.
+> keyboard because of something the user typed, and it always gets through
+> each key press quickly. Behaviours may still last as long as you like —
+> a key can auto-repeat or a layer can stay on for hours — because waiting
+> costs nothing.
 >
-> *Consequences:* the language leaves out features that would break this
-> (e.g. closures, generics for now); ch. 4 states the restrictions that
-> guarantee finite state machines.
+> *Consequences:* the language leaves out features that would break this,
+> such as closures; ch. 4 states the restrictions that guarantee finite
+> state machines and defines buffer overflow.
 
 > **Principle 1.10 (Meaning is observable behaviour).** The specification
 > defines only observable behaviour. How a compiler or runtime realises it —
@@ -178,6 +201,20 @@ statement, a reading, and its consequences for the specification.
 >
 > *Consequences:* the rule format in the [README](README.md) requires a
 > reading for every rule; ch. 4 starts with a primer on its notation.
+
+> **Principle 1.12 (Policies are programs, not flags).** How a behaviour
+> decides — for example, when a tap-hold key becomes a hold — is something
+> users can write themselves. The standard library offers such policies as
+> small behaviours that can be chosen and combined, not as one behaviour
+> with an ever-growing set of switches.
+>
+> *Reading:* If the built-in way to decide tap versus hold does not suit
+> you, you write your own instead of waiting for a new option to be added.
+>
+> *Consequences:* a library behaviour like
+> `tap_or_hold(permissive: bool, chordal: bool, quick_tap: duration, …)`
+> fails this principle even if it is built on the general composition rules
+> (Principle 1.6); ch. 8 provides composable policies instead.
 
 ## Examples
 
@@ -204,19 +241,32 @@ All principles apply to the MVP as well as to the full language.
 
 ## Decisions and Claude's calls
 
-- Principles 1.1, 1.2, 1.4, 1.5, 1.6 and 1.8 come from the design
-  principles agreed with the owner (design doc §2), and Principle 1.6 also
-  from the anti-goal against pairwise feature rules.
+- Principles 1.1, 1.2, 1.4, 1.5 and 1.8 come from the design principles
+  agreed with the owner (design doc §2). Principle 1.6 comes from the
+  agreed anti-goal against pairwise feature rules and the single
+  composition mechanism (§2, §4.4). Principle 1.12 comes from the agreed
+  anti-goal against a flag zoo and user-writable policies (§2, §4.4).
 - *Claude's calls:* Principles 1.3, 1.7, 1.9, 1.10 and 1.11 were promoted
   from the design doc's goals, anti-goals and decisions (§2, §4) to
   principles, so that later chapters can be checked against them too.
+- *Claude's calls (after a fresh-reader review):*
+  - Principle 1.4 covers behaviour-layer declarations only; hardware
+    declarations are pure data (§4.1).
+  - Principle 1.5 measures determinism on input events as delivered to the
+    behaviour layer; latency bounds belong to the layer-boundary contract
+    (ch. 3).
+  - Principle 1.9 bounds memory and work per event, not running time;
+    buffer capacity is known at compile time and overflow is defined.
+  - Principle 1.6 forbids composition rules that name a feature.
+  - Principle 1.8 reports the most severe verdict when several apply.
 - *Claude's call:* Principle 1.2 names no framework, in line with the rule
   that the specification does not name existing frameworks' pitfalls.
 
 ## Open questions left
 
-None for the principles. Generics are left out for now (Principle 1.9);
-adding them later would be a revision of this chapter.
+None for the principles. Generics are left out for now by decision
+(design doc §4.6), not because of any principle; the owner wants room to
+add them later, and doing so would not conflict with Principle 1.9.
 
 ## Notation guide (completed last)
 

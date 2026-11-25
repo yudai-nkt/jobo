@@ -35,7 +35,8 @@ Status values: `not started`, `discussing`, `in PR`, `approved`.
 ## Chapter template
 
 Every chapter uses these sections, in this order. A section may say
-"None." but is not omitted.
+"None." but is not omitted. A chapter may add chapter-specific sections
+after the last one (e.g. ch. 1's notation guide).
 
 1. **Overview** — what the chapter is about and why it matters, in plain
    language, for a reader new to language design.
