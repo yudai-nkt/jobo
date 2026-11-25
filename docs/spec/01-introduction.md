@@ -384,6 +384,11 @@ All principles apply to the MVP as well as to the full language.
   - "Core" is defined in Concepts. The RP2040 and nRF52840 in the
     Overview are microcontroller families from the design doc's goals,
     not MVP boards, so the no-product-names rule does not apply.
+- Memory safety and thread safety (design doc §2 goals) get no principle
+  of their own (owner agreed). That every accepted program has a defined
+  meaning is stated in Principle 1.8; threads are not visible to Jobo
+  programs, so thread safety is a goal for implementations, not part of
+  the specification.
 - *Claude's call:* Principle 1.2 names no framework, in line with the rule
   that the specification does not name existing frameworks' pitfalls.
 
