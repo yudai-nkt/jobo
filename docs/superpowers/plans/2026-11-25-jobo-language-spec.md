@@ -57,7 +57,7 @@
 - [ ] **Step 2: Write `docs/spec/README.md`** containing:
   - Chapter list with file names: `01-introduction.md`, `02-domain-model.md`, `03-hardware-layer.md`, `04-behaviour-semantics.md`, `05-effects.md`, `06-types-and-static-analysis.md`, `07-keymaps-and-layers.md`, `08-standard-library.md`, `09-program-structure.md`, `10-concrete-syntax.md`, `11-mvp-subset.md`.
   - Chapter template sections: *Overview (for the reader)*, *Concepts*, *Rules*, *Examples*, *Negative examples*, *Test vectors*, *MVP*, *Decisions and Claude's calls*, *Open questions left*.
-  - Rule format: `**Rule <ch>.<n> (<name>).** <precise statement>` followed by `*Reading:* <plain English>`.
+  - Rule format: a heading `### Rule <ch>.<n>: <name>`, the precise statement, then `*Reading:* <plain English>` (not a blockquote).
   - Dynamic test-vector format:
 
     ```
@@ -82,7 +82,7 @@
 **Interfaces:**
 - Produces: numbered design principles (`Principle 1.n`) that every later chapter is checked against (README checklist).
 
-- [ ] **Step 1: Write** the chapter's Overview (purpose of Jobo, scope) and the design principles from design doc §2, each as `**Principle 1.n (<name>).**` with a reading and one concrete consequence for the spec. Leave a placeholder section *Notation guide (completed last)*.
+- [ ] **Step 1: Write** the chapter's Overview (purpose of Jobo, scope) and the design principles from design doc §2, each under a heading `### Principle 1.n: <name>` with a reading and one concrete consequence for the spec. Leave a placeholder section *Notation guide (completed last)*.
 - [ ] **Step 2: Verify** every principle in design doc §2 appears, and nothing in the chapter contradicts design doc §4.
 - [ ] **Steps 3–7:** Chapter Procedure 5–9 (branch `docs/spec-ch01-principles`).
 

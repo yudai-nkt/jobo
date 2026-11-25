@@ -67,6 +67,11 @@ sense without it.
 
 (Illustrative only; the real rule is decided in ch. 4.)
 
+The samples in this README are shown as quotations. In chapters, rules and
+test vectors are ordinary content, not quotations: each rule or principle
+gets its own heading (e.g. `### Rule 4.3: Release before timeout`)
+followed by its statement and its *Reading*.
+
 ## Test vector format
 
 Test vectors are numbered `TV <chapter>.<n>`. Each states its kind.
