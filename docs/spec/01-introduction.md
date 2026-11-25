@@ -152,19 +152,36 @@ conflict itself; if, as a result, part of the program can never run
 a warning. When several verdicts apply to one finding, the most severe
 one is reported (error over warning over resolved by rule).
 
+Every analysis the specification requires must stay tractable for real
+keyboards. Because the number of states a whole program can be in grows
+as the product of its behaviours' states (Principle 1.9), an analysis
+works on one behaviour at a time, or on a scope the specification states
+(e.g. the behaviours that can be pending on the same key), rather than
+by exploring every combination of states in the program. A property that
+can only be checked by such an exhaustive search is not promised.
+
 ### Principle 1.9: Bounded resources
 
 Every Jobo program has a memory
 footprint known at compile time, and a bounded amount of work for each
 input event or timer expiry. There is no dynamic memory allocation, no
 unbounded recursion, and no loop without a bound on the work it does
-between events; every behaviour can be compiled to a finite state machine.
-Buffers of held-back events have a capacity known at compile time, and
-what happens when one is full is defined by the specification.
+between events. Every behaviour can be compiled to a state machine with
+finitely many control states, whose data (timer deadlines, counters and
+the like) has a size known at compile time. Buffers of held-back events
+have a capacity known at compile time, and what happens when one is full
+is defined by the specification; so is what happens when a bounded
+number, such as a counter, overflows.
 
 *Consequences:* the language leaves out features that would break this,
-such as closures; ch. 4 states the restrictions that guarantee finite
-state machines and defines buffer overflow.
+such as closures. Features whose natural form has no fixed length (a
+sequence of keys typed after a leader key, a macro recorded at run time,
+an unbounded number of taps) have an explicit bound. Ch. 4 states the
+restrictions that guarantee such state machines and defines buffer
+overflow; ch. 6 defines integer overflow. Bounded memory does not make
+whole-program analysis cheap: the memory of a program is roughly the
+*sum* of its behaviours' states, but the number of states the whole
+program can be in is their *product* (see Principle 1.8).
 
 ### Principle 1.10: Meaning is observable behaviour
 
@@ -278,6 +295,15 @@ All principles apply to the MVP as well as to the full language.
     buffer capacity is known at compile time and overflow is defined.
   - Principle 1.6 forbids composition rules that name a feature.
   - Principle 1.8 reports the most severe verdict when several apply.
+- *Claude's calls (after the owner asked whether 1.9 is feasible):*
+  - Principle 1.9 says "finitely many control states with data of
+    compile-time size" instead of "finite state machine": timers and
+    counters make behaviours extended state machines, not pure ones.
+    Integer overflow and explicit bounds on variable-length features are
+    named as obligations.
+  - Principle 1.8 requires analyses to stay tractable (per behaviour or
+    on a stated scope), since bounded memory does not prevent the
+    whole-program state space from exploding.
 - *Claude's call:* Principle 1.2 names no framework, in line with the rule
   that the specification does not name existing frameworks' pitfalls.
 
