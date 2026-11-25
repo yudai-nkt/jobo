@@ -4,7 +4,7 @@
 
 **Goal:** Write the Jobo language specification in `docs/spec/`, one chapter at a time, each settled in discussion with the owner and approved by them.
 
-**Architecture:** One Markdown file per chapter, numbered in reading order, drafted in the order 2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10 → 1. Every chapter follows one shared template (defined in Task 1) and carries its own "tests": conformance test vectors, negative examples, a checklist self-review, and a fresh-reader check. Each chapter is a branch and a pull request; the owner approves by merging.
+**Architecture:** One Markdown file per chapter, numbered in reading order, drafted in the order 1 (principles) → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10 → 1 (notation and reading guides). Every chapter follows one shared template (defined in Task 1) and carries its own "tests": conformance test vectors, negative examples, a checklist self-review, and a fresh-reader check. Each chapter is a branch and a pull request; the owner approves by merging.
 
 **Tech Stack:** Markdown, git, GitHub (`gh`). No compiler code.
 
@@ -74,6 +74,17 @@
   - Status table: chapter | status (not started / discussing / in PR / approved) | PR link.
 - [ ] **Step 3: Verify** the README renders on GitHub (push branch, open the file URL) and the sample vector table renders as a table.
 - [ ] **Step 4: Commit, push, PR** per Chapter Procedure steps 8–9 (branch `docs/spec-conventions`).
+
+### Task 1b: Ch. 1 Introduction — purpose and design principles
+
+**Files:** Create `docs/spec/01-introduction.md`; Modify `docs/spec/README.md`.
+
+**Interfaces:**
+- Produces: numbered design principles (`Principle 1.n`) that every later chapter is checked against (README checklist).
+
+- [ ] **Step 1: Write** the chapter's Overview (purpose of Jobo, scope) and the design principles from design doc §2, each as `**Principle 1.n (<name>).**` with a reading and one concrete consequence for the spec. Leave a placeholder section *Notation guide (completed last)*.
+- [ ] **Step 2: Verify** every principle in design doc §2 appears, and nothing in the chapter contradicts design doc §4.
+- [ ] **Steps 3–7:** Chapter Procedure 5–9 (branch `docs/spec-ch01-principles`).
 
 ### Task 2: Ch. 2 Domain model
 
@@ -193,11 +204,11 @@
 - [ ] **Step 3: Verify** every example and test vector in chapters 2–9 and 11 parses under the grammar (manual walk, chapter by chapter); rewrite them to the final syntax and drop the "illustrative" labels.
 - [ ] **Steps 4–8:** Chapter Procedure 5–9.
 
-### Task 12: Ch. 1 Introduction
+### Task 12: Ch. 1 Introduction — notation and reading guides
 
-**Files:** Create `docs/spec/01-introduction.md`; Modify `docs/spec/README.md`.
+**Files:** Modify `docs/spec/01-introduction.md`, `docs/spec/README.md`.
 
-- [ ] **Step 1: Write** purpose, design principles (from design doc §2), a notation guide covering every notation used in chapters 2–11, and a reading guide.
+- [ ] **Step 1: Write** the notation guide covering every notation used in chapters 2–11, and a reading guide; re-check every principle still holds across the approved chapters.
 - [ ] **Step 2: Verify** every notation used anywhere in the spec is explained in the guide.
 - [ ] **Steps 3–7:** Chapter Procedure 5–9.
 
@@ -205,7 +216,7 @@
 
 ## Review Focus
 
-- **Cross-chapter drift:** a term or rule redefined differently in a later chapter. The fresh-reader check in every chapter is given all approved chapters; Task 8 and Task 11 explicitly reopen earlier chapters.
+- **Cross-chapter drift:** a term or rule redefined differently in a later chapter, or a chapter deviating from a ch. 1 principle. The fresh-reader check in every chapter is given all approved chapters; Task 8 and Task 11 explicitly reopen earlier chapters.
 - **Vectors that contradict rules:** a test vector whose expected output does not follow from the rules. Checklist item and fresh-reader prompt both require checking each vector.
 - **Happy-path-only timing:** rules silent on same-timestamp events, events exactly at a timeout, or no input at all. Checklist item "boundary cases"; Task 4 Step 2 names them.
 - **MVP subset referencing non-MVP rules:** the MVP cannot be built because a required rule is unmarked. Task 9 Step 3.

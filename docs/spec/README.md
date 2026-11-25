@@ -1,0 +1,139 @@
+# Jobo Language Specification
+
+This directory holds the specification of Jobo, a programming language for
+keyboard firmware. It is written chapter by chapter; see
+[the design of this specification](../superpowers/specs/2026-11-24-jobo-language-spec-design.md)
+for its intent, scope and decisions.
+
+## Chapters
+
+Chapters are numbered in reading order. They are drafted in a different
+order: ch. 1's purpose and design principles first, then
+2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10, and finally ch. 1's notation and
+reading guides. The status table below tracks progress.
+
+The design principles in ch. 1 are the yardstick for every other chapter.
+A chapter that needs a principle changed does not deviate silently: the
+change is made as a revision of ch. 1 and approved by the owner.
+
+| # | File | Topic | Status | PR |
+|--:|------|-------|--------|----|
+| 1 | `01-introduction.md` | Purpose, design principles, notation guide | not started | |
+| 2 | `02-domain-model.md` | Physical keys, keycodes, events, actions, time, state, layers, reports | not started | |
+| 3 | `03-hardware-layer.md` | Hardware declarations, scan methods, layer-boundary contract | not started | |
+| 4 | `04-behaviour-semantics.md` | Behaviours as processes, pending/committed, composition, time | not started | |
+| 5 | `05-effects.md` | Effect catalogue and effects in types | not started | |
+| 6 | `06-types-and-static-analysis.md` | Types, core language, static checks | not started | |
+| 7 | `07-keymaps-and-layers.md` | Keymaps and layers | not started | |
+| 8 | `08-standard-library.md` | Behaviours written in Jobo (tap-hold policies, combos, …) | not started | |
+| 9 | `09-program-structure.md` | Modules and program organisation | not started | |
+| 10 | `10-concrete-syntax.md` | Grammar | not started | |
+| 11 | `11-mvp-subset.md` | MVP hardware profile and subset | not started | |
+
+Status values: `not started`, `discussing`, `in PR`, `approved`.
+
+## Chapter template
+
+Every chapter uses these sections, in this order. A section may say
+"None." but is not omitted.
+
+1. **Overview** — what the chapter is about and why it matters, in plain
+   language, for a reader new to language design.
+2. **Concepts** — the terms the chapter introduces, each with a short
+   definition. Terms from earlier chapters are linked, not redefined.
+3. **Rules** — the precise statements (format below).
+4. **Examples** — programs or timelines that show the rules at work.
+5. **Negative examples** — programs that must be rejected, and why.
+6. **Test vectors** — conformance cases (format below).
+7. **MVP** — which rules belong to the MVP subset.
+8. **Decisions and Claude's calls** — what was decided with the owner, and
+   what Claude decided alone (so the owner can check it).
+9. **Open questions left** — what this chapter deliberately leaves open.
+
+## Rule format
+
+Each rule has a number, a name, a precise statement, and a plain-English
+reading. Formal notation is allowed in the statement; the reading must make
+sense without it.
+
+> **Rule 4.3 (Release before timeout).** If a behaviour is awaiting
+> `first_of(release(k), after(d))`, and `release(k)` arrives at time
+> *t* < *t₀* + *d*, where *t₀* is when the wait began, then the `release(k)`
+> branch is taken at time *t*.
+>
+> *Reading:* If you let go of the key before the time limit, the behaviour
+> treats it as a release, at the moment you let go.
+
+(Illustrative only; the real rule is decided in ch. 4.)
+
+## Test vector format
+
+Test vectors are numbered `TV <chapter>.<n>`. Each states its kind.
+
+### Dynamic test vectors
+
+A setup, then a table of timed inputs and the expected outputs. Times are in
+milliseconds from the first event. `—` means no output.
+
+> **TV 4.1 — Tap-hold key tapped quickly** *(dynamic)*
+>
+> Setup (illustrative syntax):
+> `key K0 = tap_or_hold(tap: Bspc, hold: LShift, term: 200ms)`
+>
+> | t (ms) | input      | expected output |
+> |-------:|------------|-----------------|
+> | 0      | press K0   | —               |
+> | 120    | release K0 | tap `Bspc`      |
+>
+> Follows from: Rule 4.3.
+
+### Static test vectors
+
+A program and the verdict the compiler must reach: **error**, **warning**,
+or **accepted**, with the reason.
+
+> **TV 6.1 — Same key declared twice in one layer** *(static)*
+>
+> ```
+> layer Base {
+>   K0 -> A
+>   K0 -> B
+> }
+> ```
+>
+> Expected: **error** — `K0` has two conflicting declarations in `Base`.
+>
+> Follows from: Rule 6.x.
+
+Every chapter includes both vectors showing that **intended behaviour
+works** and vectors showing that **wrong programs are rejected**.
+
+## MVP marking
+
+Rules, examples and test vectors that belong to the MVP subset carry a tag
+after their title:
+
+- `[MVP core]` — required for the MVP.
+- `[MVP stretch]` — in the MVP if possible (layers, tap-hold).
+- No tag — full language, not the MVP.
+
+## Self-review checklist
+
+Before a chapter goes to review, check:
+
+- [ ] Nothing in the chapter deviates from the design principles in ch. 1
+      (or a revision of ch. 1 is proposed alongside).
+- [ ] Every rule has a plain-English reading.
+- [ ] Every rule is exercised by at least one test vector.
+- [ ] Every test vector follows from the rules (its "Follows from" line is
+      correct).
+- [ ] Both kinds of vectors exist: intended behaviour works, wrong programs
+      are rejected.
+- [ ] Every term used is defined in this chapter or in an approved chapter.
+- [ ] Boundary cases are covered: events with the same timestamp, events
+      exactly at a timeout, no input at all.
+- [ ] Relevant pain points of existing firmware are covered by examples or
+      vectors, without naming any framework.
+- [ ] MVP tags are present where they apply.
+- [ ] No product names for the MVP hardware.
+- [ ] Syntax is labelled illustrative (until ch. 10 is approved).
