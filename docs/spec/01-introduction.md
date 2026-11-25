@@ -201,17 +201,21 @@ with an ever-growing set of switches.
 fails this principle even if it is built on the general composition rules
 (Principle 1.6); ch. 8 provides composable policies instead.
 
-### Principle 1.13: Small core, ergonomic surface
+### Principle 1.13: Minimal, and ergonomic through the right abstractions
 
-The core of the language has few concepts, and they are orthogonal.
-Convenience — shorthand, declarative forms, library behaviours — is defined
-by translation into the core, not by adding new core concepts.
+The language aims to be minimal, and to be pleasant to program in despite
+that. Ergonomics comes first from choosing and formalising the right
+abstractions, so that a small set of concepts expresses keyboard behaviour
+directly. When something is awkward to write, the first response is to
+look for a better abstraction, not to add syntax. Shorthand and syntactic
+sugar are still provided where they genuinely help, defined by translation
+into the core.
 
-*Consequences:* every convenience feature in ch. 7, ch. 8 and ch. 10 states
-its translation into core constructs. A proposal that adds a core concept
-must show that the same effect cannot reasonably be achieved by
-translation. This is how Principle 1.1 (expressive) and a small, checkable
-specification are reconciled.
+*Consequences:* a proposal that adds a core concept must simplify more than
+it adds; a convenience feature (ch. 7, ch. 8, ch. 10) states its
+translation into core constructs; awkwardness discovered in ch. 8 is first
+treated as a sign that an abstraction in ch. 2–6 needs rethinking
+(Principle 1.14).
 
 ### Principle 1.14: Correct fixes over small fixes
 
@@ -256,8 +260,9 @@ All principles apply to the MVP as well as to the full language.
 - Principles 1.3 (vocabulary and abstractions), 1.13 (small core,
   ergonomic surface) and 1.14 (correct fixes over small fixes) come from
   the owner's own principles. 1.3 merges the owner's point with the earlier
-  "first-class vocabulary" principle; 1.13 resolves the owner's "simple yet
-  ergonomic" by putting ergonomics in translations to the core.
+  "first-class vocabulary" principle; 1.13 states the owner's "simple yet
+  ergonomic" as: ergonomics primarily from well-chosen, well-formalised
+  abstractions; sugar where it helps, as translation to the core.
 - The owner asked that ch. 1 have no readings, and that the target reader
   be a fluent programmer new to language design (Principle 1.11).
 - *Claude's calls:* Principles 1.3, 1.7, 1.9, 1.10 and 1.11 were promoted
