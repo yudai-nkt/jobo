@@ -129,8 +129,10 @@ AI) against this document:
   - **resolved by rule** (not a mistake; e.g. tap-hold on A plus a combo on
     A+S is usually intended, and the composition rules decide the outcome).
 
-  Lowering behaviours to finite state machines (§4.5) is what makes analyses
-  such as reachability feasible.
+  Lowering each behaviour to a state machine with finitely many control
+  states (§4.5) is what makes per-behaviour analyses such as reachability
+  feasible; whole-program analyses must stay within a stated scope
+  (ch. 1, Principle 1.12).
 
 ### Anti-goals (would make this a failure even if technically complete)
 
@@ -205,8 +207,11 @@ work, outside the spec.
 
 The meaning of a program is the timed sequence of HID reports (and other
 externally observable outputs) produced in response to a timed sequence of
-physical input events (key press/release, encoder steps). How a backend
-realises this is free.
+input events (key press/release, encoder steps). Both are observed at the
+boundary between the hardware layer and the behaviour layer; how input
+events relate to physical key movement, and how committed outputs relate
+to what reaches the host, is bounded by the layer-boundary contract
+(§4.2). How a backend realises this is free.
 
 *Claude's calls on the vocabulary:*
 
@@ -255,12 +260,14 @@ press ─┬─ release (short)                       → tap keycode
        └─ otherwise                             → hold keycode
 ```
 
-### 4.5 Surface style: sequential code with `await`, lowered to finite state machines
+### 4.5 Surface style: sequential code with `await`, lowered to state machines
 
 Users write behaviours as sequential code that awaits events and timeouts;
 waiting, emitting, and buffering are effects visible in types. The language is
 restricted (e.g. no unbounded recursion, bounded buffering) so that every
-behaviour lowers to a finite state machine. The spec defines the meaning of
+behaviour lowers to a state machine with finitely many control states and
+data (timer deadlines, counters) of compile-time size (ch. 1,
+Principle 1.11). The spec defines the meaning of
 the sequential surface in terms of that state-machine semantics. (Analogy: Rust
 `async fn` lowered to state machines.) Small-step operational semantics
 (execution as a sequence of state transitions) is the first candidate for
@@ -300,7 +307,9 @@ Jobo is a small core, not a general-purpose language and not a closed DSL:
   are taken apart; exhaustiveness checking makes "an event case was
   forgotten" a static error.
 - **Out (owner agreed):** generics; closures (functions capturing variables
-  from their surroundings); unbounded loops; unbounded recursion.
+  from their surroundings); unbounded loops; unbounded recursion. A loop
+  whose every pass waits for an event or a timer (e.g. auto-repeat until
+  release) is not unbounded in this sense (ch. 1, Principle 1.11).
 - All configuration a policy needs is passed as explicit arguments, e.g.
   `key(0) = tap_or_hold(tap: Bspc, hold: LShift, term: 200ms)`. Because
   keymaps are fixed at compile time, every behaviour value and its arguments
@@ -355,7 +364,8 @@ domain, and types exist to rule out wrong behaviour (owner's decision).
 4. Behaviour semantics (dynamic semantics): processes, `await`, pending vs
    committed, the single composition mechanism (delivery, buffering, commit,
    cancellation among concurrent behaviours), time boundaries, lowering to
-   finite state machines and the restrictions that guarantee it. Starts with a
+   state machines with finitely many control states and the restrictions
+   that guarantee it. Starts with a
    gentle primer on reading small-step rules. Effects are used informally
    here and pinned down in ch. 5.
 5. Effects: catalogue (emit, wait/await, buffer, repeat, layer changes, …) and
@@ -471,9 +481,10 @@ them:
     …) is the implementation's; with no generics, local or bidirectional
     inference is likely enough. The owner wants room to add generics later,
     so the type system should not preclude extending to HM-style inference.
-  - *Memory management:* the spec fixes value semantics and a memory
-    bound known at compile time (ch. 1, Principle 1.11); a correct program
-    never runs out of memory. How memory is managed within that bound
+  - *Memory management:* the spec fixes a memory bound known at compile
+    time (ch. 1, Principle 1.11); no program the compiler accepts runs out
+    of memory. Value semantics (§4.6) is the starting point, not yet
+    settled. How memory is managed within that bound
     (static allocation, shared pools, reference counting such as
     Perceus, …) is the implementation's. Whether aliasing or mutation is
     visible is a spec decision. The owner wants to weigh the pros and
