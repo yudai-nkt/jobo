@@ -201,7 +201,7 @@ with an ever-growing set of switches.
 fails this principle even if it is built on the general composition rules
 (Principle 1.6); ch. 8 provides composable policies instead.
 
-### Principle 1.13: Minimal, and ergonomic through the right abstractions
+### Principle 1.13: Minimal, yet ergonomic through the right abstractions
 
 The language aims to be minimal, and to be pleasant to program in despite
 that. Ergonomics comes first from choosing and formalising the right
@@ -257,8 +257,8 @@ All principles apply to the MVP as well as to the full language.
   agreed anti-goal against pairwise feature rules and the single
   composition mechanism (§2, §4.4). Principle 1.12 comes from the agreed
   anti-goal against a flag zoo and user-writable policies (§2, §4.4).
-- Principles 1.3 (vocabulary and abstractions), 1.13 (small core,
-  ergonomic surface) and 1.14 (correct fixes over small fixes) come from
+- Principles 1.3 (vocabulary and abstractions), 1.13 (minimal, yet
+  ergonomic through the right abstractions) and 1.14 (correct fixes over small fixes) come from
   the owner's own principles. 1.3 merges the owner's point with the earlier
   "first-class vocabulary" principle; 1.13 states the owner's "simple yet
   ergonomic" as: ergonomics primarily from well-chosen, well-formalised
