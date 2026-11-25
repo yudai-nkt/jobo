@@ -471,11 +471,17 @@ them:
     …) is the implementation's; with no generics, local or bidirectional
     inference is likely enough. The owner wants room to add generics later,
     so the type system should not preclude extending to HM-style inference.
-  - *Memory management:* the spec fixes value semantics and static memory
-    (no dynamic allocation, §4.6). Whether aliasing or mutation is visible
-    is a spec decision; given those, ownership or reference counting
-    (e.g. Perceus) may be unnecessary altogether. The owner wants to weigh
-    the pros and cons of copy semantics carefully when ch. 6 is drafted.
+  - *Memory management:* the spec fixes value semantics and a memory
+    bound known at compile time (ch. 1, Principle 1.9); a correct program
+    never runs out of memory. How memory is managed within that bound
+    (static allocation, shared pools, reference counting such as
+    Perceus, …) is the implementation's. Whether aliasing or mutation is
+    visible is a spec decision. The owner wants to weigh the pros and
+    cons of copy semantics carefully when ch. 6 is drafted, and wants to
+    keep open the option of relaxing the compile-time bound in favour of
+    a microcontroller-friendly garbage collector or reference counting;
+    that would require defining running out of memory as an observable
+    run-time effect.
   - *Effects:* whether users can write effect handlers (algebraic effects
     with handlers) or only annotate effects is a language feature, decided in
     ch. 5. Handlers would also let tests replace time and output (see

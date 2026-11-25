@@ -162,11 +162,14 @@ can only be checked by such an exhaustive search is not promised.
 
 ### Principle 1.9: Bounded resources
 
-Every Jobo program has a memory
-footprint known at compile time, and a bounded amount of work for each
-input event or timer expiry. There is no dynamic memory allocation, no
-unbounded recursion, and no loop without a bound on the work it does
-between events. Every behaviour can be compiled to a state machine with
+Every Jobo program has a bound on the memory it can use, known at
+compile time, and a bounded amount of work for each input event or timer
+expiry; a correct program never runs out of memory. How memory is laid
+out and reclaimed within that bound (static allocation, a pool shared by
+behaviours that are never active together, reference counting, …) is
+left to the implementation (Principle 1.10). There is no unbounded
+recursion, and no loop without a bound on the work it does between
+events. Every behaviour can be compiled to a state machine with
 finitely many control states, whose data (timer deadlines, counters and
 the like) has a size known at compile time. Buffers of held-back events
 have a capacity known at compile time, and what happens when one is full
@@ -304,14 +307,29 @@ All principles apply to the MVP as well as to the full language.
   - Principle 1.8 requires analyses to stay tractable (per behaviour or
     on a stated scope), since bounded memory does not prevent the
     whole-program state space from exploding.
+- Principle 1.9 states a property (a compile-time memory bound, no
+  running out of memory), not a mechanism: it no longer forbids dynamic
+  allocation as such, so an implementation may manage memory within the
+  bound however it likes. Relaxing the bound itself, for a
+  microcontroller-friendly garbage collector or reference counting, is
+  recorded as an open question (owner agreed).
 - *Claude's call:* Principle 1.2 names no framework, in line with the rule
   that the specification does not name existing frameworks' pitfalls.
 
 ## Open questions left
 
-None for the principles. Generics are left out for now by decision
-(design doc §4.6), not because of any principle; the owner wants room to
-add them later, and doing so would not conflict with Principle 1.9.
+- Generics are left out for now by decision (design doc §4.6), not
+  because of any principle; the owner wants room to add them later, and
+  doing so would not conflict with Principle 1.9.
+- Whether Principle 1.9 should one day be relaxed so that the memory
+  bound need not be known at compile time — allowing data whose size is
+  decided at run time, managed by a garbage collector or reference
+  counting suited to microcontrollers — is left open; the owner wants
+  this option kept. Relaxing it would make running out of memory
+  something that can happen at run time, so the specification would have
+  to define what is then observable (as an effect, in line with the
+  design doc's position on run-time errors), and Principle 1.9 would be
+  revised accordingly.
 
 ## Notation guide (completed last)
 
