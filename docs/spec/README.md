@@ -8,8 +8,13 @@ for its intent, scope and decisions.
 ## Chapters
 
 Chapters are numbered in reading order. They are drafted in a different
-order (2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10 → 1); the status table
-below tracks progress.
+order: ch. 1's purpose and design principles first, then
+2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10, and finally ch. 1's notation and
+reading guides. The status table below tracks progress.
+
+The design principles in ch. 1 are the yardstick for every other chapter.
+A chapter that needs a principle changed does not deviate silently: the
+change is made as a revision of ch. 1 and approved by the owner.
 
 | # | File | Topic | Status | PR |
 |--:|------|-------|--------|----|
@@ -116,6 +121,8 @@ after their title:
 
 Before a chapter goes to review, check:
 
+- [ ] Nothing in the chapter deviates from the design principles in ch. 1
+      (or a revision of ch. 1 is proposed alongside).
 - [ ] Every rule has a plain-English reading.
 - [ ] Every rule is exercised by at least one test vector.
 - [ ] Every test vector follows from the rules (its "Follows from" line is

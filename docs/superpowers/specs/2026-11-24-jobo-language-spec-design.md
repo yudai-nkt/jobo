@@ -383,7 +383,7 @@ chapters is illustrative.
 
 Chapters are drafted one at a time, each preceded by a discussion with the
 owner of the open questions it touches (§8). The owner approves each chapter.
-Suggested order: 2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10 → 1.
+Suggested order: 1 (principles) → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10 → 1 (notation and reading guides).
 
 Three principles drive the order: **write what is referred to before what
 refers to it**, **settle meaning before spelling**, and **settle what the
@@ -391,6 +391,7 @@ program does before what the type system rules out**.
 
 | Step | Chapter | Why here |
 |---|---|---|
+| 0 | 1 Introduction: purpose and design principles | Fixed first so every later chapter can be checked against them (owner's request). Changing a principle later is an explicit, owner-approved revision of ch. 1, never a silent deviation. |
 | 1 | 2 Domain model | The vocabulary (keys, events, time, keycodes, layers) used by every other chapter. Involves no syntax, so it is the easiest for the owner (strong in keyboards, new to language implementation) to discuss. Deciding what a keycode is (e.g. is `+` a key of its own, or Shift with `=`?) shapes the type design in ch. 6. |
 | 2 | 3 Hardware layer | Pure data, the simplest part, expressible with ch. 2's vocabulary alone. A low-stakes place to try out the format of rules and test vectors. Also fixes the layer-boundary contract (timestamp precision, latency) that ch. 4 relies on, and contains much of the MVP core. |
 | 3 | 4 Behaviour semantics | The heart of the language and what represents the domain. Discussed through concrete timelines and test vectors ("press, another key 150 ms later, release — what is sent?"), which is keyboard territory where the owner is strong. Effects are used informally. |
@@ -401,7 +402,7 @@ program does before what the type system rules out**.
 | 8 | 11 MVP summary | Selects the MVP subset once the semantic chapters (3–8) exist. Placed before 9 and 10 so those can prioritise what the MVP needs. This placement is the least strongly motivated; putting it after ch. 10 would also work. |
 | 9 | 9 Program structure and modules | How programs are organised across files and keyboards. Can only be designed once the kinds of declarations are known (hardware, behaviours, keymaps, libraries). Not part of the semantic core, so it can wait. |
 | 10 | 10 Concrete syntax | Spelling is decided after every construct exists (see §4.5). |
-| 11 | 1 Introduction | Written last as the summary. |
+| 11 | 1 Introduction: notation and reading guides | Completed last, once every notation used in the spec is known. |
 
 The order is the order of **first drafts**, not a one-way pipeline. Going
 back and forth is expected, especially among ch. 4–6 (semantics, effects,
