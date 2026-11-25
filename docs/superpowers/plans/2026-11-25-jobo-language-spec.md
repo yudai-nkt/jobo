@@ -24,7 +24,7 @@
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; PR bodies end with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 - Do not use `grep`/`rg` without the owner's permission (owner's CLAUDE.md).
 - Committed documents never name an existing framework's pitfalls (QMK, ZMK, RMK, …); pain points are described generically. Naming them in discussion with the owner is fine.
-- Jobo removes keycode/layer width limits altogether (any keycode as tap or hold, any layer anywhere); vectors show the intended behaviour working, not only the bad form being rejected.
+- Both kinds of vectors are essential in every chapter: **intended behaviour works** (e.g. keycode/layer width limits do not exist: any keycode as tap or hold, any layer anywhere) **and wrong programs are rejected** with a static error. Neither replaces the other.
 
 ## Chapter Procedure (every chapter task follows it)
 
@@ -135,7 +135,7 @@
 - Consumes: ch. 2 terms, ch. 4 behaviours, ch. 5 effect notation.
 - Produces: primitive types, functions, enums, records, pattern matching with exhaustiveness, behaviours as values, compile-time evaluation, name resolution; the static-analysis catalogue with each finding classed error / warning / resolved by rule.
 
-- [ ] **Step 1: Discuss** §8 "Types and static analysis", "Runtime errors" and "Language vs implementation boundary" (type inference, memory): type-system form, where annotations are required; value semantics and whether aliasing/mutation is visible; which conflict/timing/reachability properties are errors vs warnings; whether runtime failures exist and, if so, as which effect.
+- [ ] **Step 1: Discuss** §8 "Types and static analysis", "Runtime errors" and "Language vs implementation boundary" (type inference, memory): type-system form, where annotations are required (keep the design extensible to HM-style inference in case generics are added later); value semantics — first walk the owner through the pros and cons of copying values in detail (owner's explicit request), then decide whether aliasing/mutation is visible; which conflict/timing/reachability properties are errors vs warnings; whether runtime failures exist and, if so, as which effect.
 - [ ] **Step 2: Write test vectors first**, static, at least: any keycode accepted as tap or hold and any layer accepted anywhere (no width limits); non-exhaustive match on awaited events → error; closure capture → error; unbounded loop/recursion → error; unreachable branch → warning; tap-hold on A + combo on A+S → accepted (resolved by rule); conflicting declarations on the same key in the same layer → error.
 - [ ] **Step 3: Draft** typing rules with readings and the analysis catalogue.
 - [ ] **Steps 4–8:** Chapter Procedure 5–9.

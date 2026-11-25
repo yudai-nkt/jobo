@@ -466,11 +466,13 @@ them:
   - *Type inference:* the spec defines which programs are well-typed and
     where annotations are required. The algorithm (HM-based, bidirectional,
     …) is the implementation's; with no generics, local or bidirectional
-    inference is likely enough.
+    inference is likely enough. The owner wants room to add generics later,
+    so the type system should not preclude extending to HM-style inference.
   - *Memory management:* the spec fixes value semantics and static memory
     (no dynamic allocation, §4.6). Whether aliasing or mutation is visible
     is a spec decision; given those, ownership or reference counting
-    (e.g. Perceus) may be unnecessary altogether.
+    (e.g. Perceus) may be unnecessary altogether. The owner wants to weigh
+    the pros and cons of copy semantics carefully when ch. 6 is drafted.
   - *Effects:* whether users can write effect handlers (algebraic effects
     with handlers) or only annotate effects is a language feature, decided in
     ch. 5. Handlers would also let tests replace time and output (see
