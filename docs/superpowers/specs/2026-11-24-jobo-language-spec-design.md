@@ -10,7 +10,7 @@ yet.
 
 ## 1. Intent and why
 
-Jobo is a statically typed programming language specialised for building
+Jobo is a statically typed programming language specialized for building
 keyboard firmware. The owner wants it because:
 
 - They are drawn to languages that bake a domain's concepts into the language
@@ -34,7 +34,7 @@ keyboard firmware. The owner wants it because:
     held alone, while other keys resolve to their hold action.
   - **Key Overrides are yet another separate mechanism.** (e.g. Shift +
     Backspace → Delete.) The owner wants them handled uniformly with tap-hold
-    and the other behaviours. The concrete abstraction is not drawn yet.
+    and the other behaviors. The concrete abstraction is not drawn yet.
   - **Generated-header black magic.** `QMK_KEYBOARD_H` is generated per
     keyboard, so tooling (LSP) cannot work across multiple keyboards.
   - **This list is not exhaustive.** More pain points may be added at any
@@ -45,7 +45,7 @@ keyboard firmware. The owner wants it because:
 - The owner is new to language implementation (but knows keyboard firmware
   frameworks somewhat) and develops with coding agents.
 
-The specification is therefore also a learning artefact for the owner. Its
+The specification is therefore also a learning artifact for the owner. Its
 target reader is a fluent programmer (the owner is comfortable with
 programming) who has not designed or implemented a programming language:
 programming knowledge is assumed, programming-language theory is not.
@@ -105,18 +105,18 @@ programming knowledge is assumed, programming-language theory is not.
 Adopted after reviewing the owner's earlier design notes (made with another
 AI) against this document:
 
-- **Expressiveness and static analysability together.** Users can write the
-  behaviour they want naturally, *and* that behaviour can be checked
+- **Expressiveness and static analyzability together.** Users can write the
+  behavior they want naturally, *and* that behavior can be checked
   statically — not only type consistency but also event conflicts and timing
   consistency. These are pursued together, not traded off.
 - **Not a configuration language for QMK or ZMK.** Concepts and limitations
-  of existing firmware are not carried into the spec; keyboard behaviour is
-  modelled as an independent system of concepts. (Existing firmware is still
+  of existing firmware are not carried into the spec; keyboard behavior is
+  modeled as an independent system of concepts. (Existing firmware is still
   used as a source of use cases and pain points.)
 - **Declarative by default.** Everyday programs declare what keys do (e.g.
   a keymap, or selecting a standard-library policy); procedural detail is
-  needed only for custom behaviour. Declarations get their meaning by
-  desugaring to behaviours (§4.5), so there is one semantics, not a separate
+  needed only for custom behavior. Declarations get their meaning by
+  desugaring to behaviors (§4.5), so there is one semantics, not a separate
   one for declarations.
 - **Predictable (deterministic) semantics.** The same timed input sequence
   always yields the same timed output. Event order, time boundaries, state
@@ -125,12 +125,12 @@ AI) against this document:
   distinct; dependent types are not a prerequisite. The spec states which
   properties are checked and classifies each finding as
   - an **error** (the program has no meaning),
-  - a **warning** (e.g. unreachable behaviour), or
+  - a **warning** (e.g. unreachable behavior), or
   - **resolved by rule** (not a mistake; e.g. tap-hold on A plus a combo on
     A+S is usually intended, and the composition rules decide the outcome).
 
-  Lowering each behaviour to a state machine with finitely many control
-  states (§4.5) is what makes per-behaviour analyses such as reachability
+  Lowering each behavior to a state machine with finitely many control
+  states (§4.5) is what makes per-behavior analyses such as reachability
   feasible; whole-program analyses must stay within a stated scope
   (ch. 1, Principle 1.12).
 
@@ -140,9 +140,9 @@ AI) against this document:
   flag for each use case.
 - Defining features (Mod-Tap, Combo, Tap Dance, One-shot, …) individually
   with pairwise composition rules between them. That needs on the order of N²
-  rules. Composition is defined **once**, in the behaviour semantics (§4.4).
+  rules. Composition is defined **once**, in the behavior semantics (§4.4).
 - Semantics that cannot guarantee bounded memory on an MCU.
-- A spec that depends on the build artefact format (native binary vs WASM on
+- A spec that depends on the build artifact format (native binary vs WASM on
   WAMR vs other).
 - A spec the owner cannot follow.
 
@@ -152,9 +152,10 @@ AI) against this document:
 - Builds on existing low-level foundations (e.g. Rust's Embassy/RMK are
   candidates); Jobo does not re-implement them. Which foundation is chosen is
   an implementation question and must not leak into the spec.
-- Build artefact format is an **open question** (single native binary, WASM
-  on WAMR, or something else). The spec defines only observable behaviour.
-- Documentation committed to the repo is written in English.
+- Build artifact format is an **open question** (single native binary, WASM
+  on WAMR, or something else). The spec defines only observable behavior.
+- Documentation committed to the repo is written in English, with
+  American spelling (owner, in the review of ch. 2).
 
 ## 4. Decisions made with the owner
 
@@ -167,11 +168,11 @@ A Jobo program has two layers with different natures:
    encoders, split halves. The compiler *checks* it and *hands the values to*
    the existing runtime's implementation. `scanner` is a type of declared
    value, not something users program.
-2. **Behaviour layer: the only part with program semantics.** Keymaps, layers,
+2. **Behavior layer: the only part with program semantics.** Keymaps, layers,
    tap-hold, combos, macros. Types, effects, and time live here.
 
 The compiler is responsible for: checking the hardware layer, defining and
-checking the behaviour layer, checking consistency between them (e.g. keymap
+checking the behavior layer, checking consistency between them (e.g. keymap
 arity matches layout), and generating firmware. It is not responsible for scan
 algorithms, HID stacks, or drivers.
 
@@ -181,8 +182,8 @@ owner):
 | Feature | Placement |
 |---|---|
 | Debounce | Hardware-layer parameter |
-| Rotary encoder | Declared in hardware layer; rotation arrives as events in the behaviour layer |
-| Split-keyboard link | Declared in hardware layer; behaviour layer sees one keyboard |
+| Rotary encoder | Declared in hardware layer; rotation arrives as events in the behavior layer |
+| Split-keyboard link | Declared in hardware layer; behavior layer sees one keyboard |
 | RGB / OLED | Out of scope initially |
 
 ### 4.2 Scan methods
@@ -196,7 +197,7 @@ count bound by pin count, diode requirements, no pin used twice, pins exist on
 the MCU).
 
 Low-power scanning may pause or thin out scanning. Therefore the spec must
-state a **layer-boundary contract**: what the behaviour layer may assume about
+state a **layer-boundary contract**: what the behavior layer may assume about
 event timestamps (precision) and delivery latency. Tap-hold timing semantics
 depend on this.
 
@@ -208,10 +209,10 @@ work, outside the spec.
 The meaning of a program is the timed sequence of HID reports (and other
 externally observable outputs) produced in response to a timed sequence of
 input events (key press/release, encoder steps). Both are observed at the
-boundary between the hardware layer and the behaviour layer; how input
+boundary between the hardware layer and the behavior layer; how input
 events relate to physical key movement, and how committed outputs relate
 to what reaches the host, is bounded by the layer-boundary contract
-(§4.2). How a backend realises this is free.
+(§4.2). How a backend realizes this is free.
 
 *Claude's calls on the vocabulary:*
 
@@ -219,9 +220,9 @@ to what reaches the host, is bounded by the layer-boundary contract
   pointer reports are in the full vision but not the MVP.
 - 6KRO vs NKRO is a backend choice, not a language concern.
 - Host-to-device inputs (Caps Lock/LED state, USB suspend/resume, later BLE
-  connection changes) are modelled as input events too.
+  connection changes) are modeled as input events too.
 
-### 4.4 Behaviour model: a key's behaviour is a process, not a value
+### 4.4 Behavior model: a key's behavior is a process, not a value
 
 Established from the owner's Backspace example:
 
@@ -240,15 +241,15 @@ Established from the owner's Backspace example:
   - *pending*: undecided; other events may be buffered and interpreted after
     resolution (as existing firmware does internally);
   - *committed*: output already sent. HID output cannot be retracted. "Changing
-    a decision" means changing future behaviour only.
-- **One composition mechanism.** When several behaviours are pending at once
+    a decision" means changing future behavior only.
+- **One composition mechanism.** When several behaviors are pending at once
   (tap-hold on A, a combo on A+S, …), a single set of rules decides how events
-  are delivered, buffered, committed and cancelled. Priority, commit timing,
+  are delivered, buffered, committed and canceled. Priority, commit timing,
   buffering, cancellation conditions and simultaneously satisfied conditions
   are all answered there, not per feature. Features are standard-library
-  behaviours on top of it.
+  behaviors on top of it.
 
-Reference behaviour for the Backspace key (hold = Shift):
+Reference behavior for the Backspace key (hold = Shift):
 
 ```
 press ─┬─ release (short)                       → tap Backspace once
@@ -262,10 +263,10 @@ press ─┬─ release (short)                       → tap keycode
 
 ### 4.5 Surface style: sequential code with `await`, lowered to state machines
 
-Users write behaviours as sequential code that awaits events and timeouts;
+Users write behaviors as sequential code that awaits events and timeouts;
 waiting, emitting, and buffering are effects visible in types. The language is
 restricted (e.g. no unbounded recursion, bounded buffering) so that every
-behaviour lowers to a state machine with finitely many control states and
+behavior lowers to a state machine with finitely many control states and
 data (timer deadlines, counters) of compile-time size (ch. 1,
 Principle 1.11). The spec defines the meaning of
 the sequential surface in terms of that state-machine semantics. (Analogy: Rust
@@ -274,7 +275,7 @@ the sequential surface in terms of that state-machine semantics. (Analogy: Rust
 writing this down, as it fits the state-machine foundation.
 
 Declarative forms (e.g. `layer Base { A -> B }`) are shorthand that desugar to
-behaviours. Event-handler / callback style (e.g. `on hold(A, 200ms) { … }`) is
+behaviors. Event-handler / callback style (e.g. `on hold(A, 200ms) { … }`) is
 **not** adopted: it splits one timeline across several handlers, the same
 weakness as approach A.
 
@@ -300,10 +301,10 @@ behavior bspc_shift(k) {
 Jobo is a small core, not a general-purpose language and not a closed DSL:
 
 - **In:** user-defined functions with parameters; enums and records;
-  behaviours as values (so policies can take tap/hold keycodes, timeouts, or
-  other behaviours as arguments); **pattern matching with exhaustiveness
+  behaviors as values (so policies can take tap/hold keycodes, timeouts, or
+  other behaviors as arguments); **pattern matching with exhaustiveness
   checking** (owner proposed, Claude agreed). Pattern matching is how a
-  behaviour branches on which awaited event arrived and how enums and records
+  behavior branches on which awaited event arrived and how enums and records
   are taken apart; exhaustiveness checking makes "an event case was
   forgotten" a static error.
 - **Out (owner agreed):** generics; closures (functions capturing variables
@@ -312,7 +313,7 @@ Jobo is a small core, not a general-purpose language and not a closed DSL:
   release) is not unbounded in this sense (ch. 1, Principle 1.11).
 - All configuration a policy needs is passed as explicit arguments, e.g.
   `key(0) = tap_or_hold(tap: Bspc, hold: LShift, term: 200ms)`. Because
-  keymaps are fixed at compile time, every behaviour value and its arguments
+  keymaps are fixed at compile time, every behavior value and its arguments
   are known at compile time, so no dynamic allocation is needed. This
   supports the bounded-memory guarantee.
 
@@ -323,22 +324,23 @@ jump, reset, later BLE profile switching) are defined as built-in vocabulary
 with declared effects. Whether an escape hatch is ever needed stays open
 (§8).
 
-### 4.8 Rigour of the specification — Claude's call
+### 4.8 Rigor of the specification — Claude's call
 
-Each chapter has prose rules with plain-English readings, examples, negative
+Each chapter has prose rules, each with its consequences and, where the
+target reader needs one, a plain-English reading; examples, negative
 examples, and **conformance test vectors**: tables of timed input events and
 the expected timed outputs (or the expected static error). These double as
 future compiler tests. No proof assistant or model checker.
 
-## 5. Approaches considered for the behaviour model
+## 5. Approaches considered for the behavior model
 
 | Approach | Trade-off | Outcome |
 |---|---|---|
-| A. Declared state machines | Easiest to check statically (exhaustiveness, bounded memory) and to formalise; but sequential logic is fragmented across states, and states multiply when combined with layers/combos | Kept as the **semantic foundation** |
-| B. Sequential coroutines with effects (`await`) | Reads like the timeline; matches the effect-system and async-runtime goals; but requires precise rules for how events are delivered to multiple concurrently waiting behaviours | **Chosen by the owner** as the surface |
+| A. Declared state machines | Easiest to check statically (exhaustiveness, bounded memory) and to formalize; but sequential logic is fragmented across states, and states multiply when combined with layers/combos | Kept as the **semantic foundation** |
+| B. Sequential coroutines with effects (`await`) | Reads like the timeline; matches the effect-system and async-runtime goals; but requires precise rules for how events are delivered to multiple concurrently waiting behaviors | **Chosen by the owner** as the surface |
 | C. Stream / FRP combinators | Declarative and compositional; but pending vs committed is awkward to express and bounded memory is hard to guarantee | Rejected |
-| D. Event handlers / callbacks (`on hold(A, 200ms) { … }`) | Familiar and terse; but fragments one timeline across handlers like A, without A's analysability | Rejected (raised in the owner's earlier notes) |
-| E. Individual features with pairwise composition rules | Each feature is simple to state alone; but rules grow ~N² and recreate the flag zoo | Rejected in favour of one composition mechanism |
+| D. Event handlers / callbacks (`on hold(A, 200ms) { … }`) | Familiar and terse; but fragments one timeline across handlers like A, without A's analyzability | Rejected (raised in the owner's earlier notes) |
+| E. Individual features with pairwise composition rules | Each feature is simple to state alone; but rules grow ~N² and recreate the flag zoo | Rejected in favor of one composition mechanism |
 
 ## 6. Proposed structure of the specification (Claude's call)
 
@@ -351,31 +353,34 @@ without naming any framework. Chapters mark which parts are in the MVP
 subset.
 
 Chapters are numbered in reading order; dynamic semantics comes before
-static semantics (types), because the behaviour is what represents the
-domain, and types exist to rule out wrong behaviour (owner's decision).
+static semantics (types), because the behavior is what represents the
+domain, and types exist to rule out wrong behavior (owner's decision).
 
 1. Introduction, design principles, notation guide (how to read the rules)
 2. Domain model: the vocabulary before any syntax — physical keys vs
-   keycodes (input positions are never identified with output codes), events
-   ("what happened") vs actions ("what to do"), time/durations, state, layers,
-   reports
+   output items and key intents (input positions are never identified
+   with output codes), events, claims and derived reports, time/durations,
+   declared shared state (layers are built on it, not core), keymaps,
+   activations. There is no core notion of "action": what a key does is a
+   behavior.
 3. Hardware layer: declarations, scan methods and their validity rules,
    encoders, split, the layer-boundary contract (§4.2)
-4. Behaviour semantics (dynamic semantics): processes, `await`, pending vs
+4. Behavior semantics (dynamic semantics): processes, `await`, pending vs
    committed, the single composition mechanism (delivery, buffering, commit,
-   cancellation among concurrent behaviours), time boundaries, lowering to
+   cancellation among concurrent behaviors), time boundaries, lowering to
    state machines with finitely many control states and the restrictions
    that guarantee it. Starts with a
    gentle primer on reading small-step rules. Effects are used informally
    here and pinned down in ch. 5.
-5. Effects: catalogue (emit, wait/await, buffer, repeat, layer changes, …) and
+5. Effects: catalog (emit, wait/await, buffer, repeat, layer changes, …) and
    how they appear in types (e.g. a notation like `~tx -> unit` from the
    owner's notes is one direction)
-6. Types, core language and static analysis: primitive types (`keycode`,
-   `duration`, `event`, `layer`, `scanner`, `int`, `bool`, …), keycodes and
-   layers that keep their full identity everywhere (no width limits),
+6. Types, core language and static analysis: primitive types (output
+   items and key intents, `duration`, `event`, `scanner`, `int`, `bool`, …),
+   output items and state values that keep their full identity everywhere
+   (no width limits),
    functions, enums,
-   records, pattern matching, behaviours as values, name resolution,
+   records, pattern matching, behaviors as values, name resolution,
    compile-time evaluation (§4.6); plus static checks beyond types (conflicts,
    timing consistency, reachability) and their error / warning /
    resolved-by-rule classification
@@ -406,13 +411,13 @@ program does before what the type system rules out**.
 | 0 | 1 Introduction: purpose and design principles | Fixed first so every later chapter can be checked against them (owner's request). Changing a principle later is an explicit, owner-approved revision of ch. 1, never a silent deviation. |
 | 1 | 2 Domain model | The vocabulary (keys, events, time, keycodes, layers) used by every other chapter. Involves no syntax, so it is the easiest for the owner (strong in keyboards, new to language implementation) to discuss. Deciding what a keycode is (e.g. is `+` a key of its own, or Shift with `=`?) shapes the type design in ch. 6. |
 | 2 | 3 Hardware layer | Pure data, the simplest part, expressible with ch. 2's vocabulary alone. A low-stakes place to try out the format of rules and test vectors. Also fixes the layer-boundary contract (timestamp precision, latency) that ch. 4 relies on, and contains much of the MVP core. |
-| 3 | 4 Behaviour semantics | The heart of the language and what represents the domain. Discussed through concrete timelines and test vectors ("press, another key 150 ms later, release — what is sent?"), which is keyboard territory where the owner is strong. Effects are used informally. |
-| 4 | 5 Effects | Pins down the catalogue of what behaviours did in ch. 4 (emit, wait, buffer, …) and how it shows in types. |
+| 3 | 4 Behavior semantics | The heart of the language and what represents the domain. Discussed through concrete timelines and test vectors ("press, another key 150 ms later, release — what is sent?"), which is keyboard territory where the owner is strong. Effects are used informally. |
+| 4 | 5 Effects | Pins down the catalog of what behaviors did in ch. 4 (emit, wait, buffer, …) and how it shows in types. |
 | 5 | 6 Types, core language, static analysis | The most programming-language-heavy chapter; easier once it is clear what the types must protect. Classifies static findings into error / warning / resolved by rule. |
-| 6 | 7 Keymaps and layers | A keymap assigns behaviours to physical positions, and layer changes interact with pending behaviours, so it sits on top of ch. 4–6. |
+| 6 | 7 Keymaps and layers | A keymap assigns behaviors to physical positions, and layer changes interact with pending behaviors, so it sits on top of ch. 4–6. |
 | 7 | 8 Standard library | Writes Permissive Hold, Key Override, Combo, Tap Dance, One-shot, Leader, Auto Shift equivalents in Jobo itself. Doubles as the **expressiveness check of ch. 4–7**: anything that cannot be written sends us back to fix earlier chapters. |
-| 8 | 11 MVP summary | Selects the MVP subset once the semantic chapters (3–8) exist. Placed before 9 and 10 so those can prioritise what the MVP needs. This placement is the least strongly motivated; putting it after ch. 10 would also work. |
-| 9 | 9 Program structure and modules | How programs are organised across files and keyboards. Can only be designed once the kinds of declarations are known (hardware, behaviours, keymaps, libraries). Not part of the semantic core, so it can wait. |
+| 8 | 11 MVP summary | Selects the MVP subset once the semantic chapters (3–8) exist. Placed before 9 and 10 so those can prioritize what the MVP needs. This placement is the least strongly motivated; putting it after ch. 10 would also work. |
+| 9 | 9 Program structure and modules | How programs are organized across files and keyboards. Can only be designed once the kinds of declarations are known (hardware, behaviors, keymaps, libraries). Not part of the semantic core, so it can wait. |
 | 10 | 10 Concrete syntax | Spelling is decided after every construct exists (see §4.5). |
 | 11 | 1 Introduction: notation and reading guides | Completed last, once every notation used in the spec is known. |
 
@@ -429,40 +434,40 @@ chapter is precise when drafted (§4.8).
 Questions whose answer changes the spec, grouped by the chapter that settles
 them:
 
-- **Domain model (ch. 2):** what exactly a "keycode" is. On a US layout `+`
-  is really Shift+`=` at the HID level; whether shifted characters are distinct values, a
-  combination type, or something else determines keycode typing. Also: the
-  structure and scope of state (held keys, active layers, one-shot state) and
-  how layers relate to state; how actions relate to effects; units,
-  precision and comparison rules of durations.
+- ~~**Domain model (ch. 2):** what exactly a "keycode" is; the structure
+  and scope of state and how layers relate to it; how actions relate to
+  effects; units, precision and comparison rules of durations.~~ Settled
+  in `docs/spec/02-domain-model.md` (key intents with added and
+  suppressed modifiers; per-activation claims and derived reports; layers as declared
+  state; no core actions; microsecond semantic time with durations only).
 - **Hardware layer (ch. 3):** exact timestamp-precision / latency contract;
-  how encoder steps are modelled as events; how extra switches and simple
+  how encoder steps are modeled as events; how extra switches and simple
   LEDs in the MVP profile are treated (LEDs may need a minimal output
   vocabulary even though RGB is out of scope).
-- **Behaviour semantics (ch. 4):** event delivery order and priority when
-  several behaviours are waiting (e.g. two tap-hold keys pressed together,
+- **Behavior semantics (ch. 4):** event delivery order and priority when
+  several behaviors are waiting (e.g. two tap-hold keys pressed together,
   rolls); what happens to buffered events when a decision is made; buffer size
   bounds and what happens on overflow; ordering of events with the same
   timestamp; time-boundary cases (from the owner's notes): when timing
   starts, whether a hold is established exactly at the timeout, what a
   release exactly at the timeout means, what release after an established
   hold does (e.g. to a layer), and whether other keys affect the decision.
-- **Effects (ch. 5):** the full effect catalogue; whether user-defined effects
+- **Effects (ch. 5):** the full effect catalog; whether user-defined effects
   exist.
 - **Types and static analysis (ch. 6):** the form of the type system and the
   scope of type inference; which conflict, timing and state-transition
   properties are guaranteed statically, which are warnings, and how
   properties that depend on runtime input are treated.
 - **Layers (ch. 7):** layer model (stack vs set, momentary/toggle/default),
-  interaction of layer changes with pending behaviours.
+  interaction of layer changes with pending behaviors.
 - **Timing tuning (ch. 4–8):** how timeouts like `TAPPING_TERM` are expressed
   so they are easier to understand and tune (per key, per policy, units via
   `duration`).
 - **Combos (ch. 4, 8):** how they interact with tap-hold buffering (they are
-  in the full vision as a standard-library behaviour).
-- **Key Overrides (ch. 4, 8):** how they fit the behaviour model. Unlike
+  in the full vision as a standard-library behavior).
+- **Key Overrides (ch. 4, 8):** how they fit the behavior model. Unlike
   tap-hold they depend mainly on *which other keys/modifiers are currently
-  held* rather than on timing, so the model must let a behaviour observe
+  held* rather than on timing, so the model must let a behavior observe
   that state (and decide what happens to the overridden modifier in the
   output).
 - **Runtime errors (ch. 4–6):** a *language* question, because whether a
@@ -489,7 +494,7 @@ them:
     Perceus, …) is the implementation's. Whether aliasing or mutation is
     visible is a spec decision. The owner wants to weigh the pros and
     cons of copy semantics carefully when ch. 6 is drafted, and wants to
-    keep open the option of relaxing the compile-time bound in favour of
+    keep open the option of relaxing the compile-time bound in favor of
     a microcontroller-friendly garbage collector or reference counting;
     that would require defining running out of memory as an observable
     run-time effect.
@@ -512,8 +517,8 @@ them:
   against ambiguity, readability for the owner, and fit with parser and
   editor tooling.
 - **Modules (ch. 9):** how keyboards, keymaps and shared libraries are
-  organised.
-- **Build artefact format:** remains open; spec must stay independent of it.
+  organized.
+- **Build artifact format:** remains open; spec must stay independent of it.
 - **Escape hatch to Rust/C:** none for now (§4.7); revisit if built-in
   vocabulary proves insufficient.
 
@@ -521,6 +526,7 @@ them:
 
 - Exact formal notation (e.g. inference rules vs tables; small-step
   operational semantics is the first candidate for ch. 4), as long as each
-  rule has a plain-English reading.
+  rule has its consequences, and each rule in formal notation a
+  plain-English reading.
 - Illustrative syntax in examples before ch. 10 settles the grammar.
-- Chapter file names and internal organisation.
+- Chapter file names and internal organization.

@@ -15,7 +15,7 @@
 - All committed documents are in English; all conversation with the owner is in Japanese.
 - Location: `docs/spec/`, one file per chapter, file names `NN-kebab-name.md` (Task 1 fixes the names).
 - Every precise rule has a plain-English reading next to it.
-- Syntax before ch. 10 is illustrative and labelled as such.
+- Syntax before ch. 10 is illustrative and labeled as such.
 - The MVP is described by a hardware profile, never by a product name.
 - No compiler code, scaffolding, or dependencies.
 - Decisions from the design doc §2 and §4 are settled; reopen one only if the owner raises it.
@@ -24,7 +24,7 @@
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; PR bodies end with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 - Do not use `grep`/`rg` without the owner's permission (owner's CLAUDE.md).
 - Committed documents never name an existing framework's pitfalls (QMK, ZMK, RMK, …); pain points are described generically. Naming them in discussion with the owner is fine.
-- Both kinds of vectors are essential in every chapter: **intended behaviour works** (e.g. keycode/layer width limits do not exist: any keycode as tap or hold, any layer anywhere) **and wrong programs are rejected** with a static error. Neither replaces the other.
+- Both kinds of vectors are essential in every chapter: **intended behavior works** (e.g. keycode/layer width limits do not exist: any keycode as tap or hold, any layer anywhere) **and wrong programs are rejected** with a static error. Neither replaces the other.
 
 ## Chapter Procedure (every chapter task follows it)
 
@@ -55,7 +55,7 @@
 
 - [ ] **Step 1: Discuss** with the owner (in Japanese): show one sample test vector and one sample rule with its plain-English reading in the proposed format; ask if it is readable on GitHub.
 - [ ] **Step 2: Write `docs/spec/README.md`** containing:
-  - Chapter list with file names: `01-introduction.md`, `02-domain-model.md`, `03-hardware-layer.md`, `04-behaviour-semantics.md`, `05-effects.md`, `06-types-and-static-analysis.md`, `07-keymaps-and-layers.md`, `08-standard-library.md`, `09-program-structure.md`, `10-concrete-syntax.md`, `11-mvp-subset.md`.
+  - Chapter list with file names: `01-introduction.md`, `02-domain-model.md`, `03-hardware-layer.md`, `04-behavior-semantics.md`, `05-effects.md`, `06-types-and-static-analysis.md`, `07-keymaps-and-layers.md`, `08-standard-library.md`, `09-program-structure.md`, `10-concrete-syntax.md`, `11-mvp-subset.md`.
   - Chapter template sections: *Overview (for the reader)*, *Concepts*, *Rules*, *Examples*, *Negative examples*, *Test vectors*, *MVP*, *Decisions and Claude's calls*, *Open questions left*.
   - Rule format: a heading `### Rule <ch>.<n>: <name>`, the precise statement, then `*Reading:* <plain English>` (not a blockquote).
   - Dynamic test-vector format:
@@ -70,7 +70,7 @@
     ```
   - Static test-vector format: `**TV <ch>.<n>** — program snippet — expected: error | warning | accepted, with reason`.
   - MVP marking: `[MVP core]`, `[MVP stretch]`, unmarked = full vision.
-  - Self-review checklist: every rule has a reading; every rule is exercised by at least one test vector; every test vector follows from the rules; every term used is defined here or in an approved chapter; boundary cases covered (same timestamp, exactly at a timeout, empty input); relevant pain points are covered by examples or vectors without naming any framework; MVP marks present; no product names; syntax labelled illustrative.
+  - Self-review checklist: every rule has a reading; every rule is exercised by at least one test vector; every test vector follows from the rules; every term used is defined here or in an approved chapter; boundary cases covered (same timestamp, exactly at a timeout, empty input); relevant pain points are covered by examples or vectors without naming any framework; MVP marks present; no product names; syntax labeled illustrative.
   - Status table: chapter | status (not started / discussing / in PR / approved) | PR link.
 - [ ] **Step 3: Verify** the README renders on GitHub (push branch, open the file URL) and the sample vector table renders as a table.
 - [ ] **Step 4: Commit, push, PR** per Chapter Procedure steps 8–9 (branch `docs/spec-conventions`).
@@ -112,16 +112,16 @@
 - [ ] **Step 3: Draft** validity rules per scan method (direct pin `[MVP core]`, matrix, round-robin incl. low power, charlieplex) and the contract.
 - [ ] **Steps 4–8:** Chapter Procedure 5–9.
 
-### Task 4: Ch. 4 Behaviour semantics
+### Task 4: Ch. 4 Behavior semantics
 
-**Files:** Create `docs/spec/04-behaviour-semantics.md`; Modify `docs/spec/README.md`.
+**Files:** Create `docs/spec/04-behavior-semantics.md`; Modify `docs/spec/README.md`.
 
 **Interfaces:**
 - Consumes: ch. 2 terms; ch. 3 contract.
-- Produces: process/behaviour, `await`, pending, committed, buffer, the single composition mechanism (delivery order, buffering, commit, cancellation), time-boundary rules, the finite-state lowering restrictions. Informal effect names used here are the list ch. 5 must formalise.
+- Produces: process/behavior, `await`, pending, committed, buffer, the single composition mechanism (delivery order, buffering, commit, cancellation), time-boundary rules, the finite-state lowering restrictions. Informal effect names used here are the list ch. 5 must formalize.
 
-- [ ] **Step 1: Discuss** §8 "Behaviour semantics": delivery order when several behaviours wait; fate of buffered events at resolution; buffer bound and overflow; same-timestamp ordering; each time-boundary case (start of timing, exactly at the timeout, release after hold, effect of other keys). Use timelines, not notation.
-- [ ] **Step 2: Write test vectors first**, at least: the Backspace reference behaviour (design doc §4.4), every branch including "repeat then another key → stop, act as Shift"; release exactly at the timeout; two tap-hold keys rolled; tap-hold on A + combo on A+S, both when the combo completes and when it does not; same-timestamp press of two keys; buffer overflow.
+- [ ] **Step 1: Discuss** §8 "Behavior semantics": delivery order when several behaviors wait; fate of buffered events at resolution; buffer bound and overflow; same-timestamp ordering; each time-boundary case (start of timing, exactly at the timeout, release after hold, effect of other keys). Use timelines, not notation.
+- [ ] **Step 2: Write test vectors first**, at least: the Backspace reference behavior (design doc §4.4), every branch including "repeat then another key → stop, act as Shift"; release exactly at the timeout; two tap-hold keys rolled; tap-hold on A + combo on A+S, both when the combo completes and when it does not; same-timestamp press of two keys; buffer overflow.
 - [ ] **Step 3: Draft** a short primer on reading small-step rules, then the rules (first candidate: small-step operational semantics) and the lowering restrictions (no unbounded recursion/loops, bounded buffering).
 - [ ] **Steps 4–8:** Chapter Procedure 5–9.
 
@@ -131,11 +131,11 @@
 
 **Interfaces:**
 - Consumes: informal effect names from ch. 4.
-- Produces: effect catalogue (at least emit, await/wait, buffer, repeat, layer change, built-ins such as bootloader jump) and the effect notation in types that ch. 6 uses.
+- Produces: effect catalog (at least emit, await/wait, buffer, repeat, layer change, built-ins such as bootloader jump) and the effect notation in types that ch. 6 uses.
 
-- [ ] **Step 1: Discuss** §8 "Effects", "Language vs implementation boundary" (effects) and "Toolchain" (test): full catalogue; user-defined effects or not; annotation-only vs algebraic effects with handlers; whether tests are a language construct with simulated time and replaceable output; notation direction (e.g. `~tx -> unit`).
-- [ ] **Step 2: Write test vectors first**, static: a pure function that emits → error; a behaviour whose type omits an effect it performs → error; a declared-but-unused effect → decide warning or accepted with the owner.
-- [ ] **Step 3: Draft** the catalogue, each effect's meaning by reference to ch. 4 rules, and how effects appear in types.
+- [ ] **Step 1: Discuss** §8 "Effects", "Language vs implementation boundary" (effects) and "Toolchain" (test): full catalog; user-defined effects or not; annotation-only vs algebraic effects with handlers; whether tests are a language construct with simulated time and replaceable output; notation direction (e.g. `~tx -> unit`).
+- [ ] **Step 2: Write test vectors first**, static: a pure function that emits → error; a behavior whose type omits an effect it performs → error; a declared-but-unused effect → decide warning or accepted with the owner.
+- [ ] **Step 3: Draft** the catalog, each effect's meaning by reference to ch. 4 rules, and how effects appear in types.
 - [ ] **Steps 4–8:** Chapter Procedure 5–9.
 
 ### Task 6: Ch. 6 Types, core language, static analysis
@@ -143,12 +143,12 @@
 **Files:** Create `docs/spec/06-types-and-static-analysis.md`; Modify `docs/spec/README.md`.
 
 **Interfaces:**
-- Consumes: ch. 2 terms, ch. 4 behaviours, ch. 5 effect notation.
-- Produces: primitive types, functions, enums, records, pattern matching with exhaustiveness, behaviours as values, compile-time evaluation, name resolution; the static-analysis catalogue with each finding classed error / warning / resolved by rule.
+- Consumes: ch. 2 terms, ch. 4 behaviors, ch. 5 effect notation.
+- Produces: primitive types, functions, enums, records, pattern matching with exhaustiveness, behaviors as values, compile-time evaluation, name resolution; the static-analysis catalog with each finding classed error / warning / resolved by rule.
 
 - [ ] **Step 1: Discuss** §8 "Types and static analysis", "Runtime errors" and "Language vs implementation boundary" (type inference, memory): type-system form, where annotations are required (keep the design extensible to HM-style inference in case generics are added later); value semantics — first walk the owner through the pros and cons of copying values in detail (owner's explicit request), then decide whether aliasing/mutation is visible; which conflict/timing/reachability properties are errors vs warnings; whether runtime failures exist and, if so, as which effect.
 - [ ] **Step 2: Write test vectors first**, static, at least: any keycode accepted as tap or hold and any layer accepted anywhere (no width limits); non-exhaustive match on awaited events → error; closure capture → error; unbounded loop/recursion → error; unreachable branch → warning; tap-hold on A + combo on A+S → accepted (resolved by rule); conflicting declarations on the same key in the same layer → error.
-- [ ] **Step 3: Draft** typing rules with readings and the analysis catalogue.
+- [ ] **Step 3: Draft** typing rules with readings and the analysis catalog.
 - [ ] **Steps 4–8:** Chapter Procedure 5–9.
 
 ### Task 7: Ch. 7 Keymaps and layers
@@ -157,9 +157,9 @@
 
 **Interfaces:**
 - Consumes: ch. 3 layout, ch. 4–6.
-- Produces: keymap declaration (desugaring to behaviours), layer model, arity checks against the layout.
+- Produces: keymap declaration (desugaring to behaviors), layer model, arity checks against the layout.
 
-- [ ] **Step 1: Discuss** §8 "Layers": stack vs set; momentary/toggle/default; layer change while behaviours are pending.
+- [ ] **Step 1: Discuss** §8 "Layers": stack vs set; momentary/toggle/default; layer change while behaviors are pending.
 - [ ] **Step 2: Write test vectors first**: keymap arity ≠ layout → error; momentary layer press/release timeline; layer released while a tap-hold on that layer is pending; encoder mapped to volume up/down `[MVP core]`.
 - [ ] **Step 3: Draft** rules, including the desugaring of `layer Base { A -> B }`-style declarations.
 - [ ] **Steps 4–8:** Chapter Procedure 5–9.
@@ -170,11 +170,11 @@
 
 **Interfaces:**
 - Consumes: ch. 4–7.
-- Produces: library behaviours written in Jobo: tap-hold policies (Permissive Hold, Chordal Hold, Flow Tap equivalents), Key Override, Combo, Tap Dance, One-shot, Leader, Auto Shift, and the Backspace example.
+- Produces: library behaviors written in Jobo: tap-hold policies (Permissive Hold, Chordal Hold, Flow Tap equivalents), Key Override, Combo, Tap Dance, One-shot, Leader, Auto Shift, and the Backspace example.
 
 - [ ] **Step 1: Discuss** §8 "Timing tuning", "Combos", "Key Overrides": how timeouts are expressed and tuned; the Key Override abstraction (observing held modifiers; fate of the overridden modifier).
-- [ ] **Step 2: Write test vectors first**, one or more per library behaviour, using existing frameworks' documented behaviour as the expected output where the owner agrees (without naming the framework in the chapter).
-- [ ] **Step 3: Write each behaviour in illustrative Jobo.** Any behaviour that cannot be written is a gap: stop, report it to the owner, and fix the earlier chapter in this same branch.
+- [ ] **Step 2: Write test vectors first**, one or more per library behavior, using existing frameworks' documented behavior as the expected output where the owner agrees (without naming the framework in the chapter).
+- [ ] **Step 3: Write each behavior in illustrative Jobo.** Any behavior that cannot be written is a gap: stop, report it to the owner, and fix the earlier chapter in this same branch.
 - [ ] **Steps 4–8:** Chapter Procedure 5–9.
 
 ### Task 9: Ch. 11 MVP subset
@@ -190,7 +190,7 @@
 
 **Files:** Create `docs/spec/09-program-structure.md`; Modify `docs/spec/README.md`.
 
-- [ ] **Step 1: Discuss** §8 "Modules" and "Toolchain" (LSP, test): organising keyboards, keymaps, shared libraries; sharing code across keyboards without generated headers; every name resolvable by tools without build-time generation; where tests live.
+- [ ] **Step 1: Discuss** §8 "Modules" and "Toolchain" (LSP, test): organizing keyboards, keymaps, shared libraries; sharing code across keyboards without generated headers; every name resolvable by tools without build-time generation; where tests live.
 - [ ] **Step 2: Write test vectors first**: two keyboards importing one shared keymap module → accepted; name clash between modules → error; a keymap module referring to a hardware declaration it does not import → error.
 - [ ] **Step 3: Draft** rules.
 - [ ] **Steps 4–8:** Chapter Procedure 5–9.
@@ -199,7 +199,7 @@
 
 **Files:** Create `docs/spec/10-concrete-syntax.md`; Modify every chapter whose examples change; Modify `docs/spec/README.md`.
 
-- [ ] **Step 1: Discuss** syntax direction with the owner, showing the same three programs (Backspace behaviour, a keymap with a layer, a hardware declaration) in two or three candidate styles. Then discuss the grammar formalism (EBNF, PEG, or other) against ambiguity, readability, and fit with parser/editor tooling; and formatter/LSP friendliness (one canonical layout, comments attached to nodes, error recovery).
+- [ ] **Step 1: Discuss** syntax direction with the owner, showing the same three programs (Backspace behavior, a keymap with a layer, a hardware declaration) in two or three candidate styles. Then discuss the grammar formalism (EBNF, PEG, or other) against ambiguity, readability, and fit with parser/editor tooling; and formatter/LSP friendliness (one canonical layout, comments attached to nodes, error recovery).
 - [ ] **Step 2: Write** the grammar in the chosen formalism with a reading per production.
 - [ ] **Step 3: Verify** every example and test vector in chapters 2–9 and 11 parses under the grammar (manual walk, chapter by chapter); rewrite them to the final syntax and drop the "illustrative" labels.
 - [ ] **Steps 4–8:** Chapter Procedure 5–9.
