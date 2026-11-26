@@ -356,9 +356,11 @@ domain, and types exist to rule out wrong behaviour (owner's decision).
 
 1. Introduction, design principles, notation guide (how to read the rules)
 2. Domain model: the vocabulary before any syntax — physical keys vs
-   keycodes (input positions are never identified with output codes), events
-   ("what happened") vs actions ("what to do"), time/durations, state, layers,
-   reports
+   output items and strokes (input positions are never identified with
+   output codes), events, holds and derived reports, time/durations,
+   declared shared state (layers are built on it, not core), keymaps,
+   activations. There is no core notion of "action": what a key does is a
+   behaviour.
 3. Hardware layer: declarations, scan methods and their validity rules,
    encoders, split, the layer-boundary contract (§4.2)
 4. Behaviour semantics (dynamic semantics): processes, `await`, pending vs
@@ -371,9 +373,10 @@ domain, and types exist to rule out wrong behaviour (owner's decision).
 5. Effects: catalogue (emit, wait/await, buffer, repeat, layer changes, …) and
    how they appear in types (e.g. a notation like `~tx -> unit` from the
    owner's notes is one direction)
-6. Types, core language and static analysis: primitive types (`keycode`,
-   `duration`, `event`, `layer`, `scanner`, `int`, `bool`, …), keycodes and
-   layers that keep their full identity everywhere (no width limits),
+6. Types, core language and static analysis: primitive types (output
+   items and strokes, `duration`, `event`, `scanner`, `int`, `bool`, …),
+   output items and state values that keep their full identity everywhere
+   (no width limits),
    functions, enums,
    records, pattern matching, behaviours as values, name resolution,
    compile-time evaluation (§4.6); plus static checks beyond types (conflicts,
@@ -429,12 +432,12 @@ chapter is precise when drafted (§4.8).
 Questions whose answer changes the spec, grouped by the chapter that settles
 them:
 
-- **Domain model (ch. 2):** what exactly a "keycode" is. On a US layout `+`
-  is really Shift+`=` at the HID level; whether shifted characters are distinct values, a
-  combination type, or something else determines keycode typing. Also: the
-  structure and scope of state (held keys, active layers, one-shot state) and
-  how layers relate to state; how actions relate to effects; units,
-  precision and comparison rules of durations.
+- ~~**Domain model (ch. 2):** what exactly a "keycode" is; the structure
+  and scope of state and how layers relate to it; how actions relate to
+  effects; units, precision and comparison rules of durations.~~ Settled
+  in `docs/spec/02-domain-model.md` (strokes with added and suppressed
+  modifiers; per-activation holds and derived reports; layers as declared
+  state; no core actions; microsecond semantic time with durations only).
 - **Hardware layer (ch. 3):** exact timestamp-precision / latency contract;
   how encoder steps are modelled as events; how extra switches and simple
   LEDs in the MVP profile are treated (LEDs may need a minimal output
