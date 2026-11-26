@@ -19,14 +19,14 @@ change is made as a revision of ch. 1 and approved by the owner.
 | # | File | Topic | Status | PR |
 |--:|------|-------|--------|----|
 | 1 | `01-introduction.md` | Purpose, design principles, notation guide | approved (principles; notation guide comes last) | [#3](https://github.com/yudai-nkt/jobo/pull/3) |
-| 2 | `02-domain-model.md` | Physical keys, output items and strokes, events, time, holds and reports, state, keymaps, activations | in PR | [#4](https://github.com/yudai-nkt/jobo/pull/4) |
+| 2 | `02-domain-model.md` | Physical keys, output items and key intents, events, time, claims and reports, state, keymaps, activations | in PR | [#4](https://github.com/yudai-nkt/jobo/pull/4) |
 | 3 | `03-hardware-layer.md` | Hardware declarations, scan methods, layer-boundary contract | not started | |
-| 4 | `04-behaviour-semantics.md` | Behaviours as processes, pending/committed, composition, time | not started | |
-| 5 | `05-effects.md` | Effect catalogue and effects in types | not started | |
+| 4 | `04-behavior-semantics.md` | Behaviors as processes, pending/committed, composition, time | not started | |
+| 5 | `05-effects.md` | Effect catalog and effects in types | not started | |
 | 6 | `06-types-and-static-analysis.md` | Types, core language, static checks | not started | |
 | 7 | `07-keymaps-and-layers.md` | Keymaps and layers | not started | |
-| 8 | `08-standard-library.md` | Behaviours written in Jobo (tap-hold policies, combos, …) | not started | |
-| 9 | `09-program-structure.md` | Modules and program organisation | not started | |
+| 8 | `08-standard-library.md` | Behaviors written in Jobo (tap-hold policies, combos, …) | not started | |
+| 9 | `09-program-structure.md` | Modules and program organization | not started | |
 | 10 | `10-concrete-syntax.md` | Grammar | not started | |
 | 11 | `11-mvp-subset.md` | MVP hardware profile and subset | not started | |
 
@@ -54,25 +54,32 @@ after the last one (e.g. ch. 1's notation guide).
 
 ## Rule format
 
-Each rule has a number, a name, and a precise statement. A rule stated in
-formal notation also has a plain-English *Reading* that explains the
-notation; it assumes programming knowledge but not programming-language
-theory. (Ch. 1 states principles without readings.)
+Each rule has a number, a name, a precise statement, and a
+*Consequences* paragraph: what follows from the rule for programs and for
+later chapters. A rule also has a plain-English *Reading* wherever the
+target reader needs one, and always when it is stated in formal notation
+(Principle 1.13); a reading assumes programming knowledge but not
+programming-language theory. (Ch. 1 states principles, each with its
+consequences, without readings.)
 
-> **Rule 4.3 (Release before timeout).** If a behaviour is awaiting
+> **Rule 4.3 (Release before timeout).** If a behavior is awaiting
 > `first_of(release(k), after(d))`, and `release(k)` arrives at time
 > *t* < *t₀* + *d*, where *t₀* is when the wait began, then the `release(k)`
 > branch is taken at time *t*.
 >
-> *Reading:* If you let go of the key before the time limit, the behaviour
+> *Reading:* If you let go of the key before the time limit, the behavior
 > treats it as a release, at the moment you let go.
+>
+> *Consequences:* a tap is recognized as soon as the key is released;
+> nothing waits for the timeout to expire.
 
 (Illustrative only; the real rule is decided in ch. 4.)
 
 The samples in this README are shown as quotations. In chapters, rules and
 test vectors are ordinary content, not quotations: each rule or principle
 gets its own heading (e.g. `### Rule 4.3: Release before timeout`)
-followed by its statement and its *Reading*.
+followed by its statement, its *Reading* if it has one, and its
+*Consequences*.
 
 ## Test vector format
 
@@ -113,7 +120,7 @@ or **accepted**, with the reason.
 >
 > Follows from: Rule 6.x.
 
-Every chapter includes both vectors showing that **intended behaviour
+Every chapter includes both vectors showing that **intended behavior
 works** and vectors showing that **wrong programs are rejected**.
 
 ## MVP marking
@@ -131,12 +138,13 @@ Before a chapter goes to review, check:
 
 - [ ] Nothing in the chapter deviates from the design principles in ch. 1
       (or a revision of ch. 1 is proposed alongside).
-- [ ] Every rule in formal notation has a *Reading* pitched at a fluent
-      programmer (not a beginner).
+- [ ] Every rule has *Consequences*; every rule in formal notation, and
+      every other rule the target reader needs explained, has a *Reading*
+      pitched at a fluent programmer (not a beginner).
 - [ ] Every rule is exercised by at least one test vector.
 - [ ] Every test vector follows from the rules (its "Follows from" line is
       correct).
-- [ ] Both kinds of vectors exist: intended behaviour works, wrong programs
+- [ ] Both kinds of vectors exist: intended behavior works, wrong programs
       are rejected.
 - [ ] Every term used is defined in this chapter or in an approved chapter.
 - [ ] Boundary cases are covered: events with the same timestamp, events
@@ -145,4 +153,4 @@ Before a chapter goes to review, check:
       vectors, without naming any framework.
 - [ ] MVP tags are present where they apply.
 - [ ] No product names for the MVP hardware.
-- [ ] Syntax is labelled illustrative (until ch. 10 is approved).
+- [ ] Syntax is labeled illustrative (until ch. 10 is approved).

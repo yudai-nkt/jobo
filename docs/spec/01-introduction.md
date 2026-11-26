@@ -8,19 +8,19 @@
 
 Jobo is a statically typed programming language for building keyboard
 firmware. A Jobo program describes a keyboard: its hardware (as checked
-declarations) and its behaviour (what is sent to the host in response to
+declarations) and its behavior (what is sent to the host in response to
 key presses, releases, encoder steps and the passage of time). The compiler
 checks the program and produces firmware for small microcontrollers such as
 the RP2040 and nRF52840.
 
 What sets Jobo apart from a general-purpose language is that keyboard
-concepts — physical keys, keycodes, events, time, layers, tap and hold —
+concepts — physical keys, the keys the host receives, events, time, layers, tap and hold —
 are part of the language itself. Because the language understands them, it
-can let users express the behaviour they want directly, and it can reject
+can let users express the behavior they want directly, and it can reject
 programs that do not make sense before they are ever flashed.
 
 This specification defines what Jobo programs mean, independently of how a
-compiler realises them. This chapter states the **design principles**. Every
+compiler realizes them. This chapter states the **design principles**. Every
 later chapter is checked against them; a chapter that needs a principle
 changed proposes a revision of this chapter, approved by the owner, rather
 than deviating silently.
@@ -30,10 +30,10 @@ than deviating silently.
 - **Principle** — a numbered statement of what Jobo values. Principles are
   not rules about programs; they are the yardstick against which the rules
   in later chapters are judged.
-- **Observable behaviour** — the timed sequence of outputs that the
-  behaviour layer commits, in response to the timed sequence of input
+- **Observable behavior** — the timed sequence of outputs that the
+  behavior layer commits, in response to the timed sequence of input
   events delivered to it. This boundary between the hardware layer and the
-  behaviour layer is the single point at which meaning is observed; how
+  behavior layer is the single point at which meaning is observed; how
   input events relate to physical key movement, and how committed outputs
   relate to what reaches the host, is bounded by the layer-boundary
   contract (ch. 3). Defined precisely in ch. 2.
@@ -50,50 +50,50 @@ statement and its consequences for the specification. The principles are
 in four groups, and within a group the more fundamental ones come first:
 
 - **1.1–1.4: what Jobo is** — its aim and the shape of the language.
-- **1.5–1.7: how keyboard behaviour is written** — declarations,
+- **1.5–1.7: how keyboard behavior is written** — declarations,
   composition and policies.
 - **1.8–1.12: what a program means and what is guaranteed** — observable
   meaning, determinism, effects, bounded resources and static analysis.
 - **1.13–1.14: how this specification is written and maintained.**
 
-### Principle 1.1: Expressiveness and static analysability together
+### Principle 1.1: Expressiveness and static analyzability together
 
-Users can write the keyboard behaviour they want naturally, and that
-behaviour can be checked statically — not only for type consistency but
+Users can write the keyboard behavior they want naturally, and that
+behavior can be checked statically — not only for type consistency but
 also for event conflicts and timing consistency. Neither is traded away
 for the other.
 
 *Consequences:* every chapter that defines programs or their meaning
-includes both test vectors showing that intended behaviour works and
+includes both test vectors showing that intended behavior works and
 vectors showing that wrong programs are rejected. Expressiveness is judged
 concretely by ch. 8: the standard library (tap-hold policies, combos, key
 overrides, …) must be writable in Jobo, readably. A rule that makes those
-library behaviours awkward to write fails this principle.
+library behaviors awkward to write fails this principle.
 
-### Principle 1.2: An independent model of keyboard behaviour
+### Principle 1.2: An independent model of keyboard behavior
 
 Jobo is not a configuration language for any existing firmware framework.
 Concepts and limitations of existing firmware are not carried into the
-language; keyboard behaviour is modelled as its own system of concepts.
+language; keyboard behavior is modeled as its own system of concepts.
 Existing firmware is a source of use cases and pain points, not a
 blueprint.
 
 *Consequences:* artificial limits found in existing firmware — such as a
-tap action that cannot be an arbitrary keycode, or layer numbers that
-silently wrap — do not exist in Jobo. Any keycode can be a tap or hold
-action, and any layer can be used anywhere.
+tap that cannot be an arbitrary output, or layer numbers that
+silently wrap — do not exist in Jobo. Any output item can be the tap or
+the hold of a tap-hold behavior, and any layer can be used anywhere.
 
 ### Principle 1.3: Keyboard vocabulary and abstractions
 
 The language offers vocabulary and abstractions that match how people think
 about operating a keyboard — pressing, releasing, tapping, holding, rolling
 from one key to another, pressing several keys together, layers, the
-passage of time — so that keyboard behaviour can be written simply. Such
-concepts (for example physical keys, keycodes, events, durations, layers,
+passage of time — so that keyboard behavior can be written simply. Such
+concepts (for example physical keys, host keys, events, durations, layers,
 tap and hold) are known to the type system and the semantics rather than
 encoded as plain integers.
 
-*Consequences:* a physical key and a keycode are distinct and never
+*Consequences:* a physical key and a host key are distinct and never
 confused; durations carry units. The list above is illustrative: the full
 set of built-in concepts is established in ch. 2. Later chapters may add
 to it, subject to the test in Principle 1.4.
@@ -101,8 +101,8 @@ to it, subject to the test in Principle 1.4.
 ### Principle 1.4: Minimal, yet ergonomic through the right abstractions
 
 The language aims to be minimal, and to be pleasant to program in despite
-that. Ergonomics comes first from choosing and formalising the right
-abstractions, so that a small set of concepts expresses keyboard behaviour
+that. Ergonomics comes first from choosing and formalizing the right
+abstractions, so that a small set of concepts expresses keyboard behavior
 directly. When something is awkward to write, the first response is to
 look for a better abstraction, not to add syntax. Shorthand and syntactic
 sugar are still provided where they genuinely help, defined by translation
@@ -110,7 +110,7 @@ into the core.
 
 *Consequences:* a proposal that adds a core concept must simplify more than
 it adds: it must, for example, remove special cases elsewhere in the
-specification, or make a behaviour writable (or readably writable) that
+specification, or make a behavior writable (or readably writable) that
 otherwise is not; the proposal states which. A convenience feature (ch. 7,
 ch. 8, ch. 10) states its translation into core constructs. Awkwardness
 discovered in ch. 8 is first treated as a sign that an abstraction in
@@ -119,54 +119,54 @@ ch. 2–7 needs rethinking (Principle 1.14).
 ### Principle 1.5: Declarative by default, one semantics
 
 Everyday programs declare what keys do — a keymap, or the choice of a
-library behaviour — without procedural detail. Procedural code is needed
-only for custom behaviour. Declarations in the behaviour layer are
-shorthand for behaviours and get their meaning from the same semantics;
+library behavior — without procedural detail. Procedural code is needed
+only for custom behavior. Declarations in the behavior layer are
+shorthand for behaviors and get their meaning from the same semantics;
 there is no separate semantics for them. (Hardware-layer declarations are
-a different thing: pure data that is checked, with no behaviour of its
+a different thing: pure data that is checked, with no behavior of its
 own; see ch. 3.)
 
 *Consequences:* every declarative form in ch. 7 and ch. 8 is defined by
-its translation into behaviours (ch. 4).
+its translation into behaviors (ch. 4).
 
-### Principle 1.6: One way to compose behaviours
+### Principle 1.6: One way to compose behaviors
 
-When several behaviours are undecided at once (*pending*, in the terms of
+When several behaviors are undecided at once (*pending*, in the terms of
 ch. 4), a single set of rules decides how events are delivered, held back,
-committed, and cancelled. Features such as tap-hold, combos, key
-overrides, or one-shot keys are behaviours built on those rules, not
+committed, and canceled. Features such as tap-hold, combos, key
+overrides, or one-shot keys are behaviors built on those rules, not
 separate mechanisms with their own pairwise interaction rules.
 
 *Consequences:* composition is defined once, in ch. 4. Its rules may
-refer only to properties that every behaviour has by virtue of the
+refer only to properties that every behavior has by virtue of the
 semantics (e.g. what it is waiting for, when it started waiting), never
-to a particular feature by name or identity. If ch. 4 lets behaviours
+to a particular feature by name or identity. If ch. 4 lets behaviors
 declare something that influences composition (a priority, say), the
-declaration is available to every behaviour alike and must not serve as
+declaration is available to every behavior alike and must not serve as
 a feature tag in disguise. Whether a general rule is a *good* rule is
 decided in ch. 4 on its merits. The standard library (ch. 8) is written in
 Jobo and is the check that this is enough.
 
 ### Principle 1.7: Policies are programs, not flags
 
-How a behaviour decides — for example, when a tap-hold key becomes a
+How a behavior decides — for example, when a tap-hold key becomes a
 hold — is something users can write themselves. The standard library
-offers such policies as small behaviours that can be chosen and combined,
-not as one behaviour with an ever-growing set of switches.
+offers such policies as small behaviors that can be chosen and combined,
+not as one behavior with an ever-growing set of switches.
 
-*Consequences:* parameters that are data (keycodes, durations, other
-behaviours) are fine; a boolean or enumeration parameter that selects
-between decision procedures is a flag. A library behaviour like
+*Consequences:* parameters that are data (output items, durations, other
+behaviors) are fine; a boolean or enumeration parameter that selects
+between decision procedures is a flag. A library behavior like
 `tap_or_hold(permissive: bool, chordal: bool, quick_tap: duration, …)`
 therefore fails this principle even if it is built on the general
 composition rules (Principle 1.6), while
 `tap_or_hold(tap: Bspc, hold: LShift, term: 200ms)` does not; ch. 8
 provides composable policies instead of flags.
 
-### Principle 1.8: Meaning is observable behaviour
+### Principle 1.8: Meaning is observable behavior
 
-The specification defines only observable behaviour. How a compiler or
-runtime realises it — the build artefact format, the underlying hardware
+The specification defines only observable behavior. How a compiler or
+runtime realizes it — the build artifact format, the underlying hardware
 libraries, the scheduling strategy — is left to the implementation and
 never affects what a program means. Every program the compiler accepts
 has a defined meaning.
@@ -180,7 +180,7 @@ The same timed sequence of input events always produces the same timed
 sequence of outputs. Event order, time boundaries, state transitions, and
 conflict resolution are defined precisely, including events with the same
 timestamp and events exactly at a timeout. Both sequences are observed at
-the layer boundary (see *Observable behaviour* above); how far input
+the layer boundary (see *Observable behavior* above); how far input
 events may lag behind the physical key movement, and how soon a committed
 output must reach the host, are bounded by the layer-boundary contract
 (ch. 3), not left open.
@@ -192,10 +192,10 @@ them.
 
 Sending output, waiting for events or time, holding back events, and
 observing or changing shared state (such as which keys are held) are
-effects, and a behaviour's type shows which effects it may perform.
+effects, and a behavior's type shows which effects it may perform.
 
 *Consequences:* the list above is illustrative; ch. 5 fixes the complete
-catalogue of effects, and ch. 6 shows them in types.
+catalog of effects, and ch. 6 shows them in types.
 
 ### Principle 1.11: Bounded resources
 
@@ -203,13 +203,13 @@ Every Jobo program has a bound on the memory it can use, and a bound on
 the work it does for each input event or timer expiry; both bounds are
 known at compile time, and no program the compiler accepts runs out of
 memory. How memory is laid out and reclaimed within that bound (static
-allocation, a pool shared by behaviours that are never active together,
+allocation, a pool shared by behaviors that are never active together,
 reference counting, …) is left to the implementation (Principle 1.8).
 There is no unbounded recursion. A loop is allowed only if each pass
 either waits for an event or a timer, or the number of passes before the
-next wait is bounded; a behaviour that auto-repeats until its key is
+next wait is bounded; a behavior that auto-repeats until its key is
 released is fine, a loop that spins without waiting is not. Every
-behaviour can be compiled to a state machine with finitely many *control
+behavior can be compiled to a state machine with finitely many *control
 states* (the points in its code where it can be waiting), together with
 data (timer deadlines, counters and the like) whose size is known at
 compile time. Buffers of held-back events have a capacity known at
@@ -223,7 +223,7 @@ an unbounded number of taps) have an explicit bound. Ch. 4 states the
 restrictions that guarantee such state machines and defines buffer
 overflow; ch. 6 defines integer overflow. Bounded memory does not make
 whole-program analysis cheap: the memory of a program is roughly the
-*sum* of its behaviours' states, but the number of states the whole
+*sum* of its behaviors' states, but the number of states the whole
 program can be in is their *product* (see Principle 1.12).
 
 ### Principle 1.12: Static analysis beyond types, with clear verdicts
@@ -233,21 +233,21 @@ not require *dependent types* (types that mention run-time values, such
 as "a list of length *n*"). The specification states which properties are
 checked, and classifies every finding as an **error** (the program has no
 meaning), a **warning** (the program has a meaning but is probably not
-what was intended, e.g. unreachable behaviour), or **resolved by rule**
+what was intended, e.g. unreachable behavior), or **resolved by rule**
 (not a mistake; the composition rules decide the outcome).
 
 Every analysis the specification requires must stay tractable for real
 keyboards. Because the number of states a whole program can be in grows
-as the product of its behaviours' states (Principle 1.11), an analysis
-works on one behaviour at a time, or on a scope the specification states
-(e.g. the behaviours that can be pending on the same key), rather than
+as the product of its behaviors' states (Principle 1.11), an analysis
+works on one behavior at a time, or on a scope the specification states
+(e.g. the behaviors that can be pending on the same key), rather than
 by exploring every combination of states in the program. Its cost grows
 at most polynomially with the size of the program; exhaustive exploration
 of states is allowed only within such a stated scope. A property that can
 only be checked by exhaustive search of the whole program is not
 promised.
 
-*Consequences:* ch. 6 catalogues the analyses, their scopes and their
+*Consequences:* ch. 6 catalogs the analyses, their scopes and their
 verdicts; a conflict that the composition rules resolve (e.g. a tap-hold
 key that is also part of a combo) is not an error. "Resolved by rule"
 applies to the conflict itself; if, as a result, part of the program can
@@ -274,7 +274,7 @@ the design, even if that touches several chapters. A special case or local
 patch chosen only because it changes the least text is not acceptable.
 
 *Consequences:* a gap found while writing a later chapter (e.g. ch. 8
-showing that a behaviour cannot be written) is fixed by revising the
+showing that a behavior cannot be written) is fixed by revising the
 chapter where the cause lies, including ch. 1 itself if needed.
 
 ## Examples
@@ -284,8 +284,8 @@ How a later chapter is checked against these principles:
 - A proposed rule says "if two tap-hold keys and a combo overlap, the combo
   wins unless the first key was pressed more than 50 ms earlier". If this
   rule exists only for the combo–tap-hold pair, it violates Principle 1.6:
-  the behaviour must follow from the general composition rules instead.
-- A proposed feature lets a behaviour keep an unlimited history of past
+  the behavior must follow from the general composition rules instead.
+- A proposed feature lets a behavior keep an unlimited history of past
   key presses. It violates Principle 1.11 unless the history is bounded.
 
 ## Negative examples
@@ -312,7 +312,7 @@ All principles apply to the MVP as well as to the full language.
   small fixes) come from the owner's own principles. 1.3 merges the
   owner's point with the design doc's goal of first-class keyboard
   vocabulary (§2); 1.4 states the owner's "simple yet ergonomic" as:
-  ergonomics primarily from well-chosen, well-formalised abstractions;
+  ergonomics primarily from well-chosen, well-formalized abstractions;
   sugar where it helps, as translation to the core.
 - The owner asked that ch. 1 have no readings, and that the target reader
   be a fluent programmer new to language design (Principle 1.13).
@@ -320,10 +320,10 @@ All principles apply to the MVP as well as to the full language.
   the design doc's goals, anti-goals and decisions (§2, §4) to principles,
   so that later chapters can be checked against them too.
 - *Claude's calls (after the first fresh-reader review):*
-  - Principle 1.5 covers behaviour-layer declarations only; hardware
+  - Principle 1.5 covers behavior-layer declarations only; hardware
     declarations are pure data (§4.1).
   - Principle 1.9 measures determinism on input events as delivered to the
-    behaviour layer; latency bounds belong to the layer-boundary contract
+    behavior layer; latency bounds belong to the layer-boundary contract
     (ch. 3).
   - Principle 1.11 bounds memory and work per event, not running time;
     buffer capacity is known at compile time and overflow is defined.
@@ -332,10 +332,10 @@ All principles apply to the MVP as well as to the full language.
 - *Claude's calls (after the owner asked whether 1.11 is feasible):*
   - Principle 1.11 says "finitely many control states with data of
     compile-time size" instead of "finite state machine": timers and
-    counters make behaviours extended state machines, not pure ones.
+    counters make behaviors extended state machines, not pure ones.
     Integer overflow and explicit bounds on variable-length features are
     named as obligations.
-  - Principle 1.12 requires analyses to stay tractable (per behaviour or
+  - Principle 1.12 requires analyses to stay tractable (per behavior or
     on a stated scope), since bounded memory does not prevent the
     whole-program state space from exploding.
 - Principle 1.11 states a property (a compile-time memory bound, no
@@ -360,8 +360,8 @@ All principles apply to the MVP as well as to the full language.
   | Current | 1.1 | 1.2 | 1.3 | 1.5 | 1.9 | 1.6 | 1.10 | 1.12 | 1.11 | 1.8 | 1.13 | 1.7 | 1.4 | 1.14 |
 
 - *Claude's calls (after the second fresh-reader review):*
-  - Observable behaviour is observed at one point, the boundary between
-    the hardware layer and the behaviour layer (Concepts, 1.8, 1.9); the
+  - Observable behavior is observed at one point, the boundary between
+    the hardware layer and the behavior layer (Concepts, 1.8, 1.9); the
     design doc §4.3 is aligned.
   - Principle 1.11 allows loops whose every pass waits for an event or a
     timer (e.g. auto-repeat until release), forbids loops that spin
@@ -374,10 +374,10 @@ All principles apply to the MVP as well as to the full language.
     names what "simplify more than it adds" means.
   - Principle 1.7 distinguishes data parameters from flags.
   - Principle 1.6 lets composition depend only on properties every
-    behaviour has; a declared priority, if ch. 4 adds one, is available
-    to all behaviours alike.
+    behavior has; a declared priority, if ch. 4 adds one, is available
+    to all behaviors alike.
   - Principle 1.10 counts observing shared state as an effect and leaves
-    the complete catalogue to ch. 5.
+    the complete catalog to ch. 5.
   - Principle 1.12 gives a cost measure (polynomial in program size;
     exhaustive search only inside a stated scope) and glosses dependent
     types.
@@ -391,6 +391,9 @@ All principles apply to the MVP as well as to the full language.
   the specification.
 - *Claude's call:* Principle 1.2 names no framework, in line with the rule
   that the specification does not name existing frameworks' pitfalls.
+- In the review of ch. 2 (owner agreed), the specification switched to
+  American spelling, and "keycode" was replaced by ch. 2's terms (*host
+  key*, *output item*). The meaning of the principles is unchanged.
 
 ## Open questions left
 
