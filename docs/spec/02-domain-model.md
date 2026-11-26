@@ -92,13 +92,18 @@ Two choices shape the rest of the specification:
   or ending a hold, waiting for events or time, holding back events,
   reading or writing shared state. The catalogue is fixed in ch. 5.
 - **Activation** — a running instance of a behaviour, started by a press
-  of a physical key or by an encoder step. The press's release is
-  delivered to it.
+  of a physical key, by an encoder step, or at the start of a run (for a
+  resident behaviour). A press's release is delivered to the activation
+  the press started.
+- **Resident behaviour** — a behaviour declared at the top level of a
+  program that is activated at the start of a run, without any key being
+  pressed, and keeps running until it finishes. Resident behaviours react
+  to things no single key owns: host events, or presses of any key.
 
 **Core concepts.** The concepts above that are built into the language
 (Principle 1.3) are: physical keys, encoders and input sources; input and
 host events; durations; output items and strokes; shared state; keymaps;
-behaviours, effects and activations. Semantic time, holds and reports are
+behaviours, effects, activations and resident behaviours. Semantic time, holds and reports are
 part of the meaning but are not values a program handles directly.
 Layers, characters, "actions", points in time, and the decision between
 tap and hold are **not** core: layers are defined in ch. 7, characters by
@@ -246,8 +251,9 @@ hold of one has no visible effect.
 ### Rule 2.11: Host events are inputs `[MVP core]`
 
 Host events are input events like any other: they are delivered to
-behaviours that wait for them (ch. 4), and they never change the reports
-by themselves. Automatic key repeat performed by the host while a key is
+behaviours that wait for them, typically resident behaviours (Rule 2.16;
+delivery rules in ch. 4), and they never change the reports by
+themselves. Automatic key repeat performed by the host while a key is
 reported is not part of a program's meaning.
 
 ### Rule 2.12: Shared state `[MVP stretch]`
@@ -297,6 +303,25 @@ including another tap-hold or a change of shared state, with no limit on
 nesting other than those of ch. 4 and Principle 1.11. Written for an
 encoder direction, `VolumeUp` taps `VolumeUp` once per step.
 
+### Rule 2.16: Resident behaviours
+
+A program may declare a fixed number of resident behaviours at its top
+level. At the start of a run, before any input event is delivered, each
+is activated once, in the order of declaration, at timestamp 0. A
+resident activation receives no release of its own; it can wait for any
+input event, including host events and presses or releases of any
+physical key, and it may read and write shared state and hold output
+items like any activation. Which events reach it, and whether an event
+it receives also reaches other activations, is decided by the delivery
+rules of ch. 4. Resident behaviours cannot be created while the program
+runs.
+
+*Consequences:* behaviours that belong to no single key — reacting to
+the host's Caps Lock state, watching every key press for a "typing
+quickly" state, or ending Caps Word when a space is typed — are written
+as resident behaviours. Their number is known at compile time
+(Principle 1.11).
+
 ## Examples
 
 The examples use illustrative syntax. `tap_or_hold` and `momentary` are
@@ -342,9 +367,28 @@ is a matter of which module is imported (ch. 9).
 key" is written as a behaviour that, after a tap, waits for whichever
 comes first: another press of its key, or 150 ms passing (ch. 4).
 
+**Behaviour that belongs to no key.** A resident behaviour keeps a
+`typing: bool` state: on every press of any key it sets `typing = true`,
+and when 150 ms pass without a press it sets it back to `false`. A
+tap-hold behaviour can read `typing` to avoid becoming a hold in the
+middle of fast typing.
+
+```
+state typing: bool = false
+
+resident behavior track_typing() {
+  loop {
+    match await first_of(any_press(), after(150ms)) {
+      any_press => typing = true
+      timeout   => typing = false
+    }
+  }
+}
+```
+
 ## Negative examples
 
-Each is a static error; see TV 2.17–2.21, TV 2.23 and TV 2.24.
+Each is a static error; see TV 2.18–2.22, TV 2.24 and TV 2.25.
 
 - A physical key used as an output: `K0 => K1`.
 - A bare number used as a duration: `after(200)`.
@@ -375,6 +419,8 @@ Vocabulary used in setups (illustrative; defined in later chapters):
 - "A behaviour that …" — a behaviour written by hand (ch. 4) that does
   exactly what is described.
 - `after(d)` — waits for duration *d* (ch. 4).
+- "A resident behaviour that …" — a resident behaviour (Rule 2.16) that
+  does exactly what is described.
 
 ### TV 2.1 — One physical key, two outputs by state *(dynamic)* `[MVP stretch]`
 
@@ -603,7 +649,23 @@ Setup (illustrative syntax): `K0 => A`, `K1 => LShift + A`.
 
 Follows from: Rules 2.6, 2.7, 2.8, 2.9, 2.10, 2.15.
 
-### TV 2.17 — Physical key used as output *(static)* `[MVP core]`
+### TV 2.17 — A resident behaviour reacts to a host event *(dynamic)*
+
+Setup (illustrative syntax): `K0 => A`; a resident behaviour that taps
+`CapsLock` whenever `led(CapsLock, on)` arrives (so Caps Lock can never
+stay on).
+
+| t (ms) | input                  | expected output          |
+|-------:|------------------------|--------------------------|
+| 0      | led(CapsLock, on)      | kb{CapsLock} then kb{}   |
+| 10     | led(CapsLock, off)     | —                        |
+| 50     | press K0               | kb{A}                    |
+| 100    | release K0             | kb{}                     |
+
+Follows from: Rules 2.9 (tap), 2.11, 2.14, 2.15, 2.16. (The resident
+activation exists from timestamp 0, before the first input event.)
+
+### TV 2.18 — Physical key used as output *(static)* `[MVP core]`
 
 ```
 keymap(src) = match src { K0 => K1, ... }
@@ -612,7 +674,7 @@ keymap(src) = match src { K0 => K1, ... }
 Expected: **error** — `K1` is a physical key; a behaviour or output item
 is expected. Follows from: Rule 2.1.
 
-### TV 2.18 — Bare number as duration *(static)* `[MVP core]`
+### TV 2.19 — Bare number as duration *(static)* `[MVP core]`
 
 ```
 after(200)
@@ -620,7 +682,7 @@ after(200)
 
 Expected: **error** — `200` has no unit. Follows from: Rule 2.4.
 
-### TV 2.19 — Stroke that adds and suppresses one modifier *(static)* `[MVP core]`
+### TV 2.20 — Stroke that adds and suppresses one modifier *(static)* `[MVP core]`
 
 ```
 stroke(Equal, add: {LShift}, suppress: {LShift})
@@ -629,7 +691,7 @@ stroke(Equal, add: {LShift}, suppress: {LShift})
 Expected: **error** — `LShift` is both added and suppressed. Follows
 from: Rule 2.6.
 
-### TV 2.20 — Keymap missing a state combination *(static)* `[MVP stretch]`
+### TV 2.21 — Keymap missing a state combination *(static)* `[MVP stretch]`
 
 ```
 keymap(src) = match (lower, raise) {
@@ -642,7 +704,7 @@ keymap(src) = match (lower, raise) {
 Expected: **error** — no behaviour for `(true, true)`. Follows from:
 Rule 2.13.
 
-### TV 2.21 — Reading the current time *(static)* `[MVP core]`
+### TV 2.22 — Reading the current time *(static)* `[MVP core]`
 
 ```
 let t = now()
@@ -651,7 +713,7 @@ let t = now()
 Expected: **error** — there is no construct for reading the time.
 Follows from: Rule 2.3.
 
-### TV 2.22 — Duration arithmetic *(static)* `[MVP core]`
+### TV 2.23 — Duration arithmetic *(static)* `[MVP core]`
 
 ```
 after(200ms * 2)
@@ -660,7 +722,7 @@ after(1s + 500ms)
 
 Expected: **accepted**. Follows from: Rule 2.4.
 
-### TV 2.23 — Wrong duration arithmetic *(static)* `[MVP core]`
+### TV 2.24 — Wrong duration arithmetic *(static)* `[MVP core]`
 
 ```
 after(200ms + 5)
@@ -670,7 +732,7 @@ after(200ms * 200ms)
 Expected: **error** (each line) — a number added to a duration; two
 durations multiplied. Follows from: Rule 2.4.
 
-### TV 2.24 — Consumer control with a modifier *(static)* `[MVP core]`
+### TV 2.25 — Consumer control with a modifier *(static)* `[MVP core]`
 
 ```
 K0 => LShift + VolumeUp
@@ -679,7 +741,7 @@ K0 => LShift + VolumeUp
 Expected: **error** — consumer controls take no modifiers. Follows from:
 Rule 2.6.
 
-### TV 2.25 — Any output item is accepted anywhere *(static)* `[MVP stretch]`
+### TV 2.26 — Any output item is accepted anywhere *(static)* `[MVP stretch]`
 
 ```
 K0 => tap_or_hold(tap: us.Plus, hold: RCtrl, term: 200ms)
@@ -694,7 +756,8 @@ Core: physical keys, encoders and input sources, input and host events,
 semantic time, durations, output items, strokes, holds, reports,
 re-pressing, keymaps, activation, behaviours in place of actions
 (Rules 2.1–2.11, 2.13–2.15). Stretch: shared state (Rule 2.12), which the
-MVP needs only for layers.
+MVP needs only for layers. Resident behaviours (Rule 2.16) are not part
+of the MVP.
 
 ## Decisions and Claude's calls
 
@@ -724,6 +787,10 @@ Decided with the owner:
   time by waiting and racing. There is no type for points in time.
   Implementations may represent time with any width.
 - Academic papers may be cited in the specification where useful.
+- Programs may declare resident behaviours, activated at the start of a
+  run, for behaviour that belongs to no single key (host events, watching
+  all key presses). Without them, host events arriving while no key is
+  held would reach no behaviour.
 
 *Claude's calls:*
 
@@ -760,6 +827,8 @@ Decided with the owner:
 - Ordering of input events with the same timestamp (ch. 3, ch. 4).
 - When a press is delivered to a running activation instead of starting
   a new one, e.g. the second tap of a tap dance (ch. 4).
+- Which events reach resident behaviours, and whether an event a
+  resident behaviour receives also reaches key activations (ch. 4).
 - Activations can outlive their key's release; ch. 4 must bound how many
   can be running at once (Principle 1.11).
 - How long a tap's hold lasts, and so when a tapped stroke's suppressed
