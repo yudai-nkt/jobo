@@ -25,6 +25,16 @@ Two choices shape the rest of the specification:
 
 ## Concepts
 
+- **Keyboard** — the device a Jobo program runs on: a microcontroller
+  together with the switches, encoders and other hardware declared in the
+  hardware layer (ch. 3). A split keyboard is one keyboard; the link
+  between its halves belongs to the hardware layer.
+- **Host** — the device the keyboard is connected to (usually a
+  computer), over USB or, in a later revision, wirelessly. The host
+  receives reports, sends host events, and interprets what it receives
+  with its own keyboard layout and settings. The host is outside the
+  program: what it does with a report, such as which character it types
+  or whether it repeats a key, is not part of a program's meaning.
 - **Run** — one execution of a program, from power-on or reset until
   power-off or the next reset. Suspend and resume happen within a run.
 - **Physical key** — a switch position declared in the hardware layer
@@ -125,8 +135,9 @@ Two choices shape the rest of the specification:
   pressed, and keeps running until it finishes. Resident behaviors react
   to things no single key owns: host events, or presses of any key.
 
-**Three tiers of concept.** All the concepts above are keyboard
-vocabulary built into the language (Principle 1.3), but a program meets
+**Three tiers of concept.** *Keyboard* and *host* name the setting in
+which a program runs. All the other concepts above are keyboard
+vocabulary built into the language (Principle 1.3), and a program meets
 them in three different ways:
 
 1. **Values, types and declarations** — a program names them, writes them
@@ -1073,6 +1084,9 @@ Decided with the owner:
   declarations; mechanisms; devices of the specification. Claims are a
   mechanism: a behavior makes and ends them but cannot inspect them.
 - The illustrative constructor for key intents is `intent(…)`.
+- *Keyboard* and *host* are defined (owner's request); the host's
+  interpretation of reports (layout, repeat) is outside a program's
+  meaning, in line with Rule 2.11.
 
 ## Open questions left
 

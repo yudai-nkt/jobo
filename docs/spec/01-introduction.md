@@ -14,8 +14,8 @@ checks the program and produces firmware for small microcontrollers such as
 the RP2040 and nRF52840.
 
 What sets Jobo apart from a general-purpose language is that keyboard
-concepts — physical keys, the keys the host receives, events, time, layers, tap and hold —
-are part of the language itself. Because the language understands them, it
+concepts — physical keys, the keys sent to the host, events, time, layers,
+tap and hold — are part of the language itself. Because the language understands them, it
 can let users express the behavior they want directly, and it can reject
 programs that do not make sense before they are ever flashed.
 
@@ -80,8 +80,8 @@ blueprint.
 
 *Consequences:* artificial limits found in existing firmware — such as a
 tap that cannot be an arbitrary output, or layer numbers that
-silently wrap — do not exist in Jobo. Any output item can be the tap or
-the hold of a tap-hold behavior, and any layer can be used anywhere.
+silently wrap — do not exist in Jobo. Anything that can be sent to the
+host can be the tap or the hold of a tap-hold behavior, and any layer can be used anywhere.
 
 ### Principle 1.3: Keyboard vocabulary and abstractions
 
@@ -89,13 +89,13 @@ The language offers vocabulary and abstractions that match how people think
 about operating a keyboard — pressing, releasing, tapping, holding, rolling
 from one key to another, pressing several keys together, layers, the
 passage of time — so that keyboard behavior can be written simply. Such
-concepts (for example physical keys, host keys, events, durations, layers,
-tap and hold) are known to the type system and the semantics rather than
-encoded as plain integers.
+concepts (for example physical keys, keys sent to the host, events,
+durations, layers, tap and hold) are known to the type system and the
+semantics rather than encoded as plain integers.
 
-*Consequences:* a physical key and a host key are distinct and never
-confused; durations carry units. The list above is illustrative: the full
-set of built-in concepts is established in ch. 2. Later chapters may add
+*Consequences:* a physical key and a key sent to the host are distinct
+and never confused; durations carry units. The list above is
+illustrative: the full set of built-in concepts is established in ch. 2. Later chapters may add
 to it, subject to the test in Principle 1.4.
 
 ### Principle 1.4: Minimal, yet ergonomic through the right abstractions
@@ -154,7 +154,7 @@ hold — is something users can write themselves. The standard library
 offers such policies as small behaviors that can be chosen and combined,
 not as one behavior with an ever-growing set of switches.
 
-*Consequences:* parameters that are data (output items, durations, other
+*Consequences:* parameters that are data (keys to send, durations, other
 behaviors) are fine; a boolean or enumeration parameter that selects
 between decision procedures is a flag. A library behavior like
 `tap_or_hold(permissive: bool, chordal: bool, quick_tap: duration, …)`
@@ -392,8 +392,10 @@ All principles apply to the MVP as well as to the full language.
 - *Claude's call:* Principle 1.2 names no framework, in line with the rule
   that the specification does not name existing frameworks' pitfalls.
 - In the review of ch. 2 (owner agreed), the specification switched to
-  American spelling, and "keycode" was replaced by ch. 2's terms (*host
-  key*, *output item*). The meaning of the principles is unchanged.
+  American spelling, and "keycode" was replaced by plain descriptions
+  ("keys sent to the host"): Jobo has no keycodes (ch. 2), and ch. 2's
+  terms are not yet defined in this chapter. The meaning of the
+  principles is unchanged.
 
 ## Open questions left
 
