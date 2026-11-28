@@ -115,8 +115,8 @@ ch. 2.
   debounce accepts a change only after the switch has stayed in its new
   state for the debounce duration.
 - **Timestamp precision** (*P*) — the largest difference the contract
-  allows between an input event's timestamp and the physical time of the
-  movement it reports.
+  allows between an input event's timestamp, which is a semantic time,
+  and the physical time of the movement it reports.
 - **Delivery bound** (*L*) — the largest delay the contract allows
   between an input event's timestamp and the physical time it is
   delivered to the behavior layer. An event delivered later than that is
@@ -866,7 +866,9 @@ reserved for USB. Follows from: Rule 3.3.
 
 ### TV 3.4 — Two names for one pin *(static)* `[MVP core]`
 
-`SomeBoard` implements `FootprintX`, whose position `p3` it maps to `P3`.
+`SomeBoard` prints the name `D3` on its MCU pin `P3`, and implements
+`FootprintX`, whose position `p3` it also maps to `P3`. A board's printed
+name and a connector position are both pin references (Rule 3.2).
 
 ```
 keys {
@@ -1076,6 +1078,13 @@ Physically, K1 closes 0.3 ms before K0 opens, within one scan period.
 Follows from: Rules 3.12, 3.14 (releases first, regardless of declaration
 order). (Physically K1 closed first, but both changes were seen by the
 scan at 121; at the boundary K0's release comes first, so K0 is a tap.)
+
+This vector pins down why releases come before presses at one timestamp:
+a fast roll from one key to the next often falls within one scan, and the
+typist means "tap, then the next key". Were the press first, K1 would be
+pressed while K0 is held, and the tap-or-hold behavior could choose hold,
+giving Shift+B. The setup declares K1 first to show that declaration order
+does not override this.
 
 ### TV 3.21 — Same-timestamp order *(dynamic)* `[MVP core]`
 
@@ -1555,6 +1564,12 @@ Decided with the owner:
   (ch. 9).
 - The grid shorthand for matrix wiring and inline board declarations are
   illustrative; their syntax is ch. 10.
+- How a duplex key states its diode direction (ch. 10). The direction
+  could be an explicit argument, as in the examples, or follow from the
+  order of the two pins, since membership already tells rows from
+  columns. Claude prefers the explicit argument: a pin order written the
+  wrong way round would be accepted silently as a key facing the other
+  way.
 - Which key attributes exist and how behaviors read them (ch. 6, ch. 7).
 - The static analysis that bounds bursts of report changes and finds
   sustained overproduction, and its verdicts (ch. 6).
