@@ -121,13 +121,17 @@ ch. 2–7 needs rethinking (Principle 1.14).
 Everyday programs declare what keys do — a keymap, or the choice of a
 library behavior — without procedural detail. Procedural code is needed
 only for custom behavior. Declarations in the behavior layer are
-shorthand for behaviors and get their meaning from the same semantics;
-there is no separate semantics for them. (Hardware-layer declarations are
+shorthand for behaviors, or, like the keymap, select behaviors or derive
+outputs from state without performing effects; either way they get their
+meaning from the same semantics, and there is no separate semantics for
+them. (Hardware-layer declarations are
 a different thing: pure data that is checked, with no behavior of its
 own; see ch. 3.)
 
 *Consequences:* every declarative form in ch. 7 and ch. 8 is defined by
-its translation into behaviors (ch. 4).
+its translation into behaviors (ch. 4). The few declarations that are not
+behaviors (the keymap, ch. 2; indicator bindings, ch. 3) perform no
+effects and are defined by the same semantics as the rest.
 
 ### Principle 1.6: One way to compose behaviors
 
@@ -171,8 +175,11 @@ libraries, the scheduling strategy — is left to the implementation and
 never affects what a program means. Every program the compiler accepts
 has a defined meaning.
 
-*Consequences:* no chapter refers to a particular implementation; test
-vectors are stated in terms of input events and committed outputs only.
+*Consequences:* no chapter refers to a particular implementation. Test
+vectors of the behavior layer are stated in terms of input events and
+committed outputs only; the vectors of the layer-boundary contract
+(ch. 3) also relate these to physical movement and to what reaches the
+host.
 
 ### Principle 1.9: Deterministic semantics
 
@@ -183,7 +190,9 @@ timestamp and events exactly at a timeout. Both sequences are observed at
 the layer boundary (see *Observable behavior* above); how far input
 events may lag behind the physical key movement, and how soon a committed
 output must reach the host, are bounded by the layer-boundary contract
-(ch. 3), not left open.
+(ch. 3), not left open; where a bound cannot always be kept (for
+instance, a wireless link that stalls), the contract defines what happens
+instead.
 
 *Consequences:* ch. 4 defines every boundary case; test vectors cover
 them.
@@ -396,6 +405,13 @@ All principles apply to the MVP as well as to the full language.
   ("keys sent to the host"): Jobo has no keycodes (ch. 2), and ch. 2's
   terms are not yet defined in this chapter. The meaning of the
   principles is unchanged.
+
+- In the drafting of ch. 3 (proposed with that chapter): Principle 1.5
+  also covers behavior-layer declarations that are not behaviors but
+  perform no effects (the keymap, indicator bindings); Principle 1.8
+  lets the contract's test vectors refer to physical movement and
+  delivery to the host; Principle 1.9 requires the contract to define
+  what happens when a bound cannot be kept.
 
 ## Open questions left
 

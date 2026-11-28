@@ -19,8 +19,8 @@ change is made as a revision of ch. 1 and approved by the owner.
 | # | File | Topic | Status | PR |
 |--:|------|-------|--------|----|
 | 1 | `01-introduction.md` | Purpose, design principles, notation guide | approved (principles; notation guide comes last) | [#3](https://github.com/yudai-nkt/jobo/pull/3) |
-| 2 | `02-domain-model.md` | Physical keys, output items and key intents, events, time, claims and reports, state, keymaps, activations | in PR | [#4](https://github.com/yudai-nkt/jobo/pull/4) |
-| 3 | `03-hardware-layer.md` | Hardware declarations, scan methods, layer-boundary contract | not started | |
+| 2 | `02-domain-model.md` | Physical keys, output items and key intents, events, time, claims and reports, state, keymaps, activations | approved | [#4](https://github.com/yudai-nkt/jobo/pull/4) |
+| 3 | `03-hardware-layer.md` | Hardware declarations, scan methods, layer-boundary contract | in PR | |
 | 4 | `04-behavior-semantics.md` | Behaviors as processes, pending/committed, composition, time | not started | |
 | 5 | `05-effects.md` | Effect catalog and effects in types | not started | |
 | 6 | `06-types-and-static-analysis.md` | Types, core language, static checks | not started | |

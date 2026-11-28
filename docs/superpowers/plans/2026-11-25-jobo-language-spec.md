@@ -36,6 +36,7 @@
 6. **Fresh-reader check:** dispatch a fresh subagent: "You are a compiler engineer. Read `docs/spec/README.md`, the approved chapters, and `<this chapter>`. List only the places where you would have to guess to implement this chapter, ranked; check that every test vector follows from the rules." Fix minor findings yourself (mark them as Claude's call in the chapter); bring owner-only questions in one message.
 7. **Update** `docs/spec/README.md` status table and, if open questions were settled, strike them in the design doc §8 with a pointer to the chapter.
 8. **Commit, push, open PR** (`gh pr create`), and give the owner the PR link with a 5-line Japanese summary and the list of Claude's calls.
+   The PR body carries a **review guide** that sorts the chapter's sections into *must read* (Claude's calls not discussed with the owner, revisions of earlier chapters, anything with a choice the owner has not seen), *skim* (agreed decisions written up as rules) and *may skip* (mechanical test vectors and examples already checked by the fresh-reader review). Chapters are long; the owner's review time goes to what only the owner can judge.
 9. **Owner approval** = owner merges the PR. Address review comments before that.
 
 ---
