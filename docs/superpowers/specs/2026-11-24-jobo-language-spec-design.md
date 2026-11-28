@@ -188,13 +188,14 @@ owner):
 
 ### 4.2 Scan methods
 
-Scanning is chosen from a fixed set of methods with parameters. The required
-set: **direct pin** (one key per pin; required by the MVP hardware profile),
-ordinary diode matrix, "二乗マトリクス" (round-robin style matrix using
-n pins for up to n(n−1) keys; includes a low-power variant), and
-Charlieplexing. Each method has static validity rules in the spec (e.g. key
-count bound by pin count, diode requirements, no pin used twice, pins exist on
-the MCU).
+Scanning is chosen from a fixed set of methods with parameters. The set,
+as settled in ch. 3: **direct pin** (one key per pin; required by the MVP
+hardware profile); **matrix** with diodes, whose diode direction may be per
+key (the duplex matrix, 2rc keys); and the **round-robin matrix**
+("二乗マトリクス", n pins for up to n(n−1) keys), which is the same circuit
+as what keyboard builders call Charlieplexing, with an optional interrupt
+pin as its low-power variant. Each method has static validity rules in the
+spec (e.g. diode requirements, no pin used twice, pins exist on the MCU).
 
 Low-power scanning may pause or thin out scanning. Therefore the spec must
 state a **layer-boundary contract**: what the behavior layer may assume about
@@ -218,7 +219,9 @@ to what reaches the host, is bounded by the layer-boundary contract
 
 - Outputs: keyboard reports and consumer (media) reports are in scope;
   pointer reports are in the full vision but not the MVP.
-- 6KRO vs NKRO is a backend choice, not a language concern.
+- The report capacity (e.g. six host keys under the boot protocol) is
+  declared with the host connection and affects only delivery; ch. 3
+  fixes which items are delivered when a report exceeds it.
 - Host-to-device inputs (Caps Lock/LED state, USB suspend/resume, later BLE
   connection changes) are modeled as input events too.
 
@@ -440,10 +443,13 @@ them:
   in `docs/spec/02-domain-model.md` (key intents with added and
   suppressed modifiers; per-activation claims and derived reports; layers as declared
   state; no core actions; microsecond semantic time with durations only).
-- **Hardware layer (ch. 3):** exact timestamp-precision / latency contract;
-  how encoder steps are modeled as events; how extra switches and simple
-  LEDs in the MVP profile are treated (LEDs may need a minimal output
-  vocabulary even though RGB is out of scope).
+- ~~**Hardware layer (ch. 3):** exact timestamp-precision / latency
+  contract; how encoder steps are modeled as events; how extra switches
+  and simple LEDs in the MVP profile are treated.~~ Settled in
+  `docs/spec/03-hardware-layer.md` (keys identified by name only;
+  timestamps of the physical movement, independent of debounce; compiler-
+  reported precision and delivery bounds; same-timestamp order; ordered,
+  unmerged report delivery; indicators bound to state).
 - **Behavior semantics (ch. 4):** event delivery order and priority when
   several behaviors are waiting (e.g. two tap-hold keys pressed together,
   rolls); what happens to buffered events when a decision is made; buffer size

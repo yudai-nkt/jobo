@@ -322,9 +322,10 @@ ch. 7 defines them by translation into shared state and a keymap.
 *Consequences:* no key does nothing by accident: a forgotten input source
 or layer combination is a compile-time error. Selecting a behavior has no
 side effects, so it can happen at any press without changing anything.
-The keymap is the one declaration of the behavior layer that is not
-itself a behavior; it gets its meaning from the same semantics as
-behaviors, through the activations it starts (Principle 1.5).
+The keymap is one of the two declarations of the behavior layer that
+are not themselves behaviors (the other is an indicator binding, ch. 3);
+it gets its meaning from the same semantics as behaviors, through the
+activations it starts (Principle 1.5).
 
 ### Rule 2.9: Activation at press time `[MVP core]`
 
@@ -471,7 +472,10 @@ is output as a report change, with the timestamp of the claim change; if
 both differ, the keyboard report comes first. A claim change that leaves
 both reports unchanged outputs nothing, except as in Rule 2.16. Report
 changes at the same timestamp keep their order; the layer-boundary
-contract (ch. 3) ensures that each of them reaches the host.
+contract (ch. 3) states how they reach the host: in order and each on
+its own, except in the few cases it names (a host that is not
+connected or is suspended, a report over its capacity, a full output
+queue).
 
 To **tap** an output item or key intent is to claim it and, as the next
 claim change at the same timestamp, end that claim. What this outputs
@@ -1160,7 +1164,8 @@ Decided with the owner:
 ## Open questions left
 
 - Ordering of input events with the same timestamp, including a step and
-  a key press (ch. 3, ch. 4).
+  a key press, is settled in ch. 3 (Rule 3.14); ordering of events and
+  timers with the same timestamp is left to ch. 4.
 - When a press is delivered to a running activation instead of starting
   a new one, e.g. the second tap of a tap dance (ch. 4).
 - Which events reach resident behaviors, and whether an event a
