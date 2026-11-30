@@ -525,6 +525,20 @@ them:
 - **Modules (ch. 9):** how keyboards, keymaps and shared libraries are
   organized.
 - **Build artifact format:** remains open; spec must stay independent of it.
+- **Host state beyond HID LEDs (later revision):** the standard HID LED
+  report does not carry some host state a keymap may depend on, such as
+  whether the host's input method (IME) is in Japanese input. A
+  companion program on the host could send such state in a
+  vendor-defined report; the question is whether the language receives
+  it as host events, so that behaviors react to it exactly as they react
+  to LED events. Motivating case: a key that types the long-vowel mark
+  only while Japanese input is on, which today needs a host-side daemon
+  or a remapping in the IME. When the keyboard itself switches the input
+  method with keys that set it absolutely (rather than toggle it), the
+  keyboard can track the state without help from the host, using the
+  mechanisms planned for ch. 4 (observing what is output, and a mapping
+  from outputs to reports); only changes made on the host need the new
+  host events.
 - **Escape hatch to Rust/C:** none for now (§4.7); revisit if built-in
   vocabulary proves insufficient.
 
