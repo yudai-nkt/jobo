@@ -61,7 +61,9 @@ flowchart LR
   beh["Behavior<br/>(code)"]
   act["Activation<br/>(a running behavior)"]
   st[("Shared state")]
-  cl["Current claims<br/>(ordered list of output items<br/>and key intents)"]
+  cl["Current claims<br/>(ordered list)"]
+  oi["Output item<br/>(host key, modifier,<br/>consumer control)"]
+  ki["Key intent<br/>(optional host key,<br/>modifiers added / suppressed)"]
   map["Output mappings"]
   rep["Reports"]
   host["Host"]
@@ -74,10 +76,14 @@ flowchart LR
   act -- "become Y / tap Y:<br/>runs Y in the same activation" --> beh
   act -- "begins / ends claims" --> cl
   act -- "reads / writes" --> st
+  cl -- "each claim names one" --> oi
+  cl -- "or one" --> ki
+  ki -- "is resolved into" --> oi
   cl --> map
   st -. "read by" .-> map
   map -. "mapped claims" .-> rep
   cl -- "(no mapping declared)" --> rep
+  oi -- "sets of them make up" --> rep
   rep --> host
   cl -. "claim-change events<br/>began(x) / ended(x)" .-> act
   host -. "host events" .-> act
