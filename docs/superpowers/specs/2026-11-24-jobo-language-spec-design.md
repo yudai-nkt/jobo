@@ -471,8 +471,11 @@ them:
   timestamps; declared deferral capacity with `full`; one activation
   per input source; events before timers at one timestamp; `become` as of
   the key's press).
-- **Effects (ch. 5):** the full effect catalog; whether user-defined effects
-  exist.
+- ~~**Effects (ch. 5):** the full effect catalog; whether user-defined effects
+  exist.~~ Settled in `docs/spec/05-effects.md` (six kinds: `await`,
+  `claim`, `reads`, `writes`, `host`, `system`; no user-defined effects;
+  types show kinds, not variables; behavior parameters named in effect
+  lists; scoped writes; no clock values; `bootloader` and `reset`).
 - **Types and static analysis (ch. 6):** the form of the type system and the
   scope of type inference; which conflict, timing and state-transition
   properties are guaranteed statically, which are warnings, and how
@@ -523,14 +526,15 @@ them:
     run-time effect.
   - *Effects:* whether users can write effect handlers (algebraic effects
     with handlers) or only annotate effects is a language feature, decided in
-    ch. 5. Handlers would also let tests replace time and output (see
+    ch. 5 (settled: annotations only, no handlers). Handlers would also let tests replace time and output (see
     "Toolchain"). How effects are compiled is the implementation's.
 - **Toolchain (ch. 4, 5, 9, 10):** test runner, formatter and LSP are
   *implemented* after the MVP, but some language decisions must anticipate
   them:
   - *Test:* whether tests are a language construct (e.g. a `test` block of
     timed inputs and expected outputs, the same shape as the spec's test
-    vectors), needing simulated time and replaceable output.
+    vectors), needing simulated time and replaceable output. Settled in
+    ch. 5 (Rule 5.12): test blocks, not in the MVP.
   - *Format:* the grammar should admit one canonical layout and keep
     comments attached to syntax nodes (ch. 10).
   - *LSP:* the module system must let tools resolve every name without

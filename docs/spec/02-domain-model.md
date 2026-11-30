@@ -1190,7 +1190,8 @@ Decided with the owner:
   modifiers come back later (ch. 4, ch. 8).
 - What tapping a behavior means is settled in ch. 4 (Rule 4.11).
 - Whether a behavior can obtain an elapsed duration as a value, e.g.
-  how long a key was held: ch. 4 assumes it can; the form is ch. 5.
+  how long a key was held: settled in ch. 5 (Rule 5.8): it cannot;
+  durations are compared by racing events against timeouts.
 - The maximum duration, the integer types, and the result of duration
   arithmetic that exceeds the maximum or goes below zero (ch. 6).
 - The exact list of host keys, modifiers and consumer controls (ch. 6).

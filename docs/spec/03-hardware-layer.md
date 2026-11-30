@@ -1574,7 +1574,7 @@ Decided with the owner:
 - The static analysis that bounds bursts of report changes and finds
   sustained overproduction, and its verdicts (ch. 6).
 - Entering the bootloader, including by holding a key at power-on, and
-  for one half of a split keyboard (ch. 5).
+  for one half of a split keyboard: settled in ch. 5 (Rules 5.9–5.11).
 - Wireless host connections, with their connection events and profiles
   (later revision).
 - Indicators with brightness, color or animation are out of scope, like
