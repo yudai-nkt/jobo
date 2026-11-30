@@ -252,7 +252,12 @@ Established from the owner's Backspace example:
   are all answered there, not per feature. Features are standard-library
   behaviors on top of it.
 
-Reference behavior for the Backspace key (hold = Shift):
+Reference behavior for the Backspace key (hold = Shift). Revised in ch. 4:
+this is a check that the language can express decisions that depend on
+other keys, have more than two outcomes and change after output is
+committed, not the owner's own configuration (which is tap Backspace,
+hold Ctrl, with a quick tap; ch. 4, TV 4.13). "Auto-repeat" here means
+keeping Backspace claimed so that the host repeats it.
 
 ```
 press ─┬─ release (short)                       → tap Backspace once
@@ -287,14 +292,17 @@ deliberately *not* decided at this stage; it is settled last, in ch. 10,
 after the structure and meaning of programs are fixed:
 
 ```
-behavior bspc_shift(k) {
-  match await first_of(release(k), other_press(), after(200ms)) {
-    release     => emit tap(Bspc)
-    other_press => hold(LShift) until release(k)
-    timeout     => match await first_of(release(k), other_press()) while repeat(Bspc) {
-                     other_press => hold(LShift) until release(k)
-                     release     => ()
-                   }
+behavior bspc_shift() {
+  match await {
+    release(self) => tap Bspc
+    press(other)  => become LShift
+    after(200ms)  => {
+      claim Bspc                     // the host repeats it
+      match await {
+        press(other)  => { end Bspc; become LShift }
+        release(self) => end Bspc
+      }
+    }
   }
 }
 ```
@@ -450,14 +458,19 @@ them:
   timestamps of the physical movement, independent of debounce; compiler-
   reported precision and delivery bounds; same-timestamp order; ordered,
   unmerged report delivery; indicators bound to state).
-- **Behavior semantics (ch. 4):** event delivery order and priority when
+- ~~**Behavior semantics (ch. 4):** event delivery order and priority when
   several behaviors are waiting (e.g. two tap-hold keys pressed together,
   rolls); what happens to buffered events when a decision is made; buffer size
   bounds and what happens on overflow; ordering of events with the same
   timestamp; time-boundary cases (from the owner's notes): when timing
   starts, whether a hold is established exactly at the timeout, what a
   release exactly at the timeout means, what release after an established
-  hold does (e.g. to a layer), and whether other keys affect the decision.
+  hold does (e.g. to a layer), and whether other keys affect the decision.~~
+  Settled in `docs/spec/04-behavior-semantics.md` (one activation queue
+  ordered by start; take, defer or pass; replay with original
+  timestamps; declared deferral capacity with `full`; one activation
+  per input source; events before timers at one timestamp; `become` as of
+  the key's press).
 - **Effects (ch. 5):** the full effect catalog; whether user-defined effects
   exist.
 - **Types and static analysis (ch. 6):** the form of the type system and the
@@ -470,12 +483,16 @@ them:
   so they are easier to understand and tune (per key, per policy, units via
   `duration`).
 - **Combos (ch. 4, 8):** how they interact with tap-hold buffering (they are
-  in the full vision as a standard-library behavior).
+  in the full vision as a standard-library behavior). Ch. 4 settles the
+  interaction: a combo is a behavior nested around the key's own
+  behavior; the library behavior and the keymap translation are ch. 7
+  and ch. 8.
 - **Key Overrides (ch. 4, 8):** how they fit the behavior model. Unlike
   tap-hold they depend mainly on *which other keys/modifiers are currently
   held* rather than on timing, so the model must let a behavior observe
   that state (and decide what happens to the overridden modifier in the
-  output).
+  output). Ch. 4 settles the mechanism: output mappings rewrite the claims
+  before reports are computed (Rule 4.16).
 - **Runtime errors (ch. 4–6):** a *language* question, because whether a
   program can fail at runtime and what is then observable are part of its
   meaning. Claude's recommendation: aim for no runtime errors in user code

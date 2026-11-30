@@ -130,13 +130,14 @@ own; see ch. 3.)
 
 *Consequences:* every declarative form in ch. 7 and ch. 8 is defined by
 its translation into behaviors (ch. 4). The few declarations that are not
-behaviors (the keymap, ch. 2; indicator bindings, ch. 3) perform no
-effects and are defined by the same semantics as the rest.
+behaviors (the keymap, ch. 2; indicator bindings, ch. 3; output mappings,
+ch. 4) perform no effects and are defined by the same semantics as the
+rest.
 
 ### Principle 1.6: One way to compose behaviors
 
 When several behaviors are undecided at once (*pending*, in the terms of
-ch. 4), a single set of rules decides how events are delivered, held back,
+ch. 4), a single set of rules decides how events are delivered, deferred,
 committed, and canceled. Features such as tap-hold, combos, key
 overrides, or one-shot keys are behaviors built on those rules, not
 separate mechanisms with their own pairwise interaction rules.
@@ -199,7 +200,7 @@ them.
 
 ### Principle 1.10: Effects are visible
 
-Sending output, waiting for events or time, holding back events, and
+Sending output, waiting for events or time, deferring events, and
 observing or changing shared state (such as which keys are held) are
 effects, and a behavior's type shows which effects it may perform.
 
@@ -221,18 +222,18 @@ released is fine, a loop that spins without waiting is not. Every
 behavior can be compiled to a state machine with finitely many *control
 states* (the points in its code where it can be waiting), together with
 data (timer deadlines, counters and the like) whose size is known at
-compile time. Buffers of held-back events have a capacity known at
-compile time, and what happens when one is full is defined by the
-specification; so is what happens when a bounded number, such as a
-counter, overflows.
+compile time. Deferred events have a capacity known at compile time,
+and what happens when it is reached is defined by the specification;
+so is what happens when a bounded number, such as a counter,
+overflows.
 
 *Consequences:* features whose natural form has no fixed length (a
 sequence of keys typed after a leader key, a macro recorded at run time,
 an unbounded number of taps) have an explicit bound. Ch. 4 states the
-restrictions that guarantee such state machines and defines buffer
-overflow; ch. 6 defines integer overflow. Bounded memory does not make
-whole-program analysis cheap: the memory of a program is roughly the
-*sum* of its behaviors' states, but the number of states the whole
+restrictions that guarantee such state machines and defines what happens
+when deferred events reach their capacity; ch. 6 defines integer
+overflow. Bounded memory does not make whole-program analysis cheap:
+the memory of a program is roughly the *sum* of its behaviors' states, but the number of states the whole
 program can be in is their *product* (see Principle 1.12).
 
 ### Principle 1.12: Static analysis beyond types, with clear verdicts
@@ -335,7 +336,7 @@ All principles apply to the MVP as well as to the full language.
     behavior layer; latency bounds belong to the layer-boundary contract
     (ch. 3).
   - Principle 1.11 bounds memory and work per event, not running time;
-    buffer capacity is known at compile time and overflow is defined.
+    the capacity for deferred events is known at compile time and overflow is defined.
   - Principle 1.6 forbids composition rules that name a feature.
   - Principle 1.12 reports the most severe verdict when several apply.
 - *Claude's calls (after the owner asked whether 1.11 is feasible):*
@@ -412,6 +413,13 @@ All principles apply to the MVP as well as to the full language.
   lets the contract's test vectors refer to physical movement and
   delivery to the host; Principle 1.9 requires the contract to define
   what happens when a bound cannot be kept.
+- In the drafting of ch. 4 (proposed with that chapter): Principle 1.5's
+  consequence lists output mappings beside the keymap and indicator
+  bindings. The principle itself is unchanged: output mappings derive
+  outputs without performing effects.
+  Principles 1.6, 1.10 and 1.11 say "defer" where they said "hold
+  back", so that "hold" keeps only its tap-hold and key-held-down
+  meanings (ch. 4's terms).
 
 ## Open questions left
 
