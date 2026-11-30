@@ -48,6 +48,71 @@ which key was pressed, such as key overrides and Caps Word:
 reports are computed, and **claim-change events**, which tell waiting
 activations that a claim began or ended.
 
+The first picture shows how the main terms relate. A behavior is code,
+as a function is; an activation is one running instance of it, as a
+call is. Solid arrows are what a program does on every key press;
+dotted arrows are the two additions above and host events.
+
+```mermaid
+flowchart LR
+  src["Input source<br/>(key, encoder step, …)"]
+  ev["Input event<br/>(press / release)"]
+  km["Keymap"]
+  beh["Behavior<br/>(code)"]
+  act["Activation<br/>(a running behavior)"]
+  st[("Shared state")]
+  cl["Current claims<br/>(ordered list of output items<br/>and key intents)"]
+  map["Output mappings"]
+  rep["Reports"]
+  host["Host"]
+
+  src -- "produces" --> ev
+  ev -- "walks the activation queue;<br/>waiting activations react" --> act
+  ev -- "a press that reaches<br/>the end of the queue" --> km
+  km -- "chooses, for the press's<br/>input source" --> beh
+  beh -- "starts as a new activation,<br/>appended to the queue" --> act
+  act -- "become Y / tap Y:<br/>runs Y in the same activation" --> beh
+  act -- "begins / ends claims" --> cl
+  act -- "reads / writes" --> st
+  cl --> map
+  st -. "read by" .-> map
+  map -. "mapped claims" .-> rep
+  cl -- "(no mapping declared)" --> rep
+  rep --> host
+  cl -. "claim-change events<br/>began(x) / ended(x)" .-> act
+  host -. "host events" .-> act
+```
+
+The second picture follows one input event down the queue. Here `K0`
+is a tap-hold key that has not decided yet, so it holds what reaches it;
+the press of `K2` stops there and is replayed later, from just behind
+`K0`, once `K0` decides.
+
+```
+ input event: press K2 (t = 120 ms)
+      │
+      ▼
+ ┌────────────────┐     ┌─────────────────────┐     ┌─────────────────┐
+ │ resident       │     │ activation of K0    │     │ activation of K1│
+ │ (no own key)   │────▶│ tap_or_hold, in a   │ ─ ─▶│                 │─ ─▶ end of queue
+ │ not waiting    │pass │ holding wait        │     │                 │      │
+ │ for this       │     │ held: [press K2]    │     │                 │      ▼
+ └────────────────┘     └─────────────────────┘     └─────────────────┘  keymap: K2 → behavior
+                                  ▲                                       → new activation
+   front of queue                 │                      back of queue      appended at the back
+   (started first)         stops here for now
+```
+
+At each activation the event meets, one of four things happens:
+
+```
+                     ┌─ not waiting for it ─────────────▶ passes on unchanged
+ event reaches  ─────┤
+ an activation       └─ waiting for it ─▶ reacts, then ─┬▶ takes it (presses only): no one behind sees it
+                                                         ├▶ holds it back (holding wait): it stays here
+                                                         └▶ passes it on
+```
+
 ## Concepts
 
 Terms from ch. 2 and ch. 3 (activation, claim, input event, semantic
