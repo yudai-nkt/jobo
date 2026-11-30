@@ -257,8 +257,13 @@ physical key, presses and releases alternate, starting with a press.
 Events are processed one at a time, in this order. Processing an event
 means that every activation it reaches reacts to it until each is waiting
 again or has finished, including any activation the event starts; only
-then is the next event processed. (Ch. 4 defines this precisely; timers
-expiring are processed in the same order, at their timestamps.)
+then is the next event processed. (Ch. 4 defines this precisely: timers
+expiring are processed in the same order, at their timestamps; an
+activation that is undecided may hold events back and replay them, with
+their original timestamps, in a later step, and timers behind it wait
+for them; claim changes give rise to claim-change events, which are not
+input events and are processed within the processing of the event that
+caused them.)
 
 *Consequences:* many activations can be waiting at once, and behaviors
 are written in a waiting style, much like asynchronous tasks that suspend
@@ -322,8 +327,9 @@ ch. 7 defines them by translation into shared state and a keymap.
 *Consequences:* no key does nothing by accident: a forgotten input source
 or layer combination is a compile-time error. Selecting a behavior has no
 side effects, so it can happen at any press without changing anything.
-The keymap is one of the two declarations of the behavior layer that
-are not themselves behaviors (the other is an indicator binding, ch. 3);
+The keymap is one of the three declarations of the behavior layer that
+are not themselves behaviors (the others are indicator bindings, ch. 3,
+and output mappings, ch. 4);
 it gets its meaning from the same semantics as behaviors, through the
 activations it starts (Principle 1.5).
 
@@ -438,7 +444,9 @@ output stays stuck after the behavior that caused it is gone.
 ### Rule 2.14: Reports are derived from claims `[MVP core]`
 
 After every claim change, the current reports are computed from the
-current claims:
+current claims, as rewritten by the program's output mappings if it
+declares any (ch. 4, Rule 4.16, which also recomputes the reports when
+shared state that a mapping reads is written):
 
 - The keyboard report's **host keys** are the host keys of all claimed
   host keys and claimed key intents.
@@ -459,16 +467,18 @@ claim lasts; when that claim ends, Shift comes back because the older
 claim still mentions it.
 
 *Consequences:* the reports are a function of the current claims and
-their order alone. A key intent's suppression lasts exactly as long as
-its claim; when it is tapped, that is a single claim change (Rule 2.15),
+their order alone (and, in a program with output mappings, of the shared
+state those mappings read; ch. 4). A key intent's suppression lasts
+exactly as long as its claim; when it is tapped, that is a single claim change (Rule 2.15),
 and a behavior that needs the suppression to last longer claims the key
 intent for longer.
 
 ### Rule 2.15: Report changes `[MVP core]`
 
 Before the first output of a run, both reports count as empty. After each
-claim change, each current report that differs from the last one output
-is output as a report change, with the timestamp of the claim change; if
+claim change, and after each recomputation of Rule 4.16, each current
+report that differs from the last one output is output as a report
+change, with the timestamp of the claim change (or recomputation); if
 both differ, the keyboard report comes first. A claim change that leaves
 both reports unchanged outputs nothing, except as in Rule 2.16. Report
 changes at the same timestamp keep their order; the layer-boundary
@@ -484,8 +494,9 @@ without it, but nothing if the item stays reported because another claim
 claims it.
 
 *Consequences:* programs never send reports directly; they make and end
-claims, and every report change has a claim change as its cause. Reports
-therefore cannot disagree with the claims, and a tap is defined by claims
+claims, and every report change has a claim change as its cause (or, in
+a program with output mappings, a write of the shared state a mapping
+reads; ch. 4). Reports therefore cannot disagree with the claims, and a tap is defined by claims
 alone.
 
 ### Rule 2.16: Claiming a host key or consumer control that is already reported `[MVP core]`
@@ -1165,20 +1176,21 @@ Decided with the owner:
 
 - Ordering of input events with the same timestamp, including a step and
   a key press, is settled in ch. 3 (Rule 3.14); ordering of events and
-  timers with the same timestamp is left to ch. 4.
+  timers with the same timestamp is settled in ch. 4 (Rule 4.4).
 - When a press is delivered to a running activation instead of starting
-  a new one, e.g. the second tap of a tap dance (ch. 4).
+  a new one, e.g. the second tap of a tap dance, is settled in ch. 4
+  (Rule 4.5).
 - Which events reach resident behaviors, and whether an event a
-  resident behavior receives also reaches key activations (ch. 4).
-- Activations can outlive their key's release; ch. 4 must bound how many
-  can be running at once (Principle 1.11).
+  resident behavior receives also reaches key activations, is settled in
+  ch. 4 (Rules 4.2, 4.5).
+- How many activations can be running at once is bounded in ch. 4
+  (Rule 4.14).
 - Whether a behavior should keep a tapped key intent claimed for longer
   than a tap, e.g. until the next key press, so that its suppressed
   modifiers come back later (ch. 4, ch. 8).
-- What tapping a behavior means in detail, e.g. a tap-hold given as the
-  tap of another tap-hold (ch. 4).
+- What tapping a behavior means is settled in ch. 4 (Rule 4.11).
 - Whether a behavior can obtain an elapsed duration as a value, e.g.
-  how long a key was held (ch. 4, ch. 5).
+  how long a key was held: ch. 4 assumes it can; the form is ch. 5.
 - The maximum duration, the integer types, and the result of duration
   arithmetic that exceeds the maximum or goes below zero (ch. 6).
 - The exact list of host keys, modifiers and consumer controls (ch. 6).

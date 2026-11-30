@@ -130,8 +130,9 @@ own; see ch. 3.)
 
 *Consequences:* every declarative form in ch. 7 and ch. 8 is defined by
 its translation into behaviors (ch. 4). The few declarations that are not
-behaviors (the keymap, ch. 2; indicator bindings, ch. 3) perform no
-effects and are defined by the same semantics as the rest.
+behaviors (the keymap, ch. 2; indicator bindings, ch. 3; output mappings,
+ch. 4) perform no effects and are defined by the same semantics as the
+rest.
 
 ### Principle 1.6: One way to compose behaviors
 
@@ -412,6 +413,10 @@ All principles apply to the MVP as well as to the full language.
   lets the contract's test vectors refer to physical movement and
   delivery to the host; Principle 1.9 requires the contract to define
   what happens when a bound cannot be kept.
+- In the drafting of ch. 4 (proposed with that chapter): Principle 1.5's
+  consequence lists output mappings beside the keymap and indicator
+  bindings. The principle itself is unchanged: output mappings derive
+  outputs without performing effects.
 
 ## Open questions left
 
