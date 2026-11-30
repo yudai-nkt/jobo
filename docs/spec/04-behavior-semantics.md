@@ -1553,10 +1553,12 @@ Decided with the owner:
 ## Open questions left
 
 - The form of effects in types, including how a behavior obtains elapsed
-  durations such as how long its key was held (ch. 5).
+  durations such as how long its key was held: settled in ch. 5 (Rules
+  5.1–5.8; elapsed durations are not values).
 - Shared state written by a behavior that is replaced by `become` stays
   written. Scoped writes, undone when the behavior that made them ends,
-  would make stuck states impossible (ch. 5, ch. 7).
+  would make stuck states impossible: settled in ch. 5 (Rule 5.7); how
+  layers use them is ch. 7.
 - Concurrent child behaviors with cancellation, if the standard library
   needs a policy that runs an arbitrary behavior and switches away from
   it (ch. 8).
