@@ -467,8 +467,8 @@ them:
   release exactly at the timeout means, what release after an established
   hold does (e.g. to a layer), and whether other keys affect the decision.~~
   Settled in `docs/spec/04-behavior-semantics.md` (one activation queue
-  ordered by start; take, hold back or pass; replay with original
-  timestamps; declared held-event capacity with `full`; one activation
+  ordered by start; take, buffer or pass; replay with original
+  timestamps; declared buffer capacity with `full`; one activation
   per input source; events before timers at one timestamp; `become` as of
   the key's press).
 - **Effects (ch. 5):** the full effect catalog; whether user-defined effects

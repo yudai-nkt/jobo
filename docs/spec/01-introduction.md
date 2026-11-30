@@ -137,7 +137,7 @@ rest.
 ### Principle 1.6: One way to compose behaviors
 
 When several behaviors are undecided at once (*pending*, in the terms of
-ch. 4), a single set of rules decides how events are delivered, held back,
+ch. 4), a single set of rules decides how events are delivered, buffered,
 committed, and canceled. Features such as tap-hold, combos, key
 overrides, or one-shot keys are behaviors built on those rules, not
 separate mechanisms with their own pairwise interaction rules.
@@ -200,7 +200,7 @@ them.
 
 ### Principle 1.10: Effects are visible
 
-Sending output, waiting for events or time, holding back events, and
+Sending output, waiting for events or time, buffering events, and
 observing or changing shared state (such as which keys are held) are
 effects, and a behavior's type shows which effects it may perform.
 
@@ -222,7 +222,7 @@ released is fine, a loop that spins without waiting is not. Every
 behavior can be compiled to a state machine with finitely many *control
 states* (the points in its code where it can be waiting), together with
 data (timer deadlines, counters and the like) whose size is known at
-compile time. Buffers of held-back events have a capacity known at
+compile time. Buffers of events have a capacity known at
 compile time, and what happens when one is full is defined by the
 specification; so is what happens when a bounded number, such as a
 counter, overflows.
@@ -417,6 +417,9 @@ All principles apply to the MVP as well as to the full language.
   consequence lists output mappings beside the keymap and indicator
   bindings. The principle itself is unchanged: output mappings derive
   outputs without performing effects.
+  Principles 1.6, 1.10 and 1.11 say "buffer" where they said "hold
+  back", so that "hold" keeps only its tap-hold and key-held-down
+  meanings (ch. 4's terms).
 
 ## Open questions left
 

@@ -100,7 +100,7 @@ which is an output concept.
   arguments. Defined in ch. 4, including when a behavior *finishes* and
   how events are *delivered* to it.
 - **Effect** — a primitive operation a behavior can perform: waiting for
-  events or time, buffering events (holding them back to interpret them
+  events or time, buffering events (keeping them back to interpret them
   later), reading or writing shared state,
   making or ending a claim (below). The catalog is fixed in ch. 5.
 - **Keymap** — a function that chooses a behavior from an input source
@@ -259,7 +259,7 @@ means that every activation it reaches reacts to it until each is waiting
 again or has finished, including any activation the event starts; only
 then is the next event processed. (Ch. 4 defines this precisely: timers
 expiring are processed in the same order, at their timestamps; an
-activation that is undecided may hold events back and replay them, with
+activation that is undecided may buffer events and replay them, with
 their original timestamps, in a later step, and timers behind it wait
 for them; claim changes give rise to claim-change events, which are not
 input events and are processed within the processing of the event that

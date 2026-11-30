@@ -9,7 +9,7 @@ Ch. 2 introduced behaviors, activations and claims; ch. 3 fixed what
 arrives at the layer boundary and when. This chapter says how a program
 reacts: how an activation waits for events and time, and, above all,
 what happens when several activations are undecided at once. A
-tap-hold key, a combo and a tap dance all hold events back while they
+tap-hold key, a combo and a tap dance all buffer events while they
 decide; this chapter gives the one set of rules by which they compose
 (Principle 1.6). Tap-hold, combos and the rest are not mentioned in the
 rules: they are behaviors written on top of them (ch. 8).
@@ -21,18 +21,18 @@ The whole model fits in a few sentences:
 - **Events walk down the queue.** Each event is offered to the
   activations from front to back. An activation that is not waiting for
   it lets it pass. One that is waiting for it reacts, and then either
-  **takes** it (no one behind sees it), **holds it back** (it waits
+  **takes** it (no one behind sees it), **buffers it** (it waits
   there), or lets it pass on. A press that reaches the end of the queue
   starts a new activation through the keymap.
-- **Held events resume where they stopped.** When an activation stops
-  holding, its held events continue from just behind it, in their
+- **Buffered events resume where they stopped.** When an activation stops
+  buffering, its buffered events continue from just behind it, in their
   original order and with their original timestamps, so whatever starts
-  from them sees the outcome of the decision that held them.
+  from them sees the outcome of the decision that buffered them.
 - **Time is measured from when things happened; outputs happen now.**
   Durations are measured from the original timestamps, even when events
   are replayed later. Claims, and so reports, are made at the time of the
   step that makes them, never in the past.
-- **Everything is bounded.** Held events have a declared capacity, and a
+- **Everything is bounded.** Buffered events have a declared capacity, and a
   behavior that would exceed it is told so and must decide. There is at
   most one activation per input source. Every behavior is a finite-state
   machine.
@@ -84,7 +84,7 @@ flowchart LR
 ```
 
 The second picture follows one input event down the queue. Here `K0`
-is a tap-hold key that has not decided yet, so it holds what reaches it;
+is a tap-hold key that has not decided yet, so it buffers what reaches it;
 the press of `K2` stops there and is replayed later, from just behind
 `K0`, once `K0` decides.
 
@@ -95,8 +95,8 @@ the press of `K2` stops there and is replayed later, from just behind
  ┌────────────────┐     ┌─────────────────────┐     ┌─────────────────┐
  │ resident       │     │ activation of K0    │     │ activation of K1│
  │ (no own key)   │────▶│ tap_or_hold, in a   │ ─ ─▶│                 │─ ─▶ end of queue
- │ not waiting    │pass │ holding wait        │     │                 │      │
- │ for this       │     │ held: [press K2]    │     │                 │      ▼
+ │ not waiting    │pass │ buffering wait      │     │                 │      │
+ │ for this       │     │ buffered: [press K2]│     │                 │      ▼
  └────────────────┘     └─────────────────────┘     └─────────────────┘  keymap: K2 → behavior
                                   ▲                                       → new activation
    front of queue                 │                      back of queue      appended at the back
@@ -109,7 +109,7 @@ At each activation the event meets, one of four things happens:
                      ┌─ not waiting for it ─────────────▶ passes on unchanged
  event reaches  ─────┤
  an activation       └─ waiting for it ─▶ reacts, then ─┬▶ takes it (presses only): no one behind sees it
-                                                         ├▶ holds it back (holding wait): it stays here
+                                                         ├▶ buffers it (buffering wait): it stays here
                                                          └▶ passes it on
 ```
 
@@ -131,12 +131,12 @@ time, …) are used as defined there.
   takes no time: everything it does happens at one instant.
 - **Take** — what an activation does to a press it reacted to when that
   press must not reach anyone behind it.
-- **Holding** — a wait can be a **holding wait**. While an activation
-  is in a holding wait, every event that reaches it stays with it
-  (**held events**) instead of going on. When it stops holding, it
+- **Buffering** — a wait can be a **buffering wait**. While an activation
+  is in a buffering wait, every event that reaches it stays with it
+  (**buffered events**) instead of going on. When it stops buffering, it
   **lets them through**.
-- **Pending** — an activation is pending while it holds events. This is
-  the "undecided" of Principle 1.6: undecided activations that hold
+- **Pending** — an activation is pending while it buffers events. This is
+  the "undecided" of Principle 1.6: undecided activations that buffer
   nothing do not affect anyone else.
 - **Committed** — a claim change is committed as soon as it is made;
   it is never undone. Changing one's mind means making further claim
@@ -157,7 +157,7 @@ time, …) are used as defined there.
 - **Event time** — the timestamp of the event an activation is reacting
   to (for a timer, its deadline). During replay (below) it can be
   earlier than the step time.
-- **Replay** — delivering held events after they were held, with their
+- **Replay** — delivering buffered events after they were buffered, with their
   original timestamps, within a later step.
 
 *Changing behavior*
@@ -173,10 +173,10 @@ time, …) are used as defined there.
 
 *Bounds and outputs*
 
-- **Held-event capacity** — the largest number of events all
-  activations together may hold at once, declared by the program.
-- **`full`** — what an activation receives, instead of holding one more
-  event, when the held-event capacity is reached.
+- **Buffer capacity** — the largest number of events all
+  activations together may buffer at once, declared by the program.
+- **`full`** — what an activation receives, instead of buffering one more
+  event, when the buffer capacity is reached.
 - **Claim-change event** — `began(x)` or `ended(x)`: an event saying that
   a claim of the output item or key intent *x* began or ended. It is not
   an input event: it arises inside the behavior layer.
@@ -190,17 +190,17 @@ The rules describe a run as a sequence of small steps, each turning one
 complete snapshot of the program into the next one. This style is called
 *small-step operational semantics*; it matches the state machines that
 behaviors compile to (Principle 1.11). A snapshot, or **configuration**,
-holds:
+contains:
 
 - the activation queue, and for each activation where its code is
-  suspended (its control state), its local data, and its held events;
+  suspended (its control state), its local data, and its buffered events;
 - the values of shared state, and the list of current claims;
 - the timers that are set;
 - the input events not yet processed.
 
 Reading a rule means asking: *given a configuration like this, what is
 the next one?* Rule 4.4 picks the next item; Rules 4.5–4.11 say what
-delivering an event, holding, replaying and becoming do to the
+delivering an event, buffering, replaying and becoming do to the
 configuration; Rules 4.12–4.16 cover finishing, bounds and outputs. The
 rules are written as numbered procedures rather than inference rules: a
 procedure step "deliver *e* to the next activation" is a transition from
@@ -253,13 +253,13 @@ is an event the activation is not waiting for, and does not end the
 wait. A timeout `after(d)` set when the wait begins has the deadline
 *event time* + *d* (Rule 4.9); it is the activation's only timer, and it
 is discarded when the wait ends in any way, or when the activation
-becomes another behavior or finishes. A wait may be a holding wait
+becomes another behavior or finishes. A wait may be a buffering wait
 (Rule 4.6).
 
 The events a wait can list are: a press or release of the activation's
 own input source, of a given input source, or of any input source other
-than its own; a release whose press this activation holds; host events
-(Rule 2.5); claim-change events (Rule 4.15); and `full`, for a holding
+than its own; a release whose press this activation has buffered; host events
+(Rule 2.5); claim-change events (Rule 4.15); and `full`, for a buffering
 wait (Rule 4.13).
 
 *Reading:* `await` is like waiting on several futures and taking the first
@@ -314,15 +314,15 @@ back, in order:
 
 1. If *A* is waiting for *e*, *A* reacts to it. If *A* took *e*,
    delivery stops.
-2. If *A* is now in a holding wait (Rule 4.6), whether it was already or
-   has just reached one, *e* joins *A*'s held events, and delivery stops,
-   unless the held-event capacity is reached (Rule 4.13).
-3. Otherwise *e* passes *A*. If *A* stopped holding in its reaction, its
-   held events have been let through first (Rule 4.7), and *e* follows
+2. If *A* is now in a buffering wait (Rule 4.6), whether it was already or
+   has just reached one, *e* joins *A*'s buffered events, and delivery stops,
+   unless the buffer capacity is reached (Rule 4.13).
+3. Otherwise *e* passes *A*. If *A* stopped buffering in its reaction, its
+   buffered events have been let through first (Rule 4.7), and *e* follows
    them; if *A* became another behavior, Rule 4.10 says how that behavior
    receives *e*.
 
-A claim-change event is never held: in step 2 it passes *A* instead
+A claim-change event is never buffered: in step 2 it passes *A* instead
 (Rule 4.15).
 
 If *e* passes the last activation and is a press, the keymap is applied
@@ -331,17 +331,17 @@ back of the queue, and that activation reacts to the press as its first
 event. Any other event that passes the last activation has no further
 effect.
 
-Only a press can be taken. A release or a host event can be held back
+Only a press can be taken. A release or a host event can be buffered
 but never taken.
 
 The release that matches a press reaches the activation that received the
 press (Rule 2.9): that activation is ahead of everything started after the
-press, so the release reaches it unless an activation ahead of it holds
+press, so the release reaches it unless an activation ahead of it buffers
 the release, in which case the release reaches it when it is let through.
 It then passes on to activations behind, like any event.
 
 *Reading:* an event goes from the oldest activation to the newest. Each
-activation that is waiting for it gets a say; one that is holding events
+activation that is waiting for it gets a say; one that is buffering events
 keeps it for later. A press nobody took becomes a new activation.
 
 *Consequences:* a second tap of a tap dance is a press that reaches the
@@ -352,61 +352,61 @@ so an activation can always end what its press began. Activations behind
 the owner of a key may also react to that key's release, for example to
 undo an override when an earlier modifier key is let go.
 
-### Rule 4.6: Holding `[MVP stretch]`
+### Rule 4.6: Buffering `[MVP stretch]`
 
-While an activation is in a holding wait, it holds every event that
+While an activation is in a buffering wait, it buffers every event that
 reaches it (Rule 4.5): both the events it is waiting for, after reacting
-to them, and those it is not. It keeps holding through reactions that
-lead to another holding wait. It stops holding, and lets its held events
-through (Rule 4.7), when its code reaches a wait that is not holding,
+to them, and those it is not. It keeps buffering through reactions that
+lead to another buffering wait. It stops buffering, and lets its buffered events
+through (Rule 4.7), when its code reaches a wait that is not buffering,
 finishes (Rule 4.12), becomes another behavior (Rule 4.10), or taps a
 behavior (Rule 4.11).
 
-A resident activation cannot use a holding wait (checked statically):
-it has no key whose release would end its holding, and Rule 2.10
+A resident activation cannot use a buffering wait (checked statically):
+it has no key whose release would end its buffering, and Rule 2.10
 forbids it to keep a release from the activation that received the
 press.
 
-*Reading:* holding is a property of a wait. `await holding { … }`
+*Reading:* buffering is a property of a wait. `await buffering { … }`
 says: "until I decide, keep everything that comes my way".
 
 *Consequences:* events behind a pending activation keep their order. A
 tap-hold that must see whether another key is pressed *and released*
-before deciding holds both events, and its decision comes before either
+before deciding buffers both events, and its decision comes before either
 reaches the other key's activation (TV 4.6). A behavior that never
-holds never delays anyone.
+buffers never delays anyone.
 
-### Rule 4.7: Letting held events through `[MVP stretch]`
+### Rule 4.7: Letting buffered events through `[MVP stretch]`
 
-When an activation *A* stops holding, its held events are delivered, in
-the order they were held, starting from the position just behind *A*
+When an activation *A* stops buffering, its buffered events are delivered, in
+the order they were buffered, starting from the position just behind *A*
 (Rule 4.5), each with its original timestamp, and before anything else
 in the current step. If *A* is becoming another behavior, they are first
 delivered to that behavior (Rule 4.10). Timers that become due while
-they are replayed fire among them (Rule 4.8). A held event may be held
+they are replayed fire among them (Rule 4.8). A buffered event may be buffered
 again by an activation further back; it then stays there. From the moment
-*A* lets them through, they no longer count as held (Rule 4.13) until an
-activation holds them again.
+*A* lets them through, they no longer count as buffered (Rule 4.13) until an
+activation buffers them again.
 
-*Reading:* the held events continue exactly where they stopped, as if
+*Reading:* the buffered events continue exactly where they stopped, as if
 they had just arrived, with their original times. Activations ahead of
 *A* do not see them again: they saw them already.
 
-*Consequences:* a press that was held starts its activation after the
-decision that held it: the keymap is applied to the shared state as the
+*Consequences:* a press that was buffered starts its activation after the
+decision that buffered it: the keymap is applied to the shared state as the
 decision left it, so a key pressed during a layer-tap's undecided time
 is looked up in the layer the layer-tap chose (TV 4.8). How long the
-holding activation took to decide changes when outputs appear, never
+buffering activation took to decide changes when outputs appear, never
 which outputs appear.
 
 ### Rule 4.8: Timers behind a pending activation `[MVP stretch]`
 
 A timer of activation *X* with deadline *d* is **due** when the step time
-has reached *d* and no activation ahead of *X* holds an event with a
+has reached *d* and no activation ahead of *X* buffers an event with a
 timestamp at or before *d*. A timer that is not due does not expire, even
 if *d* has passed.
 
-When held events are replayed (Rule 4.7, Rule 4.10) in a step with
+When buffered events are replayed (Rule 4.7, Rule 4.10) in a step with
 step time *T*, every timer that is due and has a deadline before *T*,
 including timers set during the replay, fires during the replay: before
 the first replayed event whose timestamp is later than its deadline, or
@@ -417,7 +417,7 @@ or later is an ordinary item (Rule 4.4).
 *Reading:* an activation stuck behind a pending one does not see time
 move past events it has not received yet. When those events arrive, it
 catches up in the right order: events and timeouts are interleaved as
-they would have been had nothing been held.
+they would have been had nothing been buffered.
 
 *Consequences:* the decisions of the activations behind a pending one do
 not depend on how long it took to decide (TV 4.7). A replayed tap-hold
@@ -425,16 +425,16 @@ whose term ended during the wait becomes a hold during the replay,
 because the finger really was down for longer than the term. This does
 not conflict with the delivery bound of Rule 3.13: the contract bounds
 when input events reach the behavior layer, and a pending activation
-that holds them is part of the program's meaning. A pending activation
+that buffers them is part of the program's meaning. A pending activation
 without a timeout can keep the timers behind it waiting for as long as
-its key is held; ch. 6 warns about holding without a timeout.
+its key is held; ch. 6 warns about buffering without a timeout.
 
 ### Rule 4.9: Event time and step time `[MVP core]`
 
 When an activation reacts to an event, the event time is that event's
 timestamp; when it reacts to a timer, the event time is the timer's
 deadline; when it reacts to `full`, it is the timestamp of the event
-that would have been held; when it starts at the start of a run, it is
+that would have been buffered; when it starts at the start of a run, it is
 0. A timeout set by
 a wait counts from the event time of the reaction that reached the wait.
 Claim changes, the report changes they cause (Rule 2.15) and writes of
@@ -446,7 +446,7 @@ acts at the current time, because the past cannot be changed.
 *Consequences:* outside replay the two times are equal. During a replay
 they differ: a replayed press still starts its timeout from the moment
 the finger went down (ch. 3), while what the replayed activation outputs
-appears now, after the outputs of the decision that held it.
+appears now, after the outputs of the decision that buffered it.
 
 ### Rule 4.10: Becoming another behavior `[MVP stretch]`
 
@@ -458,7 +458,7 @@ When an activation *A*'s code executes `become` *Y*:
    timestamp, as its first event. A resident activation has no such
    press; *Y* then starts with the event time of the current reaction.
 3. *Y* then receives, one at a time, in order and with their original
-   timestamps, the events *A* holds and then the event *A* was reacting
+   timestamps, the events *A* has buffered and then the event *A* was reacting
    to, if any, unless *A* took it or it is that press. Each of them is
    handled at *A*'s position as in Rule 4.5 (so if *Y* lets it pass, it
    continues behind *A* before *Y* receives the next one), and *Y*'s
@@ -478,7 +478,7 @@ change its tap-hold timing (TV 4.11). Nested tap-holds measure every term
 from the same press (TV 4.12). For a tap dance, the most recent press is
 the latest tap, so a hold after two taps starts from the second press.
 `become` is how an undecided behavior is "canceled": it is replaced, and
-the events it held are handed to its replacement.
+the events it buffered are handed to its replacement.
 
 ### Rule 4.11: Tapping `[MVP stretch]`
 
@@ -510,50 +510,50 @@ special-cased.
 ### Rule 4.12: Finishing `[MVP core]`
 
 When an activation's code ends, the activation finishes: its remaining
-claims end as one claim change (Rule 2.13), it lets its held events
+claims end as one claim change (Rule 2.13), it lets its buffered events
 through (Rule 4.7), and it leaves the queue. A release that reaches no
 activation because the one that received the press has finished has no
 effect (Rule 2.9).
 
 *Consequences:* a finished activation leaves nothing claimed and nothing
-held.
+buffered.
 
-### Rule 4.13: Held-event capacity `[MVP stretch]`
+### Rule 4.13: Buffer capacity `[MVP stretch]`
 
-A program has one held-event capacity *N*, a positive integer: the
-largest number of events all activations together may hold. If the
+A program has one buffer capacity *N*, a positive integer: the
+largest number of events all activations together may buffer. If the
 program does not declare it, the standard library's default applies
 (ch. 8; where the declaration goes is ch. 9).
 
-When an event *e* is about to join an activation *A*'s held events
-(Rule 4.5, step 2) while *N* events are already held, *A* receives `full`
-instead, as the outcome of its holding wait, after any reaction it has
-already had to *e*. *A*'s reaction to `full` must leave the holding wait:
-by reaching a wait that is not holding, finishing, becoming another
-behavior or tapping one. Its held events are then let through (Rule 4.7)
+When an event *e* is about to join an activation *A*'s buffered events
+(Rule 4.5, step 2) while *N* events are already buffered, *A* receives `full`
+instead, as the outcome of its buffering wait, after any reaction it has
+already had to *e*. *A*'s reaction to `full` must leave the buffering wait:
+by reaching a wait that is not buffering, finishing, becoming another
+behavior or tapping one. Its buffered events are then let through (Rule 4.7)
 and *e* continues as in Rule 4.5, step 3; if *A* became a behavior *Y*
 and had not reacted to *e*, *Y* receives *e* (Rule 4.10).
 
-Every holding wait must have a `full` outcome. The reaction to `full`
-must not reach a holding wait of the same behavior; if it becomes or taps
-another behavior, that behavior may hold, but following `full` outcomes
+Every buffering wait must have a `full` outcome. The reaction to `full`
+must not reach a buffering wait of the same behavior; if it becomes or taps
+another behavior, that behavior may buffer, but following `full` outcomes
 from behavior to behavior must never lead back to one already passed.
 These checks are made on the whole program, once the behaviors passed as
 arguments are known (ch. 6).
 
-*Reading:* when the shared space for held events is full, the activation
-that would have to hold one more is told so, and must decide on the spot,
+*Reading:* when the shared space for buffered events is full, the activation
+that would have to buffer one more is told so, and must decide on the spot,
 for example by taking the timeout branch early. If it hands over to
 another undecided behavior (a combo giving up in favor of a tap-hold),
 that one is told in turn when it fills up; the chain always ends. Nothing
 is dropped, reordered or reset.
 
-*Consequences:* memory for held events is fixed at compile time
+*Consequences:* memory for buffered events is fixed at compile time
 (Principle 1.11), and overflow is an ordinary event with the outcome
 the behavior's author wrote (TV 4.15). Standard-library policies
 handle `full`, so declarative programs never mention it. Whether a given
 capacity can be reached at all, given the debounce of each key, is for
-the static analysis of ch. 6 to report. Holding without any timeout is
+the static analysis of ch. 6 to report. Buffering without any timeout is
 allowed; ch. 6 warns about it, because it can delay other keys for as
 long as a key is held.
 
@@ -561,7 +561,7 @@ long as a key is held.
 
 Consider an activation started by a press of input source *s*. Whenever
 *s* is released as far as that activation knows (the release of the most
-recent press of *s* it received has been delivered to it, not merely held
+recent press of *s* it received has been delivered to it, not merely buffered
 by it), each of its waits must include the next press of *s*, and its
 reaction to that press must take it or finish. Once it has taken a press
 of *s*, the obligation lapses until that press's release is delivered to it.
@@ -589,7 +589,7 @@ itself), or a timer's reaction completes, the collected claim-change
 events are delivered one by one from the front of the queue (Rule 4.5)
 before anything else happens; claim changes made by the resident
 activations at the start of a run are delivered once all of them have
-started. A claim-change event is never held (Rule 4.5): a pending
+started. A claim-change event is never buffered (Rule 4.5): a pending
 activation reacts to it if it waits for it and otherwise lets it pass.
 
 A reaction to a claim-change event must not begin a claim, also through
@@ -603,11 +603,11 @@ behavior outputs it. Watching cannot output anything new, so the chain
 *Consequences:* Caps Word can end when a non-letter is typed, one-shot
 modifiers can end at the next output whatever produced it, and a Repeat
 Key can record the last key output (TV 4.24). Because they are delivered
-right after the event that caused them, also during a replay, a held
-"Space then H" gives the same output as an unheld one (TV 4.36). Since
-they are never held, they do not use the held-event capacity, and an
+right after the event that caused them, also during a replay, a buffered
+"Space then H" gives the same output as an unbuffered one (TV 4.36). Since
+they are never buffered, they do not use the buffer capacity, and an
 activation behind a pending one may see one before older events that are
-still held. Since reactions to these events never begin claims, each
+still buffered. Since reactions to these events never begin claims, each
 claim change causes boundedly many further claim changes (only ends),
 and every step terminates.
 
@@ -667,10 +667,10 @@ a run does a bounded amount of work.
 
 ### Rule 4.18: Runs and the queue `[MVP core]`
 
-At the start of a run the queue holds only the resident activations. The
+At the start of a run the queue contains only the resident activations. The
 made-up releases of ch. 3 (Rule 3.19, when the link between halves is
 lost) are delivered like any release. Deep sleep ends the run (Rule
-3.18) between two steps, and the queue, held events, timers and claims
+3.18) between two steps, and the queue, buffered events, timers and claims
 with it; no report change is output for the claims that end.
 
 *Consequences:* losing the other half of a split keyboard releases its
@@ -681,8 +681,8 @@ decide as they would have for a real release.
 
 The behaviors below are used by the examples and test vectors. Their
 syntax is illustrative. Arms of a `match await` are its outcomes;
-`await holding` is a holding wait; `take` takes the press being reacted
-to; `release(held)` matches a release whose press this activation holds. Helper functions such as `word_key` or `replace` are illustrative
+`await buffering` is a buffering wait; `take` takes the press being reacted
+to; `release(buffered)` matches a release whose press this activation has buffered. Helper functions such as `word_key` or `replace` are illustrative
 too; their library is ch. 8.
 
 **A simple tap-hold.** Taps when released within the term, otherwise
@@ -690,7 +690,7 @@ becomes its hold behavior.
 
 ```
 behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) {
-  match await holding {
+  match await buffering {
     release(self)    => tap t
     after(d) | full  => become h
   }
@@ -698,13 +698,13 @@ behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) {
 ```
 
 **A permissive tap-hold.** Also becomes the hold when another key is
-pressed and released while it is held.
+pressed and released while its key is down.
 
 ```
 behavior permissive(tap t: Behavior, hold h: Behavior, term d: Duration) {
-  match await holding {
+  match await buffering {
     release(self)                 => tap t
-    release(held) | after(d) | full => become h
+    release(buffered) | after(d) | full => become h
   }
 }
 ```
@@ -716,7 +716,7 @@ becomes the first key's own behavior.
 ```
 behavior combo2(second s: Key, result r: Behavior, window w: Duration,
                 otherwise o: Behavior) {
-  match await holding {
+  match await buffering {
     press(s)         => { take; become r }
     after(w) | full  => become o
   }
@@ -734,10 +734,10 @@ host repeats it.
 
 ```
 behavior bspc_ctrl() {
-  match await holding {
+  match await buffering {
     release(self) => {
       tap Bspc
-      match await {                         // not holding: held events go on
+      match await {                         // not buffering: buffered events go on
         press(self) => { take; become Bspc }
         after(150ms) => ()                  // finish
       }
@@ -772,11 +772,11 @@ term: 200ms)`, `K1 => B`.
 
 ```
 press K0 (0)    queue []                → end of queue: K0's activation starts
-                queue [K0]              → it waits holding
-press K1 (50)   K0 holds it
-release K1 (70) K0 is waiting for release(held): reacts, becomes LShift
+                queue [K0]              → it waits buffering
+press K1 (50)   K0 buffers it
+release K1 (70) K0 is waiting for release(buffered): reacts, becomes LShift
                 LShift receives press K0 (0): claims LShift      → kb{LShift}
-                then the held press K1 passes LShift            → end of queue:
+                then the buffered press K1 passes LShift            → end of queue:
                 K1's activation starts, claims B                 → kb{LShift, B}
                 then release K1 reaches K1's activation          → kb{LShift}
 release K0 (120) reaches K0 (now LShift): ends its claim         → kb{}
@@ -807,15 +807,15 @@ Each is rejected statically; the test vectors give the verdicts.
 
 - A loop that can go round without an `await` (TV 4.27).
 - A behavior that calls itself other than by `become` (TV 4.28).
-- A holding wait without a `full` outcome (TV 4.29), or a reaction to
-  `full` that holds again (TV 4.30).
+- A buffering wait without a `full` outcome (TV 4.29), or a reaction to
+  `full` that buffers again (TV 4.30).
 - A behavior that lingers after its key's release without waiting for the
   key's next press (TV 4.31).
 - Taking a release (TV 4.32).
 - Beginning a claim in reaction to a claim-change event (TV 4.33).
 - `tap` of a behavior followed by more code (TV 4.34).
 - An output mapping that writes state (TV 4.35).
-- A resident behavior that holds (TV 4.37).
+- A resident behavior that buffers (TV 4.37).
 
 ## Test vectors
 
@@ -824,7 +824,7 @@ output, several outputs in a row are output in the order listed, times
 are in milliseconds. Unless a setup says otherwise, `A`, `B`, `S`, … in
 outputs are host keys, every key not mentioned in the setup is bound to a
 plain output item, keys are declared in the order `K0`, `K1`, `K2`, …,
-the behaviors of the Examples are used, and the held-event capacity is
+the behaviors of the Examples are used, and the buffer capacity is
 large enough not to be reached.
 
 ### TV 4.1 — No input at all *(dynamic)* `[MVP core]`
@@ -879,13 +879,13 @@ Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`,
 | t (ms) | input      | expected output                 |
 |-------:|------------|---------------------------------|
 | 0      | press K0   | —                               |
-| 50     | press K1   | — (held by K0)                  |
+| 50     | press K1   | — (buffered by K0)              |
 | 80     | release K0 | kb{A} then kb{}                 |
 | 130    | release K1 | kb{S} then kb{}                 |
 
-At 80, K0 taps and finishes; the held press of K1 is let through, reaches
+At 80, K0 taps and finishes; the buffered press of K1 is let through, reaches
 the end of the queue and starts K1's tap-hold, with event time 50, so its
-term ends at 250. K0's release then follows and is held by K1, which lets
+term ends at 250. K0's release then follows and is buffered by K1, which lets
 it through at 130, to no effect. Follows from: Rules 4.5, 4.6, 4.7, 4.9,
 4.11, 4.12.
 
@@ -950,7 +950,7 @@ Setup: `state nav: bool = false`;
 | 300    | release K0 | —               |
 
 At 200, K0 becomes `momentary(nav)`, which sets `nav` on receiving the
-press; the held press of K1 is then let through and the keymap, applied
+press; the buffered press of K1 is then let through and the keymap, applied
 now, gives `Down`. Follows from: Rules 2.9, 4.7, 4.10.
 
 ### TV 4.9 — Combo completed *(dynamic)* `[MVP stretch]`
@@ -1074,13 +1074,13 @@ Setup: `K0 => bspc_ctrl()`, `K1 => B`.
 | 160    | release K1 | kb{Bspc}           |
 | 200    | release K0 | kb{}               |
 
-After its tap, K0's activation waits without holding, so K1's events pass
+After its tap, K0's activation waits without buffering, so K1's events pass
 it. At 140 it takes K0's press: no second activation of K0 starts.
 Follows from: Rules 4.5, 4.6, 4.14.
 
-### TV 4.15 — The held-event capacity is reached *(dynamic)* `[MVP stretch]`
+### TV 4.15 — The buffer capacity is reached *(dynamic)* `[MVP stretch]`
 
-Setup: held-event capacity 2;
+Setup: buffer capacity 2;
 `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`; `K1 => B`,
 `K2 => C`, `K3 => D`.
 
@@ -1092,8 +1092,8 @@ Setup: held-event capacity 2;
 | 30     | press K3   | kb{LCtrl}, kb{LCtrl, B}, kb{LCtrl, B, C}, kb{LCtrl, B, C, D} |
 | 100    | release K0 | kb{B, C, D}                                       |
 
-At 30 K0 holds 2 events and K3's press would be a third, so K0 receives
-`full` and becomes `LCtrl`; the held presses are let through, then K3's
+At 30 K0 buffers 2 events and K3's press would be a third, so K0 receives
+`full` and becomes `LCtrl`; the buffered presses are let through, then K3's
 press passes. Follows from: Rules 4.10, 4.13.
 
 ### TV 4.16 — The reference Backspace behavior: tap and hold *(dynamic)* `[MVP stretch]`
@@ -1178,11 +1178,11 @@ Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
 K1's activation started before K0's, so it is ahead in the queue: K1's
 release reaches it and ends its claim at once, although K0 is pending.
-The release then passes on to K0, which holds it; when K0 becomes `LCtrl`
+The release then passes on to K0, which buffers it; when K0 becomes `LCtrl`
 at 210 it is let through and has no further effect. Follows from: Rules
 4.2, 4.5, 4.6, 4.7.
 
-### TV 4.21 — A held release reaches its activation late *(dynamic)* `[MVP stretch]`
+### TV 4.21 — A buffered release reaches its activation late *(dynamic)* `[MVP stretch]`
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
@@ -1194,7 +1194,7 @@ Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 | 200    | (timer)    | kb{LCtrl}, kb{LCtrl, B}, kb{LCtrl} |
 | 220    | release K0 | kb{}                               |
 
-K1's press and release are held together and replayed in order: its
+K1's press and release are buffered together and replayed in order: its
 activation starts and then receives its release, both at step time 200.
 Follows from: Rules 4.5, 4.6, 4.7.
 
@@ -1303,22 +1303,22 @@ behavior again(n: Count) { tap A; again(n) }
 Expected: **error** — a behavior may continue as another behavior only by
 `become` or `tap`. Follows from: Rule 4.17.
 
-### TV 4.29 — A holding wait without `full` *(static)* `[MVP stretch]`
+### TV 4.29 — A buffering wait without `full` *(static)* `[MVP stretch]`
 
 ```
 behavior th() {
-  match await holding { release(self) => tap A; after(200ms) => become LCtrl }
+  match await buffering { release(self) => tap A; after(200ms) => become LCtrl }
 }
 ```
 
-Expected: **error** — the holding wait has no `full` outcome. Follows
+Expected: **error** — the buffering wait has no `full` outcome. Follows
 from: Rule 4.13.
 
-### TV 4.30 — Holding again after `full` *(static)* `[MVP stretch]`
+### TV 4.30 — Buffering again after `full` *(static)* `[MVP stretch]`
 
 ```
 behavior th2() {
-  match await holding {
+  match await buffering {
     release(self) => tap A
     after(200ms)  => become LCtrl
     full          => become th2()
@@ -1401,13 +1401,13 @@ before K0's press is replayed, and `H` is not shifted, as in TV 4.24.
 Had the claim-change events waited until the end of the replay, `H`
 would have been shifted. Follows from: Rules 4.7, 4.15, 4.16.
 
-### TV 4.37 — A resident behavior that holds *(static)*
+### TV 4.37 — A resident behavior that buffers *(static)*
 
 ```
-resident wait_all { match await holding { after(1s) | full => () } }
+resident wait_all { match await buffering { after(1s) | full => () } }
 ```
 
-Expected: **error** — a resident activation cannot use a holding wait.
+Expected: **error** — a resident activation cannot use a buffering wait.
 Follows from: Rule 4.6.
 
 ## MVP
@@ -1415,8 +1415,8 @@ Follows from: Rule 4.6.
 Core: reactions, the queue, waits, steps and their order, delivery along
 the queue, event and step time, finishing, one activation per input
 source, finite-state behaviors and runs (Rules 4.1–4.5, 4.9, 4.12, 4.14,
-4.17, 4.18). Stretch: holding, letting through, timers behind a pending
-activation, becoming, tapping a behavior and the held-event capacity
+4.17, 4.18). Stretch: buffering, letting through, timers behind a pending
+activation, becoming, tapping a behavior and the buffer capacity
 (Rules 4.6–4.8, 4.10, 4.11, 4.13), which the MVP needs for tap-hold.
 Claim-change events and output mappings (Rules 4.15, 4.16) are not part
 of the MVP, like resident behaviors.
@@ -1426,24 +1426,24 @@ of the MVP, like resident behaviors.
 Decided with the owner:
 
 - **One queue, ordered by start.** Activations form a queue; an event goes
-  from the front; each activation that waits for it takes it, holds it
-  back or lets it pass; held events continue from just behind the holder.
+  from the front; each activation that waits for it takes it, buffers it
+  or lets it pass; buffered events continue from just behind the buffering activation.
   Combos, tap dances and tap-holds are ordinary behaviors; which sees a
   press first follows from the keymap's nesting, not from a fixed stage
   order. Rejected: fixed stages (a recognition stage before behaviors),
   which would turn one framework's call order into the specification,
   and user-declared priorities, which need conflict rules of their own.
-- **Replay with original timestamps.** Held events keep their timestamps;
+- **Replay with original timestamps.** Buffered events keep their timestamps;
   timers count from them and fire during replay in their place; outputs
   are made at the current step. Replayed events see the outcome of the
-  decision that held them.
+  decision that buffered them.
 - **Resident activations are ordinary.** They start first, so they are at
   the front; they see every event first and may take presses.
 - **Releases travel the whole queue and cannot be taken.** They can be
-  held back; they always reach the activation that received the press.
-- **Held events have one declared capacity.** When it is reached, the
-  activation that would hold one more receives `full` and must decide.
-  Holding without a timeout is allowed and warned about (ch. 6).
+  buffered; they always reach the activation that received the press.
+- **Buffered events have one declared capacity.** When it is reached, the
+  activation that would buffer one more receives `full` and must decide.
+  Buffering without a timeout is allowed and warned about (ch. 6).
 - **At most one activation per input source.** A lingering activation
   waits for its key's next press and takes it or finishes.
 - **Input events before timers at the same timestamp**, so "within *d*"
@@ -1459,16 +1459,23 @@ Decided with the owner:
 - **The Backspace example of the design doc (§4.4)** is a check of
   expressiveness, not the owner's configuration; the owner's own key
   (tap Backspace, hold Ctrl, quick tap) is TV 4.13.
+- **"Buffer", not "hold", for keeping events back** (owner's review of
+  the pull request): *buffering wait*, *buffered events*, *buffer
+  capacity*, `await buffering`. "Hold" would be read as the hold of
+  tap-hold or as a key held down, as ch. 2 noted when it chose *claim*;
+  "hold" and "held" now mean only those. Ch. 1 (Principles 1.6, 1.10,
+  1.11) and ch. 2 (the *Effect* concept, Rule 2.4) use "buffer" in the
+  same places.
 
 *Claude's calls:*
 
-- Pending means holding events (Concepts); undecided activations that
-  hold nothing do not affect others.
-- Holding is a property of a wait (Rule 4.6), not a separate effect: an
-  activation lets its held events through when it next waits without
-  holding, becomes, taps or finishes. No explicit "let through" operation
+- Pending means buffering events (Concepts); undecided activations that
+  buffer nothing do not affect others.
+- Buffering is a property of a wait (Rule 4.6), not a separate effect: an
+  activation lets its buffered events through when it next waits without
+  buffering, becomes, taps or finishes. No explicit "let through" operation
   is needed by any example.
-- An event that reaches a holding activation joins its held events after
+- An event that reaches a buffering activation joins its buffered events after
   that activation reacts to it, if it is waiting for it (Rule 4.5).
 - Timers of activations behind a pending activation wait until the
   events ahead of them are let through (Rule 4.8), so their decisions do
@@ -1479,7 +1486,7 @@ Decided with the owner:
   may come anywhere.
 - Claim-change events are delivered after the delivery that caused them,
   in order, from the front of the queue, within the same step (Rule
-  4.15). They can be held back, never taken.
+  4.15). They can be buffered, never taken.
 - Output mappings rewrite the list of claims rather than produce reports,
   so Rules 2.14 and 2.16 keep deciding modifiers and repeated items; they
   read shared state but not host state, like the keymap (Rule 3.24).
@@ -1488,18 +1495,18 @@ Decided with the owner:
   (Rule 4.17).
 - The made-up releases of a lost link go through the queue like real ones;
   deep sleep ends the queue with the run (Rule 4.18).
-- The held-event capacity has a standard-library default (Rule 4.13).
+- The buffer capacity has a standard-library default (Rule 4.13).
 - *After a fresh-reader review:*
-  - Resident activations cannot hold (Rule 4.6). Earlier discussion said
+  - Resident activations cannot buffer (Rule 4.6). Earlier discussion said
     they may, with a warning; but a resident has no key whose release
-    ends its holding, so it could keep a release from its activation
+    ends its buffering, so it could keep a release from its activation
     forever, against Rule 2.10. No example needs it: locking the keyboard
-    takes presses rather than holding them.
+    takes presses rather than buffering them.
   - Claim-change events are delivered right after each event's delivery,
-    also during a replay, and are never held (Rules 4.5, 4.15), so holding
+    also during a replay, and are never buffered (Rules 4.5, 4.15), so buffering
     keys does not change what Caps Word does to them (TV 4.36), and they
-    do not use the held-event capacity.
-  - `full` comes after any reaction to the event that would be held, so a
+    do not use the buffer capacity.
+  - `full` comes after any reaction to the event that would be buffered, so a
     tap-hold at capacity still taps when its own key is released. The
     reaction to `full` may hand over to another undecided behavior (a
     combo giving up in favor of a tap-hold); what is forbidden is a chain
@@ -1511,7 +1518,7 @@ Decided with the owner:
   - An activation has at most one timer, discarded when its wait ends
     (Rule 4.3). Guards on outcomes are allowed; an event whose guard is
     false does not end the wait.
-  - Becoming a behavior hands it the held events one at a time, each
+  - Becoming a behavior hands it the buffered events one at a time, each
     continuing behind before the next (Rule 4.10).
   - Whether `tap` is the plain tap or a become depends on the operand's
     type (Rule 4.11).
@@ -1543,9 +1550,9 @@ Decided with the owner:
   needs a policy that runs an arbitrary behavior and switches away from
   it (ch. 8).
 - The static checks of Rules 4.13, 4.14, 4.15 and 4.17, and the reports
-  of ch. 6: whether `full` is reachable for a given capacity, holding
+  of ch. 6: whether `full` is reachable for a given capacity, buffering
   without a timeout, conflicting output mappings.
-- Where the held-event capacity is declared, and its default (ch. 8,
+- Where the buffer capacity is declared, and its default (ch. 8,
   ch. 9).
 - How keymap declarations such as combos translate into nested behaviors
   (ch. 7).
