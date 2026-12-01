@@ -531,8 +531,14 @@ the effects of a call through a parameter are those of the actual
 argument at each use, and no effect subtyping is needed: whether a
 function with fewer effects may stand for one with more never arises
 (TV 6.18). The compiler always knows which function a call can reach,
-so ch. 5's derived read and write sets stay exact. Capturing
-compile-time values in anonymous functions can be allowed later.
+so ch. 5's derived read and write sets stay exact. A closure is a
+check of its own, not a scope rule: names inside an anonymous function
+resolve as everywhere else (Rule 6.17), and only then is a reference to
+an enclosing local an error. Were enclosing locals out of scope instead,
+such a reference could silently resolve to a module-level declaration
+of the same name, and allowing closures later would change what
+accepted programs mean (TV 6.54). Capturing compile-time values in
+anonymous functions can be allowed later.
 
 ### Rule 6.14: Effect lists: written or inferred `[MVP core]`
 
@@ -1681,6 +1687,18 @@ Expected: **error** for `is_k1` — `K1` is a `PhysicalKey`, not an
 `InputSource`; `s == key(K1)` is accepted. `after_k1` is accepted: an
 outcome names its input source by a physical key directly. Follows
 from: Rules 6.4, 6.12, 6.19.
+
+### TV 6.54 — A closure is not resolved to an outer name *(static)* `[MVP stretch]`
+
+```
+const k = Escape
+fn equals(k: HostKey) -> (HostKey) -> bool = fn(x) = x == k
+```
+
+Expected: **error** — inside the anonymous function, `k` refers to the
+parameter of `equals`, its nearest enclosing declaration, so the
+anonymous function is a closure. It is not accepted with `k` read as
+the constant `Escape`. Follows from: Rules 6.13, 6.17.
 
 ## MVP
 
