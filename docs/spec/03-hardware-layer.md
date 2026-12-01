@@ -85,10 +85,6 @@ ch. 2.
 - **Wiring** — the electrical connection of one physical key under its
   scan method: a pin for a direct-pin key, a row pin and a column pin for
   a matrix key, an ordered pair of pins for a round-robin key.
-- **Key attributes** — optional data attached to a physical key, such as
-  which hand presses it or where it sits. What attributes exist and how
-  behaviors can read them is fixed in ch. 6 and ch. 7; this chapter only
-  gives them a place.
 - **Layout** — a grid of physical key names in the order they appear to
   the eye, row by row, with marked gaps. A keymap can be written as a
   grid of the same shape (ch. 7).
@@ -226,7 +222,7 @@ that a keyboard may deliberately reuse.
 ### Rule 3.4: Physical keys and their wiring `[MVP core]`
 
 A physical key is declared once, by a name and a wiring under one scan
-method, and may carry key attributes. Physical keys, encoders and
+method. Physical keys, encoders and
 indicators share one set of names: no two of them, across all halves,
 have the same name. No two physical keys have the same wiring. Keys of
 different scan methods may be mixed in one keyboard; one keyboard may
@@ -630,10 +626,10 @@ on the capacity.
 
 Report changes waiting to be delivered are held in a queue whose
 capacity the compiler derives from the largest number of report changes
-the program can commit in a burst (ch. 6). The compiler shows the
-delivery rate *R* in the build report, and reports programs that can
-commit report changes faster than *R* for a sustained time (ch. 6
-defines this and its verdicts). If the queue is full when a report
+the program can commit in a burst (Rule 6.23). The compiler shows the
+delivery rate *R* in the build report (Rule 6.24), and reports programs
+that can commit report changes faster than *R* for a sustained time
+(Rule 6.23 defines this and its verdict). If the queue is full when a report
 change is committed, the queued report changes are discarded, and the
 current keyboard report and then the current consumer report are
 delivered as if the host had just connected (Rule 3.21).
@@ -1425,8 +1421,8 @@ Decided with the owner:
 
 - A physical key is identified by its name only, declared once with its
   wiring; scan positions never appear in the language. Key attributes
-  (hand, position) have a place; what they are is decided in ch. 6 and
-  ch. 7. A layout is a grid of key names with gaps, checked row by row,
+  (hand, position) had a place here; ch. 6 replaces them with ordinary
+  functions over physical keys (Rule 6.4). A layout is a grid of key names with gaps, checked row by row,
   so that keymaps keep the visual arrangement of a positional grid
   without positions that can drift. Several layouts per keyboard are
   allowed; choosing among them is ch. 9.
@@ -1570,9 +1566,12 @@ Decided with the owner:
   columns. Claude prefers the explicit argument: a pin order written the
   wrong way round would be accepted silently as a key facing the other
   way.
-- Which key attributes exist and how behaviors read them (ch. 6, ch. 7).
+- Which key attributes exist and how behaviors read them: settled in
+  ch. 6 (Rule 6.4: there are no attributes; facts about keys are
+  functions over `PhysicalKey`); writing them as a grid is ch. 7's.
 - The static analysis that bounds bursts of report changes and finds
-  sustained overproduction, and its verdicts (ch. 6).
+  sustained overproduction, and its verdicts: settled in ch. 6 (Rule
+  6.23).
 - Entering the bootloader, including by holding a key at power-on, and
   for one half of a split keyboard: settled in ch. 5 (Rules 5.9–5.11).
 - Wireless host connections, with their connection events and profiles

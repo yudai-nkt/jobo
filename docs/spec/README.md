@@ -22,8 +22,8 @@ change is made as a revision of ch. 1 and approved by the owner.
 | 2 | `02-domain-model.md` | Physical keys, output items and key intents, events, time, claims and reports, state, keymaps, activations | approved | [#4](https://github.com/yudai-nkt/jobo/pull/4) |
 | 3 | `03-hardware-layer.md` | Hardware declarations, scan methods, layer-boundary contract | approved | [#5](https://github.com/yudai-nkt/jobo/pull/5) |
 | 4 | `04-behavior-semantics.md` | Behaviors as processes, pending/committed, composition, time | approved | [#7](https://github.com/yudai-nkt/jobo/pull/7) |
-| 5 | `05-effects.md` | Effect catalog and effects in types | in PR | [#8](https://github.com/yudai-nkt/jobo/pull/8) |
-| 6 | `06-types-and-static-analysis.md` | Types, core language, static checks | not started | |
+| 5 | `05-effects.md` | Effect catalog and effects in types | approved | [#8](https://github.com/yudai-nkt/jobo/pull/8) |
+| 6 | `06-types-and-static-analysis.md` | Types, core language, static checks | in PR | [#9](https://github.com/yudai-nkt/jobo/pull/9) |
 | 7 | `07-keymaps-and-layers.md` | Keymaps and layers | not started | |
 | 8 | `08-standard-library.md` | Behaviors written in Jobo (tap-hold policies, combos, …) | not started | |
 | 9 | `09-program-structure.md` | Modules and program organization | not started | |
