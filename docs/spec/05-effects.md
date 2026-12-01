@@ -61,8 +61,8 @@ defined there.
   the names of its behavior parameters (Rule 5.3).
 - **Pure** — performing no effect: having an empty effect list.
 - **Behavior parameter** — a parameter of a behavior whose type contains
-  `Behavior`: `Behavior` itself, a fixed-length list of behaviors, or a
-  record with a behavior in it.
+  `Behavior`: `Behavior` itself, or a record or enumeration with a
+  behavior in it.
 - **Performed effects** — the effects a piece of code may perform on
   some path through it, worked out from the code (Rule 5.2).
 - **Base value** — the value of a state variable given by its initial
@@ -122,8 +122,8 @@ through it, of the following:
 The **effects of a behavior value** given by an expression *e* are:
 
 - for a behavior *B* applied to arguments, *B*'s effect list with each
-  behavior parameter replaced by the effects of its argument (for a list
-  or record, the union over the behaviors in it);
+  behavior parameter replaced by the effects of its argument (for a
+  record or enumeration, the union over the behaviors in it);
 - for an output item or key intent used as a behavior (Rule 2.7),
   `await, claim`; for `bootloader(…)` or `reset()` used as a behavior
   (Rule 5.9), `system`;
@@ -135,8 +135,9 @@ The **effects of a behavior value** given by an expression *e* are:
   local variable, the union over the values assigned to it.
 
 Since no function calls itself (Rule 5.5), this always ends. Shared
-state never holds behavior values (ch. 6), so these cases cover every
-behavior value.
+state never holds behavior values (Rule 6.18), so these cases cover
+every behavior value. A call through a parameter of function type *p*
+performs *p* (Rule 6.13).
 
 Building a behavior value, passing it as an argument or storing it in
 local data performs nothing: a behavior's effects happen when it runs.
@@ -157,17 +158,18 @@ a tap-hold has the effects of the tap-hold it builds (TV 5.14).
 Every function and every behavior has an effect list: a set of effect
 kinds and, for a behavior, names of its behavior parameters. A name *p*
 in the list stands for the effects of the argument passed for *p*.
+A parameter of function type is named in the same way (Rule 6.13).
 Whether a given list must be written or may be inferred is decided in
-ch. 6.
+ch. 6 (Rule 6.14).
 
 Illustrative notation, used in this chapter:
 
 ```
-fn is_letter(x: Key) -> bool                       // pure
-fn current(x: Key) -> Key ! reads
+fn is_letter(x: HostKey) -> bool                   // pure
+fn current(x: HostKey) -> KeyIntent ! reads
 behavior momentary(l: Layer) ! await, writes
 behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) ! await, t, h
-behavior dance(steps s: [Behavior; 3]) ! await, s
+behavior dance(once a: Behavior, again n: Behavior, window w: Duration) ! await, a, n
 ```
 
 A parameter of a function type whose result contains a behavior is not
@@ -182,8 +184,8 @@ known.
 internal state, so a library can change which variables it uses without
 changing its type. Standard-library policies (ch. 8) that take behaviors
 are typed this way, and the combinations ch. 4 relies on (a tap-hold
-inside a combo, nested tap-holds, a tap dance's list of steps) need
-nothing more (TVs 5.4, 5.19). Full effect polymorphism (effect
+inside a combo, nested tap-holds, a tap dance whose steps are nested
+one inside the next) need nothing more (TVs 5.4, 5.19). Full effect polymorphism (effect
 variables) is not needed for these; it can be added later without
 changing the meaning of programs written now, since a named parameter
 is a special case of it (TV 5.18).
@@ -207,7 +209,8 @@ declares no exceptions cannot call one that throws a checked exception.
 rely on (TVs 5.2, 5.3, 5.5). Effect systems of this kind go back to
 J. M. Lucassen and D. K. Gifford, "Polymorphic effect systems," *POPL*
 1988. Whether a function value with fewer effects can be passed where
-more are allowed (effect subtyping) is decided in ch. 6.
+more are allowed (effect subtyping) does not arise: function values are
+known at compile time, and their parameters are named (Rule 6.13).
 
 ### Rule 5.5: Where effects may occur `[MVP core]`
 
@@ -216,7 +219,7 @@ more are allowed (effect subtyping) is decided in ch. 6.
   contains `await` or `system`.
 - A function, like a behavior, has every loop bounded at compile time
   and never calls itself, directly or through other functions (as Rule
-  4.17 says for behaviors; ch. 6 states it for the core language).
+  4.17 says for behaviors; Rule 6.16 states it for the core language).
 - Claims begun and writes made by a function belong to the activation
   that called it; a scoped write belongs to that activation's current
   behavior (Rule 5.7).
@@ -251,7 +254,8 @@ wrong, but it may be stale.
 *Consequences:* a function whose code stopped reading state keeps
 compiling, with a warning that its `reads` can be dropped (TVs 5.11,
 5.12). An effect list wider than the code still restricts where the
-function can be called. How a warning is silenced is decided in ch. 6.
+function can be called. How a warning is silenced is decided in ch. 6
+(Rule 6.25).
 
 ### Rule 5.7: Scoped writes `[MVP stretch]`
 
@@ -476,7 +480,7 @@ behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) ! awai
 building it performs nothing.
 
 ```
-fn hrm(k: Key, m: Key) -> Behavior = tap_or_hold(tap: k, hold: m, term: 200ms)
+fn hrm(k: HostKey, m: Modifier) -> Behavior = tap_or_hold(tap: k, hold: m, term: 200ms)
 ```
 
 **Layers by scoped writes.** `momentary` holds a layer while its key is
@@ -532,7 +536,7 @@ behavior hold_levels(short a: Behavior, medium b: Behavior, long c: Behavior) ! 
 **A helper function with effects.** It cannot wait, but it may claim.
 
 ```
-fn type_word(k1: Key, k2: Key, k3: Key) ! claim {
+fn type_word(k1: HostKey, k2: HostKey, k3: HostKey) ! claim {
   tap k1
   tap k2
   tap k3
@@ -603,7 +607,7 @@ test passes; they are a third kind besides static and dynamic.
 ### TV 5.1 — An effect kind that does not exist *(static)* `[MVP core]`
 
 ```
-fn log(x: Key) ! prints { … }
+fn log(x: HostKey) ! prints { … }
 ```
 
 Expected: **error** — `prints` is not an effect kind, and a function has
@@ -614,7 +618,7 @@ no behavior parameters. Follows from: Rules 5.1, 5.3.
 ```
 state caps: bool = false
 fn shifted() -> bool ! reads = caps
-fn pick(x: Key) -> Key = if shifted() then LShift + x else x
+fn pick(x: HostKey) -> KeyIntent = if shifted() then LShift + x else x
 ```
 
 Expected: **error** — `pick` is pure, but calls `shifted`, whose effect
@@ -661,7 +665,7 @@ in the effect list. Follows from: Rules 5.2, 5.4.
 
 ```
 state caps: bool = false
-fn letter() -> Key ! reads = if caps then LShift + A else A
+fn letter() -> KeyIntent ! reads = if caps then LShift + A else A
 keymap { K0 => letter() }
 ```
 
@@ -672,8 +676,8 @@ Rule 5.5.
 ### TV 5.7 — An output mapping calls a function that claims *(static)*
 
 ```
-fn bump(x: Key) -> Key ! claim = { tap Escape; x }
-mapping fix(c, all) = [bump(c)]
+fn bump(x: Output) -> Output ! claim = { tap Escape; x }
+mapping fix(c, mods) = some(bump(c))
 ```
 
 Expected: **error** — an output mapping performs no effects. Follows
@@ -714,7 +718,7 @@ Rules 5.5, 5.9.
 ### TV 5.11 — A declared kind the code never performs *(static)*
 
 ```
-fn pick(x: bool) -> Key ! reads = if x then A else B
+fn pick(x: bool) -> HostKey ! reads = if x then A else B
 ```
 
 Expected: **warning** — `reads` is never performed. Follows from:
@@ -788,21 +792,22 @@ Rule 5.10.
 ### TV 5.18 — A parameter that returns a behavior *(static)*
 
 ```
-behavior make_then(make m: fn(Key) -> Behavior) ! await { become m(A) }
+behavior make_then(make m: (HostKey) -> Behavior) ! await { become m(A) }
 ```
 
 Expected: **error** — a parameter of a function type whose result
 contains a behavior is not allowed in this revision. Follows from:
 Rule 5.3.
 
-### TV 5.19 — A list of behaviors as one parameter *(static)*
+### TV 5.19 — A record of behaviors as one parameter *(static)*
 
 ```
-behavior dance(steps s: [Behavior; 3]) ! await, s { … }
-keymap { K0 => dance(steps: [A, momentary(nav), bootloader()]) }
+type Steps = { first: Behavior, second: Behavior, third: Behavior }
+behavior dance3(steps s: Steps) ! await, s { … }
+keymap { K0 => dance3(steps: Steps { first: A, second: momentary(nav), third: bootloader() }) }
 ```
 
-Expected: **accepted**; `dance(…)` has the effects
+Expected: **accepted**; `dance3(…)` has the effects
 `await, claim, writes, system`. Follows from: Rules 5.2, 5.3, 5.9.
 
 ### TV 5.20 — A helper function that claims *(static)* `[MVP core]`
@@ -1006,7 +1011,7 @@ behavior mac_mode() ! await, writes {
   scoped os := mac
   match await { release(self) => () }
 }
-mapping swap(c, all) = if os == mac and c == LCtrl then [LGui] else [c]
+mapping swap(c, mods) = if os == mac and c == LCtrl then some(LGui) else some(c)
 ```
 
 `K0 => LCtrl`, `K1 => mac_mode()`.
@@ -1304,10 +1309,10 @@ whose runner is built after the MVP.
 ## Open questions left
 
 - Where effect lists must be written and where they are inferred;
-  how a warning is silenced; effect subtyping for function values
-  (ch. 6).
+  how a warning is silenced; effect subtyping for function values:
+  settled in ch. 6 (Rules 6.13, 6.14, 6.25; subtyping does not arise).
 - Effect variables, if parameters that are functions returning
-  behaviors are needed (ch. 6, ch. 8).
+  behaviors are needed (ch. 8).
 - How layers are ordered, and a scoped form that adds to a set (ch. 7).
 - Clearing stored settings, state that persists across runs, and
   powering off (a later revision, with wireless and power management).

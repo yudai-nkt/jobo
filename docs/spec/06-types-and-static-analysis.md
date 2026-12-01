@@ -1,0 +1,1813 @@
+# 6. Types and static analysis
+
+> Status: draft. Syntax in this chapter is illustrative until ch. 10 is
+> approved.
+
+## Overview
+
+Chapters 2–5 used values, functions and types informally: durations,
+key intents, `bool` state, behaviors passed as arguments, effect lists.
+This chapter fixes the core language they rest on, and lists every
+check the compiler makes with its verdict (Principle 1.12).
+
+The design in a few sentences:
+
+- **Few types, all finite.** Four primitive types (`bool`, `Int`,
+  `Duration`, `()`), built-in types for what keyboards output, types
+  generated from the hardware declaration, user-defined enumerations and
+  records, and two built-in containers, `Set<T>` and `Option<T>`. There
+  are no lists, no strings and no recursive types, so every value has a
+  size known at compile time.
+- **Values, not references.** Assigning or passing a value behaves as a
+  copy. Nothing can change a value behind its owner's back; the only
+  thing shared between parts of a program is declared shared state.
+- **Types are inferred; interfaces are written.** Local variables and
+  functions private to a module need no annotations. Exported functions
+  and behaviors write their full signature, effects included. Where a
+  body does not determine a single type, the compiler asks for an
+  annotation instead of guessing.
+- **No run-time errors in user code.** Integer and duration arithmetic
+  saturates; division is only by a non-zero value known at compile time;
+  there is no indexing. Every remaining kind of failure is a static
+  error.
+- **Functions are values known at compile time.** A function can be
+  passed to a library, like a behavior, but cannot capture local
+  variables and cannot be stored in shared state.
+- **A catalog of analyses.** Each check has a scope that keeps it
+  tractable and a verdict: error, warning, or resolved by rule. Warnings
+  have names, can be silenced where they are intended, and can be
+  promoted to errors.
+
+The chapter also revises output mappings (ch. 4) to a simpler form: a
+mapping turns one claim into at most one claim, and reads the modifiers
+the current claims put in the keyboard report.
+
+## Concepts
+
+Terms from earlier chapters (behavior, activation, claim, output item,
+key intent, shared state, effect list, keymap, output mapping, run, …)
+are used as defined there.
+
+- **Type** — a set of values together with the operations allowed on
+  them. Every expression has exactly one type (Rule 6.6).
+- **Primitive type** — `bool`, `Int`, `Duration` or the unit type `()`
+  (Rule 6.1).
+- **Enumeration** — a user-defined type whose values are a fixed list of
+  *variants*, each optionally carrying values (Rule 6.2).
+- **Record** — a user-defined type whose values have named fields
+  (Rule 6.2).
+- **Enumerable type** — a type with few enough values to be used as the
+  element type of a set: `bool`, an enumeration whose variants carry no
+  values, `HostKey`, `Modifier`, `ConsumerControl` and the hardware
+  types (Rule 6.11).
+- **Value semantics** — the rule that a value is never shared between two
+  variables: assigning or passing it behaves as a copy (Rule 6.5).
+- **Coercion** — the conversion of a value of one type to another, made
+  by the language at a coercion site, from a fixed table (Rule 6.7).
+- **Coercion site** — a position whose type is fixed by a declaration:
+  an argument, a returned value, a field value, a keymap entry, or the
+  right-hand side of an assignment to a variable whose type is declared.
+- **Exported** — visible to other modules (ch. 9). Illustrative syntax:
+  `pub`.
+- **Compile-time evaluable** — an expression whose value the compiler
+  computes (Rule 6.10).
+- **Compile-time parameter** — a parameter whose argument must be
+  compile-time evaluable (Rule 6.10). Illustrative syntax: `const`.
+- **Saturation** — clamping a result that falls outside a type's range to
+  the nearest end of the range (Rules 6.8, 6.9).
+- **Finding** — the result of a check: an error, a warning, or "resolved
+  by rule" (Principle 1.12).
+- **Warning name** — the identifier of a kind of warning, used to silence
+  or promote it (Rule 6.25).
+- **Build report** — information the compiler gives about a program that
+  is not a finding (Rule 6.24).
+
+## Rules
+
+### Rule 6.1: Types `[MVP core]`
+
+Every type is one of:
+
+| group | types | rule |
+|-------|-------|------|
+| primitive | `bool`, `Int`, `Duration`, `()` | 6.1, 6.8, 6.9 |
+| built-in key types | `HostKey`, `Modifier`, `ConsumerControl`, `KeyIntent`, `Output` | 6.3 |
+| hardware-generated | `PhysicalKey`, `InputSource`, `Half` | 6.4 |
+| behaviors | `Behavior` | ch. 4, 5 |
+| user-defined | enumerations, records | 6.2 |
+| built-in containers | `Set<T>`, `Option<T>` | 6.11 |
+| functions | `(T₁, …, Tₙ) -> T` | 6.13 |
+
+`bool` has the values `true` and `false`; `()` has the single value
+`()`, returned by functions that return nothing else. Types are
+*nominal*: two user-defined types with the same structure are different
+types. There is no subtyping. A program cannot define types with type
+parameters; only `Set` and `Option` take one.
+
+*Reading:* the language has a small, closed set of type forms. Two
+records with the same fields are not interchangeable, and no type is a
+special case of another. The only conversions are the few of Rule 6.7.
+
+*Consequences:* every type a program uses is one of these forms, so the
+size of every value is known (Rule 6.2) and every check in this chapter
+works on a fixed set of cases. Generics can be added later: a program
+that uses none is unaffected (Rule 6.6). Spellings, including `bool`
+in lower case as in earlier chapters, are ch. 10's.
+
+### Rule 6.2: Enumerations and records `[MVP core]`
+
+A program may declare:
+
+- an **enumeration**, a type with a list of variants, each with a name
+  and zero or more values of given types
+  (`type Layer = base | nav | sym`;
+  `type Step = idle | counting(Int)`);
+- a **record**, a type with a list of named fields of given types
+  (`type Tap = { count: Int, last: Option<KeyIntent> }`).
+
+A type must not contain itself, directly or through other types
+(through fields, variant values, `Set` or `Option`); a type that does is
+a static error. A variant or field of type `Behavior` or of a function
+type makes the enumeration or record a *compile-time type* (Rule 6.18).
+
+*Reading:* enumerations are sum types, records are product types, as in
+Rust, Swift or OCaml. No type may refer to itself, so there are no
+linked lists or trees.
+
+*Consequences:* every value of every type has a size bounded at compile
+time and finitely many possible values, which is what Rule 4.17 asks of
+a behavior's local data and Rule 2.6 of shared state (TV 6.33). A
+variant carrying a value is matched like `some(x)` (Rule 6.15).
+
+### Rule 6.3: Built-in key types and the output item catalog `[MVP core]`
+
+- `HostKey` has one value for each usage the HID Usage Tables 1.7
+  define on the Keyboard/Keypad page (0x07), except the error usages
+  0x01–0x03 and the modifier usages 0xE0–0xE7. Its values are the host
+  keys of Rule 2.11.
+- `Modifier` has eight values: `LCtrl`, `LShift`, `LAlt`, `LGui`,
+  `RCtrl`, `RShift`, `RAlt`, `RGui` (usages 0xE0–0xE7).
+- `ConsumerControl` has one value for each consumer control in the table
+  below (Consumer page, 0x0C).
+- `KeyIntent` is a built-in record of Rule 2.12's triple: `key:
+  Option<HostKey>`, `add: Set<Modifier>`, `suppress: Set<Modifier>`.
+  It is built by the forms of Rule 2.12, and cannot be built field by
+  field. A key intent whose *add* and *suppress* would share a modifier
+  is a static error when it is formed in a compile-time context (Rule
+  6.10), as Rule 2.12 says; formed at run time, the shared modifiers
+  are removed from *suppress* (an addition wins), so forming a key
+  intent never fails.
+- `Output` is a built-in enumeration with the variants `kb(KeyIntent)`
+  and `consumer(ConsumerControl)`: the value of a claim. The types
+  "of an output item or key intent" in earlier chapters (for example,
+  Rule 4.11) are `HostKey`, `Modifier`, `ConsumerControl`, `KeyIntent`
+  and `Output`.
+
+| consumer control | usage | | consumer control | usage |
+|------------------|------:|-|------------------|------:|
+| `VolumeUp` | 0xE9 | | `Calculator` | 0x192 |
+| `VolumeDown` | 0xEA | | `Mail` | 0x18A |
+| `Mute` | 0xE2 | | `MyComputer` | 0x194 |
+| `PlayPause` | 0xCD | | `MediaSelect` | 0x183 |
+| `NextTrack` | 0xB5 | | `WwwSearch` | 0x221 |
+| `PrevTrack` | 0xB6 | | `WwwHome` | 0x223 |
+| `Stop` | 0xB7 | | `WwwBack` | 0x224 |
+| `Eject` | 0xB8 | | `WwwForward` | 0x225 |
+| `FastForward` | 0xB3 | | `WwwStop` | 0x226 |
+| `Rewind` | 0xB4 | | `WwwRefresh` | 0x227 |
+| `BrightnessUp` | 0x6F | | `WwwFavorites` | 0x22A |
+| `BrightnessDown` | 0x70 | | | |
+
+Each host key is named after its usage name in UpperCamelCase (`A`,
+`Backspace`, `KeypadEnter`); the exact names, and short aliases such as
+`Bspc`, are ch. 10's and ch. 8's. The names of host keys, modifiers and
+consumer controls are built-in constants, not literals.
+
+*Reading:* the output items are exactly the standard keyboard keys, the
+eight modifiers and a list of widely supported media and application
+controls. A key intent is an ordinary value that the language checks
+when it is built.
+
+*Consequences:* any host key — including keypad keys with large usage
+numbers — is a value like any other, so it can be a tap, a hold or a
+combo result (Rule 2.11; TV 6.1). Combining a consumer control with a
+modifier is a type error, since `+` takes a modifier and a key intent
+(Rule 2.12; TV 6.41). Consumer controls can be added in a later revision
+without changing existing programs.
+
+### Rule 6.4: Types generated from the hardware `[MVP core]`
+
+The hardware declaration (ch. 3) defines three enumerations:
+
+- `PhysicalKey`, with one variant for each declared physical key;
+- `InputSource`, with one variant for each physical key and one for each
+  direction of each encoder;
+- `Half`, with one variant for each half of a split keyboard; it has no
+  variants on a keyboard that is not split.
+
+The built-in pure function `half(k: PhysicalKey) -> Half` gives the half
+a key is wired to. Using `half` on a keyboard that is not split is a
+static error.
+
+Facts about keys that the hardware does not determine — which hand
+presses a key, which finger, whether it is a thumb key — are not part of
+the language. A program states them as ordinary pure functions over
+`PhysicalKey`.
+
+*Reading:* key names become the variants of an enumeration, so a
+function from keys to anything is a `match` that the compiler checks
+for completeness.
+
+*Consequences:* a function that says which hand presses each key is
+rejected if it forgets a key (TV 6.40), and can be passed to a library
+policy as a function value (Rule 6.13). On a split keyboard it can be
+written with `half` (TV 6.39). Ch. 3's place for key
+attributes is replaced by this rule; ch. 7 may add a way to write such
+a function as a grid in the shape of a layout.
+
+### Rule 6.5: Value semantics `[MVP core]`
+
+Assigning a value to a variable, passing it as an argument, returning
+it, storing it in a field or in shared state, and reading it from any of
+these, each behave as if the value were copied. Changing a local
+variable, or a field of it (`s.count := 1`), changes that variable only.
+There are no references: no value can name a variable or another value
+that it does not contain.
+
+A local variable is declared with `let x = e` and assigned with
+`x := e`. Parameters cannot be assigned. Shared state variables are the
+only variables that several activations see, and only through the
+`reads` and `writes` effects (ch. 5).
+
+An implementation may avoid copies — by passing values by reference,
+updating them in place when no one else can observe it, or sharing
+values that are never changed — as long as no program can tell.
+
+*Reading:* every value behaves like an `int` in C or a `struct` in
+Swift: if you give someone a copy, what they do with it never changes
+yours.
+
+*Consequences:* effect lists are complete: a function without `writes`
+cannot change anything its caller can see, whatever it does to its
+arguments (TV 6.7). Which shared state a piece of code reads or writes
+is found from names alone, without alias analysis (ch. 5). Since values
+contain no references, they never form cycles; if a later revision adds
+values whose size is decided at run time, reference counting reclaims
+them exactly (for example, as in A. Reinking, N. Xie, L. de Moura and
+D. Leijen, "Perceus: Garbage free reference counting with reuse,"
+*PLDI* 2021). Such a revision must then define running out of memory as
+an observable effect; this one has no such values, so memory is bounded
+at compile time (Principle 1.11).
+
+### Rule 6.6: Well-typed programs and annotations `[MVP core]`
+
+A program is well typed when every expression has exactly one type that
+satisfies the typing rules of this chapter and of chapters 2–5.
+
+- **Determined by the body.** The types of a function's or behavior's
+  parameters, result and local variables must be determined by its own
+  declaration and body, given the types of everything it refers to. If
+  no assignment of types satisfies the rules, or more than one does, the
+  program has a static error, and an annotation removes the ambiguity.
+  The types of a function do not depend on how it is called.
+- **Required annotations.** An exported function or behavior writes the
+  types of all its parameters and its result (and its effect list,
+  Rule 6.14). Annotations elsewhere are optional; where present, they
+  must agree with the body.
+- A local variable has one type for its whole scope.
+- An integer literal has type `Int`; a duration literal (Rule 2.3) has
+  type `Duration`. A literal outside its type's range is a static error.
+
+The specification does not prescribe how types are found.
+
+*Reading:* you may leave out types wherever the code itself shows what
+they are. Two places need them: what other modules see, and code that
+would make sense with more than one type — for example a parameter the
+body never uses, or `s.count` when two record types have a field
+`count`.
+
+*Consequences:* the types of a function are visible to its callers in
+its declaration if exported, and from tools (for example, as editor
+hints) otherwise. A change to the body of an exported function cannot
+silently change its type: the written signature must still agree
+(TV 6.5). Since no function calls itself (Rule 6.16), every function can
+be typed after those it calls. A program with no annotations except the
+required ones stays well typed if generics are added later and
+inference generalizes undetermined types instead of rejecting them
+(TVs 6.3, 6.4, 6.6).
+
+### Rule 6.7: Coercions `[MVP core]`
+
+At a coercion site, an expression whose type differs from the type the
+site requires is converted if the table below, applied one or more
+times, leads from the one to the other:
+
+| from | to | meaning | source |
+|------|----|---------|--------|
+| `HostKey` | `KeyIntent` | *x* is (*x*, ∅, ∅) | Rule 2.12 |
+| `Modifier` | `KeyIntent` | *m* is (nothing, {*m*}, ∅) | Rule 2.12 |
+| `KeyIntent` | `Output` | `kb(x)` | Rule 6.3 |
+| `ConsumerControl` | `Output` | `consumer(x)` | Rule 6.3 |
+| `Output` | `Behavior` | the behavior that claims *x* (Rule 2.7) | Rule 2.7 |
+| `PhysicalKey` | `InputSource` | the same key | Rule 6.4 |
+
+Coercions are decided after types: an expression's type is the one Rule
+6.6 determines without coercions, and a coercion applies only where
+that type differs from the site's. The site's type is passed inward:
+
+- when an `if`, a `match` or a block stands at a coercion site, the value
+  of each branch (the last expression of the block) is a coercion site
+  of the same type;
+- when a construction — `some(e)`, a variant or record value, a set
+  literal — stands at a coercion site, its components are coercion
+  sites for the component types.
+
+A coercion never applies inside the type of a value already built: an
+`Option<HostKey>` held in a variable is not an `Option<Output>`, nor a
+`Set<Modifier>` a `Set<InputSource>`. The branches of an `if` or `match`
+that is not at a coercion site must have one type without coercions. Programs cannot add coercions.
+Operators are not coercion sites, except that `+` (Rule 2.12) coerces
+its right operand to `KeyIntent`, and both operands of `==` (Rule 6.12)
+are coerced to `Output` when one of them is an `Output`.
+
+*Reading:* you can write `A` where a key intent, an output or a behavior
+is expected, as earlier chapters do, but the language does this only
+from this table and only where a declaration says what type is wanted.
+
+*Consequences:* `tap_or_hold(tap: A, hold: LShift, …)` is typed as
+written in earlier chapters (TV 6.8), and so is a function whose result
+is `if shifted then LShift + A else A` (TV 6.43). A parameter used only where a
+`Behavior` is expected has type `Behavior`, not `HostKey`, since without
+coercions that is its only type. The conversions are not subtyping, so
+type inference is unaffected (TV 6.9). If a later revision adds traits,
+the table can be read as built-in conversion implementations.
+
+### Rule 6.8: Integers `[MVP core]`
+
+`Int` is the set of integers from −2³¹ to 2³¹ − 1, named `Int.MIN` and
+`Int.MAX`.
+
+- `+`, `-` (binary and unary) and `*` give the mathematical result,
+  saturated: a result above `Int.MAX` is `Int.MAX`, one below `Int.MIN`
+  is `Int.MIN`.
+- An expression with several operators is evaluated operator by
+  operator, left to right for operators of equal precedence, and each
+  result is saturated before the next operator is applied. An
+  implementation may reorder operations only where the result cannot
+  differ.
+- `/` (truncating toward zero) and `%` (with the sign of the left
+  operand) take a right operand that is compile-time evaluable and not
+  zero (Rule 6.10); otherwise the program has a static error. `Int.MIN /
+  -1` saturates to `Int.MAX`.
+- `<`, `<=`, `>`, `>=` compare integers.
+
+There are no other integer types and no wrapping operators in this
+revision.
+
+*Reading:* integers never wrap around and never fail: a counter that
+reaches the top stays there. You can divide by `2` or by a constant
+`n`, but never by a value that might be zero at run time.
+
+*Consequences:* integer arithmetic has no run-time errors (TVs 6.10,
+6.11, 6.13). `+` and `*` are commutative; associativity and
+distributivity hold whenever no intermediate result saturates, and
+otherwise can fail (`(Int.MAX + 1) + (-1)` is `Int.MAX - 1`, while
+`Int.MAX + (1 + (-1))` is `Int.MAX`). Values in keyboard programs are far
+from the limits, so this rarely matters. Wrapping operators can be
+added later as new operators. How many bits an implementation uses to
+store an `Int` variable is the implementation's, within this range.
+
+### Rule 6.9: Durations `[MVP core]`
+
+This rule fixes what Rule 2.3 left open. The largest duration,
+`Duration.MAX`, is 2⁶³ − 1 µs (about 292,000 years). The operations of
+Rule 2.3 (adding and subtracting durations, multiplying a duration by an
+`Int`) give the mathematical result, saturated to the range from `0us`
+to `Duration.MAX`: a result below zero is `0us`, including any duration
+multiplied by a negative integer, and a result above the maximum is
+`Duration.MAX`. Durations are compared with `<`, `<=`, `>`, `>=`.
+`after(0us)` expires at the event time of the wait, after the input
+events of that timestamp (Rule 4.4).
+
+*Reading:* time can neither run past its maximum nor go negative: the
+time left before a deadline that has passed is zero, which means "now".
+
+*Consequences:* no realistic program can reach `Duration.MAX`, so the
+upper limit only exists to make the language total; a timeout counted
+in microseconds never wraps (TV 6.14). A computed timeout that would be
+negative expires at once (TV 6.15). Dividing a duration is not in this
+revision.
+
+### Rule 6.10: Compile-time evaluation and compile-time parameters `[MVP core]`
+
+An expression is **compile-time evaluable** if it is built only from:
+literals; built-in constants; constants (`const n = …`, whose right-hand
+side must itself be compile-time evaluable); compile-time parameters of
+the enclosing function; parameters of the enclosing function or behavior
+whose argument, at a given use, is compile-time evaluable; operators;
+constructions of enumeration, record, `Set`, `Option` and behavior
+values; names of functions; and calls of pure functions with
+compile-time evaluable arguments. The compiler evaluates such an
+expression where a rule requires its value, with the same meaning it
+would have at run time.
+
+A parameter marked as a **compile-time parameter** accepts only
+compile-time evaluable arguments; passing any other is a static error.
+An exported function or behavior whose body requires a parameter's value
+at compile time (for example, as a divisor) must mark it; a function
+that is not exported may leave it unmarked, and each of its calls is
+then checked.
+
+For a value of a compile-time type (Rule 6.18) — a behavior or a
+function — its *structure* is always known at compile time: which
+behaviors and functions it is made of, or which of several candidates it
+can be when chosen at run time (Rules 5.2, 6.13). Data in it, such as a
+duration argument computed from shared state, need not be.
+
+A **compile-time context** is any of these, outside test blocks: the
+right-hand side of a constant; an argument of a compile-time parameter,
+marked or not; and any expression that is compile-time evaluable without
+depending on a parameter (for example, `200ms * 3` written in a keymap
+entry). The compiler evaluates every compile-time context. An arithmetic
+operation of Rules 6.8 and 6.9 that saturates during that evaluation,
+including inside the functions it calls, is reported as a **warning**
+(`constant_saturation`) at the context. A later revision may make it an
+error. Test blocks are evaluated when the test runs (Rule 5.12), so
+saturation in them draws no warning.
+
+*Reading:* "compile-time" values are the ones written in the program or
+computed from them without looking at the run. A library can require
+that a parameter be one of these, the way a Rust `const N: usize`
+parameter must be.
+
+*Consequences:* `(i + 1) % n` is accepted when `n` is a constant or a
+compile-time parameter, and rejected when `n` is a counter (TVs 6.12,
+6.13). Compile-time evaluation always ends, since there are no
+unbounded loops and no recursion (Rule 6.16). Writing a number that
+does not fit, such as `2_000_000_000 * 2` in a constant, gives a warning
+and the saturated value (TV 6.16); a project can promote it to an error
+now (Rule 6.25). Arithmetic inside a function body, evaluated with run-time
+arguments, saturates silently (TV 6.10).
+
+### Rule 6.11: Sets and options `[MVP core]`
+
+- `Option<T>` has the values `none` and `some(x)` for each value *x* of
+  *T*.
+- `Set<T>` has as values the finite sets of values of *T*. *T* must be an
+  **enumerable type**: `bool`, an enumeration whose variants carry no
+  values, `HostKey`, `Modifier`, `ConsumerControl`, `PhysicalKey`,
+  `InputSource` or `Half`. Sets are written `{a, b}`; `{}` is the empty
+  set. The operations are membership (`x in s`), adding and removing an
+  element, union, intersection, difference, emptiness and size, and
+  `for x in s` (Rule 6.16), which visits elements in the order the
+  element type lists them.
+
+No operation on a set or an option can fail.
+
+*Reading:* a set of layers or of modifiers is a fixed-size bit set; it
+can never be full. An option says "maybe a value". There are no lists
+or arrays.
+
+*Consequences:* with Rules 6.8 and 6.9, user code has no run-time
+errors: no overflow, no division by zero, no index out of range, no
+container that is full (TV 6.17). Lists with a capacity in their type
+can be added later without changing existing programs.
+
+### Rule 6.12: Equality `[MVP core]`
+
+`==` and `!=` compare two values of the same type, by structure: two
+records are equal if all their fields are, two variants if they are the
+same variant with equal values, two sets if they have the same elements.
+They are defined for every type except `Behavior`, function types, and
+types that contain either.
+
+*Reading:* equality compares contents, never identity; behaviors and
+functions cannot be compared.
+
+*Consequences:* a mapping can test `c == Backspace` (Rule 6.7 coerces
+`Backspace` to `Output`). Whether two behaviors "are the same" is never
+a question a program can ask, so behaviors stay opaque (Rule 4.11;
+TV 6.42).
+
+### Rule 6.13: Functions and function values `[MVP stretch]`
+
+A function is declared with a name, parameters and a body. A function
+name, or an anonymous function, used as a value has a function type
+`(T₁, …, Tₙ) -> T`. Function values are **compile-time values**, as
+behavior values are:
+
+- every function value a program can produce is known at compile time —
+  a local variable may hold one of several, chosen at run time, but the
+  candidates are known;
+- an anonymous function must not refer to the local variables or
+  parameters of the code around it (it must not be a closure); one that
+  does is a static error;
+- a parameter of function type is named in its function's or behavior's
+  effect list, as a behavior parameter is (Rule 5.3), and stands for the
+  effects of the argument passed for it; a call through a local
+  variable or a field of function type performs the union of the
+  effects of its candidates;
+- an anonymous function at a coercion site of function type takes its
+  parameter and result types from that type;
+- a function with compile-time parameters (Rule 6.10), marked or
+  implicit, cannot be used as a value;
+- shared state cannot hold function values (Rule 6.18).
+
+A parameter of a function type whose result contains `Behavior` remains
+excluded (Rule 5.3).
+
+*Reading:* you can pass `is_letter` or `fn(k) = k == A` to a library,
+and the library calls it, but you cannot build functions at run time,
+and an anonymous function sees only its own parameters and names
+declared outside any function.
+
+*Consequences:* since every function value is known at compile time,
+the effects of a call through a parameter are those of the actual
+argument at each use, and no effect subtyping is needed: whether a
+function with fewer effects may stand for one with more never arises
+(TV 6.18). The compiler always knows which function a call can reach,
+so ch. 5's derived read and write sets stay exact. Capturing
+compile-time values in anonymous functions can be allowed later.
+
+### Rule 6.14: Effect lists: written or inferred `[MVP core]`
+
+An exported function or behavior has the effect list written in its
+declaration; writing none declares it pure. A function or behavior that
+is not exported may omit it; its effect list
+is then the performed effects of its body (Rule 5.2), with behavior and
+function parameters written by name. Rule 5.4 applies to written and
+inferred lists alike; Rule 5.6 (unused effects) applies only to written
+lists.
+
+*Reading:* as with types, effect lists are written where other modules
+rely on them and inferred elsewhere.
+
+*Consequences:* a library cannot widen what an exported function does
+without changing its signature (TV 6.20). An inferred list is always
+exactly what the body does, so it never draws an unused-effect warning
+(TV 6.19). Inference needs no search: with no recursion, it is a union
+over the body.
+
+### Rule 6.15: Pattern matching `[MVP core]`
+
+`match e { p₁ => b₁ … pₙ => bₙ }` evaluates the first branch whose
+pattern matches the value of *e* and whose guard, if any, is true.
+Patterns are: `_`; a variable name, which matches anything and binds
+it; a literal or constant; a variant with patterns for its values
+(`counting(n)`, `some(x)`); a record with patterns for some of its
+fields; and alternatives `p | q`.
+
+A `match` on a value must be **exhaustive**: every value of the type of
+*e* must match some pattern of a branch without a guard. A `match` that
+is not is a static error. A branch whose pattern matches only values
+that earlier branches without guards already match is reported as a
+**warning** (`unreachable`).
+
+`match await { … }` is not a match on a value: its branches are the
+outcomes of a wait (Rule 4.3), which define what the activation waits
+for, so it need not cover every event. A deferring wait must have a
+`full` outcome (Rule 4.13).
+
+*Reading:* a `match` on a value must handle every case, as in Rust; a
+`match await` lists only the events you wait for, and everything else
+passes by.
+
+*Consequences:* forgetting a layer in a `match layer`, or a key in a
+function over `PhysicalKey`, is caught at compile time (TVs 6.24,
+6.40). A `match await` listing only `release(self)` and a timeout is
+complete as written (TV 6.25). Guards do not count toward exhaustiveness,
+since the compiler does not decide whether a guard can be false.
+
+### Rule 6.16: Loops and calls `[MVP core]`
+
+In every function and behavior:
+
+- a loop that does not pass through an `await` on every iteration must be
+  `for x in s` over a set (Rule 6.11), or `for i in a..b` where *a* and
+  *b* are compile-time evaluable; any other loop without an `await` is
+  a static error (a loop through an `await` is allowed in behaviors only,
+  Rules 4.17, 5.5);
+- no function calls itself, directly or through other functions; a
+  program whose call graph has a cycle among functions is a static
+  error. Behaviors call other behaviors only by `become` and `tap`
+  (Rule 4.17).
+
+`for i in a..b` visits the integers *i* with *a* ≤ *i* < *b* in
+increasing order, and none if *a* ≥ *b*. `loop { … }` repeats forever
+and `while c { … }` while *c* is true; both are allowed only if they
+pass through an `await` on every iteration. `return e` ends a function
+with the value *e* (`return` alone with `()`); in a behavior, `return`
+finishes it (Rule 4.12). A block's value is that of its last expression,
+or `()` if it has none.
+
+*Reading:* every loop has a number of iterations known at compile time,
+or waits on every iteration; nothing recurses.
+
+*Consequences:* every function call and every reaction ends, and its
+stack depth is bounded at compile time (TVs 6.22, 6.23). This states for
+the core language what Rule 4.17 says for behaviors and Rule 5.5 for
+functions.
+
+### Rule 6.17: Names and scopes `[MVP core]`
+
+Names are lexically scoped: a name refers to the nearest enclosing
+declaration of it. Within one function or behavior, a parameter or local
+variable must not be declared with the name of another parameter or
+local variable still in scope (no shadowing); a program that does so has
+a static error. A name declared twice in one module, and two keymap
+entries for the same input source under the same conditions, are static
+errors. A user declaration must not reuse the name of a built-in
+constant (`A`, `LShift`, `VolumeUp`, …) or of a hardware-generated
+variant.
+
+A variant name may be written without its type when exactly one type in
+scope has a variant of that name; otherwise it must be qualified
+(`Layer.nav`), and an unqualified use is a static error. How names cross
+modules is ch. 9's.
+
+*Reading:* every name means one thing where it is used; a short variant
+name is fine until it becomes ambiguous.
+
+*Consequences:* reading a function, a name never silently refers to
+something other than what its nearest declaration says (TVs 6.26, 6.27).
+Shadowing can be allowed later without changing existing programs. A
+key declared twice in one keymap is rejected (TV 6.28).
+
+### Rule 6.18: What shared state and local data can hold `[MVP core]`
+
+A **compile-time type** is `Behavior`, a function type, or a type that
+contains one. Shared state variables must not have a compile-time type.
+A local variable or a parameter may; its possible values are then known
+at compile time (Rule 5.2, Rule 6.13).
+
+*Reading:* behaviors and functions live in code, not in memory that
+changes at run time.
+
+*Consequences:* what shared state can hold is finite data, so every
+analysis over shared state works on data alone, and Rule 5.2's
+computation of a behavior value's effects covers every case (TV 6.21).
+Every type is finite (Rule 6.2), so Rule 4.17's condition on local data
+holds for every behavior.
+
+### Rule 6.19: Types of the keymap, bindings and mappings `[MVP core]`
+
+- The keymap gives a `Behavior` for each input source (Rule 2.8): every
+  entry is a coercion site of type `Behavior`.
+- An indicator binding is an expression of type `bool` (Rule 3.25).
+- An output mapping (Rule 4.16) is a pure function
+  `(c: Output, mods: Set<Modifier>) -> Option<Output>`, which may also use
+  shared state values given by the language and call only pure
+  functions (Rule 5.5). *mods* holds the modifiers of the keyboard report
+  that Rule 2.14 derives from the claims the mapping receives, after the
+  mappings declared before it. `none` removes the claim, `some(x)`
+  replaces it by *x*.
+- In a wait (Rule 4.3), the outcomes `began(x)` and `ended(x)` bind *x*
+  of type `Output`; an outcome for a press or release of an input source
+  other than the activation's own may bind that source, of type
+  `InputSource`. Outcomes are not values otherwise (there is no event
+  type).
+
+*Reading:* a mapping looks at one claim at a time, together with the
+modifiers the claims it receives put in the keyboard report, and says
+what should stand in its place.
+
+*Consequences:* key overrides, Caps Word shifting, layout fixes and
+modifier swaps need nothing beyond `Option` and `Set` (Examples;
+TV 6.38). Replacing one claim by several, and rewriting that depends on
+the order of claims, are not expressible in a mapping; behaviors and
+shared state cover them.
+
+### Rule 6.20: The analysis catalog `[MVP core]`
+
+Every check the compiler makes is in the table below, with its verdict.
+Each analysis works within the scope stated, so its cost grows at most
+polynomially with the program (Principle 1.12); a finding outside these
+scopes is not promised.
+
+| check | verdict | scope | rule |
+|-------|---------|-------|------|
+| a type error, or a type not determined by the body | error | one function or behavior | 6.6 |
+| a missing parameter or result type on an exported declaration | error | one declaration | 6.6 |
+| an argument that is not compile-time evaluable for a compile-time parameter; an exported declaration that needs an unmarked one | error | one call; one declaration | 6.10 |
+| a function with compile-time parameters used as a value | error | one use | 6.13 |
+| `half` on a keyboard that is not split | error | one use | 6.4 |
+| a non-exhaustive `match` on a value | error | one `match` | 6.15 |
+| a closure | error | one anonymous function | 6.13 |
+| a loop without `await` and without a compile-time bound; recursion | error | one body; the call graph | 6.16, 4.17 |
+| division by a value not compile-time evaluable, or by zero | error | one operation, per use | 6.8 |
+| a recursive type; a compile-time type in shared state | error | type declarations | 6.2, 6.18 |
+| shadowing, a duplicate name or keymap entry, an ambiguous variant | error | one module | 6.17 |
+| an effect not in the effect list | error | one body | 5.4 |
+| an effect where none may occur | error | one body | 5.5 |
+| `bootloader`/`reset` not last on its path | error | one behavior | 5.9 |
+| a deferring wait without `full`; a cycle in `full` chains | error | the behaviors reachable by `become`/`tap` | 4.13 |
+| two activations possible for one input source | error | one behavior | 4.14 |
+| beginning a claim in reaction to a claim-change event | error | one behavior and those it becomes or taps | 4.15 |
+| a resident behavior that defers | error | one behavior | 4.6 |
+| a key intent that adds and suppresses one modifier, formed in a compile-time context | error | one evaluation | 2.12, 6.3 |
+| the other static checks stated in chapters 2–5: keymap coverage (2.8), hardware declarations (ch. 3), effect kinds and lists (5.1, 5.3), halves (5.10), test blocks (5.12), `tap` and `become` last (4.17) | error | as stated there | — |
+| a tap-hold key that is also part of a combo | resolved by rule | — | 4.2, 4.5 |
+| output mappings that rewrite the same claim | resolved by rule | — | 4.16 |
+| an unused effect in a written list | warning `unused_effect` | one declaration | 5.6 |
+| saturation in compile-time evaluation | warning `constant_saturation` | one evaluation | 6.10 |
+| an unreachable branch | warning `unreachable` | one use of a function or behavior | 6.15, 6.21 |
+| a mapping that never changes anything | warning `ineffective_mapping` | one mapping | 6.21 |
+| a stuck state | warning `stuck_state` | one shared state variable | 6.22 |
+| a deferring wait with no `after` outcome | warning `defer_without_timeout` | one wait | 4.8, 4.13 |
+| sustained report overproduction | warning `sustained_overproduction` | one loop | 6.23 |
+| an `expect` that suppresses nothing | warning `unfulfilled_expect` | one annotation | 6.25 |
+
+Where several verdicts apply to one finding, the most severe applies
+(Principle 1.12). A finding inside a library that arises only from the
+arguments one use passes to it is reported at that use, not in the
+library.
+
+*Reading:* this table is the complete list of what the compiler checks
+and what each finding means.
+
+*Consequences:* a program never fails to compile for a reason not in
+this table, and a library author is never told about a problem that only
+a particular user's arguments create (TV 6.29). Adding a check in a later
+revision adds a row; adding an error row is an incompatible change and
+needs the versioning of ch. 9.
+
+### Rule 6.21: Unreachable code and ineffective mappings
+
+A branch is **unreachable** in the cases below, each reported as a
+**warning** (`unreachable`):
+
+- a `match` branch covered by earlier branches (Rule 6.15);
+- a branch of an `if` or `match` whose condition or matched value is
+  compile-time evaluable for a given use of the function or behavior
+  that contains it, and excludes the branch.
+
+An output mapping is **ineffective** if, for every claim the program can
+make, every set of modifiers and every value of the shared state it
+reads, it returns `some(c)` for the claim `c` it receives (after the
+mappings declared before it). It is reported as a **warning**
+(`ineffective_mapping`). The claims the program can make are the values
+of its *claim operands*: the operand of each `tap` of an output item or
+key intent, and each value of an output-item or key-intent type that is
+coerced to `Behavior` (Rule 6.7), in every function and behavior, taken
+at each use with its compile-time arguments. If a claim operand is not
+compile-time evaluable at some use, the check is not made.
+
+Unreachability that depends on the timing of behaviors nested in one
+another (for example, a branch of a tap-hold that a surrounding combo
+would always pre-empt) is not analyzed in this revision. Under ch. 4's
+composition, where a fallback behavior starts as of the key's press
+(Rule 4.10), a combo around a tap-hold leaves both of its branches
+reachable.
+
+*Reading:* code that no run can reach, and a mapping that never does
+anything, are probably mistakes.
+
+*Consequences:* a library policy with a feature switched off by a
+compile-time argument gets a warning at the keymap entry that switches
+it off, not in the library (TV 6.29). A mapping whose input an earlier
+mapping always rewrites is reported (TV 6.30). The check of mappings is
+exhaustive, but within one mapping, as Principle 1.12 allows.
+
+### Rule 6.22: Stuck states
+
+For a shared state variable *x* of an enumerable type (Rule 6.11), build
+a graph whose nodes are the values of *x*. There is an edge from *v* to
+*w* if some behavior *B* can make a plain write giving *x* the value *w*
+while the base value of *x* is *v*, where *B* is a resident behavior or
+a behavior the keymap can select when *x* is *v* or any value a scoped
+write in the program can give *x*. In deciding this:
+
+- conditions on other shared state variables are taken as possibly true
+  (each variable is analyzed alone);
+- *B* includes the behaviors it can become or tap and the functions it
+  calls, with the arguments of each use;
+- a written value that is not compile-time evaluable can be any value.
+
+Scoped writes make no edges: they end by themselves (Rule 5.7). A value
+reachable from the initial value from which the initial value is not
+reachable is a **stuck state**, reported as a **warning**
+(`stuck_state`) at the declaration of *x*.
+
+*Reading:* if a key can switch the keyboard into a mode that no key
+switches back from, that is probably a mistake, unless you meant it
+(for example, a keyboard lock released by power-cycling).
+
+*Consequences:* a toggle into a layer that has no key back is reported
+(TV 6.31); a program that means it says so with `expect` (TV 6.32). Every
+approximation above adds edges, never removes them, so a warning means
+the state is really stuck as far as this variable goes. Since each
+variable is analyzed alone, a mode that is stuck only through a
+combination of variables is not reported, and the analysis stays
+polynomial (Principle 1.12).
+
+### Rule 6.23: Sustained report overproduction
+
+A loop in a behavior is **timer-paced** if every path that goes round it
+again waits only for timeouts, so that no input can make it go round
+faster. For a timer-paced loop whose number of iterations is not bounded
+at compile time, let *n* be the largest number of claim changes on one
+iteration (an upper bound on its report changes) and *d* the shortest
+total timeout on one iteration. If *n* > 0 and *d* is zero, or *n* / *d*
+exceeds the delivery rate *R* (Rule 3.23), the loop is reported as a
+**warning** (`sustained_overproduction`). A burst — a
+bounded number of report changes — is never reported; it only sizes the
+output backlog (Rule 3.23).
+
+*Reading:* a key that keeps sending reports faster than the host link
+can carry them, for as long as it is held, will make the keyboard
+discard reports and resynchronize.
+
+*Consequences:* an auto-repeat that taps every millisecond on a link
+that carries 1000 report changes per second is reported, since each tap
+is two changes (TV 6.34); one that taps every 10 ms, or a macro that
+taps a fixed sequence, is not (TV 6.35). Several loops that together
+exceed *R* are not reported, since that would need the combination of
+behaviors (Principle 1.12). What happens when the backlog fills is
+defined by Rule 3.23 whether or not the warning appears.
+
+### Rule 6.24: Build report
+
+Besides its findings, the compiler reports, for every program:
+
+- the delivery rate *R* and the output backlog capacity (Rule 3.23);
+- the deferral capacity (Rule 4.13) and, as far as the compiler can
+  tell from the debounce of each key and the timeouts of deferring
+  waits, whether `full` can occur.
+
+It may report more, such as the memory the program uses.
+
+These are information, not findings: they never change whether a
+program is accepted, and how precise the second item is, is the
+implementation's.
+
+*Reading:* the build report tells you how close your program comes to
+its limits; it is not a list of mistakes.
+
+*Consequences:* a library policy that always handles `full` draws no
+warning; a user who wants to know whether `full` can happen reads the
+build report (TV 6.36).
+
+### Rule 6.25: Warning control
+
+Every warning has a name (Rule 6.20). An **expect annotation** on a
+declaration, a keymap entry or an expression names one or more warnings,
+optionally with a reason (illustrative: `@expect(stuck_state, reason:
+"…")`). Warnings of those names whose finding lies within the annotated
+construct are not reported. If no warning of a named kind arises there,
+the annotation is reported as a **warning** (`unfulfilled_expect`).
+
+A program's build settings (ch. 9) may promote warnings to errors: all
+of them, or the ones named. Warnings that arise inside libraries the
+program depends on are not reported to it, except those reported at a
+use (Rule 6.20).
+
+*Reading:* you silence a warning exactly where you meant it, and if the
+code later changes so that the warning no longer arises, you are told to
+remove the annotation. A project that wants no warnings at all can make
+them errors.
+
+*Consequences:* an intended stuck state does not hide unintended ones
+elsewhere (TV 6.32); a stale annotation is reported (TV 6.37). Since
+promotion is opt-in, turning a warning into an error is not an
+incompatible change for programs that do not opt in; a later revision
+that makes `constant_saturation` an error by default needs the
+versioning of ch. 9.
+
+## Examples
+
+All syntax is illustrative. `type` declares an enumeration or a record,
+`const` a constant or a compile-time parameter, `pub` an exported
+declaration, `@expect` an expect annotation.
+
+**A counter that cannot overflow or fail.** A tap dance counts taps in
+an `Int`; saturation means it can never wrap, and the counter stays
+local to the activation.
+
+```
+behavior count_dance(once a: Behavior, twice b: Behavior, more c: Behavior, window w: Duration) {
+  let n = 1
+  loop {
+    match await {
+      press(self)       => n := n + 1
+      after(w)          => match n { 1 => become a; 2 => become b; _ => become c }
+    }
+  }
+}
+```
+
+Types and the effect list (`await, a, b, c`) are inferred, since
+`count_dance` is not exported.
+
+**A tap dance by nesting.** Each step waits for another press within
+its window; on one, it becomes the next step, which starts as of that
+press (Rule 4.10). Any number of steps is written without lists.
+
+```
+behavior dance(once a: Behavior, again next: Behavior, window w: Duration) {
+  match await {
+    press(self) => become next
+    after(w)    => become a
+  }
+}
+
+keymap {
+  K0 => dance(once: Escape, again: dance(once: CapsLock, again: F12, window: 200ms), window: 200ms)
+}
+```
+
+**Cycling through modes with a compile-time divisor.**
+
+```
+type Os = win | mac | linux
+const OS_COUNT = 3
+state os: Os = win
+
+fn os_index(o: Os) -> Int = match o { win => 0; mac => 1; linux => 2 }
+fn os_of(i: Int) -> Os = match i { 0 => win; 1 => mac; _ => linux }
+behavior next_os() { os := os_of((os_index(os) + 1) % OS_COUNT) }
+```
+
+**Which hand presses a key, as a function.**
+
+```
+type Hand = left | right
+fn hand(k: PhysicalKey) -> Hand = match k {
+  L00 | L01 | L02 | L10 | L11 | L12 => left
+  R00 | R01 | R02 | R10 | R11 | R12 => right
+}
+
+keymap {
+  L11 => chordal_tap_hold(tap: S, hold: LAlt, term: 200ms, hand_of: hand)
+}
+```
+
+On a split keyboard whose halves are declared as `L` and `R`, the same
+function can be written from the wiring:
+`fn hand(k: PhysicalKey) -> Hand = match half(k) { L => left; R => right }`.
+
+**Output mappings in the revised form.** A key override, Caps Word and an
+OS-dependent modifier swap.
+
+```
+mapping bspc_del(c, mods) =
+  if c == Backspace and (LShift in mods or RShift in mods)
+  then some(intent(Delete, suppress: {LShift, RShift}))
+  else some(c)
+
+state caps_word: bool = false
+mapping caps(c, mods) = if caps_word then some(shift_letter(c)) else some(c)
+
+mapping swap(c, mods) = if os == mac and c == LCtrl then some(LGui) else some(c)
+```
+
+**An intended stuck state.**
+
+```
+@expect(stuck_state, reason: "power-cycle to unlock")
+state locked: bool = false
+behavior lock_keyboard() { locked := true }
+```
+
+## Negative examples
+
+Each is rejected statically or warned about; the test vectors give the
+verdicts.
+
+- A parameter the body never uses, without an annotation (TV 6.3), and a
+  field name two record types share, without an annotation (TV 6.4).
+- An exported function without its signature (TV 6.5).
+- A set where a set of another element type is expected (TV 6.9).
+- Division by a run-time value or by zero (TVs 6.12, 6.13).
+- A set of integers (TV 6.17).
+- A closure (TV 6.21), a function value in shared state (TV 6.21).
+- A loop without a bound or recursion through functions (TVs 6.22,
+  6.23).
+- A non-exhaustive `match` (TV 6.24).
+- Shadowing, an ambiguous variant name, a key declared twice (TVs
+  6.26–6.28).
+- A recursive type (TV 6.33).
+- `half` on a keyboard that is not split (TV 6.39), a hand function that
+  forgets a key (TV 6.40).
+- A consumer control with a modifier (TV 6.41); comparing behaviors
+  (TV 6.42).
+- Branches of different types where no type is required (TV 6.43); an
+  indicator binding that is not a `bool` (TV 6.45); a function with a
+  compile-time parameter used as a value (TV 6.51).
+- Warnings: an unreachable branch (TVs 6.25, 6.29), an ineffective
+  mapping (TV 6.30), a stuck state (TV 6.31), saturation in a
+  compile-time context (TVs 6.16, 6.50), overproduction (TV 6.34),
+  deferring without a timeout (TV 6.47), an unfulfilled `expect`
+  (TV 6.37); a warning promoted to an error (TV 6.46).
+
+## Test vectors
+
+Notation as in ch. 4 and ch. 5: `kb{…}` is a keyboard report change,
+`—` means no output, times are in milliseconds. A keymap shown in a
+static vector lists only the entries that matter. `tap_or_hold` is as
+in ch. 5's Examples, and so are `momentary` and `toggle`. `Layer` is
+`base | nav | sym` unless a vector declares it. Unless a setup says
+otherwise, a vector's program is in one module and nothing in it is
+exported.
+
+### TV 6.1 — Any output item as tap or hold *(static)* `[MVP core]`
+
+```
+keymap {
+  K0 => tap_or_hold(tap: VolumeUp, hold: RGui, term: 200ms)
+  K1 => tap_or_hold(tap: KeypadEqual, hold: LCtrl + LShift, term: 200ms)
+  K2 => tap_or_hold(tap: LShift + N1, hold: RAlt, term: 200ms)
+}
+```
+
+Expected: **accepted** — every output item and key intent coerces to
+`Behavior`; no item is excluded because of its usage number or kind.
+Follows from: Rules 6.3, 6.7, 2.11.
+
+### TV 6.2 — Any layer anywhere *(static)* `[MVP stretch]`
+
+```
+type Layer = l0 | l1 | l2 | … | l39      // forty variants
+state layer: Layer = l0
+keymap { K0 => tap_or_hold(tap: A, hold: momentary(l39), term: 200ms) }
+```
+
+Expected: **accepted** — an enumeration has no limit on its variants,
+and a variant is a value like any other. Follows from: Rules 6.2, 6.7.
+
+### TV 6.3 — A parameter the body never uses *(static)* `[MVP core]`
+
+```
+fn pick(a, b) = a
+```
+
+Expected: **error** — nothing determines the type of `b` (nor of `a`,
+whose type only needs to equal the result's); an annotation is needed.
+Follows from: Rule 6.6.
+
+### TV 6.4 — A field two records share *(static)* `[MVP core]`
+
+```
+type TapState = { count: Int, last: Option<KeyIntent> }
+type ComboState = { count: Int, window: Duration }
+fn bump(s) = s.count + 1
+```
+
+Expected: **error** — both `TapState` and `ComboState` satisfy the body,
+so the type of `s` is not determined. `fn bump(s: TapState) = s.count +
+1` is accepted. Follows from: Rule 6.6.
+
+### TV 6.5 — An exported function without a signature *(static)* `[MVP core]`
+
+```
+pub fn shifted(k) = LShift + k
+```
+
+Expected: **error** — an exported function writes its parameter and
+result types and its effect list. `pub fn shifted(k: HostKey) ->
+KeyIntent = LShift + k` is accepted (its effect list is empty, written
+by writing none). Follows from: Rules 6.6, 6.14.
+
+### TV 6.6 — Inference inside a module *(static)* `[MVP core]`
+
+```
+fn shifted(k: HostKey) -> KeyIntent = LShift + k
+fn pair(x) = { let y = shifted(x); y }
+```
+
+Expected: **accepted** — `x` is `HostKey` (the parameter of `shifted`),
+`y` and the result of `pair` are `KeyIntent`, and `pair` is pure.
+Follows from: Rules 6.6, 6.14.
+
+### TV 6.7 — A copy is not an alias *(test block)* `[MVP core]`
+
+```
+type Counter = { n: Int }
+fn changed_copy() -> Int = {
+  let r = Counter { n: 0 }
+  let s = r
+  s.n := 1
+  r.n
+}
+test "copies" { assert changed_copy() == 0 }
+```
+
+Expected: the test passes — changing `s` does not change `r`. Follows
+from: Rule 6.5.
+
+### TV 6.8 — Coercions at sites *(static)* `[MVP core]`
+
+```
+fn tap_of(k: HostKey) -> Behavior = k
+const x = LShift + A
+keymap {
+  K0 => tap_of(B)
+  K1 => tap_or_hold(tap: x, hold: Mute, term: 200ms)
+}
+```
+
+Expected: **accepted** — `k` is returned where `Behavior` is required;
+`x` (a `KeyIntent`) and `Mute` (a `ConsumerControl`) are arguments
+where `Behavior` is required. Follows from: Rule 6.7.
+
+### TV 6.9 — No coercion inside a type *(static)* `[MVP core]`
+
+```
+fn first_or_esc(o: Option<Output>) -> Output = match o { some(x) => x; none => Escape }
+const maybe_a = some(A)
+const x = first_or_esc(maybe_a)
+```
+
+Expected: **error** — `maybe_a` is an `Option<HostKey>`, and an option
+of one type is never coerced to an option of another.
+(`first_or_esc(some(A))` is accepted: the component of a construction
+written at the argument is itself a coercion site.) Follows from: Rules
+6.7, 6.1 (no subtyping).
+
+### TV 6.10 — Saturating arithmetic *(test block)* `[MVP core]`
+
+```
+fn inc(x: Int) -> Int = x + 1
+fn sum3(a: Int, b: Int, c: Int) -> Int = a + b + c
+test "saturation" {
+  assert inc(Int.MAX) == Int.MAX
+  assert sum3(Int.MAX, 1, -1) == Int.MAX - 1
+  assert sum3(Int.MAX, 0, 0) == Int.MAX
+}
+```
+
+Expected: the test passes, and there is no warning — test blocks are not
+compile-time contexts, and the bodies of `inc` and `sum3` take run-time
+arguments. The second
+assertion shows left-to-right saturation: `Int.MAX + 1` saturates first.
+Follows from: Rules 6.8, 6.10.
+
+### TV 6.11 — Division by a constant *(test block)* `[MVP core]`
+
+```
+const MODES = 3
+fn next(i: Int) -> Int = (i + 1) % MODES
+fn half_of(i: Int) -> Int = i / 2
+test "division" {
+  assert next(2) == 0
+  assert next(-5) == -1
+  assert half_of(-7) == -3
+}
+```
+
+Expected: the test passes — `%` takes the sign of its left operand,
+`/` truncates toward zero. Follows from: Rules 6.8, 6.10.
+
+### TV 6.12 — Division by a run-time value *(static)* `[MVP core]`
+
+```
+state level: Int = 0
+behavior cycle() { level := (level + 1) % level }
+```
+
+Expected: **error** — the divisor `level` is not compile-time
+evaluable. Follows from: Rules 6.8, 6.10.
+
+### TV 6.13 — Compile-time parameters *(static)* `[MVP core]`
+
+```
+fn wrap(i: Int, n: Int) -> Int = i % n
+pub fn wrap_pub(i: Int, n: Int) -> Int = i % n
+pub fn wrap_ok(i: Int, const n: Int) -> Int = i % n
+const Z = 0
+const x = wrap(5, Z)
+```
+
+Expected: **error** (two findings) — `wrap_pub` is exported and
+needs `n` as a divisor at compile time, so `n` must be marked; the call
+`wrap(5, Z)` divides by zero. `wrap_ok` is accepted, and so is `wrap(5,
+3)`. Follows from: Rules 6.8, 6.10.
+
+### TV 6.14 — Long durations do not wrap *(dynamic)* `[MVP core]`
+
+Setup: `behavior slow() { match await { release(self) => tap A; after(5000s) => tap B } }`;
+`K0 => slow()`.
+
+| t (ms)  | input      | expected output   |
+|--------:|------------|-------------------|
+| 0       | press K0   | —                 |
+| 5000000 | —          | kb{B} then kb{}   |
+| 5000010 | release K0 | —                 |
+
+Expected: the timeout expires after 5000 s (more than 2³² µs, about
+4295 s), with no wrap-around. Follows from: Rules 6.9, 4.3.
+
+### TV 6.15 — A negative duration is zero *(test block)* `[MVP core]`
+
+```
+fn shorten(d: Duration, by: Duration) -> Duration = d - by
+fn scaled(d: Duration, k: Int) -> Duration = d * k
+test "clamping" {
+  assert shorten(100ms, 200ms) == 0us
+  assert scaled(200ms, -1) == 0us
+  assert scaled(Duration.MAX, 2) == Duration.MAX
+}
+```
+
+Expected: the test passes. Follows from: Rule 6.9.
+
+### TV 6.16 — Saturation in a constant *(static)* `[MVP core]`
+
+```
+const BIG = 2_000_000_000 * 2
+const SHORT = 100ms - 200ms
+```
+
+Expected: **warning** `constant_saturation` (twice) — `BIG` is
+`Int.MAX` and `SHORT` is `0us`. Follows from: Rules 6.8, 6.9, 6.10.
+
+### TV 6.17 — Sets of enumerable types only *(static)* `[MVP core]`
+
+```
+state held_layers: Set<Layer> = {}
+state seen_counts: Set<Int> = {}
+```
+
+Expected: **error** — `Int` is not an enumerable type. `Set<Layer>` is
+accepted. Follows from: Rule 6.11.
+
+### TV 6.18 — A function passed to a behavior *(static)* `[MVP stretch]`
+
+```
+state caps: bool = false
+fn is_letter(k: HostKey) -> bool = …
+fn letter_when_caps(k: HostKey) -> bool = caps and is_letter(k)
+
+pub behavior when_key(test p: (HostKey) -> bool, key k: HostKey, then t: Behavior) ! claim, p, t {
+  if p(k) then become t else tap k
+}
+keymap {
+  K0 => when_key(test: is_letter, key: A, then: B)
+  K1 => when_key(test: letter_when_caps, key: A, then: B)
+}
+```
+
+Expected: **accepted**. The effects of `K0`'s behavior are `claim,
+await` (from `B`); those of `K1`'s are `claim, reads, await`: `p` stands
+for the effects of each argument. Follows from: Rules 6.13, 5.2, 5.3.
+
+### TV 6.19 — An inferred effect list draws no warning *(static)* `[MVP core]`
+
+```
+fn show(k: HostKey) = { tap k }
+```
+
+Expected: **accepted**, with no warning — the inferred effect list is
+`claim`, exactly what the body does. Follows from: Rules 6.14, 5.6.
+
+### TV 6.20 — An exported function's effects are fixed *(static)* `[MVP core]`
+
+```
+state caps: bool = false
+pub fn current(k: HostKey) -> KeyIntent = if caps then LShift + k else k
+```
+
+Expected: **error** — the written effect list is empty, but the body
+reads `caps`. Follows from: Rules 6.14, 5.4.
+
+### TV 6.21 — Closures and function values in state *(static)* `[MVP stretch]`
+
+```
+fn is_letter(k: HostKey) -> bool = …
+fn equals(k: HostKey) -> (HostKey) -> bool = fn(x) = x == k
+state check: (HostKey) -> bool = is_letter
+keymap { K0 => when_key(test: fn(x) = x == A, key: A, then: B) }
+```
+
+Expected: **error** (two findings) — the anonymous function in `equals`
+refers to the parameter `k`; `check` is shared state of a function
+type. The anonymous function in the keymap refers to nothing around it
+and is accepted. Follows from: Rules 6.13, 6.18.
+
+### TV 6.22 — A loop without a bound *(static)* `[MVP core]`
+
+```
+fn count_to(n: Int) -> Int = {
+  let i = 0
+  while i < n { i := i + 1 }
+  i
+}
+```
+
+Expected: **error** — the loop has no `await` and is neither over a set
+nor over a range with compile-time bounds. `for i in 0..8 { … }` is
+accepted. Follows from: Rule 6.16.
+
+### TV 6.23 — Recursion through two functions *(static)* `[MVP core]`
+
+```
+fn even(n: Int) -> bool = if n == 0 then true else odd(n - 1)
+fn odd(n: Int) -> bool = if n == 0 then false else even(n - 1)
+```
+
+Expected: **error** — the call graph has a cycle. Follows from: Rule
+6.16.
+
+### TV 6.24 — A non-exhaustive match *(static)* `[MVP core]`
+
+```
+type Layer = base | nav | sym
+fn color(l: Layer) -> Int = match l { base => 0; nav => 1 }
+```
+
+Expected: **error** — `sym` matches no branch. Follows from: Rule 6.15.
+
+### TV 6.25 — Waits and unreachable branches *(static)* `[MVP core]`
+
+```
+behavior hold_b() { match await { release(self) => tap A; after(200ms) => become B } }
+fn f(l: Layer) -> Int = match l { _ => 0; nav => 1 }
+```
+
+Expected: **warning** `unreachable` — in `f`, the branch `nav` is
+covered by `_`. `hold_b`'s wait lists only two outcomes and is
+accepted: a `match await` need not cover every event. Follows from:
+Rule 6.15.
+
+### TV 6.26 — Shadowing *(static)* `[MVP core]`
+
+```
+fn f(x: Int) -> Int = { let y = x + 1; y }   // accepted
+fn g(x: Int) -> Int = { let x = 2; x }       // a new declaration of x
+fn h(x: Int) -> Int = { x := 2; x }          // assigning a parameter
+```
+
+Expected: **error** (two findings) — in `g`, a local variable is
+declared with the name of a parameter in scope; in `h`, a parameter is
+assigned. Follows from: Rules 6.17, 6.5.
+
+### TV 6.27 — An ambiguous variant name *(static)* `[MVP core]`
+
+```
+type Layer = base | nav
+type Mode = base | game
+state layer: Layer = base
+```
+
+Expected: **error** — `base` is a variant of both `Layer` and `Mode`;
+`Layer.base` is accepted. Follows from: Rule 6.17.
+
+### TV 6.28 — A key declared twice *(static)* `[MVP core]`
+
+```
+keymap {
+  K0 => A
+  K0 => B
+}
+```
+
+Expected: **error** — `K0` has two entries under the same conditions.
+Follows from: Rule 6.17.
+
+### TV 6.29 — A branch unreachable for one use *(static)*
+
+```
+pub behavior th(tap t: Behavior, hold h: Behavior, quick q: bool) ! await, t, h {
+  match await {
+    release(self) => tap t
+    after(200ms)  => if q then tap t else become h
+  }
+}
+keymap { K0 => th(tap: A, hold: LCtrl, quick: false) }
+```
+
+Expected: **warning** `unreachable`, reported at the keymap entry for
+`K0`, not in `th` — with `q` false, `tap t` in the timeout branch cannot
+run. Follows from: Rules 6.20, 6.21.
+
+### TV 6.30 — A mapping that never takes effect *(static)*
+
+```
+mapping first(c, mods) = if c == Backspace then some(Delete) else some(c)
+mapping second(c, mods) = if c == Backspace then some(Escape) else some(c)
+keymap { K0 => Backspace }
+```
+
+Expected: **warning** `ineffective_mapping` for `second` — every claim
+it receives has passed `first`, which never leaves a `Backspace`.
+Follows from: Rule 6.21.
+
+### TV 6.31 — A layer with no way back *(static)*
+
+```
+type Layer = base | game
+state layer: Layer = base
+keymap {
+  K0 => match layer { base => toggle_to(game); game => A }
+}
+behavior toggle_to(l: Layer) { layer := l }
+```
+
+Expected: **warning** `stuck_state`, at the declaration of `layer` —
+`game` is reachable from `base`,
+and no behavior the keymap selects with `layer` = `game` writes
+`base`. Follows from: Rule 6.22.
+
+### TV 6.32 — An intended lock *(static)*
+
+```
+@expect(stuck_state, reason: "power-cycle to unlock")
+state locked: bool = false
+behavior lock_keyboard() { locked := true }
+keymap { K0 => lock_keyboard() }
+```
+
+Expected: **accepted**, with no warning. Follows from: Rules 6.22, 6.25.
+
+### TV 6.33 — A recursive type *(static)* `[MVP core]`
+
+```
+type Node = { key: HostKey, next: Option<Node> }
+```
+
+Expected: **error** — `Node` contains itself through `Option`. Follows
+from: Rule 6.2.
+
+### TV 6.34 — A loop that sends too fast *(static)*
+
+Setup: the build report gives *R* = 1000 report changes per second.
+
+```
+behavior spam(k: HostKey) {
+  loop {
+    tap k
+    match await { release(self) => return; after(1ms) => () }
+  }
+}
+```
+
+Expected: **warning** `sustained_overproduction` — the loop goes round
+again only by the timeout, so it is timer-paced; each iteration makes 2
+claim changes in at least 1 ms, 2000 per second, above *R*. Follows
+from: Rule 6.23.
+
+### TV 6.35 — A burst and a slow repeat *(static)*
+
+Setup: as TV 6.34.
+
+```
+behavior word() { tap H; tap E; tap L; tap L; tap O }
+behavior repeat(k: HostKey) {
+  loop { tap k; match await { release(self) => return; after(10ms) => () } }
+}
+```
+
+Expected: **accepted**, with no warning — `word` is a burst (it only
+sizes the backlog); `repeat` makes 200 claim changes per second.
+Follows from: Rule 6.23.
+
+### TV 6.36 — `full` is information *(static)*
+
+Setup: a deferral capacity of 2;
+`K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, where
+`tap_or_hold` defers and handles `full`.
+
+Expected: **accepted**, with no finding, however many keys can be
+pressed within the term. What the build report says about `full` is
+information whose precision is the implementation's. Follows from: Rule 6.24.
+
+### TV 6.37 — An annotation that expects nothing *(static)*
+
+```
+@expect(unreachable)
+fn f(l: Layer) -> Int = match l { base => 0; _ => 1 }
+```
+
+Expected: **warning** `unfulfilled_expect` — no `unreachable` finding
+arises in `f`. Follows from: Rule 6.25.
+
+### TV 6.38 — A mapping removes a claim *(dynamic)*
+
+Setup: `mapping no_caps(c, mods) = if c == CapsLock then none else some(c)`;
+`K0 => CapsLock`, `K1 => A`.
+
+| t (ms) | input      | expected output |
+|-------:|------------|-----------------|
+| 0      | press K0   | —               |
+| 10     | press K1   | kb{A}           |
+| 20     | release K1 | kb{}            |
+| 30     | release K0 | —               |
+
+Expected: `CapsLock` is claimed but removed by the mapping, so it never
+reaches a report. Follows from: Rules 6.19, 4.16.
+
+### TV 6.39 — `half` without halves *(static)*
+
+Setup: a keyboard that is not split.
+
+```
+type Hand = left | right
+fn hand(k: PhysicalKey) -> Hand = match half(k) { _ => left }
+```
+
+Expected: **error** — `half` exists only on a split keyboard. On a split
+keyboard it is accepted. Follows from: Rule 6.4.
+
+### TV 6.40 — A hand function that forgets a key *(static)*
+
+Setup: the hardware declares `L0`, `L1`, `R0`, `R1`.
+
+```
+type Hand = left | right
+fn hand(k: PhysicalKey) -> Hand = match k { L0 | L1 => left; R0 => right }
+```
+
+Expected: **error** — `R1` matches no branch. Follows from: Rules 6.4,
+6.15.
+
+### TV 6.41 — A consumer control with a modifier *(static)* `[MVP core]`
+
+```
+keymap { K0 => LShift + VolumeUp }
+```
+
+Expected: **error** — `+` takes a key intent on its right, and
+`ConsumerControl` does not coerce to `KeyIntent`. Follows from: Rules
+6.3, 6.7, 2.12.
+
+### TV 6.42 — Comparing behaviors *(static)* `[MVP core]`
+
+```
+behavior pick(x b: Behavior) { if b == A then tap B else tap b }
+```
+
+Expected: **error** — `==` is not defined on `Behavior`. Follows from:
+Rule 6.12.
+
+### TV 6.43 — Branches at a coercion site *(static)* `[MVP core]`
+
+```
+fn pick(shifted: bool) -> KeyIntent = if shifted then LShift + A else A
+const k = if true then A else LShift
+```
+
+Expected: **error** — `k`'s declaration is not a coercion site, so its
+branches must have one type, and `A` (`HostKey`) and `LShift`
+(`Modifier`) do not. `pick` is accepted: its result is a coercion site
+of type `KeyIntent`, so each branch is coerced. Follows from: Rule 6.7.
+
+### TV 6.44 — A key intent formed at run time *(test block)* `[MVP core]`
+
+```
+fn plus_shift(x: KeyIntent) -> KeyIntent = LShift + x
+const no_shift = intent(Delete, suppress: {LShift})
+test "addition wins" {
+  assert plus_shift(no_shift) == LShift + Delete
+}
+```
+
+Expected: the test passes — formed at run time, adding `LShift` removes
+it from *suppress*. `const bad = LShift + intent(Delete, suppress:
+{LShift})` is an **error**, since it is formed in a compile-time
+context. Follows from: Rules 6.3, 6.10, 2.12.
+
+### TV 6.45 — An indicator binding of the wrong type *(static)* `[MVP core]`
+
+```
+state level: Int = 0
+bind StatusInd = level
+```
+
+Expected: **error** — a binding has type `bool`. `bind StatusInd = level
+> 0` is accepted. Follows from: Rule 6.19.
+
+### TV 6.46 — A warning promoted to an error *(static)*
+
+Setup: the build settings promote `unused_effect` to an error.
+
+```
+fn pick(x: bool) -> HostKey ! reads = if x then A else B
+```
+
+Expected: **error** — the unused `reads` is a warning promoted by the
+settings. Without the setting, it is a **warning**. Follows from: Rules
+6.25, 5.6.
+
+### TV 6.47 — Deferring without a timeout *(static)* `[MVP stretch]`
+
+```
+behavior wait_other() {
+  match await deferring {
+    press(other)  => become A
+    release(self) => tap B
+    full          => tap B
+  }
+}
+```
+
+Expected: **warning** `defer_without_timeout` — the deferring wait has no
+`after` outcome. Follows from: Rules 6.20, 4.8.
+
+### TV 6.48 — Structural equality *(test block)* `[MVP core]`
+
+```
+type Tap = { count: Int, last: Option<HostKey> }
+test "equality" {
+  assert Tap { count: 1, last: some(A) } == Tap { count: 1, last: some(A) }
+  assert {LShift, LCtrl} == {LCtrl, LShift}
+  assert LShift + A != A
+}
+```
+
+Expected: the test passes. Follows from: Rule 6.12.
+
+### TV 6.49 — A zero timeout *(dynamic)* `[MVP core]`
+
+Setup: `behavior zero() { match await { release(self) => tap A; after(0us) => tap B } }`;
+`K0 => zero()`.
+
+| t (ms) | input      | expected output   |
+|-------:|------------|-------------------|
+| 0      | press K0   | kb{B} then kb{}   |
+| 10     | release K0 | —                 |
+
+Expected: the timeout expires at the event time of the wait, 0, once the
+press has been processed. Follows from: Rules 6.9, 4.4.
+
+### TV 6.50 — Saturation in a keymap entry *(static)*
+
+```
+keymap { K0 => tap_or_hold(tap: A, hold: LCtrl, term: 1000000s * 2_000_000_000) }
+```
+
+Expected: **warning** `constant_saturation` — the duration is
+compile-time evaluable without depending on a parameter, so it is a
+compile-time context; it saturates to `Duration.MAX`. Follows from:
+Rules 6.9, 6.10.
+
+### TV 6.51 — A function with a compile-time parameter as a value *(static)* `[MVP stretch]`
+
+```
+fn wrap(i: Int, const n: Int) -> Int = i % n
+const f = wrap
+```
+
+Expected: **error** — a function with a compile-time parameter cannot be
+used as a value. Follows from: Rule 6.13.
+
+## MVP
+
+Core: types, user-defined types, the key and hardware types, value
+semantics, typing and annotations, coercions, integers, durations,
+compile-time evaluation, sets and options, equality, effect lists,
+pattern matching, loops and calls, names, what state can hold, the types
+of the keymap, bindings and mappings, and the catalog's errors (Rules
+6.1–6.12, 6.14–6.20). Stretch: function values (Rule 6.13), which come
+with library policies that take decision functions. Not in the MVP:
+unreachable-code, mapping, stuck-state and overproduction warnings
+(Rules 6.21–6.23), the build report (Rule 6.24, like Rule 3.23) and
+warning control (Rule 6.25).
+
+## Decisions and Claude's calls
+
+*Decided with the owner:*
+
+- **Value semantics** (Rule 6.5). No references; implementations may
+  avoid copies. The owner asked whether this fits Perceus-style
+  reference counting (it does: no references, no cycles, in-place reuse
+  of unshared values) and whether copying is affordable on slow
+  microcontrollers (it is: values are a few bytes, and large data —
+  keymaps, tables — are constants that are never copied). Relaxing the
+  memory bound later is a matter of adding values whose size is decided
+  at run time, not of copying versus sharing. A Swift-style `inout`
+  parameter can be added later.
+- **Inference with written interfaces** (Rule 6.6). The owner wanted
+  inference rather than annotations everywhere. Exported declarations
+  write their signatures; elsewhere annotations are needed only where
+  the body does not determine one type. Undetermined types are errors
+  now, so generics can later generalize them.
+- **One `Int`, saturating** (Rule 6.8). Saturation in compile-time
+  evaluation is a warning (the owner's choice), with room to become an
+  error: projects can promote it now, and ch. 9's versioning can change
+  the default. Division only by compile-time non-zero values, with
+  compile-time parameters marked in exported declarations. No wrapping
+  operators for now.
+- **Durations up to 2⁶³ − 1 µs, clamped at 0 and the maximum** (Rule
+  6.9). Floating-point durations were considered and rejected (precision
+  that depends on magnitude, unstable boundaries, no FPU on small
+  microcontrollers). Dividing a duration is not added for now.
+- **`Set` and `Option` only** (Rule 6.11), so user code has no run-time
+  errors. Lists can come later. While drafting, ch. 5 turned out to use
+  a fixed-length list of behaviors for a tap dance's steps; the owner
+  confirmed no lists after weighing their costs (lengths in types push
+  toward generics; failing operations; copies of large values under
+  value semantics; analyses that cannot enumerate values). Tap dance
+  steps nest instead, each step becoming the next on a press (Examples),
+  and ch. 4's and ch. 5's examples and TV 5.19 are revised.
+- **Function values known at compile time** (Rule 6.13), named in effect
+  lists like behavior parameters. Effect subtyping therefore does not
+  arise and stays undecided; no closures.
+- **Effect lists inferred like types** (Rule 6.14).
+- **The analysis catalog** (Rules 6.20–6.24): unreachable code warned
+  at the use that causes it; stuck states per variable; mapping
+  conflicts resolved by order, ineffective mappings warned; sustained
+  overproduction per loop; `full` reachability in the build report.
+- **Expect annotations and promotion** (Rule 6.25).
+- **Key attributes are functions** (Rule 6.4), not a separate concept.
+- **Output mappings revised** (Rule 6.19, Rule 4.16): one claim to at
+  most one claim, reading the report's modifiers. The owner asked
+  whether the cost was weighed: what is lost (several replacements,
+  order-dependent rewriting, conditions on non-modifier claims) has no
+  known use or is written with behaviors; reading report modifiers
+  instead of the claim `LShift` is more accurate; no test vector's
+  expected output changes.
+- **Coercions from a fixed table** (Rule 6.7). Trait-based conversion
+  (as Rust's `Into`) was considered; it needs generics and traits, and
+  the table can later be read as built-in trait implementations.
+- **Spelling of compile-time parameters**: illustrated as `const`, which
+  in Jobo means only "known at compile time"; the keyword is ch. 10's.
+
+*Claude's calls:*
+
+- Primitive types are only `bool`, `Int`, `Duration` and `()`; there is
+  no type for output items as such (claims are `Output`), no event type
+  (events exist only in `match await`), and no string or character type
+  (Rule 2.12). `KeyIntent` is a built-in record checked at construction.
+  `Layer` is not built in (ch. 7).
+- `InputSource`, with a coercion from `PhysicalKey`, so that waits can
+  name input sources while key functions cover physical keys only.
+- The consumer control list: widely supported media and application
+  controls; it can grow.
+- Host keys are the Keyboard/Keypad page of HID Usage Tables 1.7, minus
+  error and modifier usages; names follow usage names, final spellings
+  in ch. 10.
+- A type that contains itself is an error, which keeps every value
+  finite and bounded.
+- No shadowing; ambiguous variant names must be qualified; built-in
+  names cannot be redeclared.
+- `for` over sets and compile-time ranges are the only bounded loops.
+- `match await` is not subject to exhaustiveness; the plan's "non-
+  exhaustive match on awaited events" is covered by Rule 4.13's `full`
+  requirement and by exhaustiveness of matches on values.
+- `/` truncates toward zero; `%` takes the sign of its left operand;
+  `Int.MIN / -1` saturates.
+- Hardware faults (brownout, watchdog, a processor fault) are outside
+  the language: the run ends, as on power loss, and recovery is the
+  implementation's.
+- Earlier chapters revised: ch. 2's open questions point here, and
+  Rule 2.12's clash is an error only in compile-time contexts; ch. 3's
+  key attributes are replaced by Rule 6.4; ch. 4's Rule 4.16 takes the
+  mapping form of Rule 6.19, with its examples and TV 4.35; ch. 5's
+  examples use the types of this chapter (`HostKey`, `KeyIntent`,
+  `Modifier`, `Output` instead of an informal `Key`), and TV 5.7 and
+  the mapping of TV 5.30 take the new form; ch. 5's list-of-behaviors
+  examples (Rule 5.3, TV 5.19) and ch. 4's loop example (Rule 4.17) no
+  longer use lists; ch. 1–5 open questions that
+  pointed to ch. 6 now point to its rules.
+
+- *After a fresh-reader review:*
+  - `if`, `match` and blocks pass a coercion site's type to their
+    branches (Rule 6.7); without this, the key-override and modifier-
+    swap mappings and several ch. 5 vectors did not type.
+  - A key intent formed at run time never fails: an added modifier wins
+    over a suppressed one; the static error of Rule 2.12 applies in
+    compile-time contexts (Rule 6.3). `Output`'s variant is `kb`, so that
+    `intent(…)` names only Rule 2.12's constructor.
+  - Parameters cannot be assigned, so a parameter named in an effect
+    list or marked compile-time always stands for its argument.
+  - Compile-time contexts are defined (Rule 6.10): constants, arguments
+    of compile-time parameters, and parameter-free compile-time
+    evaluable expressions outside test blocks; `constant_saturation`
+    applies to all of them. Of a behavior or function value, only the
+    structure is known at compile time, not data such as a computed
+    duration.
+  - The catalog gained the compile-time parameter and `half` errors;
+    an exported declaration without an effect list is pure, not an
+    error.
+  - Claim operands, the stuck-state graph (conditions on other
+    variables taken as possibly true, so the analysis stays polynomial;
+    keys under scoped values included) and zero-length loop iterations
+    are defined. Timing-dependent unreachability is not analyzed; under
+    Rule 4.10 a combo does not make a nested tap-hold's branch
+    unreachable, so Principle 1.12's example does not arise.
+  - Function values: an anonymous function takes its types from the
+    site; calls through variables or fields perform the union of the
+    candidates; functions with compile-time parameters are not values.
+  - Defined `for … in a..b`, `loop`, `while`, `return`, block values,
+    the types bound by wait outcomes, and which types count as "an
+    output item or key intent".
+  - Test vectors added for branch coercions, run-time key intents,
+    bindings, promotion, deferring without a timeout, accepted
+    equality, a zero timeout, saturation in a keymap entry and
+    functions with compile-time parameters; TV 6.14 now exceeds 2³² µs.
+
+## Open questions left
+
+- How names cross modules, what "exported" means exactly, where build
+  settings (warning promotion, deferral capacity) are written, and
+  versioning for incompatible changes (ch. 9).
+- Spellings: type names, `const`, `@expect`, literals (digit separators,
+  hexadecimal), the names of host keys (ch. 10); short aliases (ch. 8).
+- Writing a function over keys as a grid in the shape of a layout
+  (ch. 7).
+- Generics, traits, lists with a capacity, wrapping operators, `inout`
+  parameters, dividing durations, closures over compile-time values:
+  each can be added later without changing existing programs.
+- Values whose size is decided at run time, and running out of memory as
+  an effect (a later revision, if ever).
+- Pointer reports, which would convert integers to report fields
+  (saturating, presumably), in a later revision.

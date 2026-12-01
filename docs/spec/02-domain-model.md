@@ -221,7 +221,7 @@ timestamp of an event it has received, or "the current time".
 waiting for a duration and by racing events against such waits (ch. 4).
 How an implementation represents time (e.g. 32-bit or 64-bit counters) is
 its own choice (Principle 1.8), but it must give the meaning defined here
-for every duration up to the maximum duration (ch. 6).
+for every duration up to the maximum duration (Rule 6.9).
 
 ### Rule 2.3: Durations `[MVP core]`
 
@@ -233,7 +233,7 @@ multiplied by an integer on either side (`2 * 200ms` = `200ms * 2`).
 Adding a number to a duration, or multiplying two durations, is a static
 error. The maximum duration, and the result of arithmetic that exceeds it
 or goes below zero (including multiplication by a negative integer), are
-fixed in ch. 6.
+fixed in ch. 6 (Rule 6.9).
 
 *Consequences:* a timing value always carries its unit, so `after(200)`
 cannot silently mean milliseconds, scan ticks or anything else, and unit
@@ -377,7 +377,7 @@ as resident behaviors. Their number is known at compile time
 ### Rule 2.11: Output items `[MVP core]`
 
 Every host key, modifier and consumer control that the specification
-lists (ch. 6) is a distinct output item. Left and right modifiers are
+lists (Rule 6.3) is a distinct output item. Left and right modifiers are
 distinct. There is no limit on which output item may appear where an
 output item is expected; in particular, no output item is excluded from
 any position because of how it would be encoded.
@@ -404,9 +404,11 @@ disjoint. Key intents are formed as follows:
 - A key intent with suppressed modifiers is written with a constructor
   (illustrative: `intent(Delete, suppress: {LShift, RShift})`).
 
-A key intent whose *add* and *suppress* sets share a modifier is a static
-error, however it was formed (e.g. adding `LShift` to a key intent that
-suppresses it). Consumer controls take no modifiers: combining one with a
+A key intent whose *add* and *suppress* sets would share a modifier is a
+static error when it is formed in a compile-time context (Rule 6.10),
+however it was formed (e.g. adding `LShift` to a key intent that
+suppresses it); formed at run time, the shared modifiers are removed
+from *suppress*, so that the addition wins (Rule 6.3). Consumer controls take no modifiers: combining one with a
 modifier is a static error. Characters are not values of the core
 language: a character on a given host layout is reached through
 host-layout constants.
@@ -1193,8 +1195,10 @@ Decided with the owner:
   how long a key was held: settled in ch. 5 (Rule 5.8): it cannot;
   durations are compared by racing events against timeouts.
 - The maximum duration, the integer types, and the result of duration
-  arithmetic that exceeds the maximum or goes below zero (ch. 6).
-- The exact list of host keys, modifiers and consumer controls (ch. 6).
+  arithmetic that exceeds the maximum or goes below zero: settled in
+  ch. 6 (Rules 6.8, 6.9).
+- The exact list of host keys, modifiers and consumer controls: settled
+  in ch. 6 (Rule 6.3).
 - The order in which resident behaviors of different modules start
   (ch. 9).
 - Sending text as a sequence of key intents (ch. 8, ch. 10).

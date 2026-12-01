@@ -476,10 +476,16 @@ them:
   `claim`, `reads`, `writes`, `host`, `system`; no user-defined effects;
   types show kinds, not variables; behavior parameters named in effect
   lists; scoped writes; no clock values; `bootloader` and `reset`).
-- **Types and static analysis (ch. 6):** the form of the type system and the
+- ~~**Types and static analysis (ch. 6):** the form of the type system and the
   scope of type inference; which conflict, timing and state-transition
   properties are guaranteed statically, which are warnings, and how
-  properties that depend on runtime input are treated.
+  properties that depend on runtime input are treated.~~ Settled in
+  `docs/spec/06-types-and-static-analysis.md` (value semantics; nominal
+  types, no subtyping, a fixed table of coercions; inference with
+  written signatures on exported declarations; one saturating `Int`;
+  durations up to 2⁶³ − 1 µs, clamped; `Set` and `Option`, no lists;
+  function values known at compile time, no closures; an analysis
+  catalog with named warnings, `expect` annotations and promotion).
 - **Layers (ch. 7):** layer model (stack vs set, momentary/toggle/default),
   interaction of layer changes with pending behaviors.
 - **Timing tuning (ch. 4–8):** how timeouts like `TAPPING_TERM` are expressed
@@ -504,6 +510,9 @@ them:
   suspend) are input events, not errors. Any failure that remains is an
   effect, so it is visible in types. The implementation only chooses the
   recovery mechanism within what the spec allows (e.g. reset vs. halt).
+  Settled in ch. 6: user code has no run-time errors (saturating
+  arithmetic, compile-time divisors, no indexing); hardware faults end
+  the run, as power loss does.
 - **Language vs implementation boundary (ch. 5–6):** the user-visible part
   of each of these is decided in the spec; the mechanism is left to the
   implementation.
@@ -512,6 +521,9 @@ them:
     …) is the implementation's; with no generics, local or bidirectional
     inference is likely enough. The owner wants room to add generics later,
     so the type system should not preclude extending to HM-style inference.
+    Settled in ch. 6 (Rule 6.6): types are inferred except on exported
+    declarations; a type the body does not determine is an error, which
+    generics can later relax.
   - *Memory management:* the spec fixes a memory bound known at compile
     time (ch. 1, Principle 1.11); no program the compiler accepts runs out
     of memory. Value semantics (§4.6) is the starting point, not yet
@@ -523,7 +535,9 @@ them:
     keep open the option of relaxing the compile-time bound in favor of
     a microcontroller-friendly garbage collector or reference counting;
     that would require defining running out of memory as an observable
-    run-time effect.
+    run-time effect. Settled in ch. 6 (Rule 6.5): value semantics, no
+    references, copies may be elided; relaxing the bound later means
+    adding values sized at run time.
   - *Effects:* whether users can write effect handlers (algebraic effects
     with handlers) or only annotate effects is a language feature, decided in
     ch. 5 (settled: annotations only, no handlers). Handlers would also let tests replace time and output (see

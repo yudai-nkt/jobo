@@ -433,7 +433,8 @@ not conflict with the delivery bound of Rule 3.13: the contract bounds
 when input events reach the behavior layer, and a pending activation
 that defers them is part of the program's meaning. A pending activation
 without a timeout can keep the timers behind it waiting for as long as
-its key is held; ch. 6 warns about deferring without a timeout.
+its key is held; ch. 6 warns about deferring without a timeout (Rule
+6.20).
 
 ### Rule 4.9: Event time and step time `[MVP core]`
 
@@ -491,7 +492,7 @@ the events it deferred are handed to its replacement.
 `tap` *x* where *x* has the type of an output item or key intent is the
 tap of Rule 2.15. It may appear anywhere in a behavior's code. Whether
 this paragraph or the next applies is decided by the type of the operand
-(ch. 6), not by its value: a parameter of type `Behavior` that happens
+(Rule 6.1), not by its value: a parameter of type `Behavior` that happens
 to be bound to an output item is tapped as a behavior.
 
 `tap` *b* for any other behavior *b* is a become (Rule 4.10) with one
@@ -545,7 +546,7 @@ must not reach a deferring wait of the same behavior; if it becomes or taps
 another behavior, that behavior may defer, but following `full` outcomes
 from behavior to behavior must never lead back to one already passed.
 These checks are made on the whole program, once the behaviors passed as
-arguments are known (ch. 6).
+arguments are known (Rule 6.20).
 
 *Reading:* when the shared space for deferred events is full, the activation
 that would have to defer one more is told so, and must decide on the spot,
@@ -558,10 +559,10 @@ is dropped, reordered or reset.
 (Principle 1.11), and overflow is an ordinary event with the outcome
 the behavior's author wrote (TV 4.15). Standard-library policies
 handle `full`, so declarative programs never mention it. Whether a given
-capacity can be reached at all, given the debounce of each key, is for
-the static analysis of ch. 6 to report. Deferring without any timeout is
-allowed; ch. 6 warns about it, because it can delay other keys for as
-long as a key is held.
+capacity can be reached at all, given the debounce of each key, is
+shown in the build report (Rule 6.24). Deferring without any timeout is
+allowed; ch. 6 warns about it (Rule 6.20), because it can delay other
+keys for as long as a key is held.
 
 ### Rule 4.14: At most one activation per input source `[MVP core]`
 
@@ -622,15 +623,17 @@ and every step terminates.
 A program may declare output mappings. An output mapping rewrites each
 claim in the list of current claims (each an output item or key intent,
 in the order the claims began): it is a pure function that, given one
-claim, the whole list and the values of shared state, gives the output
-items and key intents that replace that claim (possibly none, possibly
-the claim itself). The replacements keep the place, and so the age, of
-the claim they replace. A mapping performs no effects and does not read
+claim, the modifiers of the keyboard report that Rule 2.14 derives from
+the list it receives, and the values of shared state, gives either
+nothing, which removes the claim, or one output item or key intent,
+which replaces it (possibly the claim itself); its type is given in
+Rule 6.19. A replacement keeps the place, and so the age, of the claim
+it replaces. A mapping performs no effects and does not read
 host state. The program's output mappings are applied in declaration
 order (across modules, in an order fixed by ch. 9), and Rules 2.14 and
 2.16 apply to the resulting list instead of the claims themselves; for
-Rule 2.16, a claim change that begins a claim begins the items that
-replace it.
+Rule 2.16, a claim change that begins a claim begins the item that
+replaces it, if any.
 
 The reports are recomputed, and report changes output as in Rule 2.15,
 after every claim change and after every write of a shared state
@@ -646,7 +649,7 @@ Ctrl and Gui by an OS mode are output mappings (TV 4.25). The keymap,
 indicator bindings and output mappings are the three declarations of the
 behavior layer that are not behaviors (Principle 1.5). Since mappings are
 pure and their inputs are finite, conflicts between them can be found
-statically (ch. 6). Rule 2.14 stays as it is for programs without output
+statically (Rules 6.20, 6.21). Rule 2.14 stays as it is for programs without output
 mappings.
 
 ### Rule 4.17: Finite-state behaviors `[MVP core]`
@@ -655,12 +658,13 @@ A behavior must satisfy these restrictions, checked statically:
 
 - every loop either passes through an `await` on every iteration or
   has a number of iterations bounded at compile time (for example, one
-  per element of a fixed list);
+  per element of a set, Rule 6.16);
 - a behavior does not call itself or another behavior except by `become`
   or `tap` (Rules 4.10, 4.11), which end it;
 - `tap` of a behavior that is not an output item or key intent, and
   `become`, are the last thing on their path;
-- its local data has types with finitely many values (ch. 6).
+- its local data has types with finitely many values (every type has,
+  Rule 6.2).
 
 *Reading:* a behavior never spins without waiting, never grows a call
 stack, and never needs unbounded memory. Each one compiles to a state
@@ -793,7 +797,7 @@ resident behavior:
 
 ```
 state caps_word: bool = false
-mapping caps(claims) = if caps_word then add_shift_to_letters(claims) else claims
+mapping caps(c, mods) = if caps_word then some(shift_letter(c)) else some(c)
 resident end_caps_word {
   loop {
     match await {
@@ -804,8 +808,8 @@ resident end_caps_word {
 ```
 
 A key override is a single output mapping:
-`mapping bspc_del(claims) = if has(claims, LShift) then replace(claims,
-Backspace, Delete suppressing [LShift, RShift]) else claims`.
+`mapping bspc_del(c, mods) = if c == Backspace and LShift in mods then
+some(intent(Delete, suppress: {LShift, RShift})) else some(c)`.
 
 ## Negative examples
 
@@ -1263,7 +1267,9 @@ Setup: the key override example; `K0 => LShift`, `K1 => Backspace`.
 | 120    | release K0 | kb{Backspace}   |
 | 300    | release K1 | kb{}            |
 
-At 50 the mapped list is `LShift`, then `Delete` suppressing both Shifts;
+At 50 the report's modifiers include `LShift`, so the mapping replaces
+`Backspace`, and the mapped list is `LShift`, then `Delete` suppressing
+both Shifts;
 the newer claim decides `LShift` (Rule 2.14), so Shift is not reported.
 At 120 `LShift` is no longer claimed, so the mapping leaves `Backspace` as
 it is. Follows from: Rules 2.14, 4.16.
@@ -1381,7 +1387,7 @@ tap C` with output items, is accepted.) Follows from: Rules 4.11, 4.17.
 
 ```
 state seen: bool = false
-mapping m(claims) = { seen := true; claims }
+mapping m(c, mods) = { seen := true; some(c) }
 ```
 
 Expected: **error** — an output mapping performs no effects. Follows from:
@@ -1449,7 +1455,7 @@ Decided with the owner:
   deferred; they always reach the activation that received the press.
 - **Deferred events have one declared capacity.** When it is reached, the
   activation that would defer one more receives `full` and must decide.
-  Deferring without a timeout is allowed and warned about (ch. 6).
+  Deferring without a timeout is allowed and warned about (Rule 6.20).
 - **At most one activation per input source.** A lingering activation
   waits for its key's next press and takes it or finishes.
 - **Input events before timers at the same timestamp**, so "within *d*"
@@ -1549,6 +1555,11 @@ Decided with the owner:
   open questions this chapter settles point here. Ch. 1's Principle 1.5
   consequence lists output mappings beside the keymap and indicator
   bindings.
+- *Revised with ch. 6:* an output mapping gives at most one replacement
+  for a claim, and reads the modifiers of the keyboard report derived
+  from the claims it receives instead of the whole list (Rule 4.16,
+  Rule 6.19). No expected output of a test vector changes; the examples
+  and TV 4.35 use the new form.
 
 ## Open questions left
 
@@ -1564,7 +1575,8 @@ Decided with the owner:
   it (ch. 8).
 - The static checks of Rules 4.13, 4.14, 4.15 and 4.17, and the reports
   of ch. 6: whether `full` is reachable for a given capacity, deferring
-  without a timeout, conflicting output mappings.
+  without a timeout, conflicting output mappings: settled in ch. 6
+  (Rules 6.20, 6.21, 6.24).
 - Where the deferral capacity is declared, and its default (ch. 8,
   ch. 9).
 - How keymap declarations such as combos translate into nested behaviors
