@@ -486,16 +486,22 @@ them:
   durations up to 2⁶³ − 1 µs, clamped; `Set` and `Option`, no lists;
   function values known at compile time, no closures; an analysis
   catalog with named warnings, `expect` annotations and promotion).
-- **Layers (ch. 7):** layer model (stack vs set, momentary/toggle/default),
-  interaction of layer changes with pending behaviors.
+- ~~**Layers (ch. 7):** layer model (stack vs set, momentary/toggle/default),
+  interaction of layer changes with pending behaviors.~~ Settled in
+  `docs/spec/07-keymaps-and-layers.md` (a set of layers held by scoped
+  adds; priority by position in a layer chain; layer blocks as
+  exhaustive `match`es with `none` for transparency; a fixed base; no
+  conditional layers or combo declarations yet; layer behaviors as user
+  code; grids in the shape of a layout; layer changes act only through
+  the keymap at press time).
 - **Timing tuning (ch. 4–8):** how timeouts like `TAPPING_TERM` are expressed
   so they are easier to understand and tune (per key, per policy, units via
   `duration`).
 - **Combos (ch. 4, 8):** how they interact with tap-hold buffering (they are
   in the full vision as a standard-library behavior). Ch. 4 settles the
   interaction: a combo is a behavior nested around the key's own
-  behavior; the library behavior and the keymap translation are ch. 7
-  and ch. 8.
+  behavior; the library behavior is ch. 8's. Ch. 7 has no combo
+  declaration in this revision: combos are written as behaviors.
 - **Key Overrides (ch. 4, 8):** how they fit the behavior model. Unlike
   tap-hold they depend mainly on *which other keys/modifiers are currently
   held* rather than on timing, so the model must let a behavior observe

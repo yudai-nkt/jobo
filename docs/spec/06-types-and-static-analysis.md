@@ -225,8 +225,8 @@ for completeness.
 rejected if it forgets a key (TV 6.40), and can be passed to a library
 policy as a function value (Rule 6.13). On a split keyboard it can be
 written with `half` (TV 6.39). Ch. 3's place for key
-attributes is replaced by this rule; ch. 7 may add a way to write such
-a function as a grid in the shape of a layout.
+attributes is replaced by this rule; such a function can be written as
+a grid in the shape of a layout (Rule 7.3).
 
 ### Rule 6.5: Value semantics `[MVP core]`
 
@@ -312,6 +312,7 @@ times, leads from the one to the other:
 | `KeyIntent` | `Output` | `kb(x)` | Rule 6.3 |
 | `ConsumerControl` | `Output` | `consumer(x)` | Rule 6.3 |
 | `Output` | `Behavior` | the behavior that claims *x* (Rule 2.7) | Rule 2.7 |
+| *T* (any type) | `Option<T>` | `some(x)` | Rule 7.4 |
 
 Coercions are decided after types: an expression's type is the one Rule
 6.6 determines without coercions, and a coercion applies only where
@@ -566,7 +567,9 @@ pattern matches the value of *e* and whose guard, if any, is true.
 Patterns are: `_`; a variable name, which matches anything and binds
 it; a literal or constant; a variant with patterns for its values
 (`counting(n)`, `some(x)`); a record with patterns for some of its
-fields; and alternatives `p | q`.
+fields; and alternatives `p | q`. In a `match` on an `InputSource`, a
+physical key name stands for `key(k)` (Rule 7.2); a grid stands for a
+group of branches (Rule 7.3).
 
 A `match` on a value must be **exhaustive**: every value of the type of
 *e* must match some pattern of a branch without a guard. A `match` that
@@ -663,7 +666,8 @@ holds for every behavior.
 ### Rule 6.19: Types of the keymap, bindings and mappings `[MVP core]`
 
 - The keymap gives a `Behavior` for each input source (Rule 2.8): every
-  entry is a coercion site of type `Behavior`.
+  entry is a coercion site of type `Behavior`, except that an entry of a
+  layer block is one of type `Option<Behavior>` (Rules 7.1, 7.6).
 - An indicator binding is an expression of type `bool` (Rule 3.25).
 - An output mapping (Rule 4.16) is a pure function
   `(c: Output, mods: Set<Modifier>) -> Option<Output>`, which may also use
@@ -710,6 +714,10 @@ scopes is not promised.
 | division by a value not compile-time evaluable, or by zero | error | one operation, per use | 6.8 |
 | a recursive type; a compile-time type in shared state | error | type declarations | 6.2, 6.18 |
 | shadowing, a duplicate name or keymap entry, an ambiguous variant | error | one module | 6.17 |
+| a grid whose shape differs from its layout | error | one grid | 7.3 |
+| an unknown key name in a pattern on keys | error | one `match` | 7.2 |
+| no keymap declaration, or more than one | error | the program | 7.1 |
+| a layer chain over a state that is not a set, or naming one layer twice | error | one chain | 7.10 |
 | an effect not in the effect list | error | one body | 5.4 |
 | an effect where none may occur | error | one body | 5.5 |
 | `bootloader`/`reset` not last on its path | error | one behavior | 5.9 |
@@ -725,7 +733,8 @@ scopes is not promised.
 | saturation in compile-time evaluation | warning `constant_saturation` | one evaluation | 6.10 |
 | an unreachable branch | warning `unreachable` | one use of a function or behavior | 6.15, 6.21 |
 | a mapping that never changes anything | warning `ineffective_mapping` | one mapping | 6.21 |
-| a stuck state | warning `stuck_state` | one shared state variable | 6.22 |
+| a stuck state | warning `stuck_state` | one shared state variable (one element, for a set) | 6.22, 7.11 |
+| a layer the keymap never uses | warning `unused_layer` | one module | 7.10 |
 | a deferring wait with no `after` outcome | warning `defer_without_timeout` | one wait | 4.8, 4.13 |
 | sustained report overproduction | warning `sustained_overproduction` | one loop | 6.23 |
 | an `expect` that suppresses nothing | warning `unfulfilled_expect` | one annotation | 6.25 |
@@ -799,7 +808,8 @@ write in the program can give *x*. In deciding this:
 Scoped writes make no edges: they end by themselves (Rule 5.7). A value
 reachable from the initial value from which the initial value is not
 reachable is a **stuck state**, reported as a **warning**
-(`stuck_state`) at the declaration of *x*.
+(`stuck_state`) at the declaration of *x*. For a variable of a set type,
+Rule 7.11 extends this rule with one graph per element.
 
 *Reading:* if a key can switch the keyboard into a mode that no key
 switches back from, that is probably a mistake, unless you meant it
@@ -807,8 +817,9 @@ switches back from, that is probably a mistake, unless you meant it
 
 *Consequences:* a toggle into a layer that has no key back is reported
 (TV 6.31); a program that means it says so with `expect` (TV 6.32). Every
-approximation above adds edges, never removes them, so a warning means
-the state is really stuck as far as this variable goes. Since each
+approximation above adds edges, never removes them, so a warning's "no
+way back" is real as far as this variable goes; whether the stuck value
+can be reached may be an artifact of the approximation. Since each
 variable is analyzed alone, a mode that is stuck only through a
 combination of variables is not reported, and the analysis stays
 polynomial (Principle 1.12).
@@ -1864,8 +1875,8 @@ warning control (Rule 6.25).
   versioning for incompatible changes (ch. 9).
 - Spellings: type names, `const`, `@expect`, literals (digit separators,
   hexadecimal), the names of host keys (ch. 10); short aliases (ch. 8).
-- Writing a function over keys as a grid in the shape of a layout
-  (ch. 7).
+- Writing a function over keys as a grid in the shape of a layout:
+  settled in ch. 7 (Rule 7.3).
 - Generics, traits, lists with a capacity, wrapping operators, `inout`
   parameters, dividing durations, closures over compile-time values:
   each can be added later without changing existing programs.

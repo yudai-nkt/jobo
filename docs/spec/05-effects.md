@@ -274,6 +274,9 @@ live, the **base value** of *x*: its initial value, changed by each
 plain write of *x*. A plain write changes only the base value: while a
 scoped write of *x* is live, it does not change what *x* reads.
 `base_value(x)` reads the base value of *x* (an effect of kind `reads`).
+For a variable of a set type, scoped adds (Rule 7.8) add their elements
+to the value of *x*, not to its base value; they live and end as scoped
+writes do.
 
 When a behavior ends, its claims end first (Rules 4.10, 4.12), then its
 scoped writes, all at once, and only then are deferred events let
@@ -304,8 +307,8 @@ holds while its owner lives, the newest one wins, and it ends by itself.
   finishes, which is usually the whole run.
 - The number of live scoped writes is at most one per variable per
   activation, so it is bounded at compile time (Principle 1.11).
-- Whether layers are ordered by recency, as scoped writes are, or by a
-  fixed priority is decided in ch. 7.
+- Layers in ch. 7 are a set, held by scoped adds (Rule 7.8) and ordered
+  by their position in a layer chain (Rule 7.7), not by recency.
 
 ### Rule 5.8: Time is observed only by waiting `[MVP core]`
 
@@ -1313,7 +1316,8 @@ whose runner is built after the MVP.
   settled in ch. 6 (Rules 6.13, 6.14, 6.25; subtyping does not arise).
 - Effect variables, if parameters that are functions returning
   behaviors are needed (ch. 8).
-- How layers are ordered, and a scoped form that adds to a set (ch. 7).
+- How layers are ordered, and a scoped form that adds to a set: settled
+  in ch. 7 (Rules 7.7, 7.8).
 - Clearing stored settings, state that persists across runs, and
   powering off (a later revision, with wireless and power management).
 - The syntax of effect lists, test blocks and the boot key (ch. 10).
