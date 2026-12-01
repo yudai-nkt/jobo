@@ -1011,7 +1011,7 @@ behavior mac_mode() ! await, writes {
   scoped os := mac
   match await { release(self) => () }
 }
-mapping swap(c, mods) = if os == mac and c == LCtrl then some(LGui) else some(c)
+mapping swap(c, mods) = if os == mac and c == kb(LCtrl) then some(LGui) else some(c)
 ```
 
 `K0 => LCtrl`, `K1 => mac_mode()`.

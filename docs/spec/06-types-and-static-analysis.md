@@ -65,8 +65,10 @@ are used as defined there.
 - **Coercion** — the conversion of a value of one type to another, made
   by the language at a coercion site, from a fixed table (Rule 6.7).
 - **Coercion site** — a position whose type is fixed by a declaration:
-  an argument, a returned value, a field value, a keymap entry, or the
-  right-hand side of an assignment to a variable whose type is declared.
+  an argument of a function, or of a variant whose value type is
+  declared (such as `kb`), a returned value, a field value, a keymap
+  entry, or the right-hand side of an assignment to a variable whose
+  type is declared.
 - **Exported** — visible to other modules (ch. 9). Illustrative syntax:
   `pub`.
 - **Compile-time evaluable** — an expression whose value the compiler
@@ -200,8 +202,9 @@ without changing existing programs.
 The hardware declaration (ch. 3) defines three enumerations:
 
 - `PhysicalKey`, with one variant for each declared physical key;
-- `InputSource`, with one variant for each physical key and one for each
-  direction of each encoder;
+- `InputSource`, with a variant `key(k)` for each physical key *k* and
+  one variant for each direction of each encoder (`e.cw` and `e.ccw`,
+  Rule 3.9);
 - `Half`, with one variant for each half of a split keyboard; it has no
   variants on a keyboard that is not split.
 
@@ -309,7 +312,6 @@ times, leads from the one to the other:
 | `KeyIntent` | `Output` | `kb(x)` | Rule 6.3 |
 | `ConsumerControl` | `Output` | `consumer(x)` | Rule 6.3 |
 | `Output` | `Behavior` | the behavior that claims *x* (Rule 2.7) | Rule 2.7 |
-| `PhysicalKey` | `InputSource` | the same key | Rule 6.4 |
 
 Coercions are decided after types: an expression's type is the one Rule
 6.6 determines without coercions, and a coercion applies only where
@@ -323,12 +325,11 @@ that type differs from the site's. The site's type is passed inward:
   sites for the component types.
 
 A coercion never applies inside the type of a value already built: an
-`Option<HostKey>` held in a variable is not an `Option<Output>`, nor a
-`Set<Modifier>` a `Set<InputSource>`. The branches of an `if` or `match`
+`Option<HostKey>` held in a variable is not an `Option<Output>`. The branches of an `if` or `match`
 that is not at a coercion site must have one type without coercions. Programs cannot add coercions.
 Operators are not coercion sites, except that `+` (Rule 2.12) coerces
-its right operand to `KeyIntent`, and both operands of `==` (Rule 6.12)
-are coerced to `Output` when one of them is an `Output`.
+its right operand to `KeyIntent`. In particular, the operands of `==`
+(Rule 6.12) are never coerced.
 
 *Reading:* you can write `A` where a key intent, an output or a behavior
 is expected, as earlier chapters do, but the language does this only
@@ -336,7 +337,9 @@ from this table and only where a declaration says what type is wanted.
 
 *Consequences:* `tap_or_hold(tap: A, hold: LShift, …)` is typed as
 written in earlier chapters (TV 6.8), and so is a function whose result
-is `if shifted then LShift + A else A` (TV 6.43). A parameter used only where a
+is `if shifted then LShift + A else A` (TV 6.43). A mapping compares a
+claim with `c == kb(Backspace)`, not `c == Backspace` (TV 6.52), so
+equality always compares two values of one declared type. A parameter used only where a
 `Behavior` is expected has type `Behavior`, not `HostKey`, since without
 coercions that is its only type. The conversions are not subtyping, so
 type inference is unaffected (TV 6.9). If a later revision adds traits,
@@ -484,8 +487,10 @@ types that contain either.
 *Reading:* equality compares contents, never identity; behaviors and
 functions cannot be compared.
 
-*Consequences:* a mapping can test `c == Backspace` (Rule 6.7 coerces
-`Backspace` to `Output`). Whether two behaviors "are the same" is never
+*Consequences:* a mapping tests a claim with `c == kb(Backspace)`: the
+argument of `kb` is a coercion site of type `KeyIntent` (Rule 6.7), and
+`c == Backspace` is a type error, since `Output` and `HostKey` are
+different types (TV 6.52). Whether two behaviors "are the same" is never
 a question a program can ask, so behaviors stay opaque (Rule 4.11;
 TV 6.42).
 
@@ -664,8 +669,10 @@ holds for every behavior.
 - In a wait (Rule 4.3), the outcomes `began(x)` and `ended(x)` bind *x*
   of type `Output`; an outcome for a press or release of an input source
   other than the activation's own may bind that source, of type
-  `InputSource`. Outcomes are not values otherwise (there is no event
-  type).
+  `InputSource`. An outcome `press(e)` or `release(e)` names its input
+  source by an expression *e* of type `InputSource` or `PhysicalKey`; a
+  physical key *k* stands for `key(k)`. Outcomes are not values otherwise
+  (there is no event type), so this is not a coercion.
 
 *Reading:* a mapping looks at one claim at a time, together with the
 modifiers the claims it receives put in the keyboard report, and says
@@ -950,14 +957,14 @@ OS-dependent modifier swap.
 
 ```
 mapping bspc_del(c, mods) =
-  if c == Backspace and (LShift in mods or RShift in mods)
+  if c == kb(Backspace) and (LShift in mods or RShift in mods)
   then some(intent(Delete, suppress: {LShift, RShift}))
   else some(c)
 
 state caps_word: bool = false
 mapping caps(c, mods) = if caps_word then some(shift_letter(c)) else some(c)
 
-mapping swap(c, mods) = if os == mac and c == LCtrl then some(LGui) else some(c)
+mapping swap(c, mods) = if os == mac and c == kb(LCtrl) then some(LGui) else some(c)
 ```
 
 **An intended stuck state.**
@@ -1382,8 +1389,8 @@ run. Follows from: Rules 6.20, 6.21.
 ### TV 6.30 — A mapping that never takes effect *(static)*
 
 ```
-mapping first(c, mods) = if c == Backspace then some(Delete) else some(c)
-mapping second(c, mods) = if c == Backspace then some(Escape) else some(c)
+mapping first(c, mods) = if c == kb(Backspace) then some(Delete) else some(c)
+mapping second(c, mods) = if c == kb(Backspace) then some(Escape) else some(c)
 keymap { K0 => Backspace }
 ```
 
@@ -1482,7 +1489,7 @@ arises in `f`. Follows from: Rule 6.25.
 
 ### TV 6.38 — A mapping removes a claim *(dynamic)*
 
-Setup: `mapping no_caps(c, mods) = if c == CapsLock then none else some(c)`;
+Setup: `mapping no_caps(c, mods) = if c == kb(CapsLock) then none else some(c)`;
 `K0 => CapsLock`, `K1 => A`.
 
 | t (ms) | input      | expected output |
@@ -1649,6 +1656,32 @@ const f = wrap
 Expected: **error** — a function with a compile-time parameter cannot be
 used as a value. Follows from: Rule 6.13.
 
+### TV 6.52 — Equality does not coerce *(static)* `[MVP core]`
+
+```
+mapping wrong(c, mods) = if c == Backspace then some(Delete) else some(c)
+mapping right(c, mods) = if c == kb(Backspace) then some(Delete) else some(c)
+```
+
+Expected: **error** for `wrong` — `c` is an `Output` and `Backspace` a
+`HostKey`, and the operands of `==` are not coerced. `right` is
+accepted: the argument of `kb` is a coercion site of type `KeyIntent`.
+Follows from: Rules 6.7, 6.12.
+
+### TV 6.53 — A physical key in a wait *(static)* `[MVP core]`
+
+```
+behavior after_k1() {
+  match await { press(K1) => tap A; release(self) => tap B }
+}
+fn is_k1(s: InputSource) -> bool = s == K1
+```
+
+Expected: **error** for `is_k1` — `K1` is a `PhysicalKey`, not an
+`InputSource`; `s == key(K1)` is accepted. `after_k1` is accepted: an
+outcome names its input source by a physical key directly. Follows
+from: Rules 6.4, 6.12, 6.19.
+
 ## MVP
 
 Core: types, user-defined types, the key and hardware types, value
@@ -1717,7 +1750,17 @@ warning control (Rule 6.25).
   expected output changes.
 - **Coercions from a fixed table** (Rule 6.7). Trait-based conversion
   (as Rust's `Into`) was considered; it needs generics and traits, and
-  the table can later be read as built-in trait implementations.
+  the table can later be read as built-in trait implementations. After
+  the draft, the owner asked whether dropping coercions altogether would
+  be simpler. Without them every keymap entry needs wrappers
+  (`key(kb(A))`); binding-site sugar in ch. 7 alone leaves arguments
+  such as `tap_or_hold(tap: …)` wrapped, merging the key types loses
+  type errors such as a modifier added to a consumer control, and
+  Go-style untyped constants need a table and context rules of their
+  own. The owner kept the table but removed two things around it: `==`
+  no longer coerces its operands (mappings write `c == kb(Backspace)`),
+  and `PhysicalKey` no longer coerces to `InputSource` (waits accept a
+  physical key directly, Rule 6.19).
 - **Spelling of compile-time parameters**: illustrated as `const`, which
   in Jobo means only "known at compile time"; the keyword is ch. 10's.
 
@@ -1728,8 +1771,9 @@ warning control (Rule 6.25).
   (events exist only in `match await`), and no string or character type
   (Rule 2.12). `KeyIntent` is a built-in record checked at construction.
   `Layer` is not built in (ch. 7).
-- `InputSource`, with a coercion from `PhysicalKey`, so that waits can
-  name input sources while key functions cover physical keys only.
+- `InputSource`, with a variant `key(k)` for each physical key, so that
+  waits can name input sources while key functions cover physical keys
+  only (Rule 6.4).
 - The consumer control list: widely supported media and application
   controls; it can grow.
 - Host keys are the Keyboard/Keypad page of HID Usage Tables 1.7, minus

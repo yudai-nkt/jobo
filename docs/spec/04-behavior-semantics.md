@@ -808,7 +808,7 @@ resident end_caps_word {
 ```
 
 A key override is a single output mapping:
-`mapping bspc_del(c, mods) = if c == Backspace and LShift in mods then
+`mapping bspc_del(c, mods) = if c == kb(Backspace) and LShift in mods then
 some(intent(Delete, suppress: {LShift, RShift})) else some(c)`.
 
 ## Negative examples
