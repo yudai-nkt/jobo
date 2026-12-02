@@ -485,7 +485,7 @@ once it is on, whether some key can still turn it off.
 All syntax is illustrative. The keyboard declares one layout:
 
 ```
-layout main {
+layout ansi {
   K00 K01 K02 K03 K04 K05
   K10 K11 K12 K13 K14 K15
   _   _   T0  T1  _   _
@@ -525,7 +525,7 @@ behavior lock(l: Layer) ! reads, writes {
 }
 
 base main_keys {
-  grid main {
+  grid ansi {
     Q  W  E  R  T  toggle(game)
     A  S  D  F  G  H
     _  _  tap_or_hold(tap: Space, hold: momentary(nav), term: 200ms)  momentary(sym)  _  _
@@ -535,7 +535,7 @@ base main_keys {
 }
 
 layer nav_keys {
-  grid main {
+  grid ansi {
     none  none  Up    none   none  none
     none  Left  Down  Right  none  none
     _     _     none  none   _     _
@@ -545,7 +545,7 @@ layer nav_keys {
 }
 
 layer sym_keys {
-  grid main {
+  grid ansi {
     N1    N2    N3    N4    N5    none
     none  none  none  none  none  none
     _     _     none  none  _     _
@@ -573,7 +573,7 @@ layer as its hold. The library needs to know nothing about `Layer`.
 ```
 type Hand = left | right
 fn hand(k: PhysicalKey) -> Hand = match k {
-  grid main {
+  grid ansi {
     left  left  left  right  right  right
     left  left  left  right  right  right
     _     _     left  right  _      _
@@ -710,7 +710,7 @@ The layout of the Examples, and:
 
 ```
 base main_keys {
-  grid main {
+  grid ansi {
     Q  W  E  R  T  Y
     A  S  D  F  G
     _  _  Space  Enter  _  _
@@ -719,7 +719,7 @@ base main_keys {
 }
 ```
 
-Expected: **error** — row 2 has five cells where `main` has six. Follows
+Expected: **error** — row 2 has five cells where `ansi` has six. Follows
 from: Rule 7.3.
 
 ### TV 7.4 — A cell where the layout has a gap *(static)* `[MVP core]`
@@ -727,7 +727,7 @@ from: Rule 7.3.
 As TV 7.3, with the second row `A S D F G H` and the third row
 `Tab _ Space Enter _ _`.
 
-Expected: **error** — row 3 has a cell, `Tab`, where `main` has a gap.
+Expected: **error** — row 3 has a cell, `Tab`, where `ansi` has a gap.
 Follows from: Rule 7.3.
 
 ### TV 7.5 — A key in a grid and in an entry *(static)* `[MVP core]`
@@ -742,7 +742,7 @@ grid's cell `D` and `Escape`. Follows from: Rules 7.3, 6.17.
 
 ```
 fn hand2(k: PhysicalKey) -> Hand = match k {
-  grid main { … }                       // as `hand` in the Examples
+  grid ansi { … }                       // as `hand` in the Examples
   K00 => right
 }
 ```
