@@ -240,7 +240,7 @@ every key not listed above it.
 forgets a key and has no `_` branch is an error (TV 7.10). A layer that
 changes a few keys ends with `_ => none`; a layer that should block the
 keys it does not use ends with `_ => noop` or another behavior that does
-nothing (its name is ch. 8's). Layer blocks are ordinary functions, so a
+nothing (`noop`, Rule 8.2). Layer blocks are ordinary functions, so a
 keymap written by hand can call them (Examples, TV 7.19).
 
 ### Rule 7.7: Layer chains `[MVP stretch]`
@@ -1334,7 +1334,7 @@ MVP: the stuck-element warning (Rule 7.11), like Rule 6.22.
   simplicity of the language over a dedicated type with a clearer name.
   `none` means transparent, which is the opposite of what a "none" key
   means in some existing firmware; the behavior that does nothing gets
-  another name (ch. 8). Transparency falls to the next active layer.
+  another name (`noop`, ch. 8). Transparency falls to the next active layer.
 - **The base is fixed** (Rule 7.7). There is no default-layer notion and
   no second state. A program that switches its base layout matches on
   its own state in the chain's fallback (Examples).
@@ -1351,8 +1351,8 @@ MVP: the stuck-element warning (Rule 7.11), like Rule 6.22.
   behaviors that take behaviors as arguments, such as `tap_or_hold`,
   which need nothing from layers. A one-shot layer is writable with
   existing features (the behavior lets the next press pass, so it is
-  looked up with the layer, and ends when that key is released); whether
-  the library offers one is ch. 8's.
+  looked up with the layer, and ends when that key is released); ch. 8
+  writes one as an example rather than a library behavior.
 - **Grids are a general form of `match`** (Rule 7.3), so they also
   write functions over keys (ch. 6 left this to ch. 7).
 - **A dedicated syntax for chains** (Rule 7.7). Considered: lists in the
@@ -1437,7 +1437,8 @@ MVP: the stuck-element warning (Rule 7.11), like Rule 6.22.
   provide `momentary`, `toggle`, `to` and `lock` for a program's own
   layer type and set.
 - Whether the standard library offers a one-shot layer, and the name of
-  the behavior that does nothing (ch. 8).
+  the behavior that does nothing: settled in ch. 8 (an example, not a
+  library behavior; `noop`).
 - Spellings: `grid`, `base`, `layer`, `chain … over`, `scoped +=`, set
   operators, the gap marker (ch. 10).
 - Choosing among several layouts in a grid when a keyboard has more than

@@ -1315,7 +1315,10 @@ whose runner is built after the MVP.
   how a warning is silenced; effect subtyping for function values:
   settled in ch. 6 (Rules 6.13, 6.14, 6.25; subtyping does not arise).
 - Effect variables, if parameters that are functions returning
-  behaviors are needed (ch. 8).
+  behaviors are needed: ch. 8's library does not need them. (The
+  `tap_or_hold` and `dance` of this chapter's examples are
+  illustrations; the library's `tap_or_hold` and its tap dances are in
+  ch. 8.)
 - How layers are ordered, and a scoped form that adds to a set: settled
   in ch. 7 (Rules 7.7, 7.8).
 - Clearing stored settings, state that persists across runs, and

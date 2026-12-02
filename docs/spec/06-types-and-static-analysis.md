@@ -181,8 +181,9 @@ variant carrying a value is matched like `some(x)` (Rule 6.15).
 | `BrightnessDown` | 0x70 | | | |
 
 Each host key is named after its usage name in UpperCamelCase (`A`,
-`Backspace`, `KeypadEnter`); the exact names, and short aliases such as
-`Bspc`, are ch. 10's and ch. 8's. The names of host keys, modifiers and
+`Backspace`, `KeypadEnter`); the exact names are ch. 10's. There are no
+short aliases such as `Bspc`: a program that wants one declares a
+constant (ch. 8). The names of host keys, modifiers and
 consumer controls are built-in constants, not literals.
 
 *Reading:* the output items are exactly the standard keyboard keys, the
@@ -679,10 +680,17 @@ holds for every behavior.
 - In a wait (Rule 4.3), the outcomes `began(x)` and `ended(x)` bind *x*
   of type `Output`; an outcome for a press or release of an input source
   other than the activation's own may bind that source, of type
-  `InputSource`. An outcome `press(e)` or `release(e)` names its input
+  `InputSource`, or match it with a pattern (Rule 6.15), such as
+  `press(other key(k))`; such an outcome is one only for the sources the
+  pattern matches. An outcome `press(e)` or `release(e)` names its input
   source by an expression *e* of type `InputSource` or `PhysicalKey`; a
   physical key *k* stands for `key(k)`. Outcomes are not values otherwise
   (there is no event type), so this is not a coercion.
+- In a behavior, `self` is an expression of type `InputSource`: the
+  activation's own input source (Rule 4.3). A behavior that a resident
+  activation can run, directly or through `become`, must not use `self`;
+  a program in which one does is a static error (a resident has no input
+  source of its own, Rule 2.10).
 
 *Reading:* a mapping looks at one claim at a time, together with the
 modifiers the claims it receives put in the keyboard report, and says
@@ -722,9 +730,11 @@ scopes is not promised.
 | an effect where none may occur | error | one body | 5.5 |
 | `bootloader`/`reset` not last on its path | error | one behavior | 5.9 |
 | a deferring wait without `full`; a cycle in `full` chains | error | the behaviors reachable by `become`/`tap` | 4.13 |
-| two activations possible for one input source | error | one behavior | 4.14 |
+| two activations possible for one input source | error | one behavior the keymap can start | 4.14 |
+| a guard of a wait that performs an effect other than `reads` | error | one wait, at each use for its arguments | 4.3 |
 | beginning a claim in reaction to a claim-change event | error | one behavior and those it becomes or taps | 4.15 |
 | a resident behavior that defers | error | one behavior | 4.6 |
+| `self` in a behavior that a resident activation can run | error | the behaviors reachable from a resident by `become` | 6.19 |
 | a key intent that adds and suppresses one modifier, formed in a compile-time context | error | one evaluation | 2.12, 6.3 |
 | the other static checks stated in chapters 2–5: keymap coverage (2.8), hardware declarations (ch. 3), effect kinds and lists (5.1, 5.3), halves (5.10), test blocks (5.12), `tap` and `become` last (4.17) | error | as stated there | — |
 | a tap-hold key that is also part of a combo | resolved by rule | — | 4.2, 4.5 |
@@ -1867,6 +1877,14 @@ warning control (Rule 6.25).
     bindings, promotion, deferring without a timeout, accepted
     equality, a zero timeout, saturation in a keymap entry and
     functions with compile-time parameters; TV 6.14 now exceeds 2³² µs.
+- *Revised with ch. 8:* Rule 6.19 makes `self` an expression of type
+  `InputSource` (an error in a behavior a resident can run) and lets a
+  wait outcome match another input source with a pattern such as
+  `key(k)`; Rule 6.20 gains the rows for `self` in residents and for
+  guards of waits that do more than read, and the row of Rule 4.14
+  covers behaviors the keymap can start; Rule 6.3 has no short
+  aliases. No expected output or verdict of a test vector of this
+  chapter changes.
 
 ## Open questions left
 
@@ -1874,7 +1892,7 @@ warning control (Rule 6.25).
   settings (warning promotion, deferral capacity) are written, and
   versioning for incompatible changes (ch. 9).
 - Spellings: type names, `const`, `@expect`, literals (digit separators,
-  hexadecimal), the names of host keys (ch. 10); short aliases (ch. 8).
+  hexadecimal), the names of host keys (ch. 10).
 - Writing a function over keys as a grid in the shape of a layout:
   settled in ch. 7 (Rule 7.3).
 - Generics, traits, lists with a capacity, wrapping operators, `inout`

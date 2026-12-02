@@ -24,8 +24,8 @@ change is made as a revision of ch. 1 and approved by the owner.
 | 4 | `04-behavior-semantics.md` | Behaviors as processes, pending/committed, composition, time | approved | [#7](https://github.com/yudai-nkt/jobo/pull/7) |
 | 5 | `05-effects.md` | Effect catalog and effects in types | approved | [#8](https://github.com/yudai-nkt/jobo/pull/8) |
 | 6 | `06-types-and-static-analysis.md` | Types, core language, static checks | approved | [#9](https://github.com/yudai-nkt/jobo/pull/9) |
-| 7 | `07-keymaps-and-layers.md` | Keymaps and layers | in PR | [#10](https://github.com/yudai-nkt/jobo/pull/10) |
-| 8 | `08-standard-library.md` | Behaviors written in Jobo (tap-hold policies, combos, …) | not started | |
+| 7 | `07-keymaps-and-layers.md` | Keymaps and layers | approved | [#10](https://github.com/yudai-nkt/jobo/pull/10) |
+| 8 | `08-standard-library.md` | Behaviors written in Jobo (tap-hold policies, combos, …) | in PR | |
 | 9 | `09-program-structure.md` | Modules and program organization | not started | |
 | 10 | `10-concrete-syntax.md` | Grammar | not started | |
 | 11 | `11-mvp-subset.md` | MVP hardware profile and subset | not started | |

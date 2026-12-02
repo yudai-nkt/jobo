@@ -357,8 +357,9 @@ its key is held reads the state itself.
 ### Rule 2.10: Resident behaviors
 
 A program may declare a fixed number of resident behaviors at its top
-level. At the start of a run, before any input event is processed, each
-is activated once, at timestamp 0: in declaration order within a module,
+level, either with a body of its own or as a behavior value (illustrative:
+`resident typing = track_typing(idle: 150ms)`). At the start of a run,
+before any input event is processed, each is activated once, at timestamp 0: in declaration order within a module,
 and across modules in an order fixed by ch. 9. A resident activation is
 an ordinary activation in every respect except how it starts: it can wait
 for any input event, including host events and presses or releases of
@@ -401,7 +402,10 @@ disjoint. Key intents are formed as follows:
   standing for one), *m* `+` *x* denotes the key intent obtained from
   *x* by adding *m* to its *add* set. Adding a modifier already in *add*
   changes nothing.
-- A key intent with suppressed modifiers is written with a constructor
+- Any key intent, in particular one with suppressed modifiers, can be
+  written with the built-in constructor `intent(k, add: a, suppress: s)`,
+  where *k* is an `Option<HostKey>` and *a* and *s* are sets of
+  modifiers; `add:` and `suppress:` may each be left out, meaning ∅
   (illustrative: `intent(Delete, suppress: {LShift, RShift})`).
 
 A key intent whose *add* and *suppress* sets would share a modifier is a
@@ -1050,8 +1054,8 @@ Decided with the owner:
 
 - Output values are host keys, modifiers and consumer controls only; a
   character such as `+` is a key intent reached through standard-library
-  host-layout constants. No character literals in the core (string
-  macros may be revisited in ch. 8 or ch. 10).
+  host-layout constants. No character literals in the core, and no
+  string macros (ch. 8).
 - A key intent can add and suppress modifiers; adding is the default.
   This covers custom shifted pairs, keycap legends that differ from the
   host layout, and key overrides such as Shift + Backspace → Delete
@@ -1189,7 +1193,9 @@ Decided with the owner:
   (Rule 4.14).
 - Whether a behavior should keep a tapped key intent claimed for longer
   than a tap, e.g. until the next key press, so that its suppressed
-  modifiers come back later (ch. 4, ch. 8).
+  modifiers come back later: settled in ch. 8: it does not; Rule 2.15
+  is unchanged, and a behavior that wants it claims the key intent for
+  longer.
 - What tapping a behavior means is settled in ch. 4 (Rule 4.11).
 - Whether a behavior can obtain an elapsed duration as a value, e.g.
   how long a key was held: settled in ch. 5 (Rule 5.8): it cannot;
@@ -1201,5 +1207,5 @@ Decided with the owner:
   in ch. 6 (Rule 6.3).
 - The order in which resident behaviors of different modules start
   (ch. 9).
-- Sending text as a sequence of key intents (ch. 8, ch. 10).
+- Sending text as a sequence of key intents: not provided (ch. 8).
 - Pointer reports and motion events (later revision).
