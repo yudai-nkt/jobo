@@ -87,7 +87,7 @@ ch. 2.
   a matrix key, an ordered pair of pins for a round-robin key.
 - **Layout** — a grid of physical key names in the order they appear to
   the eye, row by row, with marked gaps. A keymap can be written as a
-  grid of the same shape (ch. 7).
+  grid of the same shape (Rule 7.3).
 - **Encoder phases** — the two signals (*A* and *B*) of a rotary encoder,
   whose sequence of changes tells which way it turned. The encoder's
   **resolution** is the number of phase changes per detent.
@@ -296,11 +296,17 @@ one layout; the error names the row. If the keyboard declares exactly
 one layout, every physical key appears in it; the error for a missing
 key names the key.
 
+A layout has a name, by which grids refer to it (Rule 7.3). The name may
+be left out only if the keyboard declares exactly one layout. Two layouts
+of one keyboard with the same name are an error, and so is a layout
+without a name next to another layout.
+
 *Consequences:* a keymap can be written as a grid with the same shape as
-a layout (ch. 7), which keeps the visual arrangement of the keys in the
+a layout (Rule 7.3), which keeps the visual arrangement of the keys in the
 source, without positions that can drift: each cell names its key.
 Mistakes are reported where they are, not as a total count that is off
-by one. How a keyboard with several layouts (for example, alternative
+by one. A keyboard with one layout needs no name for it, and a grid of
+that keyboard needs none either. How a keyboard with several layouts (for example, alternative
 bottom rows on one circuit board) chooses among them is fixed in ch. 9.
 
 ### Rule 3.9: Encoders `[MVP core]`
@@ -794,7 +800,7 @@ bind ComboInd = flash
 ## Negative examples
 
 Each is rejected (or, for the on-board part, warned about); see TV
-3.2–3.16, TV 3.35 and TV 3.36.
+3.2–3.16, TV 3.35, TV 3.36 and TV 3.42.
 
 - A pin used for a key and for an indicator.
 - A pin that the MCU does not have, or one reserved for USB.
@@ -804,6 +810,7 @@ Each is rejected (or, for the on-board part, warned about); see TV
 - Two keys at one crossing of a duplex matrix facing the same way.
 - A round-robin key from a pin to itself, or a key on the interrupt pin.
 - The only layout of a keyboard leaves out a key, or lists one twice.
+- Two layouts with the same name, or a layout without a name next to another.
 - An encoder with resolution 3.
 - A delivery bound smaller than the compiler computed.
 - A split keyboard that detects its host half without saying how.
@@ -1398,6 +1405,21 @@ Follows from: Rules 3.21, 3.24. (The release committed while the host was
 suspended is not delivered, but the reports delivered on resume tell the
 host that Shift is no longer held.)
 
+### TV 3.42 — Layout names *(static)* `[MVP core]`
+
+```
+keys { K0 = … ; K1 = … }
+layout { K0 K1 }
+layout split { K0 _ K1 }
+```
+
+Expected: **error** — the first layout has no name, but the keyboard
+declares two layouts. With the first written `layout wide { K0 K1 }`,
+the keyboard is accepted; with it written `layout split { K0 K1 }`, it
+is an error, since two layouts are named `split`. With the second
+layout removed, the unnamed first one is accepted. Follows from: Rule
+3.8.
+
 ## MVP
 
 Core: hardware declarations and their checks for boards, pins,
@@ -1568,7 +1590,8 @@ Decided with the owner:
   way.
 - Which key attributes exist and how behaviors read them: settled in
   ch. 6 (Rule 6.4: there are no attributes; facts about keys are
-  functions over `PhysicalKey`); writing them as a grid is ch. 7's.
+  functions over `PhysicalKey`); writing them as a grid: settled in
+  ch. 7 (Rule 7.3).
 - The static analysis that bounds bursts of report changes and finds
   sustained overproduction, and its verdicts: settled in ch. 6 (Rule
   6.23).

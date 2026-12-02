@@ -735,7 +735,8 @@ behavior combo2(second s: Key, result r: Behavior, window w: Duration,
 
 A keymap that puts `A` and `S` in a combo makes `A`'s binding
 `combo2(second: S, result: Esc, window: 30ms, otherwise: <A's behavior>)`,
-and `S`'s the mirror image (ch. 7 defines the translation). The combo
+and `S`'s the mirror image (this revision has no combo declaration
+that writes these for the program; ch. 7). The combo
 sees `A`'s press before `A`'s tap-hold only because of this nesting.
 
 **The owner's Backspace key.** Tap for Backspace, hold for Ctrl, and a
@@ -1569,7 +1570,7 @@ Decided with the owner:
 - Shared state written by a behavior that is replaced by `become` stays
   written. Scoped writes, undone when the behavior that made them ends,
   would make stuck states impossible: settled in ch. 5 (Rule 5.7); how
-  layers use them is ch. 7.
+  layers use them: settled in ch. 7 (scoped adds, Rule 7.8).
 - Concurrent child behaviors with cancellation, if the standard library
   needs a policy that runs an arbitrary behavior and switches away from
   it (ch. 8).
@@ -1579,8 +1580,8 @@ Decided with the owner:
   (Rules 6.20, 6.21, 6.24).
 - Where the deferral capacity is declared, and its default (ch. 8,
   ch. 9).
-- How keymap declarations such as combos translate into nested behaviors
-  (ch. 7).
+- How keymap declarations such as combos translate into nested behaviors:
+  ch. 7 has no combo declaration in this revision and leaves it open.
 - Whether a behavior should keep a tapped key intent claimed until the
   next key press (ch. 8).
 - Receiving host state that HID LED reports do not carry (design doc §8).
