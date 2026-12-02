@@ -1182,6 +1182,129 @@ Encoder directions are input sources like keys: `nav` gives `PageDown`
 for `E0.cw` and is transparent for `E0.ccw`. Follows from: Rules 7.2,
 7.7, 2.9.
 
+### TV 7.40 — A toggle while another layer is held *(dynamic)* `[MVP stretch]`
+
+| t (ms) | input      | expected output |
+|-------:|------------|-----------------|
+| 0      | press K1   | —               |
+| 10     | press K4   | —               |
+| 20     | release K4 | —               |
+| 30     | release K1 | —               |
+| 40     | press K2   | kb{N7}          |
+| 50     | release K2 | kb{}            |
+
+At 10, `toggle(num)` writes the base value with `num` added, `{num}`;
+`sym`, held by `K1`, is not written into it. At 40 only `num` is active.
+Follows from: Rule 7.8.
+
+### TV 7.41 — A second scoped add replaces the first *(dynamic)* `[MVP stretch]`
+
+Setup:
+
+```
+behavior shift_layer() ! await, writes {
+  scoped layers += {nav}
+  match await {
+    release(self) => ()
+    after(100ms)  => { scoped layers += {num}; match await { release(self) => () } }
+  }
+}
+```
+
+`K9 => shift_layer()`.
+
+| t (ms) | input      | expected output |
+|-------:|------------|-----------------|
+| 0      | press K9   | —               |
+| 50     | press K2   | kb{Left}        |
+| 60     | release K2 | kb{}            |
+| 150    | press K2   | kb{N7}          |
+| 160    | release K2 | kb{}            |
+| 200    | release K9 | —               |
+
+At 100 the second scoped add ends the first, so `nav` is no longer
+active and `num` is. Follows from: Rule 7.8.
+
+### TV 7.42 — An entry that is never transparent *(dynamic)* `[MVP stretch]`
+
+Setup: the chain's first entry is `sym => main_keys(src)`.
+
+| t (ms) | input      | expected output |
+|-------:|------------|-----------------|
+| 0      | press K1   | —               |
+| 10     | press K0   | —               |
+| 20     | press K2   | kb{A}           |
+| 30     | release K2 | kb{}            |
+
+`main_keys(src)` is a `Behavior`, made `some` of it, so `sym` gives a
+behavior for every key and hides `nav`. Follows from: Rules 7.7, 7.4.
+
+### TV 7.43 — An unknown key name *(static)* `[MVP core]`
+
+```
+base main_keys { K2 => A; K99 => B; _ => C }
+```
+
+Expected: **error** — `K99` is not a physical key, and its branch does
+not use it as a variable. Follows from: Rule 7.2.
+
+### TV 7.44 — A toggle key the layer leaves transparent *(static)*
+
+As TV 7.36, with `layer game_keys { K2 => Space; _ => none }`.
+
+Expected: **accepted**, with no warning. At "in", `game`'s entry is
+transparent for `K1`, `nav`'s may be skipped, and `toggle(game)` in
+`main_keys` can be selected; its write, evaluated at "in", is **out**.
+Follows from: Rule 7.11.
+
+### TV 7.45 — A layer key and another key at the same timestamp *(dynamic)* `[MVP stretch]`
+
+| t (ms) | input              | expected output |
+|-------:|--------------------|-----------------|
+| 0      | press K0, press K2 | kb{Left}        |
+| 10     | release K2         | kb{}            |
+| 20     | release K0         | —               |
+| 30     | press K5, press K2 | kb{A}           |
+| 40     | release K2         | kb{}            |
+| 50     | release K5         | —               |
+
+Presses at one timestamp are taken in the order the keys are declared
+(Rule 3.14): `K0` before `K2`, so `nav` is active when `K2` is looked
+up; `K2` before `K5`, so it is not. Follows from: Rules 7.9, 3.14.
+
+### TV 7.46 — A key pressed exactly at a layer-tap's term *(dynamic)* `[MVP stretch]`
+
+| t (ms) | input      | expected output |
+|-------:|------------|-----------------|
+| 0      | press K8   | —               |
+| 200    | press K2   | kb{Left}        |
+| 260    | release K2 | kb{}            |
+| 300    | release K8 | —               |
+
+At 200 the press comes before the timer (Rule 4.4), and `K8`'s
+deferring wait defers it; then the timer makes `K8` become
+`momentary(nav)`, and the press is looked up with `nav` active. Follows
+from: Rules 7.9, 4.4, 4.7, 4.10.
+
+### TV 7.47 — Two keymap declarations *(static)* `[MVP core]`
+
+```
+keymap { … }                            // complete
+keymap(src) = main_keys(src)
+```
+
+Expected: **error** — a program has exactly one keymap declaration.
+Follows from: Rule 7.1.
+
+### TV 7.48 — A value where an option is expected *(static)* `[MVP core]`
+
+```
+fn home_key() -> Option<HostKey> = Home
+```
+
+Expected: **accepted** — `Home` coerces to `some(Home)`. Follows from:
+Rule 7.4.
+
 ## MVP
 
 Core: keymap declarations, keys as patterns, grids, the coercion to
@@ -1319,126 +1442,3 @@ MVP: the stuck-element warning (Rule 7.11), like Rule 6.22.
   operators, the gap marker (ch. 10).
 - Choosing among several layouts in a grid when a keyboard has more than
   one (ch. 9, with Rule 3.8).
-
-### TV 7.40 — A toggle while another layer is held *(dynamic)* `[MVP stretch]`
-
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K1   | —               |
-| 10     | press K4   | —               |
-| 20     | release K4 | —               |
-| 30     | release K1 | —               |
-| 40     | press K2   | kb{N7}          |
-| 50     | release K2 | kb{}            |
-
-At 10, `toggle(num)` writes the base value with `num` added, `{num}`;
-`sym`, held by `K1`, is not written into it. At 40 only `num` is active.
-Follows from: Rule 7.8.
-
-### TV 7.41 — A second scoped add replaces the first *(dynamic)* `[MVP stretch]`
-
-Setup:
-
-```
-behavior shift_layer() ! await, writes {
-  scoped layers += {nav}
-  match await {
-    release(self) => ()
-    after(100ms)  => { scoped layers += {num}; match await { release(self) => () } }
-  }
-}
-```
-
-`K9 => shift_layer()`.
-
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K9   | —               |
-| 50     | press K2   | kb{Left}        |
-| 60     | release K2 | kb{}            |
-| 150    | press K2   | kb{N7}          |
-| 160    | release K2 | kb{}            |
-| 200    | release K9 | —               |
-
-At 100 the second scoped add ends the first, so `nav` is no longer
-active and `num` is. Follows from: Rule 7.8.
-
-### TV 7.42 — An entry that is never transparent *(dynamic)* `[MVP stretch]`
-
-Setup: the chain's first entry is `sym => main_keys(src)`.
-
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K1   | —               |
-| 10     | press K0   | —               |
-| 20     | press K2   | kb{A}           |
-| 30     | release K2 | kb{}            |
-
-`main_keys(src)` is a `Behavior`, made `some` of it, so `sym` gives a
-behavior for every key and hides `nav`. Follows from: Rules 7.7, 7.4.
-
-### TV 7.43 — An unknown key name *(static)* `[MVP core]`
-
-```
-base main_keys { K2 => A; K99 => B; _ => C }
-```
-
-Expected: **error** — `K99` is not a physical key, and its branch does
-not use it as a variable. Follows from: Rule 7.2.
-
-### TV 7.44 — A toggle key the layer leaves transparent *(static)*
-
-As TV 7.36, with `layer game_keys { K2 => Space; _ => none }`.
-
-Expected: **accepted**, with no warning. At "in", `game`'s entry is
-transparent for `K1`, `nav`'s may be skipped, and `toggle(game)` in
-`main_keys` can be selected; its write, evaluated at "in", is **out**.
-Follows from: Rule 7.11.
-
-### TV 7.45 — A layer key and another key at the same timestamp *(dynamic)* `[MVP stretch]`
-
-| t (ms) | input              | expected output |
-|-------:|--------------------|-----------------|
-| 0      | press K0, press K2 | kb{Left}        |
-| 10     | release K2         | kb{}            |
-| 20     | release K0         | —               |
-| 30     | press K5, press K2 | kb{A}           |
-| 40     | release K2         | kb{}            |
-| 50     | release K5         | —               |
-
-Presses at one timestamp are taken in the order the keys are declared
-(Rule 3.14): `K0` before `K2`, so `nav` is active when `K2` is looked
-up; `K2` before `K5`, so it is not. Follows from: Rules 7.9, 3.14.
-
-### TV 7.46 — A key pressed exactly at a layer-tap's term *(dynamic)* `[MVP stretch]`
-
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K8   | —               |
-| 200    | press K2   | kb{Left}        |
-| 260    | release K2 | kb{}            |
-| 300    | release K8 | —               |
-
-At 200 the press comes before the timer (Rule 4.4), and `K8`'s
-deferring wait defers it; then the timer makes `K8` become
-`momentary(nav)`, and the press is looked up with `nav` active. Follows
-from: Rules 7.9, 4.4, 4.7, 4.10.
-
-### TV 7.47 — Two keymap declarations *(static)* `[MVP core]`
-
-```
-keymap { … }                            // complete
-keymap(src) = main_keys(src)
-```
-
-Expected: **error** — a program has exactly one keymap declaration.
-Follows from: Rule 7.1.
-
-### TV 7.48 — A value where an option is expected *(static)* `[MVP core]`
-
-```
-fn home_key() -> Option<HostKey> = Home
-```
-
-Expected: **accepted** — `Home` coerces to `some(Home)`. Follows from:
-Rule 7.4.
