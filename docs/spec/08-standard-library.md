@@ -1407,10 +1407,12 @@ Decided with the owner:
   defines its own constants); no string macros.
 - **The limit of three-key combos stays** (Examples): the language is
   not changed so that a timeout can count from the key's press.
-- **Revision of ch. 4, Rule 4.16:** the owner chose that a key override
-  should work in either order of pressing. Before, a replacement kept
-  the age of the claim it replaced, and pressing Shift after Backspace
-  gave Shift + Delete. *Claude's call, after the fresh-reader review:*
+- **Revision of ch. 4, Rule 4.16:** with continuous judgment, pressing
+  Shift while Backspace was already held gave Shift + Delete, because a
+  replacement kept the age of the claim it replaced and the newer Shift
+  claim outranked its suppression. The owner chose to fix the rule
+  rather than document the hazard or fix overrides at the key's press.
+  *Claude's call, after the fresh-reader review:*
   the fix first agreed — a replacement counts as begun when the mapping
   started giving it — still let a second Shift through (Backspace, then
   LShift, then RShift gave Shift + Delete) and made the reports depend

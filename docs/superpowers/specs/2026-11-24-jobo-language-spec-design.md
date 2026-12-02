@@ -518,8 +518,8 @@ them:
   `docs/spec/08-standard-library.md`: judged continuously, written with
   the helper `override`, which suppresses the triggering modifiers; Rule
   4.16 is revised so that a replacement that differs from its claim
-  moves to the end of the list, making the order of pressing
-  irrelevant.
+  moves to the end of the list, so the triggering modifiers stay
+  suppressed even when pressed after the key.
 - **Runtime errors (ch. 4–6):** a *language* question, because whether a
   program can fail at runtime and what is then observable are part of its
   meaning. Claude's recommendation: aim for no runtime errors in user code
