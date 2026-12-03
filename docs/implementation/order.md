@@ -8,16 +8,21 @@ implementation rejects programs that use what it does not have yet
 
 ## First target
 
-A small macropad, connected over USB only:
+A small input device that the owner already has, used as a prototype,
+with data and power over USB only:
 
-- a handful of key switches wired one per pin (direct pin, no diodes);
-- one rotary encoder, usually with a push switch (which is just another
-  direct-pin key);
-- optionally an extra switch and a few LEDs, used as indicators;
-- a controller board with an RP2040-class MCU. The chip is picked when
-  implementation starts. What it needs is a USB full-speed device port,
-  a bootloader that firmware can enter (Rule 5.9), and enough pins for
-  the keys, the encoder and the LEDs.
+- a controller board with an nRF52840-class MCU. Its radio is not used:
+  the board talks to the host over its USB full-speed device port and
+  is powered from it. It has a bootloader that firmware can enter
+  (Rule 5.9);
+- a handful of key switches wired one per pin (direct pin, no diodes),
+  optionally a rotary encoder and a few LEDs used as indicators;
+- any other part on the device, such as a pointing sensor, is left
+  unused: its pins are simply not declared, and pointer output is not
+  specified yet.
+
+A small macropad with an RP2040-class board fits the same steps, so the
+example below uses direct-pin keys and an encoder.
 
 There is no minimum memory figure. Checking at compile time that a
 program fits the board is proposed as a language rule separately.
@@ -184,6 +189,9 @@ that took the MVP out of the specification:
 - No memory figures: a program that does not fit its board should be an
   error at compile time (proposed as a language rule separately).
 - The specification names no MCU. This document may name one.
+- The first target is an nRF52840-class device the owner already has,
+  over USB only, with its pointing sensor unused; the RP2040-class
+  macropad first proposed fits the same steps.
 - Host-layout constants are not needed in step 1: `us` can come at any
   time, and `jis` comes late, since the owner uses a US host layout and
   a program can write the host key and Shift itself.
