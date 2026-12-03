@@ -9,7 +9,7 @@ for its intent, scope and decisions.
 
 Chapters are numbered in reading order. They are drafted in a different
 order: ch. 1's purpose and design principles first, then
-2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10, and finally ch. 1's notation and
+2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10, and finally ch. 1's notation and
 reading guides. The status table below tracks progress.
 
 The design principles in ch. 1 are the yardstick for every other chapter.
@@ -25,12 +25,15 @@ change is made as a revision of ch. 1 and approved by the owner.
 | 5 | `05-effects.md` | Effect catalog and effects in types | approved | [#8](https://github.com/yudai-nkt/jobo/pull/8) |
 | 6 | `06-types-and-static-analysis.md` | Types, core language, static checks | approved | [#9](https://github.com/yudai-nkt/jobo/pull/9) |
 | 7 | `07-keymaps-and-layers.md` | Keymaps and layers | approved | [#10](https://github.com/yudai-nkt/jobo/pull/10) |
-| 8 | `08-standard-library.md` | Behaviors written in Jobo (tap-hold policies, combos, …) | in PR | [#11](https://github.com/yudai-nkt/jobo/pull/11) |
+| 8 | `08-standard-library.md` | Behaviors written in Jobo (tap-hold policies, combos, …) | approved | [#11](https://github.com/yudai-nkt/jobo/pull/11) |
 | 9 | `09-program-structure.md` | Modules and program organization | not started | |
 | 10 | `10-concrete-syntax.md` | Grammar | not started | |
-| 11 | `11-mvp-subset.md` | MVP hardware profile and subset | not started | |
 
 Status values: `not started`, `discussing`, `in PR`, `approved`.
+
+The specification has no MVP subset. Where implementation starts is
+planned outside it, in
+[`docs/implementation/mvp-scope.md`](../implementation/mvp-scope.md).
 
 ## Chapter template
 
@@ -47,10 +50,9 @@ after the last one (e.g. ch. 1's notation guide).
 4. **Examples** — programs or timelines that show the rules at work.
 5. **Negative examples** — programs that must be rejected, and why.
 6. **Test vectors** — conformance cases (format below).
-7. **MVP** — which rules belong to the MVP subset.
-8. **Decisions and Claude's calls** — what was decided with the owner, and
+7. **Decisions and Claude's calls** — what was decided with the owner, and
    what Claude decided alone (so the owner can check it).
-9. **Open questions left** — what this chapter deliberately leaves open.
+8. **Open questions left** — what this chapter deliberately leaves open.
 
 ## Rule format
 
@@ -128,15 +130,6 @@ where the test runner itself is specified.
 Every chapter includes both vectors showing that **intended behavior
 works** and vectors showing that **wrong programs are rejected**.
 
-## MVP marking
-
-Rules, examples and test vectors that belong to the MVP subset carry a tag
-after their title:
-
-- `[MVP core]` — required for the MVP.
-- `[MVP stretch]` — in the MVP if possible (layers, tap-hold).
-- No tag — full language, not the MVP.
-
 ## Self-review checklist
 
 Before a chapter goes to review, check:
@@ -156,6 +149,5 @@ Before a chapter goes to review, check:
       exactly at a timeout, no input at all.
 - [ ] Relevant pain points of existing firmware are covered by examples or
       vectors, without naming any framework.
-- [ ] MVP tags are present where they apply.
-- [ ] No product names for the MVP hardware.
+- [ ] No keyboard product names.
 - [ ] Syntax is labeled illustrative (until ch. 10 is approved).

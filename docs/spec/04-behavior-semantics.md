@@ -217,7 +217,7 @@ and nothing happens in parallel: every result is determined (Principle
 
 ## Rules
 
-### Rule 4.1: Behaviors react in instants `[MVP core]`
+### Rule 4.1: Behaviors react in instants
 
 A behavior's code runs only in reactions. A reaction starts when a wait
 of its activation ends, or when the activation starts, and runs until
@@ -233,7 +233,7 @@ while an activation waits.
 a reaction is fast or slow on real hardware changes latency only, within
 the layer-boundary contract (ch. 3).
 
-### Rule 4.2: The activation queue `[MVP core]`
+### Rule 4.2: The activation queue
 
 The running activations form one queue, ordered by when they started.
 Resident activations start at the start of a run (Rule 2.10), so they are
@@ -248,7 +248,7 @@ feature has a fixed place: a combo sees a press before a tap-hold only
 because the keymap made the combo the behavior that the first key's
 press starts (Examples).
 
-### Rule 4.3: Waits `[MVP core]`
+### Rule 4.3: Waits
 
 An `await` lists the events and the timeout the activation waits for;
 each entry is an **outcome**, and may have a condition (a guard). The
@@ -281,7 +281,7 @@ by scheduling.
 key's release and a timeout. A behavior waiting only for its own release
 lets every other key's events pass untouched.
 
-### Rule 4.4: Steps and their order `[MVP core]`
+### Rule 4.4: Steps and their order
 
 A run is a sequence of steps. At the start of a run the resident
 activations start, at timestamp 0, before any step (Rule 2.10). Each
@@ -317,7 +317,7 @@ exactly the end of a combo's window joins the combo (TV 4.3, TV 4.10).
 Semantic time has microsecond resolution (Rule 2.2), so exact ties are
 rare in practice, but they have one defined result.
 
-### Rule 4.5: Delivering an event along the queue `[MVP core]`
+### Rule 4.5: Delivering an event along the queue
 
 To deliver an event *e* starting at a position in the queue (the front,
 for a new input event), for each activation *A* from that position to the
@@ -363,7 +363,7 @@ so an activation can always end what its press began. Activations behind
 the owner of a key may also react to that key's release, for example to
 undo an override when an earlier modifier key is let go.
 
-### Rule 4.6: Deferring `[MVP stretch]`
+### Rule 4.6: Deferring
 
 While an activation is in a deferring wait, it defers every event that
 reaches it (Rule 4.5): both the events it is waiting for, after reacting
@@ -387,7 +387,7 @@ before deciding defers both events, and its decision comes before either
 reaches the other key's activation (TV 4.6). A behavior that never
 defers never delays anyone.
 
-### Rule 4.7: Letting deferred events through `[MVP stretch]`
+### Rule 4.7: Letting deferred events through
 
 When an activation *A* stops deferring, its deferred events are delivered, in
 the order they were deferred, starting from the position just behind *A*
@@ -410,7 +410,7 @@ is looked up in the layer the layer-tap chose (TV 4.8). How long the
 deferring activation took to decide changes when outputs appear, never
 which outputs appear.
 
-### Rule 4.8: Timers behind a pending activation `[MVP stretch]`
+### Rule 4.8: Timers behind a pending activation
 
 A timer of activation *X* with deadline *d* is **due** when the step time
 has reached *d* and no activation ahead of *X* defers an event with a
@@ -441,7 +441,7 @@ without a timeout can keep the timers behind it waiting for as long as
 its key is held; ch. 6 warns about deferring without a timeout (Rule
 6.20).
 
-### Rule 4.9: Event time and step time `[MVP core]`
+### Rule 4.9: Event time and step time
 
 When an activation reacts to an event, the event time is that event's
 timestamp; when it reacts to a timer, the event time is the timer's
@@ -460,7 +460,7 @@ they differ: a replayed press still starts its timeout from the moment
 the finger went down (ch. 3), while what the replayed activation outputs
 appears now, after the outputs of the decision that deferred it.
 
-### Rule 4.10: Becoming another behavior `[MVP stretch]`
+### Rule 4.10: Becoming another behavior
 
 When an activation *A*'s code executes `become` *Y*:
 
@@ -492,7 +492,7 @@ the latest tap, so a hold after two taps starts from the second press.
 `become` is how an undecided behavior is "canceled": it is replaced, and
 the events it deferred are handed to its replacement.
 
-### Rule 4.11: Tapping `[MVP stretch]`
+### Rule 4.11: Tapping
 
 `tap` *x* where *x* has the type of an output item or key intent is the
 tap of Rule 2.15. It may appear anywhere in a behavior's code. Whether
@@ -519,7 +519,7 @@ behavior starts waiting for the next key.
 1.2), and what that means follows from the behavior itself; nothing is
 special-cased.
 
-### Rule 4.12: Finishing `[MVP core]`
+### Rule 4.12: Finishing
 
 When an activation's code ends, the activation finishes: its remaining
 claims end as one claim change (Rule 2.13), it lets its deferred events
@@ -530,7 +530,7 @@ effect (Rule 2.9).
 *Consequences:* a finished activation leaves nothing claimed and nothing
 deferred.
 
-### Rule 4.13: Deferral capacity `[MVP stretch]`
+### Rule 4.13: Deferral capacity
 
 A program has one deferral capacity *N*, a positive integer: the
 largest number of events all activations together may defer. If the
@@ -569,7 +569,7 @@ shown in the build report (Rule 6.24). Deferring without any timeout is
 allowed; ch. 6 warns about it (Rule 6.20), because it can delay other
 keys for as long as a key is held.
 
-### Rule 4.14: At most one activation per input source `[MVP core]`
+### Rule 4.14: At most one activation per input source
 
 Consider an activation started by a press of input source *s*. Whenever
 *s* is released as far as that activation knows (the release of the most
@@ -670,7 +670,7 @@ pure and their inputs are finite, conflicts between them can be found
 statically (Rules 6.20, 6.21). Rule 2.14 stays as it is for programs without output
 mappings.
 
-### Rule 4.17: Finite-state behaviors `[MVP core]`
+### Rule 4.17: Finite-state behaviors
 
 A behavior must satisfy these restrictions, checked statically:
 
@@ -693,7 +693,7 @@ machine whose states are the places it can wait.
 and every reaction ends. Together with Rules 4.13 and 4.14, every step of
 a run does a bounded amount of work.
 
-### Rule 4.18: Runs and the queue `[MVP core]`
+### Rule 4.18: Runs and the queue
 
 At the start of a run the queue contains only the resident activations. The
 made-up releases of ch. 3 (Rule 3.19, when the link between halves is
@@ -859,7 +859,7 @@ plain output item, keys are declared in the order `K0`, `K1`, `K2`, …,
 the behaviors of the Examples are used, and the deferral capacity is
 large enough not to be reached.
 
-### TV 4.1 — No input at all *(dynamic)* `[MVP core]`
+### TV 4.1 — No input at all *(dynamic)*
 
 Setup: `K0 => A`.
 
@@ -869,7 +869,7 @@ Setup: `K0 => A`.
 
 Follows from: Rules 4.2, 4.4, 2.15 (no claim change, no report change).
 
-### TV 4.2 — Two keys pressed at the same timestamp *(dynamic)* `[MVP core]`
+### TV 4.2 — Two keys pressed at the same timestamp *(dynamic)*
 
 Setup: `K0 => A`, `K1 => B`.
 
@@ -883,7 +883,7 @@ The boundary delivers both presses at 10 in declaration order (Rule
 3.14), so K0's press is processed first whatever the physical order.
 Follows from: Rules 3.14, 4.4, 4.5.
 
-### TV 4.3 — Release exactly at the end of the term *(dynamic)* `[MVP stretch]`
+### TV 4.3 — Release exactly at the end of the term *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`.
 
@@ -903,7 +903,7 @@ Then, separately:
 Follows from: Rules 4.3, 4.4 (the release comes before the timer at 200),
 4.10, 4.11.
 
-### TV 4.4 — Two tap-hold keys rolled *(dynamic)* `[MVP stretch]`
+### TV 4.4 — Two tap-hold keys rolled *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`,
 `K1 => tap_or_hold(tap: S, hold: LAlt, term: 200ms)`.
@@ -921,7 +921,7 @@ term ends at 250. K0's release then follows and is deferred by K1, which lets
 it through at 130, to no effect. Follows from: Rules 4.5, 4.6, 4.7, 4.9,
 4.11, 4.12.
 
-### TV 4.5 — A plain key pressed during a tap-hold's term *(dynamic)* `[MVP stretch]`
+### TV 4.5 — A plain key pressed during a tap-hold's term *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
@@ -934,7 +934,7 @@ Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
 Follows from: Rules 4.6, 4.7, 4.11, 4.12.
 
-### TV 4.6 — Permissive hold: another key pressed and released *(dynamic)* `[MVP stretch]`
+### TV 4.6 — Permissive hold: another key pressed and released *(dynamic)*
 
 Setup: `K0 => permissive(tap: A, hold: LShift, term: 200ms)`, `K1 => B`.
 
@@ -948,7 +948,7 @@ Setup: `K0 => permissive(tap: A, hold: LShift, term: 200ms)`, `K1 => B`.
 Follows from: Rules 4.5, 4.6, 4.7, 4.10. (The walk-through in Examples
 traces this vector.)
 
-### TV 4.7 — A replayed tap-hold whose term ended while it was held *(dynamic)* `[MVP stretch]`
+### TV 4.7 — A replayed tap-hold whose term ended while it was held *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms)`,
 `K1 => tap_or_hold(tap: S, hold: LCtrl, term: 100ms)`.
@@ -967,7 +967,7 @@ been replayed with the time of the decision instead, it would have
 become a tap at 250, although the finger was down for 200 ms. Follows
 from: Rules 4.7, 4.8, 4.9, 4.10.
 
-### TV 4.8 — A key pressed during a layer-tap's term uses the chosen layer *(dynamic)* `[MVP stretch]`
+### TV 4.8 — A key pressed during a layer-tap's term uses the chosen layer *(dynamic)*
 
 Setup: `state nav: bool = false`;
 `K0 => tap_or_hold(tap: Space, hold: momentary(nav), term: 200ms)`;
@@ -985,7 +985,7 @@ At 200, K0 becomes `momentary(nav)`, which sets `nav` on receiving the
 press; the deferred press of K1 is then let through and the keymap, applied
 now, gives `Down`. Follows from: Rules 2.9, 4.7, 4.10.
 
-### TV 4.9 — Combo completed *(dynamic)* `[MVP stretch]`
+### TV 4.9 — Combo completed *(dynamic)*
 
 Setup: `K0 => combo2(second: K1, result: Esc, window: 30ms,
 otherwise: tap_or_hold(tap: A, hold: LCtrl, term: 200ms))`;
@@ -1005,7 +1005,7 @@ combo's result ends at its own key's release; the combo written in
 ch. 8's Examples ends it at either key's release.) Follows
 from: Rules 4.5, 4.10, 2.7.
 
-### TV 4.10 — Second key exactly at the end of the combo window *(dynamic)* `[MVP stretch]`
+### TV 4.10 — Second key exactly at the end of the combo window *(dynamic)*
 
 Setup: as TV 4.9.
 
@@ -1018,7 +1018,7 @@ Setup: as TV 4.9.
 
 Follows from: Rule 4.4 (the press comes before the timer at 30).
 
-### TV 4.11 — Combo not completed; the term still counts from the press *(dynamic)* `[MVP stretch]`
+### TV 4.11 — Combo not completed; the term still counts from the press *(dynamic)*
 
 Setup: as TV 4.9.
 
@@ -1046,7 +1046,7 @@ replayed after its tap: K1's press starts K1's combo, whose window ends at
 replay.
 Follows from: Rules 4.6, 4.7, 4.10.
 
-### TV 4.12 — Nested tap-holds measure from the same press *(dynamic)* `[MVP stretch]`
+### TV 4.12 — Nested tap-holds measure from the same press *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, term: 200ms,
 hold: tap_or_hold(tap: B, hold: C, term: 500ms))`.
@@ -1067,7 +1067,7 @@ Then, separately:
 At 200 the outer tap-hold becomes the inner one, which receives the press
 at 0; its term ends at 500. Follows from: Rules 4.8, 4.10.
 
-### TV 4.13 — The owner's Backspace key *(dynamic)* `[MVP stretch]`
+### TV 4.13 — The owner's Backspace key *(dynamic)*
 
 Setup: `K0 => bspc_ctrl()`.
 
@@ -1094,7 +1094,7 @@ At 250 the quick-tap window ends and the first activation finishes. The
 press at 400 starts a new one, whose term ends at 600. Follows from:
 Rules 4.5, 4.10, 4.11, 4.12, 4.14.
 
-### TV 4.14 — A lingering activation takes its key's next press *(dynamic)* `[MVP stretch]`
+### TV 4.14 — A lingering activation takes its key's next press *(dynamic)*
 
 Setup: `K0 => bspc_ctrl()`, `K1 => B`.
 
@@ -1111,7 +1111,7 @@ After its tap, K0's activation waits without deferring, so K1's events pass
 it. At 140 it takes K0's press: no second activation of K0 starts.
 Follows from: Rules 4.5, 4.6, 4.14.
 
-### TV 4.15 — The deferral capacity is reached *(dynamic)* `[MVP stretch]`
+### TV 4.15 — The deferral capacity is reached *(dynamic)*
 
 Setup: deferral capacity 2;
 `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`; `K1 => B`,
@@ -1129,7 +1129,7 @@ At 30 K0 defers 2 events and K3's press would be a third, so K0 receives
 `full` and becomes `LCtrl`; the deferred presses are let through, then K3's
 press passes. Follows from: Rules 4.10, 4.13.
 
-### TV 4.16 — The reference Backspace behavior: tap and hold *(dynamic)* `[MVP stretch]`
+### TV 4.16 — The reference Backspace behavior: tap and hold *(dynamic)*
 
 Setup: `K0 => bspc_shift()`, `K1 => B`.
 
@@ -1144,7 +1144,7 @@ Setup: `K0 => bspc_shift()`, `K1 => B`.
 
 Follows from: Rules 4.3, 4.5, 4.10, 4.11.
 
-### TV 4.17 — The reference Backspace behavior: held, then another key *(dynamic)* `[MVP stretch]`
+### TV 4.17 — The reference Backspace behavior: held, then another key *(dynamic)*
 
 Setup: as TV 4.16.
 
@@ -1160,7 +1160,7 @@ From 200 to 500 the host repeats Backspace (not part of the program's
 meaning, Rule 2.5). At 500 the activation ends its claim, becomes
 `LShift`, and K1's press passes it. Follows from: Rules 4.1, 4.3, 4.10.
 
-### TV 4.18 — Timers with the same deadline *(dynamic)* `[MVP stretch]`
+### TV 4.18 — Timers with the same deadline *(dynamic)*
 
 Setup: `K0 =>` a behavior that claims `A` 100 ms after its press and ends
 the claim at its release; `K1 =>` the same with `B` and 50 ms.
@@ -1197,7 +1197,7 @@ The resident activation is at the front of the queue. Releases of taken
 presses reach it and pass; they reach no other activation. Follows from:
 Rules 2.10, 4.2, 4.5.
 
-### TV 4.20 — A release reaches its activation ahead of a pending one *(dynamic)* `[MVP stretch]`
+### TV 4.20 — A release reaches its activation ahead of a pending one *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
@@ -1215,7 +1215,7 @@ The release then passes on to K0, which defers it; when K0 becomes `LCtrl`
 at 210 it is let through and has no further effect. Follows from: Rules
 4.2, 4.5, 4.6, 4.7.
 
-### TV 4.21 — A deferred release reaches its activation late *(dynamic)* `[MVP stretch]`
+### TV 4.21 — A deferred release reaches its activation late *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
@@ -1320,7 +1320,7 @@ Expected: **accepted** — after its key's release, every wait includes
 Without the inner `press(self)` arm the verdict would be **error**.
 Follows from: Rule 4.14.
 
-### TV 4.27 — A loop without a wait *(static)* `[MVP core]`
+### TV 4.27 — A loop without a wait *(static)*
 
 ```
 behavior spin() { loop { tap A } }
@@ -1329,7 +1329,7 @@ behavior spin() { loop { tap A } }
 Expected: **error** — the loop can go round without an `await`. Follows
 from: Rule 4.17.
 
-### TV 4.28 — A behavior that calls itself *(static)* `[MVP core]`
+### TV 4.28 — A behavior that calls itself *(static)*
 
 ```
 behavior again(n: Count) { tap A; again(n) }
@@ -1338,7 +1338,7 @@ behavior again(n: Count) { tap A; again(n) }
 Expected: **error** — a behavior may continue as another behavior only by
 `become` or `tap`. Follows from: Rule 4.17.
 
-### TV 4.29 — A deferring wait without `full` *(static)* `[MVP stretch]`
+### TV 4.29 — A deferring wait without `full` *(static)*
 
 ```
 behavior th() {
@@ -1349,7 +1349,7 @@ behavior th() {
 Expected: **error** — the deferring wait has no `full` outcome. Follows
 from: Rule 4.13.
 
-### TV 4.30 — Deferring again after `full` *(static)* `[MVP stretch]`
+### TV 4.30 — Deferring again after `full` *(static)*
 
 ```
 behavior th2() {
@@ -1365,7 +1365,7 @@ Expected: **error** — following `full` from `th2` leads back to `th2`.
 (`full => become tap_or_hold(…)` would be accepted: `tap_or_hold`'s own
 `full` leads to its hold behavior and stops.) Follows from: Rule 4.13.
 
-### TV 4.31 — Lingering without waiting for the key's press *(static)* `[MVP core]`
+### TV 4.31 — Lingering without waiting for the key's press *(static)*
 
 ```
 behavior late() {
@@ -1377,7 +1377,7 @@ behavior late() {
 Expected: **error** — after its key's release the behavior waits without
 `press(self)`. Follows from: Rule 4.14.
 
-### TV 4.32 — Taking a release *(static)* `[MVP core]`
+### TV 4.32 — Taking a release *(static)*
 
 ```
 behavior grab() { match await { release(other) => take } }
@@ -1394,7 +1394,7 @@ resident pair { loop { match await { began(LeftParen) => tap RightParen } } }
 Expected: **error** — a reaction to a claim-change event begins a claim
 (the tap begins one). Follows from: Rule 4.15.
 
-### TV 4.34 — Code after tapping a behavior *(static)* `[MVP stretch]`
+### TV 4.34 — Code after tapping a behavior *(static)*
 
 ```
 behavior twice() {
@@ -1444,17 +1444,6 @@ resident wait_all { match await deferring { after(1s) | full => () } }
 
 Expected: **error** — a resident activation cannot use a deferring wait.
 Follows from: Rule 4.6.
-
-## MVP
-
-Core: reactions, the queue, waits, steps and their order, delivery along
-the queue, event and step time, finishing, one activation per input
-source, finite-state behaviors and runs (Rules 4.1–4.5, 4.9, 4.12, 4.14,
-4.17, 4.18). Stretch: deferring, letting through, timers behind a pending
-activation, becoming, tapping a behavior and the deferral capacity
-(Rules 4.6–4.8, 4.10, 4.11, 4.13), which the MVP needs for tap-hold.
-Claim-change events and output mappings (Rules 4.15, 4.16) are not part
-of the MVP, like resident behaviors.
 
 ## Decisions and Claude's calls
 

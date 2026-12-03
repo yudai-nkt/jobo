@@ -89,7 +89,7 @@ exhaustive `match`, …) are used as defined there.
 
 ## Rules
 
-### Rule 7.1: Keymap declarations `[MVP core]`
+### Rule 7.1: Keymap declarations
 
 A program has exactly one keymap declaration, in one of these forms:
 
@@ -120,7 +120,7 @@ second keymap is reported (TV 7.47). Since
 the keymap reads state only as arguments, state reaches a base or layer
 block only if the keymap passes it: blocks are pure functions (TV 7.21).
 
-### Rule 7.2: Physical keys as patterns `[MVP core]`
+### Rule 7.2: Physical keys as patterns
 
 In a `match` on a value of type `InputSource`, a pattern that is the
 name of a physical key *k* stands for `key(k)` (Rule 6.4). Encoder
@@ -143,7 +143,7 @@ pattern, not a coercion: no value changes type. A misspelled key name
 source and hide the keys the branch was meant to leave out; it is
 reported instead (TV 7.43).
 
-### Rule 7.3: Grids `[MVP core]`
+### Rule 7.3: Grids
 
 A **grid** `grid L { … }` may stand among the branches of a `match` on a
 value of type `PhysicalKey` or `InputSource`. *L* names a layout of the
@@ -183,7 +183,7 @@ layout.
 - A function over keys such as which hand presses each key (Rule 6.4) is
   written as a grid (Examples, TV 7.2).
 
-### Rule 7.4: Options by coercion `[MVP core]`
+### Rule 7.4: Options by coercion
 
 Rule 6.7's table gains one row, for every type *T*:
 
@@ -209,7 +209,7 @@ itself; `none` still means "no value".
   entry: its value is already built (TV 7.8). A function returning an
   option can return the value itself (TV 7.48).
 
-### Rule 7.5: Base blocks `[MVP core]`
+### Rule 7.5: Base blocks
 
 A **base block** `base f { b₁ … bₙ }` declares the function
 `fn f(src: InputSource) -> Behavior = match src { b₁ … bₙ }`.
@@ -223,7 +223,7 @@ fallback, and its `match` is exhaustive, so it gives a behavior for
 every input source. A branch giving `none` is a type error, since
 `Option<Behavior>` is not `Behavior` (TV 7.9).
 
-### Rule 7.6: Layer blocks `[MVP stretch]`
+### Rule 7.6: Layer blocks
 
 A **layer block** `layer f { b₁ … bₙ }` declares the function
 `fn f(src: InputSource) -> Option<Behavior> = match src { b₁ … bₙ }`.
@@ -243,7 +243,7 @@ keys it does not use ends with `_ => noop` or another behavior that does
 nothing (`noop`, Rule 8.2). Layer blocks are ordinary functions, so a
 keymap written by hand can call them (Examples, TV 7.19).
 
-### Rule 7.7: Layer chains `[MVP stretch]`
+### Rule 7.7: Layer chains
 
 A **layer chain**
 
@@ -297,7 +297,7 @@ behavior, take the base behavior.
 - The guard is a defined term so that a later revision can extend it,
   for example with a condition written on a layer (Open questions left).
 
-### Rule 7.8: Scoped adds `[MVP stretch]`
+### Rule 7.8: Scoped adds
 
 A **scoped add** `scoped x += s` is a statement of a behavior or of a
 function it calls. *x* is a shared state variable of type `Set<T>` and
@@ -344,7 +344,7 @@ does (TV 7.41). To hold two layers, add both in one set.
   base value (Examples) never turns a layer that another key holds into
   a toggled one (TV 7.40).
 
-### Rule 7.9: Layer changes and activations `[MVP stretch]`
+### Rule 7.9: Layer changes and activations
 
 This rule adds nothing to the rules it cites; it states what they mean
 for layers.
@@ -370,7 +370,7 @@ same timestamp are taken in the order Rule 3.14 gives, so a layer key's
 release before a press means the press is looked up without the layer
 (TV 7.34).
 
-### Rule 7.10: Checks on layer chains `[MVP stretch]`
+### Rule 7.10: Checks on layer chains
 
 For a layer chain `chain S { … } over b`:
 
@@ -680,7 +680,7 @@ keymap(src) = chain layers {
 So `K2` shows the highest active layer (`N1` for `sym`, `Left` for
 `nav`, `N7` for `num`, `A` for none), and `K3` is transparent in `nav`.
 
-### TV 7.1 — Entries name keys *(static)* `[MVP core]`
+### TV 7.1 — Entries name keys *(static)*
 
 ```
 keymap {
@@ -696,7 +696,7 @@ keymap {
 Expected: **accepted** — `K0` stands for `key(K0)`, and every input
 source has an entry. Follows from: Rules 7.1, 7.2, 6.7.
 
-### TV 7.2 — A function over keys as a grid *(static)* `[MVP core]`
+### TV 7.2 — A function over keys as a grid *(static)*
 
 The layout and `hand` of the Examples.
 
@@ -704,7 +704,7 @@ Expected: **accepted** — the grid has the layout's shape, and its cells
 give one branch for each of the fourteen keys, so the `match` is
 exhaustive. Follows from: Rules 7.3, 6.15.
 
-### TV 7.3 — A grid row of the wrong length *(static)* `[MVP core]`
+### TV 7.3 — A grid row of the wrong length *(static)*
 
 The layout of the Examples, and:
 
@@ -722,7 +722,7 @@ base main_keys {
 Expected: **error** — row 2 has five cells where `ansi` has six. Follows
 from: Rule 7.3.
 
-### TV 7.4 — A cell where the layout has a gap *(static)* `[MVP core]`
+### TV 7.4 — A cell where the layout has a gap *(static)*
 
 As TV 7.3, with the second row `A S D F G H` and the third row
 `Tab _ Space Enter _ _`.
@@ -730,7 +730,7 @@ As TV 7.3, with the second row `A S D F G H` and the third row
 Expected: **error** — row 3 has a cell, `Tab`, where `ansi` has a gap.
 Follows from: Rule 7.3.
 
-### TV 7.5 — A key in a grid and in an entry *(static)* `[MVP core]`
+### TV 7.5 — A key in a grid and in an entry *(static)*
 
 As TV 7.3, with the second row `A S D F G H`, and one more branch
 `K12 => Escape` after the grid.
@@ -750,7 +750,7 @@ fn hand2(k: PhysicalKey) -> Hand = match k {
 Expected: **warning** `unreachable` — the grid already has a branch for
 `K00`. Follows from: Rules 7.3, 6.15.
 
-### TV 7.7 — An entry coerces to an option *(static)* `[MVP stretch]`
+### TV 7.7 — An entry coerces to an option *(static)*
 
 ```
 layer nav_keys { K2 => Left; K3 => LCtrl + C; K4 => momentary(sym); _ => none }
@@ -760,7 +760,7 @@ Expected: **accepted** — `Left` and `LCtrl + C` coerce through `Output`
 and `Behavior` to `Option<Behavior>`, and so does the behavior value
 `momentary(sym)`. Follows from: Rules 7.4, 7.6, 6.7.
 
-### TV 7.8 — An option already built is not converted *(static)* `[MVP stretch]`
+### TV 7.8 — An option already built is not converted *(static)*
 
 ```
 fn maybe_left() -> Option<HostKey> = some(Left)
@@ -771,7 +771,7 @@ Expected: **error** — the entry has type `Option<HostKey>`, which is not
 `Option<Behavior>`, and no coercion applies inside a value already
 built. Follows from: Rules 7.4, 6.7.
 
-### TV 7.9 — A base block with `none` *(static)* `[MVP core]`
+### TV 7.9 — A base block with `none` *(static)*
 
 ```
 base main_keys { K0 => none; _ => A }
@@ -780,7 +780,7 @@ base main_keys { K0 => none; _ => A }
 Expected: **error** — the branch has type `Option<…>`, but a base block
 gives a `Behavior`. Follows from: Rule 7.5.
 
-### TV 7.10 — A layer block that forgets a key *(static)* `[MVP stretch]`
+### TV 7.10 — A layer block that forgets a key *(static)*
 
 ```
 layer nav_keys { K0 => none; K1 => none; K2 => Left; K3 => none; K4 => none
@@ -791,7 +791,7 @@ layer nav_keys { K0 => none; K1 => none; K2 => Left; K3 => none; K4 => none
 Expected: **error** — the `match` does not cover `K9`. Follows from:
 Rules 7.6, 6.15.
 
-### TV 7.11 — A chain entry of another type *(static)* `[MVP stretch]`
+### TV 7.11 — A chain entry of another type *(static)*
 
 ```
 type Layer = nav | sym
@@ -803,7 +803,7 @@ keymap(src) = chain layers { nav => nav_keys(src); mac => mac_keys(src) } over m
 Expected: **error** — `mac` is not a variant of `Layer`. Follows from:
 Rules 7.10, 6.6.
 
-### TV 7.12 — A layer listed twice *(static)* `[MVP stretch]`
+### TV 7.12 — A layer listed twice *(static)*
 
 ```
 keymap(src) = chain layers {
@@ -816,7 +816,7 @@ keymap(src) = chain layers {
 Expected: **error** — `nav` is the layer of two entries. Follows from:
 Rule 7.10.
 
-### TV 7.13 — A chain over a state that is not a set *(static)* `[MVP stretch]`
+### TV 7.13 — A chain over a state that is not a set *(static)*
 
 ```
 type Layer = nav | sym
@@ -827,7 +827,7 @@ keymap(src) = chain current { nav => nav_keys(src) } over main_keys(src)
 Expected: **error** — `current` is not of a `Set` type. Follows from:
 Rule 7.10.
 
-### TV 7.14 — A layer the keymap never looks at *(static)* `[MVP stretch]`
+### TV 7.14 — A layer the keymap never looks at *(static)*
 
 ```
 type Layer = nav | sym | num
@@ -840,7 +840,7 @@ Expected: **warning** `unused_layer`, twice — at the chain, for `num`,
 which no entry names, and at `draft_keys`, which nothing uses. Follows
 from: Rule 7.10.
 
-### TV 7.15 — A marker layer, intended *(static)* `[MVP stretch]`
+### TV 7.15 — A marker layer, intended *(static)*
 
 ```
 type Layer = nav | sym | caps
@@ -852,7 +852,7 @@ keymap(src) = chain layers { sym => sym_keys(src); nav => nav_keys(src) } over m
 
 Expected: **accepted**, with no warning. Follows from: Rules 7.10, 6.25.
 
-### TV 7.16 — No layers at all *(static)* `[MVP core]`
+### TV 7.16 — No layers at all *(static)*
 
 ```
 base main_keys { … }                    // complete
@@ -862,7 +862,7 @@ keymap(src) = main_keys(src)
 Expected: **accepted** — a keymap needs no layer set or chain. Follows
 from: Rules 7.1, 7.5.
 
-### TV 7.17 — A scoped add to a variable that is not a set *(static)* `[MVP stretch]`
+### TV 7.17 — A scoped add to a variable that is not a set *(static)*
 
 ```
 type Mode = mac | win
@@ -889,7 +889,7 @@ not the 2⁴⁰ values of the set: `l39` can be turned off by `K0`, which
 every layer leaves transparent, and the other layers are only held.
 Follows from: Rules 7.7, 7.11, 6.2.
 
-### TV 7.19 — A tri-layer written by hand *(static)* `[MVP stretch]`
+### TV 7.19 — A tri-layer written by hand *(static)*
 
 The tri-layer of the Examples.
 
@@ -909,7 +909,7 @@ Expected: **accepted** — the result type is `Option<Output>`, and both
 branches coerce: `kb(Delete)` to `some(kb(Delete))`, `c` to `some(c)`.
 Follows from: Rules 7.4, 6.19.
 
-### TV 7.21 — A block that reads state *(static)* `[MVP stretch]`
+### TV 7.21 — A block that reads state *(static)*
 
 ```
 state mac: bool = false
@@ -921,14 +921,14 @@ Expected: **error** — `main_keys` reads `mac`, so it has the effect
 `reads`, and the keymap may call only pure functions. Follows from:
 Rules 7.1, 7.5, 5.5 (compare TV 5.6).
 
-### TV 7.22 — A fallback that reads state *(static)* `[MVP stretch]`
+### TV 7.22 — A fallback that reads state *(static)*
 
 The base switching of the Examples.
 
 Expected: **accepted** — `alpha` is read in the keymap itself, and
 `qwerty_keys` and `colemak_keys` are pure. Follows from: Rules 7.1, 7.7.
 
-### TV 7.23 — Transparent to the base *(dynamic)* `[MVP stretch]`
+### TV 7.23 — Transparent to the base *(dynamic)*
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -942,7 +942,7 @@ Expected: **accepted** — `alpha` is read in the keymap itself, and
 `nav` gives `none` for `K3`, and no other layer is active. Follows from:
 Rules 7.6, 7.7.
 
-### TV 7.24 — Transparent to the next active layer *(dynamic)* `[MVP stretch]`
+### TV 7.24 — Transparent to the next active layer *(dynamic)*
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -959,7 +959,7 @@ Rules 7.6, 7.7.
 lookup goes on to `num`, which is below it in the chain. Follows from:
 Rules 7.7, 7.8.
 
-### TV 7.25 — Priority does not depend on press order *(dynamic)* `[MVP stretch]`
+### TV 7.25 — Priority does not depend on press order *(dynamic)*
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -979,7 +979,7 @@ Rules 7.7, 7.8.
 `sym` is above `nav` in the chain, whichever was pressed first. Follows
 from: Rule 7.7.
 
-### TV 7.26 — Two layer keys at the same timestamp *(dynamic)* `[MVP stretch]`
+### TV 7.26 — Two layer keys at the same timestamp *(dynamic)*
 
 | t (ms) | input              | expected output |
 |-------:|--------------------|-----------------|
@@ -990,7 +990,7 @@ from: Rule 7.7.
 Whatever order Rule 3.14 gives the two presses, both layers are active
 at 20 and `sym` wins. Follows from: Rules 7.7, 3.14.
 
-### TV 7.27 — Two keys hold one layer *(dynamic)* `[MVP stretch]`
+### TV 7.27 — Two keys hold one layer *(dynamic)*
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1006,7 +1006,7 @@ at 20 and `sym` wins. Follows from: Rules 7.7, 3.14.
 At 20, `K0`'s scoped add ends, but `K5`'s still holds `nav`. Follows
 from: Rule 7.8.
 
-### TV 7.28 — Releasing a held layer that is also toggled on *(dynamic)* `[MVP stretch]`
+### TV 7.28 — Releasing a held layer that is also toggled on *(dynamic)*
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1021,7 +1021,7 @@ At 0, `toggle(nav)` puts `nav` in the base value. `K0`'s scoped add of
 `nav` ends at 30; `nav` is still in the base value. Follows from:
 Rule 7.8.
 
-### TV 7.29 — `to` while a layer is held *(dynamic)* `[MVP stretch]`
+### TV 7.29 — `to` while a layer is held *(dynamic)*
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1041,7 +1041,7 @@ scoped add of `sym` is untouched, so at 50 the layers are `{nav, sym}`.
 At 80 only `nav` is active, which is transparent for `K3`, and `num` is
 gone. Follows from: Rules 7.7, 7.8.
 
-### TV 7.30 — A key held while its layer goes away *(dynamic)* `[MVP stretch]`
+### TV 7.30 — A key held while its layer goes away *(dynamic)*
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1053,7 +1053,7 @@ gone. Follows from: Rules 7.7, 7.8.
 The release of `K2` goes to the activation of `Left`, which ends its
 claim; `A` is never involved. Follows from: Rules 7.9, 2.9.
 
-### TV 7.31 — A key pressed during a layer-tap's term *(dynamic)* `[MVP stretch]`
+### TV 7.31 — A key pressed during a layer-tap's term *(dynamic)*
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1067,7 +1067,7 @@ At 200, `K8` becomes `momentary(nav)`, which adds `nav`; only then does
 the deferred press of `K2` go on and reach the keymap. Follows from:
 Rules 7.9, 7.8, 4.7, 4.10.
 
-### TV 7.32 — A layer-tap released exactly at its term *(dynamic)* `[MVP stretch]`
+### TV 7.32 — A layer-tap released exactly at its term *(dynamic)*
 
 | t (ms) | input      | expected output                 |
 |-------:|------------|---------------------------------|
@@ -1081,7 +1081,7 @@ taps `Space`. No layer was added, and the deferred press of `K2` is
 looked up with no layer active. Follows from: Rules 7.9, 4.4, 4.7,
 4.11.
 
-### TV 7.33 — A quick layer-tap leaves no layer *(dynamic)* `[MVP stretch]`
+### TV 7.33 — A quick layer-tap leaves no layer *(dynamic)*
 
 Setup: a layer-tap that holds its layer from the start, as ch. 5's
 `layer_tap` does, and `K8 => layer_tap(nav, tap: Space, term: 200ms)`.
@@ -1109,7 +1109,7 @@ At 50, `nav` is active. At 100, `tap Space` replaces `layer_tap`'s
 behavior, which ends its scoped add before `Space` is tapped. Follows
 from: Rules 7.8, 4.11.
 
-### TV 7.34 — A release and a press at the same timestamp *(dynamic)* `[MVP stretch]`
+### TV 7.34 — A release and a press at the same timestamp *(dynamic)*
 
 | t (ms) | input                | expected output |
 |-------:|----------------------|-----------------|
@@ -1120,7 +1120,7 @@ from: Rules 7.8, 4.11.
 The release comes first (Rule 3.14), so `K0`'s scoped add ends before
 `K2` is looked up. Follows from: Rules 7.9, 7.8, 3.14.
 
-### TV 7.35 — Locking the layer being held *(dynamic)* `[MVP stretch]`
+### TV 7.35 — Locking the layer being held *(dynamic)*
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1164,12 +1164,12 @@ true and its entry is above `game`'s, so `toggle(game)` can be selected
 there, and its write, evaluated at "in", is **out**. Follows from:
 Rule 7.11.
 
-### TV 7.38 — No input *(dynamic)* `[MVP core]`
+### TV 7.38 — No input *(dynamic)*
 
 With the dynamic vectors' program and no input events, there is no
 output, and `layers` stays `{}`. Follows from: Rules 7.1, 7.8.
 
-### TV 7.39 — An encoder under a layer *(dynamic)* `[MVP stretch]`
+### TV 7.39 — An encoder under a layer *(dynamic)*
 
 | t (ms) | input         | expected output          |
 |-------:|---------------|--------------------------|
@@ -1182,7 +1182,7 @@ Encoder directions are input sources like keys: `nav` gives `PageDown`
 for `E0.cw` and is transparent for `E0.ccw`. Follows from: Rules 7.2,
 7.7, 2.9.
 
-### TV 7.40 — A toggle while another layer is held *(dynamic)* `[MVP stretch]`
+### TV 7.40 — A toggle while another layer is held *(dynamic)*
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1197,7 +1197,7 @@ At 10, `toggle(num)` writes the base value with `num` added, `{num}`;
 `sym`, held by `K1`, is not written into it. At 40 only `num` is active.
 Follows from: Rule 7.8.
 
-### TV 7.41 — A second scoped add replaces the first *(dynamic)* `[MVP stretch]`
+### TV 7.41 — A second scoped add replaces the first *(dynamic)*
 
 Setup:
 
@@ -1225,7 +1225,7 @@ behavior shift_layer() ! await, writes {
 At 100 the second scoped add ends the first, so `nav` is no longer
 active and `num` is. Follows from: Rule 7.8.
 
-### TV 7.42 — An entry that is never transparent *(dynamic)* `[MVP stretch]`
+### TV 7.42 — An entry that is never transparent *(dynamic)*
 
 Setup: the chain's first entry is `sym => main_keys(src)`.
 
@@ -1239,7 +1239,7 @@ Setup: the chain's first entry is `sym => main_keys(src)`.
 `main_keys(src)` is a `Behavior`, made `some` of it, so `sym` gives a
 behavior for every key and hides `nav`. Follows from: Rules 7.7, 7.4.
 
-### TV 7.43 — An unknown key name *(static)* `[MVP core]`
+### TV 7.43 — An unknown key name *(static)*
 
 ```
 base main_keys { K2 => A; K99 => B; _ => C }
@@ -1257,7 +1257,7 @@ transparent for `K1`, `nav`'s may be skipped, and `toggle(game)` in
 `main_keys` can be selected; its write, evaluated at "in", is **out**.
 Follows from: Rule 7.11.
 
-### TV 7.45 — A layer key and another key at the same timestamp *(dynamic)* `[MVP stretch]`
+### TV 7.45 — A layer key and another key at the same timestamp *(dynamic)*
 
 | t (ms) | input              | expected output |
 |-------:|--------------------|-----------------|
@@ -1272,7 +1272,7 @@ Presses at one timestamp are taken in the order the keys are declared
 (Rule 3.14): `K0` before `K2`, so `nav` is active when `K2` is looked
 up; `K2` before `K5`, so it is not. Follows from: Rules 7.9, 3.14.
 
-### TV 7.46 — A key pressed exactly at a layer-tap's term *(dynamic)* `[MVP stretch]`
+### TV 7.46 — A key pressed exactly at a layer-tap's term *(dynamic)*
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1286,7 +1286,7 @@ deferring wait defers it; then the timer makes `K8` become
 `momentary(nav)`, and the press is looked up with `nav` active. Follows
 from: Rules 7.9, 4.4, 4.7, 4.10.
 
-### TV 7.47 — Two keymap declarations *(static)* `[MVP core]`
+### TV 7.47 — Two keymap declarations *(static)*
 
 ```
 keymap { … }                            // complete
@@ -1296,7 +1296,7 @@ keymap(src) = main_keys(src)
 Expected: **error** — a program has exactly one keymap declaration.
 Follows from: Rule 7.1.
 
-### TV 7.48 — A value where an option is expected *(static)* `[MVP core]`
+### TV 7.48 — A value where an option is expected *(static)*
 
 ```
 fn home_key() -> Option<HostKey> = Home
@@ -1304,14 +1304,6 @@ fn home_key() -> Option<HostKey> = Home
 
 Expected: **accepted** — `Home` coerces to `some(Home)`. Follows from:
 Rule 7.4.
-
-## MVP
-
-Core: keymap declarations, keys as patterns, grids, the coercion to
-options and base blocks (Rules 7.1–7.5): a fixed keymap is written with
-them. Stretch: layer blocks, layer chains, scoped adds, the account of
-layer changes and the checks on chains (Rules 7.6–7.10). Not in the
-MVP: the stuck-element warning (Rule 7.11), like Rule 6.22.
 
 ## Decisions and Claude's calls
 
@@ -1414,8 +1406,6 @@ MVP: the stuck-element warning (Rule 7.11), like Rule 6.22.
   implementation may compile it in any way with the same results, and
   findings are reported at the blocks and chains as written, not at the
   translation.
-- MVP tags: everything needed for a fixed keymap is core, including
-  grids and the coercion to options; layers are stretch.
 - Revisions to earlier chapters: Rule 5.7 refers to scoped adds; Rule
   6.7 gains the row of Rule 7.4; Rule 6.15 refers to Rules 7.2 and 7.3;
   Rule 6.20 gains the new checks; Rule 6.22 refers to Rule 7.11. Ch. 2's

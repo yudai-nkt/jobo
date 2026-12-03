@@ -37,6 +37,10 @@ The design in a few sentences:
   tractable and a verdict: error, warning, or resolved by rule. Warnings
   have names, can be silenced where they are intended, and can be
   promoted to errors.
+- **Memory is known at compile time.** Since values and behaviors are
+  bounded, a program that does not fit its board is rejected, and an
+  accepted one never runs out of memory. An implementation that leaves
+  out part of the language rejects programs that use that part.
 
 The chapter also revises output mappings (ch. 4) to a simpler form: a
 mapping turns one claim into at most one claim, and reads the modifiers
@@ -86,7 +90,7 @@ are used as defined there.
 
 ## Rules
 
-### Rule 6.1: Types `[MVP core]`
+### Rule 6.1: Types
 
 Every type is one of:
 
@@ -116,7 +120,7 @@ works on a fixed set of cases. Generics can be added later: a program
 that uses none is unaffected (Rule 6.6). Spellings, including `bool`
 in lower case as in earlier chapters, are ch. 10's.
 
-### Rule 6.2: Enumerations and records `[MVP core]`
+### Rule 6.2: Enumerations and records
 
 A program may declare:
 
@@ -141,7 +145,7 @@ time and finitely many possible values, which is what Rule 4.17 asks of
 a behavior's local data and Rule 2.6 of shared state (TV 6.33). A
 variant carrying a value is matched like `some(x)` (Rule 6.15).
 
-### Rule 6.3: Built-in key types and the output item catalog `[MVP core]`
+### Rule 6.3: Built-in key types and the output item catalog
 
 - `HostKey` has one value for each usage the HID Usage Tables 1.7
   define on the Keyboard/Keypad page (0x07), except the error usages
@@ -198,7 +202,7 @@ modifier is a type error, since `+` takes a modifier and a key intent
 (Rule 2.12; TV 6.41). Consumer controls can be added in a later revision
 without changing existing programs.
 
-### Rule 6.4: Types generated from the hardware `[MVP core]`
+### Rule 6.4: Types generated from the hardware
 
 The hardware declaration (ch. 3) defines three enumerations:
 
@@ -229,7 +233,7 @@ written with `half` (TV 6.39). Ch. 3's place for key
 attributes is replaced by this rule; such a function can be written as
 a grid in the shape of a layout (Rule 7.3).
 
-### Rule 6.5: Value semantics `[MVP core]`
+### Rule 6.5: Value semantics
 
 Assigning a value to a variable, passing it as an argument, returning
 it, storing it in a field or in shared state, and reading it from any of
@@ -263,7 +267,7 @@ D. Leijen, "Perceus: Garbage free reference counting with reuse,"
 an observable effect; this one has no such values, so memory is bounded
 at compile time (Principle 1.11).
 
-### Rule 6.6: Well-typed programs and annotations `[MVP core]`
+### Rule 6.6: Well-typed programs and annotations
 
 A program is well typed when every expression has exactly one type that
 satisfies the typing rules of this chapter and of chapters 2–5.
@@ -300,7 +304,7 @@ required ones stays well typed if generics are added later and
 inference generalizes undetermined types instead of rejecting them
 (TVs 6.3, 6.4, 6.6).
 
-### Rule 6.7: Coercions `[MVP core]`
+### Rule 6.7: Coercions
 
 At a coercion site, an expression whose type differs from the type the
 site requires is converted if the table below, applied one or more
@@ -347,7 +351,7 @@ coercions that is its only type. The conversions are not subtyping, so
 type inference is unaffected (TV 6.9). If a later revision adds traits,
 the table can be read as built-in conversion implementations.
 
-### Rule 6.8: Integers `[MVP core]`
+### Rule 6.8: Integers
 
 `Int` is the set of integers from −2³¹ to 2³¹ − 1, named `Int.MIN` and
 `Int.MAX`.
@@ -382,7 +386,7 @@ from the limits, so this rarely matters. Wrapping operators can be
 added later as new operators. How many bits an implementation uses to
 store an `Int` variable is the implementation's, within this range.
 
-### Rule 6.9: Durations `[MVP core]`
+### Rule 6.9: Durations
 
 This rule fixes what Rule 2.3 left open. The largest duration,
 `Duration.MAX`, is 2⁶³ − 1 µs (about 292,000 years). The operations of
@@ -403,7 +407,7 @@ in microseconds never wraps (TV 6.14). A computed timeout that would be
 negative expires at once (TV 6.15). Dividing a duration is not in this
 revision.
 
-### Rule 6.10: Compile-time evaluation and compile-time parameters `[MVP core]`
+### Rule 6.10: Compile-time evaluation and compile-time parameters
 
 An expression is **compile-time evaluable** if it is built only from:
 literals; built-in constants; constants (`const n = …`, whose right-hand
@@ -454,7 +458,7 @@ and the saturated value (TV 6.16); a project can promote it to an error
 now (Rule 6.25). Arithmetic inside a function body, evaluated with run-time
 arguments, saturates silently (TV 6.10).
 
-### Rule 6.11: Sets and options `[MVP core]`
+### Rule 6.11: Sets and options
 
 - `Option<T>` has the values `none` and `some(x)` for each value *x* of
   *T*.
@@ -478,7 +482,7 @@ errors: no overflow, no division by zero, no index out of range, no
 container that is full (TV 6.17). Lists with a capacity in their type
 can be added later without changing existing programs.
 
-### Rule 6.12: Equality `[MVP core]`
+### Rule 6.12: Equality
 
 `==` and `!=` compare two values of the same type, by structure: two
 records are equal if all their fields are, two variants if they are the
@@ -496,7 +500,7 @@ different types (TV 6.52). Whether two behaviors "are the same" is never
 a question a program can ask, so behaviors stay opaque (Rule 4.11;
 TV 6.42).
 
-### Rule 6.13: Functions and function values `[MVP stretch]`
+### Rule 6.13: Functions and function values
 
 A function is declared with a name, parameters and a body. A function
 name, or an anonymous function, used as a value has a function type
@@ -542,7 +546,7 @@ of the same name, and allowing closures later would change what
 accepted programs mean (TV 6.54). Capturing compile-time values in
 anonymous functions can be allowed later.
 
-### Rule 6.14: Effect lists: written or inferred `[MVP core]`
+### Rule 6.14: Effect lists: written or inferred
 
 An exported function or behavior has the effect list written in its
 declaration; writing none declares it pure. A function or behavior that
@@ -561,7 +565,7 @@ exactly what the body does, so it never draws an unused-effect warning
 (TV 6.19). Inference needs no search: with no recursion, it is a union
 over the body.
 
-### Rule 6.15: Pattern matching `[MVP core]`
+### Rule 6.15: Pattern matching
 
 `match e { p₁ => b₁ … pₙ => bₙ }` evaluates the first branch whose
 pattern matches the value of *e* and whose guard, if any, is true.
@@ -593,7 +597,7 @@ function over `PhysicalKey`, is caught at compile time (TVs 6.24,
 complete as written (TV 6.25). Guards do not count toward exhaustiveness,
 since the compiler does not decide whether a guard can be false.
 
-### Rule 6.16: Loops and calls `[MVP core]`
+### Rule 6.16: Loops and calls
 
 In every function and behavior:
 
@@ -623,7 +627,7 @@ stack depth is bounded at compile time (TVs 6.22, 6.23). This states for
 the core language what Rule 4.17 says for behaviors and Rule 5.5 for
 functions.
 
-### Rule 6.17: Names and scopes `[MVP core]`
+### Rule 6.17: Names and scopes
 
 Names are lexically scoped: a name refers to the nearest enclosing
 declaration of it. Within one function or behavior, a parameter or local
@@ -648,7 +652,7 @@ something other than what its nearest declaration says (TVs 6.26, 6.27).
 Shadowing can be allowed later without changing existing programs. A
 key declared twice in one keymap is rejected (TV 6.28).
 
-### Rule 6.18: What shared state and local data can hold `[MVP core]`
+### Rule 6.18: What shared state and local data can hold
 
 A **compile-time type** is `Behavior`, a function type, or a type that
 contains one. Shared state variables must not have a compile-time type.
@@ -664,7 +668,7 @@ computation of a behavior value's effects covers every case (TV 6.21).
 Every type is finite (Rule 6.2), so Rule 4.17's condition on local data
 holds for every behavior.
 
-### Rule 6.19: Types of the keymap, bindings and mappings `[MVP core]`
+### Rule 6.19: Types of the keymap, bindings and mappings
 
 - The keymap gives a `Behavior` for each input source (Rule 2.8): every
   entry is a coercion site of type `Behavior`, except that an entry of a
@@ -702,7 +706,7 @@ TV 6.38). Replacing one claim by several, and rewriting that depends on
 the order of claims, are not expressible in a mapping; behaviors and
 shared state cover them.
 
-### Rule 6.20: The analysis catalog `[MVP core]`
+### Rule 6.20: The analysis catalog
 
 Every check the compiler makes is in the table below, with its verdict.
 Each analysis works within the scope stated, so its cost grows at most
@@ -736,6 +740,8 @@ scopes is not promised.
 | a resident behavior that defers | error | one behavior | 4.6 |
 | `self` in a behavior that a resident activation can run | error | the behaviors reachable from a resident by `become` | 6.19 |
 | a key intent that adds and suppresses one modifier, formed in a compile-time context | error | one evaluation | 2.12, 6.3 |
+| a feature the implementation leaves out | error | one use | 6.26 |
+| code or data that does not fit the board's memory | error | the program | 6.27 |
 | the other static checks stated in chapters 2–5: keymap coverage (2.8), hardware declarations (ch. 3), effect kinds and lists (5.1, 5.3), halves (5.10), test blocks (5.12), `tap` and `become` last (4.17) | error | as stated there | — |
 | a tap-hold key that is also part of a combo | resolved by rule | — | 4.2, 4.5 |
 | output mappings that rewrite the same claim | resolved by rule | — | 4.16 |
@@ -907,6 +913,46 @@ incompatible change for programs that do not opt in; a later revision
 that makes `constant_saturation` an error by default needs the
 versioning of ch. 9.
 
+### Rule 6.26: Features an implementation leaves out
+
+An implementation may leave out features of the language. A program
+that uses a feature the implementation leaves out is an **error** in
+that implementation. The error should name the feature; an
+implementation that cannot tell an unknown construct from a mistyped
+one may report it as a syntax error. An implementation states in its
+documentation which features it leaves out.
+
+*Reading:* an implementation that is still being built, or one made
+for small chips, may support only part of the language, but it never
+compiles a program it does not fully understand.
+
+*Consequences:* a program is never compiled with part of its meaning
+silently dropped (TV 6.55). A program that an implementation leaving
+out features accepts has the meaning this specification gives it, since
+leaving out features removes programs and changes the meaning of none:
+an implementation has no dialect of its own. What a first
+implementation leaves out is a matter of planning, not of this
+specification.
+
+### Rule 6.27: Memory bound
+
+The memory a program needs is determined at compile time: every value
+has a size bounded at compile time (Rule 6.2), every behavior is a
+finite-state machine (Rule 4.17), and every queue and capacity is
+bounded (Rules 3.22, 3.23, 4.13, 4.14). A program whose code or data
+does not fit the memory the descriptions of its board and MCU give
+(ch. 3) is an **error**.
+
+*Reading:* if the compiler accepts a program, the firmware fits the
+chip, and it can never run out of memory while it runs.
+
+*Consequences:* memory exhaustion is not a run-time event and needs no
+semantics (Principle 1.8; TV 6.56). The figures that decide the error
+come from the descriptions of boards and MCUs, which a language or its
+libraries provide (ch. 3); how much memory a given program needs is the
+implementation's. The build report may give the amounts used (Rule
+6.24).
+
 ## Examples
 
 All syntax is illustrative. `type` declares an enumeration or a record,
@@ -1027,6 +1073,8 @@ verdicts.
 - Branches of different types where no type is required (TV 6.43); an
   indicator binding that is not a `bool` (TV 6.45); a function with a
   compile-time parameter used as a value (TV 6.51).
+- A feature the implementation leaves out (TV 6.55); a program that
+  does not fit its board's memory (TV 6.56).
 - Warnings: an unreachable branch (TVs 6.25, 6.29), an ineffective
   mapping (TV 6.30), a stuck state (TV 6.31), saturation in a
   compile-time context (TVs 6.16, 6.50), overproduction (TV 6.34),
@@ -1043,7 +1091,7 @@ in ch. 5's Examples, and so are `momentary` and `toggle`. `Layer` is
 otherwise, a vector's program is in one module and nothing in it is
 exported.
 
-### TV 6.1 — Any output item as tap or hold *(static)* `[MVP core]`
+### TV 6.1 — Any output item as tap or hold *(static)*
 
 ```
 keymap {
@@ -1057,7 +1105,7 @@ Expected: **accepted** — every output item and key intent coerces to
 `Behavior`; no item is excluded because of its usage number or kind.
 Follows from: Rules 6.3, 6.7, 2.11.
 
-### TV 6.2 — Any layer anywhere *(static)* `[MVP stretch]`
+### TV 6.2 — Any layer anywhere *(static)*
 
 ```
 type Layer = l0 | l1 | l2 | … | l39      // forty variants
@@ -1068,7 +1116,7 @@ keymap { K0 => tap_or_hold(tap: A, hold: momentary(l39), term: 200ms) }
 Expected: **accepted** — an enumeration has no limit on its variants,
 and a variant is a value like any other. Follows from: Rules 6.2, 6.7.
 
-### TV 6.3 — A parameter the body never uses *(static)* `[MVP core]`
+### TV 6.3 — A parameter the body never uses *(static)*
 
 ```
 fn pick(a, b) = a
@@ -1078,7 +1126,7 @@ Expected: **error** — nothing determines the type of `b` (nor of `a`,
 whose type only needs to equal the result's); an annotation is needed.
 Follows from: Rule 6.6.
 
-### TV 6.4 — A field two records share *(static)* `[MVP core]`
+### TV 6.4 — A field two records share *(static)*
 
 ```
 type TapState = { count: Int, last: Option<KeyIntent> }
@@ -1090,7 +1138,7 @@ Expected: **error** — both `TapState` and `ComboState` satisfy the body,
 so the type of `s` is not determined. `fn bump(s: TapState) = s.count +
 1` is accepted. Follows from: Rule 6.6.
 
-### TV 6.5 — An exported function without a signature *(static)* `[MVP core]`
+### TV 6.5 — An exported function without a signature *(static)*
 
 ```
 pub fn shifted(k) = LShift + k
@@ -1101,7 +1149,7 @@ result types and its effect list. `pub fn shifted(k: HostKey) ->
 KeyIntent = LShift + k` is accepted (its effect list is empty, written
 by writing none). Follows from: Rules 6.6, 6.14.
 
-### TV 6.6 — Inference inside a module *(static)* `[MVP core]`
+### TV 6.6 — Inference inside a module *(static)*
 
 ```
 fn shifted(k: HostKey) -> KeyIntent = LShift + k
@@ -1112,7 +1160,7 @@ Expected: **accepted** — `x` is `HostKey` (the parameter of `shifted`),
 `y` and the result of `pair` are `KeyIntent`, and `pair` is pure.
 Follows from: Rules 6.6, 6.14.
 
-### TV 6.7 — A copy is not an alias *(test block)* `[MVP core]`
+### TV 6.7 — A copy is not an alias *(test block)*
 
 ```
 type Counter = { n: Int }
@@ -1128,7 +1176,7 @@ test "copies" { assert changed_copy() == 0 }
 Expected: the test passes — changing `s` does not change `r`. Follows
 from: Rule 6.5.
 
-### TV 6.8 — Coercions at sites *(static)* `[MVP core]`
+### TV 6.8 — Coercions at sites *(static)*
 
 ```
 fn tap_of(k: HostKey) -> Behavior = k
@@ -1143,7 +1191,7 @@ Expected: **accepted** — `k` is returned where `Behavior` is required;
 `x` (a `KeyIntent`) and `Mute` (a `ConsumerControl`) are arguments
 where `Behavior` is required. Follows from: Rule 6.7.
 
-### TV 6.9 — No coercion inside a type *(static)* `[MVP core]`
+### TV 6.9 — No coercion inside a type *(static)*
 
 ```
 fn first_or_esc(o: Option<Output>) -> Output = match o { some(x) => x; none => Escape }
@@ -1157,7 +1205,7 @@ of one type is never coerced to an option of another.
 written at the argument is itself a coercion site.) Follows from: Rules
 6.7, 6.1 (no subtyping).
 
-### TV 6.10 — Saturating arithmetic *(test block)* `[MVP core]`
+### TV 6.10 — Saturating arithmetic *(test block)*
 
 ```
 fn inc(x: Int) -> Int = x + 1
@@ -1175,7 +1223,7 @@ arguments. The second
 assertion shows left-to-right saturation: `Int.MAX + 1` saturates first.
 Follows from: Rules 6.8, 6.10.
 
-### TV 6.11 — Division by a constant *(test block)* `[MVP core]`
+### TV 6.11 — Division by a constant *(test block)*
 
 ```
 const MODES = 3
@@ -1191,7 +1239,7 @@ test "division" {
 Expected: the test passes — `%` takes the sign of its left operand,
 `/` truncates toward zero. Follows from: Rules 6.8, 6.10.
 
-### TV 6.12 — Division by a run-time value *(static)* `[MVP core]`
+### TV 6.12 — Division by a run-time value *(static)*
 
 ```
 state level: Int = 0
@@ -1201,7 +1249,7 @@ behavior cycle() { level := (level + 1) % level }
 Expected: **error** — the divisor `level` is not compile-time
 evaluable. Follows from: Rules 6.8, 6.10.
 
-### TV 6.13 — Compile-time parameters *(static)* `[MVP core]`
+### TV 6.13 — Compile-time parameters *(static)*
 
 ```
 fn wrap(i: Int, n: Int) -> Int = i % n
@@ -1216,7 +1264,7 @@ needs `n` as a divisor at compile time, so `n` must be marked; the call
 `wrap(5, Z)` divides by zero. `wrap_ok` is accepted, and so is `wrap(5,
 3)`. Follows from: Rules 6.8, 6.10.
 
-### TV 6.14 — Long durations do not wrap *(dynamic)* `[MVP core]`
+### TV 6.14 — Long durations do not wrap *(dynamic)*
 
 Setup: `behavior slow() { match await { release(self) => tap A; after(5000s) => tap B } }`;
 `K0 => slow()`.
@@ -1230,7 +1278,7 @@ Setup: `behavior slow() { match await { release(self) => tap A; after(5000s) => 
 Expected: the timeout expires after 5000 s (more than 2³² µs, about
 4295 s), with no wrap-around. Follows from: Rules 6.9, 4.3.
 
-### TV 6.15 — A negative duration is zero *(test block)* `[MVP core]`
+### TV 6.15 — A negative duration is zero *(test block)*
 
 ```
 fn shorten(d: Duration, by: Duration) -> Duration = d - by
@@ -1244,7 +1292,7 @@ test "clamping" {
 
 Expected: the test passes. Follows from: Rule 6.9.
 
-### TV 6.16 — Saturation in a constant *(static)* `[MVP core]`
+### TV 6.16 — Saturation in a constant *(static)*
 
 ```
 const BIG = 2_000_000_000 * 2
@@ -1254,7 +1302,7 @@ const SHORT = 100ms - 200ms
 Expected: **warning** `constant_saturation` (twice) — `BIG` is
 `Int.MAX` and `SHORT` is `0us`. Follows from: Rules 6.8, 6.9, 6.10.
 
-### TV 6.17 — Sets of enumerable types only *(static)* `[MVP core]`
+### TV 6.17 — Sets of enumerable types only *(static)*
 
 ```
 state held_layers: Set<Layer> = {}
@@ -1264,7 +1312,7 @@ state seen_counts: Set<Int> = {}
 Expected: **error** — `Int` is not an enumerable type. `Set<Layer>` is
 accepted. Follows from: Rule 6.11.
 
-### TV 6.18 — A function passed to a behavior *(static)* `[MVP stretch]`
+### TV 6.18 — A function passed to a behavior *(static)*
 
 ```
 state caps: bool = false
@@ -1284,7 +1332,7 @@ Expected: **accepted**. The effects of `K0`'s behavior are `claim,
 await` (from `B`); those of `K1`'s are `claim, reads, await`: `p` stands
 for the effects of each argument. Follows from: Rules 6.13, 5.2, 5.3.
 
-### TV 6.19 — An inferred effect list draws no warning *(static)* `[MVP core]`
+### TV 6.19 — An inferred effect list draws no warning *(static)*
 
 ```
 fn show(k: HostKey) = { tap k }
@@ -1293,7 +1341,7 @@ fn show(k: HostKey) = { tap k }
 Expected: **accepted**, with no warning — the inferred effect list is
 `claim`, exactly what the body does. Follows from: Rules 6.14, 5.6.
 
-### TV 6.20 — An exported function's effects are fixed *(static)* `[MVP core]`
+### TV 6.20 — An exported function's effects are fixed *(static)*
 
 ```
 state caps: bool = false
@@ -1303,7 +1351,7 @@ pub fn current(k: HostKey) -> KeyIntent = if caps then LShift + k else k
 Expected: **error** — the written effect list is empty, but the body
 reads `caps`. Follows from: Rules 6.14, 5.4.
 
-### TV 6.21 — Closures and function values in state *(static)* `[MVP stretch]`
+### TV 6.21 — Closures and function values in state *(static)*
 
 ```
 fn is_letter(k: HostKey) -> bool = …
@@ -1317,7 +1365,7 @@ refers to the parameter `k`; `check` is shared state of a function
 type. The anonymous function in the keymap refers to nothing around it
 and is accepted. Follows from: Rules 6.13, 6.18.
 
-### TV 6.22 — A loop without a bound *(static)* `[MVP core]`
+### TV 6.22 — A loop without a bound *(static)*
 
 ```
 fn count_to(n: Int) -> Int = {
@@ -1331,7 +1379,7 @@ Expected: **error** — the loop has no `await` and is neither over a set
 nor over a range with compile-time bounds. `for i in 0..8 { … }` is
 accepted. Follows from: Rule 6.16.
 
-### TV 6.23 — Recursion through two functions *(static)* `[MVP core]`
+### TV 6.23 — Recursion through two functions *(static)*
 
 ```
 fn even(n: Int) -> bool = if n == 0 then true else odd(n - 1)
@@ -1341,7 +1389,7 @@ fn odd(n: Int) -> bool = if n == 0 then false else even(n - 1)
 Expected: **error** — the call graph has a cycle. Follows from: Rule
 6.16.
 
-### TV 6.24 — A non-exhaustive match *(static)* `[MVP core]`
+### TV 6.24 — A non-exhaustive match *(static)*
 
 ```
 type Layer = base | nav | sym
@@ -1350,7 +1398,7 @@ fn color(l: Layer) -> Int = match l { base => 0; nav => 1 }
 
 Expected: **error** — `sym` matches no branch. Follows from: Rule 6.15.
 
-### TV 6.25 — Waits and unreachable branches *(static)* `[MVP core]`
+### TV 6.25 — Waits and unreachable branches *(static)*
 
 ```
 behavior hold_b() { match await { release(self) => tap A; after(200ms) => become B } }
@@ -1362,7 +1410,7 @@ covered by `_`. `hold_b`'s wait lists only two outcomes and is
 accepted: a `match await` need not cover every event. Follows from:
 Rule 6.15.
 
-### TV 6.26 — Shadowing *(static)* `[MVP core]`
+### TV 6.26 — Shadowing *(static)*
 
 ```
 fn f(x: Int) -> Int = { let y = x + 1; y }   // accepted
@@ -1374,7 +1422,7 @@ Expected: **error** (two findings) — in `g`, a local variable is
 declared with the name of a parameter in scope; in `h`, a parameter is
 assigned. Follows from: Rules 6.17, 6.5.
 
-### TV 6.27 — An ambiguous variant name *(static)* `[MVP core]`
+### TV 6.27 — An ambiguous variant name *(static)*
 
 ```
 type Layer = base | nav
@@ -1385,7 +1433,7 @@ state layer: Layer = base
 Expected: **error** — `base` is a variant of both `Layer` and `Mode`;
 `Layer.base` is accepted. Follows from: Rule 6.17.
 
-### TV 6.28 — A key declared twice *(static)* `[MVP core]`
+### TV 6.28 — A key declared twice *(static)*
 
 ```
 keymap {
@@ -1452,7 +1500,7 @@ keymap { K0 => lock_keyboard() }
 
 Expected: **accepted**, with no warning. Follows from: Rules 6.22, 6.25.
 
-### TV 6.33 — A recursive type *(static)* `[MVP core]`
+### TV 6.33 — A recursive type *(static)*
 
 ```
 type Node = { key: HostKey, next: Option<Node> }
@@ -1553,7 +1601,7 @@ fn hand(k: PhysicalKey) -> Hand = match k { L0 | L1 => left; R0 => right }
 Expected: **error** — `R1` matches no branch. Follows from: Rules 6.4,
 6.15.
 
-### TV 6.41 — A consumer control with a modifier *(static)* `[MVP core]`
+### TV 6.41 — A consumer control with a modifier *(static)*
 
 ```
 keymap { K0 => LShift + VolumeUp }
@@ -1563,7 +1611,7 @@ Expected: **error** — `+` takes a key intent on its right, and
 `ConsumerControl` does not coerce to `KeyIntent`. Follows from: Rules
 6.3, 6.7, 2.12.
 
-### TV 6.42 — Comparing behaviors *(static)* `[MVP core]`
+### TV 6.42 — Comparing behaviors *(static)*
 
 ```
 behavior pick(x b: Behavior) { if b == A then tap B else tap b }
@@ -1572,7 +1620,7 @@ behavior pick(x b: Behavior) { if b == A then tap B else tap b }
 Expected: **error** — `==` is not defined on `Behavior`. Follows from:
 Rule 6.12.
 
-### TV 6.43 — Branches at a coercion site *(static)* `[MVP core]`
+### TV 6.43 — Branches at a coercion site *(static)*
 
 ```
 fn pick(shifted: bool) -> KeyIntent = if shifted then LShift + A else A
@@ -1584,7 +1632,7 @@ branches must have one type, and `A` (`HostKey`) and `LShift`
 (`Modifier`) do not. `pick` is accepted: its result is a coercion site
 of type `KeyIntent`, so each branch is coerced. Follows from: Rule 6.7.
 
-### TV 6.44 — A key intent formed at run time *(test block)* `[MVP core]`
+### TV 6.44 — A key intent formed at run time *(test block)*
 
 ```
 fn plus_shift(x: KeyIntent) -> KeyIntent = LShift + x
@@ -1599,7 +1647,7 @@ it from *suppress*. `const bad = LShift + intent(Delete, suppress:
 {LShift})` is an **error**, since it is formed in a compile-time
 context. Follows from: Rules 6.3, 6.10, 2.12.
 
-### TV 6.45 — An indicator binding of the wrong type *(static)* `[MVP core]`
+### TV 6.45 — An indicator binding of the wrong type *(static)*
 
 ```
 state level: Int = 0
@@ -1621,7 +1669,7 @@ Expected: **error** — the unused `reads` is a warning promoted by the
 settings. Without the setting, it is a **warning**. Follows from: Rules
 6.25, 5.6.
 
-### TV 6.47 — Deferring without a timeout *(static)* `[MVP stretch]`
+### TV 6.47 — Deferring without a timeout *(static)*
 
 ```
 behavior wait_other() {
@@ -1636,7 +1684,7 @@ behavior wait_other() {
 Expected: **warning** `defer_without_timeout` — the deferring wait has no
 `after` outcome. Follows from: Rules 6.20, 4.8.
 
-### TV 6.48 — Structural equality *(test block)* `[MVP core]`
+### TV 6.48 — Structural equality *(test block)*
 
 ```
 type Tap = { count: Int, last: Option<HostKey> }
@@ -1649,7 +1697,7 @@ test "equality" {
 
 Expected: the test passes. Follows from: Rule 6.12.
 
-### TV 6.49 — A zero timeout *(dynamic)* `[MVP core]`
+### TV 6.49 — A zero timeout *(dynamic)*
 
 Setup: `behavior zero() { match await { release(self) => tap A; after(0us) => tap B } }`;
 `K0 => zero()`.
@@ -1673,7 +1721,7 @@ compile-time evaluable without depending on a parameter, so it is a
 compile-time context; it saturates to `Duration.MAX`. Follows from:
 Rules 6.9, 6.10.
 
-### TV 6.51 — A function with a compile-time parameter as a value *(static)* `[MVP stretch]`
+### TV 6.51 — A function with a compile-time parameter as a value *(static)*
 
 ```
 fn wrap(i: Int, const n: Int) -> Int = i % n
@@ -1683,7 +1731,7 @@ const f = wrap
 Expected: **error** — a function with a compile-time parameter cannot be
 used as a value. Follows from: Rule 6.13.
 
-### TV 6.52 — Equality does not coerce *(static)* `[MVP core]`
+### TV 6.52 — Equality does not coerce *(static)*
 
 ```
 mapping wrong(c, mods) = if c == Backspace then some(Delete) else some(c)
@@ -1695,7 +1743,7 @@ Expected: **error** for `wrong` — `c` is an `Output` and `Backspace` a
 accepted: the argument of `kb` is a coercion site of type `KeyIntent`.
 Follows from: Rules 6.7, 6.12.
 
-### TV 6.53 — A physical key in a wait *(static)* `[MVP core]`
+### TV 6.53 — A physical key in a wait *(static)*
 
 ```
 behavior after_k1() {
@@ -1709,7 +1757,7 @@ Expected: **error** for `is_k1` — `K1` is a `PhysicalKey`, not an
 outcome names its input source by a physical key directly. Follows
 from: Rules 6.4, 6.12, 6.19.
 
-### TV 6.54 — A closure is not resolved to an outer name *(static)* `[MVP stretch]`
+### TV 6.54 — A closure is not resolved to an outer name *(static)*
 
 ```
 const k = Escape
@@ -1721,18 +1769,28 @@ parameter of `equals`, its nearest enclosing declaration, so the
 anonymous function is a closure. It is not accepted with `k` read as
 the constant `Escape`. Follows from: Rules 6.13, 6.17.
 
-## MVP
+### TV 6.55 — A feature the implementation leaves out *(static)*
 
-Core: types, user-defined types, the key and hardware types, value
-semantics, typing and annotations, coercions, integers, durations,
-compile-time evaluation, sets and options, equality, effect lists,
-pattern matching, loops and calls, names, what state can hold, the types
-of the keymap, bindings and mappings, and the catalog's errors (Rules
-6.1–6.12, 6.14–6.20). Stretch: function values (Rule 6.13), which come
-with library policies that take decision functions. Not in the MVP:
-unreachable-code, mapping, stuck-state and overproduction warnings
-(Rules 6.21–6.23), the build report (Rule 6.24, like Rule 3.23) and
-warning control (Rule 6.25).
+Setup: an implementation whose documentation states that it leaves out
+resident behaviors.
+
+```
+resident typing = track_typing(idle: 150ms)
+```
+
+Expected: **error** in that implementation — the program uses a
+feature the implementation leaves out; the message should name resident
+behaviors. In an implementation that has them, the declaration is
+accepted. Follows from: Rules 6.26, 2.10.
+
+### TV 6.56 — A program that does not fit its board *(static)*
+
+Setup: a board whose description gives the firmware 264 KiB of RAM; a
+deferral capacity of 1 000 000 (Rule 4.13).
+
+Expected: **error** — memory for the deferred events is reserved at
+compile time, and a million deferred events, each needing at least one
+byte, do not fit in 264 KiB. Follows from: Rules 6.27, 4.13.
 
 ## Decisions and Claude's calls
 
@@ -1885,6 +1943,17 @@ warning control (Rule 6.25).
   covers behaviors the keymap can start; Rule 6.3 has no short
   aliases. No expected output or verdict of a test vector of this
   chapter changes.
+- *Revised when the MVP left the specification:* the owner decided that
+  the MVP is a plan for where implementation starts, not part of the
+  language, so the MVP tags and sections are gone from every chapter
+  and the plan lives outside the specification
+  (`docs/implementation/mvp-scope.md`). Two language rules that
+  discussion found are kept here: Rule 6.26 (the owner chose that an
+  implementation leaving out a feature must reject programs that use
+  it, naming the feature only as a recommendation) and Rule 6.27 (the
+  owner chose that a program which does not fit its board's memory is
+  an error, with no minimum figures in the specification). Rule 6.20
+  gains their rows.
 
 ## Open questions left
 

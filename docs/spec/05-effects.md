@@ -76,7 +76,7 @@ defined there.
 
 ## Rules
 
-### Rule 5.1: Effect kinds `[MVP core]`
+### Rule 5.1: Effect kinds
 
 Every effect is of exactly one of these kinds:
 
@@ -103,7 +103,7 @@ revision does not change the meaning of any existing program; if
 `system` is ever split into finer kinds, `system` stays as the name of
 all of them (TV 5.1).
 
-### Rule 5.2: Effects of code `[MVP core]`
+### Rule 5.2: Effects of code
 
 The performed effects of a piece of code are the union, over every path
 through it, of the following:
@@ -153,7 +153,7 @@ from `momentary(nav)` (TV 5.4). A keymap that returns this value
 performs nothing (TV 5.13). A helper such as `hrm(A, LCtrl)` that builds
 a tap-hold has the effects of the tap-hold it builds (TV 5.14).
 
-### Rule 5.3: Effect lists `[MVP core]`
+### Rule 5.3: Effect lists
 
 Every function and every behavior has an effect list: a set of effect
 kinds and, for a behavior, names of its behavior parameters. A name *p*
@@ -190,7 +190,7 @@ variables) is not needed for these; it can be added later without
 changing the meaning of programs written now, since a named parameter
 is a special case of it (TV 5.18).
 
-### Rule 5.4: Checking effects `[MVP core]`
+### Rule 5.4: Checking effects
 
 The performed effects of a function's or behavior's code (Rule 5.2),
 with its behavior parameters written by name, must all be in its effect
@@ -212,7 +212,7 @@ J. M. Lucassen and D. K. Gifford, "Polymorphic effect systems," *POPL*
 more are allowed (effect subtyping) does not arise: function values are
 known at compile time, and their parameters are named (Rule 6.13).
 
-### Rule 5.5: Where effects may occur `[MVP core]`
+### Rule 5.5: Where effects may occur
 
 - `await`, `become`, tapping a behavior, and the `system` effects may
   occur only in the body of a behavior. A function's effect list never
@@ -257,7 +257,7 @@ compiling, with a warning that its `reads` can be dropped (TVs 5.11,
 function can be called. How a warning is silenced is decided in ch. 6
 (Rule 6.25).
 
-### Rule 5.7: Scoped writes `[MVP stretch]`
+### Rule 5.7: Scoped writes
 
 A **scoped write** `scoped x := v` gives the shared state variable *x*
 the value *v* for as long as the behavior that executed it lives in its
@@ -310,7 +310,7 @@ holds while its owner lives, the newest one wins, and it ends by itself.
 - Layers in ch. 7 are a set, held by scoped adds (Rule 7.8) and ordered
   by their position in a layer chain (Rule 7.7), not by recency.
 
-### Rule 5.8: Time is observed only by waiting `[MVP core]`
+### Rule 5.8: Time is observed only by waiting
 
 No expression yields a timestamp, the current time or an elapsed
 duration (see also Rule 2.2). The only way a program observes time is a
@@ -337,7 +337,7 @@ G. Gonthier, "The Esterel synchronous programming language,"
 "Safe system-level concurrency on resource-constrained nodes," *SenSys*
 2013).
 
-### Rule 5.9: Entering the bootloader and resetting `[MVP core]`
+### Rule 5.9: Entering the bootloader and resetting
 
 `bootloader(…)` and `reset()` are effects of kind `system`. Each must be
 the last thing on its path in a behavior's code, like `become` (Rule
@@ -607,7 +607,7 @@ others are as just said.
 Test-block vectors (TVs 5.36–5.39) give a test block and whether the
 test passes; they are a third kind besides static and dynamic.
 
-### TV 5.1 — An effect kind that does not exist *(static)* `[MVP core]`
+### TV 5.1 — An effect kind that does not exist *(static)*
 
 ```
 fn log(x: HostKey) ! prints { … }
@@ -616,7 +616,7 @@ fn log(x: HostKey) ! prints { … }
 Expected: **error** — `prints` is not an effect kind, and a function has
 no behavior parameters. Follows from: Rules 5.1, 5.3.
 
-### TV 5.2 — A pure function calls one that reads state *(static)* `[MVP core]`
+### TV 5.2 — A pure function calls one that reads state *(static)*
 
 ```
 state caps: bool = false
@@ -627,7 +627,7 @@ fn pick(x: HostKey) -> KeyIntent = if shifted() then LShift + x else x
 Expected: **error** — `pick` is pure, but calls `shifted`, whose effect
 list contains `reads`. Follows from: Rules 5.2, 5.4.
 
-### TV 5.3 — A behavior writes state without saying so *(static)* `[MVP stretch]`
+### TV 5.3 — A behavior writes state without saying so *(static)*
 
 ```
 behavior latch() ! await { layer := nav; match await { release(self) => () } }
@@ -636,7 +636,7 @@ behavior latch() ! await { layer := nav; match await { release(self) => () } }
 Expected: **error** — the body performs `writes`, which is not in the
 effect list. Follows from: Rules 5.2, 5.4.
 
-### TV 5.4 — Effects of a behavior value with behavior arguments *(static)* `[MVP core]`
+### TV 5.4 — Effects of a behavior value with behavior arguments *(static)*
 
 ```
 tap_or_hold(tap: A, hold: LCtrl, term: 200ms)
@@ -650,7 +650,7 @@ list is `await, t, h`; `A`, `LCtrl`, `Space` and `B` have
 `await, claim`; `momentary(…)` has `await, writes`. Follows from:
 Rules 5.2, 5.3, 2.7.
 
-### TV 5.5 — Becoming a parameter not named in the list *(static)* `[MVP stretch]`
+### TV 5.5 — Becoming a parameter not named in the list *(static)*
 
 ```
 behavior either(first f: Behavior, second g: Behavior) ! await, f {
@@ -664,7 +664,7 @@ behavior either(first f: Behavior, second g: Behavior) ! await, f {
 Expected: **error** — `become g` performs `g`'s effects, and `g` is not
 in the effect list. Follows from: Rules 5.2, 5.4.
 
-### TV 5.6 — A keymap calls a function that reads state *(static)* `[MVP core]`
+### TV 5.6 — A keymap calls a function that reads state *(static)*
 
 ```
 state caps: bool = false
@@ -686,7 +686,7 @@ mapping fix(c, mods) = some(bump(c))
 Expected: **error** — an output mapping performs no effects. Follows
 from: Rules 5.5, 4.16.
 
-### TV 5.8 — An indicator binding calls a function that reads state *(static)* `[MVP core]`
+### TV 5.8 — An indicator binding calls a function that reads state *(static)*
 
 ```
 state lower: bool = false
@@ -698,7 +698,7 @@ Expected: **error** — a binding performs no effects; it may use `lower`
 directly, as an argument given by the language (Rule 3.25). Follows
 from: Rule 5.5.
 
-### TV 5.9 — A function that waits *(static)* `[MVP core]`
+### TV 5.9 — A function that waits *(static)*
 
 ```
 fn wait_k0() ! await { match await { press(K0) => () } }
@@ -707,7 +707,7 @@ fn wait_k0() ! await { match await { press(K0) => () } }
 Expected: **error** — `await` may occur only in a behavior. Follows
 from: Rule 5.5.
 
-### TV 5.10 — A function that enters the bootloader *(static)* `[MVP core]`
+### TV 5.10 — A function that enters the bootloader *(static)*
 
 ```
 fn boot() ! system { bootloader() }
@@ -737,7 +737,7 @@ behavior just_tap(tap t: Behavior, hold h: Behavior) ! await, t, h {
 
 Expected: **warning** — `h` is never performed. Follows from: Rule 5.6.
 
-### TV 5.13 — Building a behavior value performs nothing *(static)* `[MVP core]`
+### TV 5.13 — Building a behavior value performs nothing *(static)*
 
 ```
 keymap { K0 => tap_or_hold(tap: Space, hold: momentary(nav), term: 200ms) }
@@ -747,7 +747,7 @@ Expected: **accepted** — the keymap returns a behavior value whose
 effects include `writes`, but returning it performs nothing. Follows
 from: Rules 5.2, 5.5.
 
-### TV 5.14 — A function that returns a behavior *(static)* `[MVP core]`
+### TV 5.14 — A function that returns a behavior *(static)*
 
 ```
 behavior combo_or_hrm() ! await, claim {
@@ -763,7 +763,7 @@ Expected: **accepted** — `hrm(A, LCtrl)` returns
 `tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, whose effects are
 `await, claim`; `hrm` itself is pure. Follows from: Rules 5.2, 5.4.
 
-### TV 5.15 — Code after `bootloader()` *(static)* `[MVP core]`
+### TV 5.15 — Code after `bootloader()` *(static)*
 
 ```
 behavior boot_then_tap() ! claim, system { bootloader(); tap A }
@@ -813,7 +813,7 @@ keymap { K0 => dance3(steps: Steps { first: A, second: momentary(nav), third: bo
 Expected: **accepted**; `dance3(…)` has the effects
 `await, claim, writes, system`. Follows from: Rules 5.2, 5.3, 5.9.
 
-### TV 5.20 — A helper function that claims *(static)* `[MVP core]`
+### TV 5.20 — A helper function that claims *(static)*
 
 ```
 behavior abc() ! await, claim {
@@ -825,7 +825,7 @@ Expected: **accepted** — `type_word` has `claim`, which `abc`'s list
 contains; the claims belong to `abc`'s activation. Follows from:
 Rules 5.4, 5.5.
 
-### TV 5.21 — Reading the clock *(static)* `[MVP core]`
+### TV 5.21 — Reading the clock *(static)*
 
 ```
 behavior timed() ! await, claim {
@@ -837,7 +837,7 @@ Expected: **error** — no expression yields an elapsed duration; the
 behavior is written as a race against `after(200ms)` instead. Follows
 from: Rules 5.8, 2.2 (compare TV 2.28).
 
-### TV 5.22 — Two momentary layers overlap *(dynamic)* `[MVP stretch]`
+### TV 5.22 — Two momentary layers overlap *(dynamic)*
 
 Setup: `K0 => momentary(nav)`, `K1 => momentary(sym)`.
 
@@ -856,7 +856,7 @@ At 20, K0's scoped write ends, but K1's, the latest, is still live, so
 `layer` stays `sym`. At 50 no scoped write is live, and `layer` is its
 base value, `base`. Follows from: Rule 5.7.
 
-### TV 5.23 — Two keys hold the same layer *(dynamic)* `[MVP stretch]`
+### TV 5.23 — Two keys hold the same layer *(dynamic)*
 
 Setup: `K0 => momentary(nav)`, `K3 => momentary(nav)`.
 
@@ -874,7 +874,7 @@ Setup: `K0 => momentary(nav)`, `K3 => momentary(nav)`.
 Each key's scoped write is its own; releasing K0 ends only K0's.
 Follows from: Rule 5.7.
 
-### TV 5.24 — Tapping ends a scoped write *(dynamic)* `[MVP stretch]`
+### TV 5.24 — Tapping ends a scoped write *(dynamic)*
 
 Setup: `K0 => layer_tap(nav, tap: Space, term: 200ms)`.
 
@@ -891,7 +891,7 @@ At 50, `layer` is `nav`. At 100, `tap Space` replaces `layer_tap`'s
 behavior (Rule 4.11), which ends its scoped write before `Space` is
 tapped, so the layer is back to `base`. Follows from: Rules 5.7, 4.11.
 
-### TV 5.25 — A toggle under a momentary layer *(dynamic)* `[MVP stretch]`
+### TV 5.25 — A toggle under a momentary layer *(dynamic)*
 
 Setup: `K0 => momentary(nav)`, `K1 => toggle(sym)`.
 
@@ -911,7 +911,7 @@ sets the base value to `sym`; K0's scoped write is live, so `layer`
 still reads `nav`. At 50 it ends and `layer` reads its base value,
 `sym`. Follows from: Rule 5.7.
 
-### TV 5.26 — Locking the layer being held *(dynamic)* `[MVP stretch]`
+### TV 5.26 — Locking the layer being held *(dynamic)*
 
 Setup: `K0 => momentary(nav)`, `K1 => lock(nav)`.
 
@@ -929,7 +929,7 @@ sets the base value to `nav`, so the layer stays when K0 is released.
 (`toggle(nav)` would read `nav` and set the base value to `base`.)
 Follows from: Rule 5.7.
 
-### TV 5.27 — Scoped writes end before deferred events go on *(dynamic)* `[MVP stretch]`
+### TV 5.27 — Scoped writes end before deferred events go on *(dynamic)*
 
 Setup:
 
@@ -957,7 +957,7 @@ write ends, then `Space` receives its made-up press and release, and
 only then does the deferred press of K2 go on and reach the keymap,
 where `layer` is `base`. Follows from: Rules 5.7, 4.7, 4.10, 4.11.
 
-### TV 5.28 — A release and a press at the same timestamp *(dynamic)* `[MVP stretch]`
+### TV 5.28 — A release and a press at the same timestamp *(dynamic)*
 
 Setup: `K0 => momentary(nav)`.
 
@@ -970,7 +970,7 @@ Setup: `K0 => momentary(nav)`.
 At 100, the release comes first (Rule 3.14), so K0's scoped write ends
 before K2's press is looked up. Follows from: Rules 5.7, 3.14.
 
-### TV 5.29 — A behavior writes the same variable again *(dynamic)* `[MVP stretch]`
+### TV 5.29 — A behavior writes the same variable again *(dynamic)*
 
 Setup:
 
@@ -1030,7 +1030,7 @@ At 10 and at 20 the value of `os` changes, which counts as a write of a
 variable the mapping reads, so the reports are recomputed. Follows from:
 Rules 5.7, 4.16.
 
-### TV 5.31 — Three ranges by racing *(dynamic)* `[MVP stretch]`
+### TV 5.31 — Three ranges by racing *(dynamic)*
 
 Setup: `K0 => hold_levels(short: A, medium: B, long: C)`.
 
@@ -1052,7 +1052,7 @@ the second timeout (set at 3200, the first one's deadline) expires, and
 `C` claims `C` until its key's release. No clock value is read. Follows
 from: Rules 5.8, 4.4, 4.9, 4.10, 4.11.
 
-### TV 5.32 — A bootloader key ends the step *(dynamic)* `[MVP core]`
+### TV 5.32 — A bootloader key ends the step *(dynamic)*
 
 Setup:
 
@@ -1072,7 +1072,7 @@ The report changes of `tap A` were output before `bootloader()` and
 stay output; `bootloader` takes effect once they are delivered. The run
 then ends, and nothing is processed after it. Follows from: Rule 5.9.
 
-### TV 5.33 — A reset restores state *(dynamic)* `[MVP core]`
+### TV 5.33 — A reset restores state *(dynamic)*
 
 Setup: `K0 => toggle(nav)`, `K1 => reset()`.
 
@@ -1211,16 +1211,6 @@ test "caps" { assert not caps_on() }
 Expected: **error** — an assertion must be pure. Follows from:
 Rules 5.5, 5.12.
 
-## MVP
-
-Core: effect kinds, effects of code, effect lists, checking, where
-effects may occur, observing time only by waiting, and entering the
-bootloader or resetting (Rules 5.1–5.5, 5.8, 5.9). Stretch: scoped
-writes (Rule 5.7), which come with layers and shared state (Rule 2.6).
-Not in the MVP: unused-effect warnings (Rule 5.6), the bootloader of one
-half and at power-on (Rules 5.10, 5.11), and test blocks (Rule 5.12),
-whose runner is built after the MVP.
-
 ## Decisions and Claude's calls
 
 *Decided with the owner:*
@@ -1250,8 +1240,7 @@ whose runner is built after the MVP.
   half explicitly. Clearing stored settings and powering off are not in
   this revision; they fit later as `system` effects (and, for settings,
   state that persists across runs).
-- **Test blocks in the language**, in the shape of test vectors, not in
-  the MVP.
+- **Test blocks in the language**, in the shape of test vectors.
 - **An unused effect is a warning.** Performing an effect not in the
   list is the error that corresponds to a wrong return type; listing an
   effect the code does not perform only makes the type wider than
