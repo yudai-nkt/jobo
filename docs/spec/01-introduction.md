@@ -306,10 +306,6 @@ None. This chapter does not define programs.
 
 None. Principles are checked through the test vectors of later chapters.
 
-## MVP
-
-All principles apply to the MVP as well as to the full language.
-
 ## Decisions and Claude's calls
 
 - Principles 1.1, 1.2, 1.5, 1.9 and 1.12 come from the design principles
@@ -393,7 +389,7 @@ All principles apply to the MVP as well as to the full language.
     types.
   - "Core" is defined in Concepts. The RP2040 and nRF52840 in the
     Overview are microcontroller families from the design doc's goals,
-    not MVP boards, so the no-product-names rule does not apply.
+    not keyboards, so the no-product-names rule does not apply.
 - Memory safety and thread safety (design doc §2 goals) get no principle
   of their own (owner agreed). That every accepted program has a defined
   meaning is stated in Principle 1.8; threads are not visible to Jobo
@@ -438,4 +434,4 @@ All principles apply to the MVP as well as to the full language.
 
 ## Notation guide (completed last)
 
-To be written once every notation used in chapters 2–11 is known.
+To be written once every notation used in chapters 2–10 is known.

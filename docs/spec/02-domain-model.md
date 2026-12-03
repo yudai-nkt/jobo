@@ -197,7 +197,7 @@ behaviors (ch. 8).
 
 ## Rules
 
-### Rule 2.1: Kinds are distinct `[MVP core]`
+### Rule 2.1: Kinds are distinct
 
 Physical keys, encoders, input sources, output items and key intents are
 distinct kinds of value. No physical key is an output item or converts to
@@ -210,7 +210,7 @@ item or key intent may stand for a behavior (Rule 2.7).
 number where a host key is meant, is caught at compile time. No numeric
 encoding of keys is visible to programs, so no program depends on one.
 
-### Rule 2.2: Semantic time `[MVP core]`
+### Rule 2.2: Semantic time
 
 Timestamps in semantic time are non-negative integers counting
 microseconds from the start of the run. Semantic time never wraps
@@ -223,7 +223,7 @@ How an implementation represents time (e.g. 32-bit or 64-bit counters) is
 its own choice (Principle 1.8), but it must give the meaning defined here
 for every duration up to the maximum duration (Rule 6.9).
 
-### Rule 2.3: Durations `[MVP core]`
+### Rule 2.3: Durations
 
 A duration is written as a non-negative integer with one of the units
 `us`, `ms` and `s`, and denotes that many microseconds exactly
@@ -239,7 +239,7 @@ fixed in ch. 6 (Rule 6.9).
 cannot silently mean milliseconds, scan ticks or anything else, and unit
 mistakes in arithmetic are caught at compile time.
 
-### Rule 2.4: Input events and their processing `[MVP core]`
+### Rule 2.4: Input events and their processing
 
 The input events are:
 
@@ -275,7 +275,7 @@ as long as the observable behavior is the one defined here; Principle
 1.11 bounds the work per event, so processing one event at a time does
 not delay the next unboundedly.
 
-### Rule 2.5: Host events are inputs `[MVP core]`
+### Rule 2.5: Host events are inputs
 
 Host events are input events like any other: they are delivered to
 behaviors that wait for them, typically resident behaviors (Rule 2.10;
@@ -287,7 +287,7 @@ is reported is not part of a program's meaning.
 a key does unless a behavior is written to react to it. Repeating a host
 key from the keyboard itself is an ordinary behavior that taps on a timer.
 
-### Rule 2.6: Shared state `[MVP stretch]`
+### Rule 2.6: Shared state
 
 A program may declare shared state variables. Each has a name, a type
 with finitely many values and an initial value, and holds its initial
@@ -298,7 +298,7 @@ value at the start of a run. Reading and writing shared state are effects
 every combination of state values (Rule 2.8), and the memory shared
 state needs is known at compile time (Principle 1.11).
 
-### Rule 2.7: What a key does is a behavior `[MVP core]`
+### Rule 2.7: What a key does is a behavior
 
 There is no separate notion of "action". Wherever a behavior is
 expected, an output item or key intent *x* may be written instead; it is
@@ -312,7 +312,7 @@ nesting other than those of ch. 4 and Principle 1.11. Written for an
 encoder direction, `VolumeUp` claims `VolumeUp` and ends that claim at
 each step, since a step is a press and a release (Rule 2.9; TV 2.10).
 
-### Rule 2.8: Keymap `[MVP core]`
+### Rule 2.8: Keymap
 
 A program has a keymap: a function from an input source and the values of
 the shared state to a behavior. It must give a behavior for every input
@@ -333,7 +333,7 @@ and output mappings, ch. 4);
 it gets its meaning from the same semantics as behaviors, through the
 activations it starts (Principle 1.5).
 
-### Rule 2.9: Activation at press time `[MVP core]`
+### Rule 2.9: Activation at press time
 
 When a press of an input source *s* is not taken by a running activation
 (ch. 4 decides when one takes it), the keymap is applied, once, to *s* and
@@ -375,7 +375,7 @@ quickly" state, or ending Caps Word when a space is typed — are written
 as resident behaviors. Their number is known at compile time
 (Principle 1.11).
 
-### Rule 2.11: Output items `[MVP core]`
+### Rule 2.11: Output items
 
 Every host key, modifier and consumer control that the specification
 lists (Rule 6.3) is a distinct output item. Left and right modifiers are
@@ -388,7 +388,7 @@ control, a host key with a large usage number — can be the tap or the
 hold of a tap-hold behavior, the result of a combo, or a step of an
 encoder.
 
-### Rule 2.12: Key intents `[MVP core]`
+### Rule 2.12: Key intents
 
 A key intent is a triple (*key*, *add*, *suppress*): *key* is a host key
 or nothing, and *add* and *suppress* are sets of modifiers that must be
@@ -428,7 +428,7 @@ overrides such as Shift + Backspace → Delete without Shift are ordinary
 values, not separate features. A key intent that contradicts itself is
 rejected at compile time.
 
-### Rule 2.13: Claims `[MVP core]`
+### Rule 2.13: Claims
 
 An activation may claim output items (host keys, modifiers, consumer
 controls) and key intents. Each claim belongs to exactly one activation.
@@ -447,7 +447,7 @@ is a single claim change.
 with each other, and a finished activation leaves nothing claimed, so no
 output stays stuck after the behavior that caused it is gone.
 
-### Rule 2.14: Reports are derived from claims `[MVP core]`
+### Rule 2.14: Reports are derived from claims
 
 After every claim change, the current reports are computed from the
 current claims, as rewritten by the program's output mappings if it
@@ -479,7 +479,7 @@ exactly as long as its claim; when it is tapped, that is a single claim change (
 and a behavior that needs the suppression to last longer claims the key
 intent for longer.
 
-### Rule 2.15: Report changes `[MVP core]`
+### Rule 2.15: Report changes
 
 Before the first output of a run, both reports count as empty. After each
 claim change, and after each recomputation of Rule 4.16, each current
@@ -505,7 +505,7 @@ a program with output mappings, a write of the shared state a mapping
 reads; ch. 4). Reports therefore cannot disagree with the claims, and a tap is defined by claims
 alone.
 
-### Rule 2.16: Claiming a host key or consumer control that is already reported `[MVP core]`
+### Rule 2.16: Claiming a host key or consumer control that is already reported
 
 If a claim change begins a claim of a host key or consumer control (or
 of a key intent with that host key) while it is already in the
@@ -530,7 +530,6 @@ The examples use illustrative syntax. `momentary` is explained in the
 test-vector vocabulary below.
 
 **Same physical key, different outputs, chosen by state.**
-`[MVP stretch]`
 
 ```
 state lower: bool = false
@@ -545,7 +544,7 @@ keymap(src) = match (src, lower) {
 }
 ```
 
-**Tri-layer and a game mode without special features.** `[MVP stretch]`
+**Tri-layer and a game mode without special features.**
 
 ```
 state lower:  bool = false
@@ -630,7 +629,7 @@ Vocabulary used in setups (illustrative; defined in later chapters):
   written by hand (ch. 4, Rule 2.10) that does exactly what is
   described.
 
-### TV 2.1 — One physical key, two outputs by state *(dynamic)* `[MVP stretch]`
+### TV 2.1 — One physical key, two outputs by state *(dynamic)*
 
 Setup (illustrative syntax): the first example above.
 
@@ -646,7 +645,7 @@ Setup (illustrative syntax): the first example above.
 Follows from: Rules 2.1, 2.6 (initial value `false`), 2.7, 2.8, 2.9,
 2.13, 2.14, 2.15.
 
-### TV 2.2 — Any key intent can be a tap *(dynamic)* `[MVP stretch]`
+### TV 2.2 — Any key intent can be a tap *(dynamic)*
 
 Setup (illustrative syntax):
 `K0 => tap_or_hold(tap: us.Plus, hold: LCtrl, term: 200ms)`.
@@ -659,7 +658,7 @@ Setup (illustrative syntax):
 Follows from: Rules 2.7, 2.9, 2.12, 2.13, 2.14, 2.15 (tap). (Tapping
 outputs `+` on a US host; no part of the tapped key intent is lost.)
 
-### TV 2.3 — Any state value can be used anywhere *(dynamic)* `[MVP stretch]`
+### TV 2.3 — Any state value can be used anywhere *(dynamic)*
 
 Setup (illustrative syntax): `state layer: L0 | L1 | … | L17 = L0`. K0 is
 a behavior that claims `RAlt` and sets `layer = L17` when activated, and
@@ -676,7 +675,7 @@ when its key is released sets `layer = L0` and finishes. K1 is `A` when
 Follows from: Rules 2.6, 2.7, 2.8, 2.9, 2.13, 2.14, 2.15. (`L17` stays
 `L17`.)
 
-### TV 2.4 — Two claims of one modifier *(dynamic)* `[MVP core]`
+### TV 2.4 — Two claims of one modifier *(dynamic)*
 
 Setup (illustrative syntax): `K0 => LShift`, `K1 => LShift`, `K2 => A`.
 
@@ -692,7 +691,7 @@ Setup (illustrative syntax): `K0 => LShift`, `K1 => LShift`, `K2 => A`.
 Follows from: Rules 2.7, 2.9, 2.13, 2.14, 2.15, 2.16 (modifiers are not
 reported again).
 
-### TV 2.5 — Claiming a host key that is already reported *(dynamic)* `[MVP core]`
+### TV 2.5 — Claiming a host key that is already reported *(dynamic)*
 
 Setup (illustrative syntax): `K0 => A`, `K1 => A`.
 
@@ -706,7 +705,7 @@ Setup (illustrative syntax): `K0 => A`, `K1 => A`.
 Follows from: Rules 2.7, 2.9, 2.12 (a host key alone is a key intent),
 2.13, 2.14, 2.15, 2.16.
 
-### TV 2.6 — Key intents add modifiers *(dynamic)* `[MVP core]`
+### TV 2.6 — Key intents add modifiers *(dynamic)*
 
 Setup (illustrative syntax): `K0 => LCtrl`, `K1 => LShift + Equal`.
 
@@ -719,7 +718,7 @@ Setup (illustrative syntax): `K0 => LCtrl`, `K1 => LShift + Equal`.
 
 Follows from: Rules 2.7, 2.9, 2.12, 2.13, 2.14, 2.15.
 
-### TV 2.7 — Key intents suppress modifiers *(dynamic)* `[MVP core]`
+### TV 2.7 — Key intents suppress modifiers *(dynamic)*
 
 Setup (illustrative syntax): `K0 => LShift`,
 `K1 => intent(Delete, suppress: {LShift, RShift})`.
@@ -734,7 +733,7 @@ Setup (illustrative syntax): `K0 => LShift`,
 Follows from: Rules 2.7, 2.9, 2.12, 2.13, 2.14, 2.15. (The host sees
 `Delete` without Shift.)
 
-### TV 2.8 — The newest claim decides a modifier *(dynamic)* `[MVP core]`
+### TV 2.8 — The newest claim decides a modifier *(dynamic)*
 
 Setup (illustrative syntax): `K0 => LShift + Equal`,
 `K1 => intent(Semicolon, suppress: {LShift, RShift})`.
@@ -753,7 +752,7 @@ one being typed. The already-reported `Equal` loses its Shift, but on a
 US host the host typed `+` when it was pressed at 0 ms and types nothing
 new for it.)
 
-### TV 2.9 — Release reaches the activation of the press *(dynamic)* `[MVP stretch]`
+### TV 2.9 — Release reaches the activation of the press *(dynamic)*
 
 Setup (illustrative syntax): the first example above (K1 is
 `momentary(lower)`).
@@ -769,7 +768,7 @@ Follows from: Rules 2.6, 2.7, 2.8, 2.9, 2.13, 2.14, 2.15. (`LeftBracket`
 is removed although `lower` is already false at 70 ms; nothing is left
 claimed.)
 
-### TV 2.10 — Encoder steps to a consumer control *(dynamic)* `[MVP core]`
+### TV 2.10 — Encoder steps to a consumer control *(dynamic)*
 
 Setup (illustrative syntax): `E0.cw => VolumeUp`, `E0.ccw => VolumeDown`.
 
@@ -782,7 +781,7 @@ Setup (illustrative syntax): `E0.cw => VolumeUp`, `E0.ccw => VolumeDown`.
 Follows from: Rules 2.4, 2.7, 2.8, 2.9 (a step is a press and a
 release), 2.11, 2.13, 2.14, 2.15.
 
-### TV 2.11 — Claiming a consumer control that is already reported *(dynamic)* `[MVP core]`
+### TV 2.11 — Claiming a consumer control that is already reported *(dynamic)*
 
 Setup (illustrative syntax): `K0 => VolumeUp`, `E0.cw => VolumeUp`.
 
@@ -796,7 +795,7 @@ Follows from: Rules 2.4, 2.7, 2.9, 2.13, 2.14, 2.15, 2.16. (At 50 ms the
 step's own claim ends straight away, but `K0` still claims `VolumeUp`,
 so that ending outputs nothing.)
 
-### TV 2.12 — Host events produce no output by themselves *(dynamic)* `[MVP core]`
+### TV 2.12 — Host events produce no output by themselves *(dynamic)*
 
 Setup (illustrative syntax): `K0 => A`; no behavior waits for host
 events.
@@ -810,7 +809,7 @@ events.
 Follows from: Rules 2.4, 2.5, 2.7, 2.9, 2.13, 2.14, 2.15. (Whether the
 host types `A` or `a` is up to the host.)
 
-### TV 2.13 — Tap at a single timestamp *(dynamic)* `[MVP core]`
+### TV 2.13 — Tap at a single timestamp *(dynamic)*
 
 Setup (illustrative syntax): K0 is a behavior that taps `A` when
 activated and then finishes.
@@ -823,7 +822,7 @@ activated and then finishes.
 Follows from: Rules 2.9 (the release reaches a finished activation),
 2.13, 2.14, 2.15 (tap).
 
-### TV 2.14 — No input *(dynamic)* `[MVP core]`
+### TV 2.14 — No input *(dynamic)*
 
 Setup (illustrative syntax): any program without resident behaviors.
 
@@ -834,7 +833,7 @@ Setup (illustrative syntax): any program without resident behaviors.
 Follows from: Rules 2.9, 2.10, 2.15. (No activation starts, so there are
 no claim changes and no output.)
 
-### TV 2.15 — Two claims begun at one timestamp *(dynamic)* `[MVP core]`
+### TV 2.15 — Two claims begun at one timestamp *(dynamic)*
 
 Setup (illustrative syntax): K0 is a behavior that, when activated,
 first claims `LShift` and then, at the same timestamp, claims
@@ -849,7 +848,7 @@ released.
 Follows from: Rules 2.9, 2.12, 2.13 (order, not timestamp; finishing
 ends both claims in one change), 2.14, 2.15.
 
-### TV 2.16 — A finishing activation ends several claims at once *(dynamic)* `[MVP core]`
+### TV 2.16 — A finishing activation ends several claims at once *(dynamic)*
 
 Setup (illustrative syntax): K0 is a behavior that claims `A` and then
 `VolumeUp` when activated, and finishes when its key is released.
@@ -861,7 +860,7 @@ Setup (illustrative syntax): K0 is a behavior that claims `A` and then
 
 Follows from: Rules 2.9, 2.13, 2.14, 2.15 (keyboard report first).
 
-### TV 2.17 — Reported again together with a modifier change *(dynamic)* `[MVP core]`
+### TV 2.17 — Reported again together with a modifier change *(dynamic)*
 
 Setup (illustrative syntax): `K0 => A`, `K1 => LShift + A`.
 
@@ -874,7 +873,7 @@ Setup (illustrative syntax): `K0 => A`, `K1 => LShift + A`.
 
 Follows from: Rules 2.7, 2.9, 2.12, 2.13, 2.14, 2.15, 2.16.
 
-### TV 2.18 — A keyless key intent *(dynamic)* `[MVP core]`
+### TV 2.18 — A keyless key intent *(dynamic)*
 
 Setup (illustrative syntax): `K0 => LCtrl + LShift`, `K1 => Escape`.
 
@@ -926,7 +925,7 @@ Setup (illustrative syntax): in one module, resident behavior R1 claims
 
 Follows from: Rules 2.10 (declaration order), 2.12, 2.13, 2.14, 2.15.
 
-### TV 2.22 — Physical key used as output *(static)* `[MVP core]`
+### TV 2.22 — Physical key used as output *(static)*
 
 ```
 keymap(src) = match src { K0 => K1, ... }
@@ -935,7 +934,7 @@ keymap(src) = match src { K0 => K1, ... }
 Expected: **error** — `K1` is a physical key; a behavior or output item
 is expected. Follows from: Rule 2.1.
 
-### TV 2.23 — Bare number as duration *(static)* `[MVP core]`
+### TV 2.23 — Bare number as duration *(static)*
 
 ```
 after(200)
@@ -943,7 +942,7 @@ after(200)
 
 Expected: **error** — `200` has no unit. Follows from: Rule 2.3.
 
-### TV 2.24 — Key intent that adds and suppresses one modifier *(static)* `[MVP core]`
+### TV 2.24 — Key intent that adds and suppresses one modifier *(static)*
 
 ```
 intent(Equal, add: {LShift}, suppress: {LShift})
@@ -952,7 +951,7 @@ intent(Equal, add: {LShift}, suppress: {LShift})
 Expected: **error** — `LShift` is both added and suppressed. Follows
 from: Rule 2.12.
 
-### TV 2.25 — Adding a suppressed modifier *(static)* `[MVP core]`
+### TV 2.25 — Adding a suppressed modifier *(static)*
 
 ```
 LShift + intent(Delete, suppress: {LShift, RShift})
@@ -962,7 +961,7 @@ Expected: **error** — `+` adds `LShift` to a key intent that suppresses
 it, so the result would both add and suppress `LShift`. Follows from:
 Rule 2.12.
 
-### TV 2.26 — Keymap missing a state combination *(static)* `[MVP stretch]`
+### TV 2.26 — Keymap missing a state combination *(static)*
 
 ```
 keymap(src) = match (lower, raise) {
@@ -975,7 +974,7 @@ keymap(src) = match (lower, raise) {
 Expected: **error** — no behavior for `(true, true)`. Follows from: Rule
 2.8.
 
-### TV 2.27 — Keymap missing an input source *(static)* `[MVP core]`
+### TV 2.27 — Keymap missing an input source *(static)*
 
 Hardware layer declares physical key K0 and encoder E0.
 
@@ -988,7 +987,7 @@ keymap(src) = match src {
 
 Expected: **error** — no behavior for `E0.ccw`. Follows from: Rule 2.8.
 
-### TV 2.28 — Reading the timestamp of an event *(static)* `[MVP core]`
+### TV 2.28 — Reading the timestamp of an event *(static)*
 
 ```
 behavior b() {
@@ -1000,7 +999,7 @@ behavior b() {
 Expected: **error** — input events received by a behavior have no
 readable timestamp. Follows from: Rule 2.2.
 
-### TV 2.29 — Duration arithmetic *(static)* `[MVP core]`
+### TV 2.29 — Duration arithmetic *(static)*
 
 ```
 after(200ms * 2)
@@ -1011,7 +1010,7 @@ after(1s - 200ms)
 
 Expected: **accepted**. Follows from: Rule 2.3.
 
-### TV 2.30 — Wrong duration arithmetic *(static)* `[MVP core]`
+### TV 2.30 — Wrong duration arithmetic *(static)*
 
 ```
 after(200ms + 5)
@@ -1021,7 +1020,7 @@ after(200ms * 200ms)
 Expected: **error** (each line) — a number added to a duration; two
 durations multiplied. Follows from: Rule 2.3.
 
-### TV 2.31 — Consumer control with a modifier *(static)* `[MVP core]`
+### TV 2.31 — Consumer control with a modifier *(static)*
 
 ```
 K0 => LShift + VolumeUp
@@ -1030,7 +1029,7 @@ K0 => LShift + VolumeUp
 Expected: **error** — consumer controls take no modifiers. Follows from:
 Rule 2.12.
 
-### TV 2.32 — Any output item is accepted anywhere *(static)* `[MVP stretch]`
+### TV 2.32 — Any output item is accepted anywhere *(static)*
 
 ```
 K0 => tap_or_hold(tap: us.Plus, hold: RCtrl, term: 200ms)
@@ -1038,15 +1037,6 @@ K1 => tap_or_hold(tap: VolumeUp, hold: momentary(gaming), term: 200ms)
 ```
 
 Expected: **accepted**. Follows from: Rules 2.1, 2.7, 2.11, 2.12.
-
-## MVP
-
-Core: semantic time, durations, physical keys, encoders and input
-sources, input and host events, behaviors in place of actions, keymaps,
-activation, output items, key intents, claims, reports, and claiming an
-item that is already reported (Rules 2.1–2.5, 2.7–2.9, 2.11–2.16).
-Stretch: shared state (Rule 2.6), which the MVP needs only for layers.
-Resident behaviors (Rule 2.10) are not part of the MVP.
 
 ## Decisions and Claude's calls
 

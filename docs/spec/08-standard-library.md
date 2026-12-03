@@ -87,7 +87,7 @@ as defined there.
 
 ## Rules
 
-### Rule 8.1: The standard library `[MVP core]`
+### Rule 8.1: The standard library
 
 The standard library is a set of declarations written in Jobo. The
 library source this chapter gives is normative for its meaning: an
@@ -111,7 +111,7 @@ leave the language (Principle 1.7). An implementation that speeds up
 `tap_or_hold` natively must keep its observable behavior identical to
 the source in Rule 8.6, including the order of report changes.
 
-### Rule 8.2: Doing nothing `[MVP core]`
+### Rule 8.2: Doing nothing
 
 ```
 export behavior noop() { }
@@ -130,7 +130,7 @@ block it is not transparent: `none` lets the lookup go on down the chain
 giving it `noop` (TV 8.2). Writing `noop` or `noop()` is ch. 10's
 choice; this chapter writes `noop`.
 
-### Rule 8.3: Host-layout constants `[MVP stretch]`
+### Rule 8.3: Host-layout constants
 
 The library has two modules of host-layout constants, `us` for the US
 host layout and `jis` for the Japanese (JIS) host layout. Each module has
@@ -206,7 +206,7 @@ digits are the same on both layouts and are written as host keys.
 Constants for further host layouts can be added without changing
 existing programs.
 
-### Rule 8.4: Default deferral capacity `[MVP stretch]`
+### Rule 8.4: Default deferral capacity
 
 A program that does not declare its deferral capacity (Rule 4.13) has a
 deferral capacity of 16 events. Where a program declares it is ch. 9's.
@@ -219,7 +219,7 @@ which fast rolling over home-row keys does not reach in practice.
 receives `full` and decides (TV 8.6). Whether `full` can happen at all
 for a program is in its build report (Rule 6.24).
 
-### Rule 8.5: Decisions between tap and hold `[MVP stretch]`
+### Rule 8.5: Decisions between tap and hold
 
 The library declares:
 
@@ -302,7 +302,7 @@ two other keys have been pressed", is written as a behavior of its own
 holds when an encoder is turned; `chordal` leaves them undecided, since
 they are not keys.
 
-### Rule 8.6: Tap or hold `[MVP stretch]`
+### Rule 8.6: Tap or hold
 
 ```
 export behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration,
@@ -357,7 +357,7 @@ twice about one event gives one answer. Waiting without a term, as in
 is not provided: written as a behavior of its own it draws the warning
 `defer_without_timeout` (Rule 6.20), as it should.
 
-### Rule 8.7: Lingering after a tap `[MVP stretch]`
+### Rule 8.7: Lingering after a tap
 
 ```
 export behavior linger(now x: Option<Output>, retap r: Behavior,
@@ -536,7 +536,7 @@ Each policy is one case: the same-hand rule first, then the permissive
 rule, then the term. Dropping the same-hand rule is deleting
 `chordal(…)`; making one key slower is giving it another term.
 
-**A term per key.** `[MVP stretch]` The little fingers get a longer term.
+**A term per key.** The little fingers get a longer term.
 
 ```
 fn term_of(k: PhysicalKey) -> Duration = grid ansi {
@@ -549,7 +549,7 @@ fn term_of(k: PhysicalKey) -> Duration = grid ansi {
 `K10 => tap_or_hold(tap: A, hold: LGui, term: term_of(K10), decide:
 home_row)`.
 
-**The owner's Backspace.** `[MVP stretch]` Tap for Backspace, hold for
+**The owner's Backspace.** Tap for Backspace, hold for
 Ctrl, and press again soon after a tap to keep Backspace down:
 
 ```
@@ -563,7 +563,7 @@ during the window ends the window, so "Backspace, B, Backspace" types
 three keys rather than repeating the second Backspace (TV 8.38;
 ch. 4's TV 4.14 lets the other key pass and keeps the window).
 
-**A tap dance.** `[MVP stretch]` One tap for `Esc`, two for `CapsLock`, three for a
+**A tap dance.** One tap for `Esc`, two for `CapsLock`, three for a
 layer toggle; holding on the first tap gives `LCtrl`, and holding on the
 second gives `LGui`:
 
@@ -581,7 +581,7 @@ Each step's hold is decided by the same decision functions as any
 tap-hold key, and a step without a hold is a bare `linger`, which keeps
 no other key waiting.
 
-**A tap dance that outputs at once.** `[MVP stretch]` `Backspace` at the first tap,
+**A tap dance that outputs at once.** `Backspace` at the first tap,
 without waiting for the window; a second tap deletes the word before it
 as well (`LCtrl + Backspace` on most hosts):
 
@@ -774,7 +774,7 @@ and `K1` and `right` for every other key, and the deferral capacity is
 large enough not to be reached. `th(f)` stands for `tap_or_hold(tap: A,
 hold: LShift, term: 200ms, decide: f)`.
 
-### TV 8.1 — A key that does nothing *(dynamic)* `[MVP core]`
+### TV 8.1 — A key that does nothing *(dynamic)*
 
 Setup: `K0 => noop`.
 
@@ -785,7 +785,7 @@ Setup: `K0 => noop`.
 
 Follows from: Rules 8.2, 4.12, 2.9.
 
-### TV 8.2 — `noop` blocks, `none` is transparent *(dynamic)* `[MVP stretch]`
+### TV 8.2 — `noop` blocks, `none` is transparent *(dynamic)*
 
 Setup: the layers of ch. 7 (`type Layer = nav`, `state layers:
 Set<Layer> = {}`, `momentary`); the keymap is `chain layers { nav =>
@@ -804,7 +804,7 @@ and `K2 => none`.
 
 Follows from: Rules 8.2, 7.7.
 
-### TV 8.3 — A US character with Shift *(dynamic)* `[MVP stretch]`
+### TV 8.3 — A US character with Shift *(dynamic)*
 
 Setup: `K0 => us.Plus`.
 
@@ -843,7 +843,7 @@ base main { K0 => LShift + jis.Colon  … }
 Expected: **error** — the key intent would add and suppress `LShift`,
 formed in a compile-time context. Follows from: Rules 8.3, 2.12.
 
-### TV 8.6 — The default deferral capacity *(dynamic)* `[MVP stretch]`
+### TV 8.6 — The default deferral capacity *(dynamic)*
 
 Setup: no deferral capacity declared; `K0 => tap_or_hold(tap: A, hold:
 LShift, term: 1s, decide: by_term)`; `K1` … `K9` are each bound to `X`.
@@ -860,7 +860,7 @@ By 160 K0 defers 16 events; K9's press would be the seventeenth, so K0
 receives `full` and becomes `LShift`, and the deferred events are let
 through before K9's press passes. Follows from: Rules 8.4, 8.6, 4.13.
 
-### TV 8.7 — Decided by the term: a tap *(dynamic)* `[MVP stretch]`
+### TV 8.7 — Decided by the term: a tap *(dynamic)*
 
 Setup: `K0 => th(by_term)`.
 
@@ -871,7 +871,7 @@ Setup: `K0 => th(by_term)`.
 
 Follows from: Rules 8.5, 8.6, 4.11.
 
-### TV 8.8 — Decided by the term: a roll stays a tap *(dynamic)* `[MVP stretch]`
+### TV 8.8 — Decided by the term: a roll stays a tap *(dynamic)*
 
 Setup: `K0 => th(by_term)`.
 
@@ -885,7 +885,7 @@ Setup: `K0 => th(by_term)`.
 `by_term` answers `undecided` to K1's press and release, so both are
 deferred and replayed after the tap. Follows from: Rules 8.5, 8.6, 4.7.
 
-### TV 8.9 — Decided by the term: a hold with another key *(dynamic)* `[MVP stretch]`
+### TV 8.9 — Decided by the term: a hold with another key *(dynamic)*
 
 Setup: `K0 => th(by_term)`.
 
@@ -899,7 +899,7 @@ Setup: `K0 => th(by_term)`.
 
 Follows from: Rules 8.6, 4.10.
 
-### TV 8.10 — Hold on another key's press *(dynamic)* `[MVP stretch]`
+### TV 8.10 — Hold on another key's press *(dynamic)*
 
 Setup: `K0 => th(hold_on_other_press)`.
 
@@ -914,7 +914,7 @@ At 50 K0 becomes `LShift`; K1's press, which K0 reacted to and did not
 take, is handed to `LShift` and passes on. Follows from: Rules 8.5,
 8.6, 4.10.
 
-### TV 8.11 — Permissive: another key pressed and released *(dynamic)* `[MVP stretch]`
+### TV 8.11 — Permissive: another key pressed and released *(dynamic)*
 
 Setup: `K0 => th(permissive)`.
 
@@ -927,7 +927,7 @@ Setup: `K0 => th(permissive)`.
 
 Follows from: Rules 8.5, 8.6, 4.10.
 
-### TV 8.12 — Permissive: a roll is a tap *(dynamic)* `[MVP stretch]`
+### TV 8.12 — Permissive: a roll is a tap *(dynamic)*
 
 Setup: `K0 => th(permissive)`.
 
@@ -940,7 +940,7 @@ Setup: `K0 => th(permissive)`.
 
 Follows from: Rules 8.5, 8.6, 4.7.
 
-### TV 8.13 — The term counts from the press *(dynamic)* `[MVP stretch]`
+### TV 8.13 — The term counts from the press *(dynamic)*
 
 Setup: `K0 => th(permissive)`.
 
@@ -958,7 +958,7 @@ Setup: `K0 => th(permissive)`.
 so the timer set at the press expires at 200. Follows from: Rules 8.6,
 4.3, 4.5.
 
-### TV 8.14 — Same-hand key: a tap at once *(dynamic)* `[MVP stretch]`
+### TV 8.14 — Same-hand key: a tap at once *(dynamic)*
 
 Setup: `K0 => th(home_row)`, with `home_row` as in Rule 8.5.
 
@@ -973,7 +973,7 @@ Setup: `K0 => th(home_row)`, with `home_row` as in Rule 8.5.
 `first_decided` does too. K0 taps `A`; K1's press continues and starts
 K1's activation. Follows from: Rules 8.5, 8.6, 4.11.
 
-### TV 8.15 — Opposite-hand key: permissive decides *(dynamic)* `[MVP stretch]`
+### TV 8.15 — Opposite-hand key: permissive decides *(dynamic)*
 
 Setup: as TV 8.14.
 
@@ -986,7 +986,7 @@ Setup: as TV 8.14.
 
 Follows from: Rules 8.5, 8.6.
 
-### TV 8.16 — A hold decided at the key's own release *(dynamic)* `[MVP stretch]`
+### TV 8.16 — A hold decided at the key's own release *(dynamic)*
 
 Setup: `fn always_hold(me: InputSource, o: Observation) -> Verdict =
 match o { self_released | term_ended => held, _ => undecided }`;
@@ -1002,7 +1002,7 @@ match o { self_released | term_ended => held, _ => undecided }`;
 At 50 K0 becomes `LShift`, which receives K0's press, then K1's deferred
 press, then K0's release. Follows from: Rules 8.6, 4.10.
 
-### TV 8.17 — Released exactly at the end of the term *(dynamic)* `[MVP stretch]`
+### TV 8.17 — Released exactly at the end of the term *(dynamic)*
 
 Setup: `K0 => th(by_term)`.
 
@@ -1013,7 +1013,7 @@ Setup: `K0 => th(by_term)`.
 
 Follows from: Rules 8.6, 4.4.
 
-### TV 8.18 — Any output as tap and hold *(dynamic)* `[MVP stretch]`
+### TV 8.18 — Any output as tap and hold *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: VolumeUp, hold: LCtrl + LShift, term:
 200ms, decide: by_term)`.
@@ -1028,7 +1028,7 @@ Setup: `K0 => tap_or_hold(tap: VolumeUp, hold: LCtrl + LShift, term:
 
 Follows from: Rules 8.6, 2.11, Principle 1.2.
 
-### TV 8.19 — A decision function that writes *(static)* `[MVP stretch]`
+### TV 8.19 — A decision function that writes *(static)*
 
 ```
 state seen: bool = false
@@ -1044,7 +1044,7 @@ read, since `tap_or_hold` calls it in a guard; the finding arises from
 the argument, so it is reported at the use. Follows from: Rules 8.5,
 8.1, 4.3, 6.20.
 
-### TV 8.20 — A decision function of the wrong type *(static)* `[MVP stretch]`
+### TV 8.20 — A decision function of the wrong type *(static)*
 
 ```
 fn yes(me: InputSource, o: Observation) -> bool = true
@@ -1054,7 +1054,7 @@ base main { K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms, decide: yes)  �
 Expected: **error** — `(InputSource, Observation) -> bool` is not the
 type of the parameter. Follows from: Rules 8.5, 6.6.
 
-### TV 8.21 — Quick tap: press again to hold Backspace *(dynamic)* `[MVP stretch]`
+### TV 8.21 — Quick tap: press again to hold Backspace *(dynamic)*
 
 Setup: the owner's Backspace of the Examples on `K0`.
 
@@ -1080,7 +1080,7 @@ The same outputs as ch. 4's TV 4.13. At 250 the window ends and `noop`
 is tapped; the press at 400 starts a new activation. Follows from:
 Rules 8.6, 8.7, 4.11, 4.14.
 
-### TV 8.22 — Tap dance: one tap and two taps *(dynamic)* `[MVP stretch]`
+### TV 8.22 — Tap dance: one tap and two taps *(dynamic)*
 
 Setup: `K0 => linger(now: none, retap: CapsLock, otherwise: Esc,
 window: 200ms)`.
@@ -1102,7 +1102,7 @@ Then, separately:
 
 Follows from: Rules 8.7, 4.10, 4.14.
 
-### TV 8.23 — Tap dance interrupted by another key *(dynamic)* `[MVP stretch]`
+### TV 8.23 — Tap dance interrupted by another key *(dynamic)*
 
 Setup: as TV 8.22.
 
@@ -1115,7 +1115,7 @@ Setup: as TV 8.22.
 
 Follows from: Rules 8.7, 4.11, 4.5.
 
-### TV 8.24 — A step without a hold keeps no key waiting *(dynamic)* `[MVP stretch]`
+### TV 8.24 — A step without a hold keeps no key waiting *(dynamic)*
 
 Setup: as TV 8.22.
 
@@ -1130,7 +1130,7 @@ Setup: as TV 8.22.
 interrupts it, `Esc` is tapped and K1's press passes on at once. K0's
 release then reaches no activation. Follows from: Rules 8.7, 4.12.
 
-### TV 8.25 — Second press exactly at the end of the window *(dynamic)* `[MVP stretch]`
+### TV 8.25 — Second press exactly at the end of the window *(dynamic)*
 
 Setup: as TV 8.22.
 
@@ -1144,7 +1144,7 @@ Setup: as TV 8.22.
 The press at 280 comes before the timer at 280. Follows from: Rules 8.7,
 4.4.
 
-### TV 8.26 — A tap dance step with a hold *(dynamic)* `[MVP stretch]`
+### TV 8.26 — A tap dance step with a hold *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: linger(now: none, retap: CapsLock,
 otherwise: Esc, window: 200ms), hold: LCtrl, term: 200ms, decide:
@@ -1168,7 +1168,7 @@ Then, separately:
 At 80 the tap-hold taps `linger`, which lingers in the same activation
 and takes the press at 150. Follows from: Rules 8.6, 8.7, 4.11.
 
-### TV 8.27 — A behavior as `now` *(static)* `[MVP stretch]`
+### TV 8.27 — A behavior as `now` *(static)*
 
 ```
 base main { K0 => linger(now: toggle(nav), retap: B, otherwise: noop, window: 200ms)  … }
@@ -1300,7 +1300,7 @@ Setup: as TV 8.34.
 At 30 K0's combo becomes `A`. K1's press starts K1's combo, whose own
 window ends at 70. Follows from: Rules 4.3, 4.10.
 
-### TV 8.36 — No input *(dynamic)* `[MVP stretch]`
+### TV 8.36 — No input *(dynamic)*
 
 Setup: `K0 => th(by_term)`, `K1 => linger(now: none, retap: B,
 otherwise: A, window: 200ms)`.
@@ -1329,7 +1329,7 @@ the replacement is at the end of the list, so it still suppresses both
 Shifts and the report does not change. Follows from: Rules 8.9, 4.16,
 2.14.
 
-### TV 8.38 — Quick tap: another key ends the window *(dynamic)* `[MVP stretch]`
+### TV 8.38 — Quick tap: another key ends the window *(dynamic)*
 
 Setup: the owner's Backspace of the Examples on `K0`.
 
@@ -1346,18 +1346,6 @@ At 120 `linger` taps `noop`, and K1's press passes on. The press at 140
 starts a new `tap_or_hold`, which defers K1's release; at 200 it taps,
 and the release is let through. Follows from: Rules 8.6, 8.7, 4.6,
 4.7.
-
-## MVP
-
-- `[MVP core]`: Rule 8.1 (the library), Rule 8.2 (`noop`).
-- `[MVP stretch]`: Rule 8.3 for the `us` module only (host-layout
-  constants), Rule 8.4 (default deferral capacity), Rules 8.5–8.7
-  (`tap_or_hold`, decision functions, `linger`).
-- Not in the MVP: the `jis` module of Rule 8.3, Rule 8.8 (flow tap needs
-  a resident behavior) and Rule 8.9 (overrides need output mappings),
-  and every check of expressiveness in the Examples. Without host-layout
-  constants, a core program types a character with the host key and,
-  where needed, Shift (`LShift + Semicolon` for `:` on a US host).
 
 ## Decisions and Claude's calls
 
@@ -1408,9 +1396,6 @@ Decided with the owner:
   (Rule 2.15 is unchanged); the library has US and JIS host-layout
   constants; one name per host key, with no short aliases (a program
   defines its own constants); no string macros.
-- **Host-layout constants are not core:** the `us` module is MVP
-  stretch and the `jis` module is outside the MVP, since a core program
-  can write the host key and Shift itself.
 - **The limit of three-key combos stays** (Examples): the language is
   not changed so that a timeout can count from the key's press.
 - **Revision of ch. 4, Rule 4.16:** with continuous judgment, pressing

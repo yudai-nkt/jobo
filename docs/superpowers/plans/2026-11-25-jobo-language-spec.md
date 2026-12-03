@@ -4,7 +4,7 @@
 
 **Goal:** Write the Jobo language specification in `docs/spec/`, one chapter at a time, each settled in discussion with the owner and approved by them.
 
-**Architecture:** One Markdown file per chapter, numbered in reading order, drafted in the order 1 (principles) → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10 → 1 (notation and reading guides). Every chapter follows one shared template (defined in Task 1) and carries its own "tests": conformance test vectors, negative examples, a checklist self-review, and a fresh-reader check. Each chapter is a branch and a pull request; the owner approves by merging.
+**Architecture:** One Markdown file per chapter, numbered in reading order, drafted in the order 1 (principles) → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 1 (notation and reading guides); ch. 11 was dropped after ch. 8 (see Task 9). Every chapter follows one shared template (defined in Task 1) and carries its own "tests": conformance test vectors, negative examples, a checklist self-review, and a fresh-reader check. Each chapter is a branch and a pull request; the owner approves by merging.
 
 **Tech Stack:** Markdown, git, GitHub (`gh`). No compiler code.
 
@@ -16,7 +16,7 @@
 - Location: `docs/spec/`, one file per chapter, file names `NN-kebab-name.md` (Task 1 fixes the names).
 - Every precise rule has a plain-English reading next to it.
 - Syntax before ch. 10 is illustrative and labeled as such.
-- The MVP is described by a hardware profile, never by a product name.
+- ~~The MVP is described by a hardware profile, never by a product name.~~ Revised: the MVP is planned outside the specification, and only keyboard product names are excluded.
 - No compiler code, scaffolding, or dependencies.
 - Decisions from the design doc §2 and §4 are settled; reopen one only if the owner raises it.
 - Each chapter starts with a discussion of the open questions it touches (design doc §8), one question at a time, in plain language; the owner is new to language implementation.
@@ -178,7 +178,9 @@
 - [ ] **Step 3: Write each behavior in illustrative Jobo.** Any behavior that cannot be written is a gap: stop, report it to the owner, and fix the earlier chapter in this same branch.
 - [ ] **Steps 4–8:** Chapter Procedure 5–9.
 
-### Task 9: Ch. 11 MVP subset
+### Task 9: Ch. 11 MVP subset — dropped
+
+*Dropped (owner, 2026-12-03):* the MVP is a plan for where implementation starts, not part of the language. The MVP tags, sections and this chapter were removed from the specification; the order of implementation is planned in `docs/implementation/order.md`, and the language rule found in the discussion became Rule 6.26 (a memory bound and a bound on claims are proposed separately). The original steps are kept below for the record.
 
 **Files:** Create `docs/spec/11-mvp-subset.md`; Modify `docs/spec/README.md`.
 
@@ -202,14 +204,14 @@
 
 - [ ] **Step 1: Discuss** syntax direction with the owner, showing the same three programs (Backspace behavior, a keymap with a layer, a hardware declaration) in two or three candidate styles. Then discuss the grammar formalism (EBNF, PEG, or other) against ambiguity, readability, and fit with parser/editor tooling; and formatter/LSP friendliness (one canonical layout, comments attached to nodes, error recovery).
 - [ ] **Step 2: Write** the grammar in the chosen formalism with a reading per production.
-- [ ] **Step 3: Verify** every example and test vector in chapters 2–9 and 11 parses under the grammar (manual walk, chapter by chapter); rewrite them to the final syntax and drop the "illustrative" labels.
+- [ ] **Step 3: Verify** every example and test vector in chapters 2–9 parses under the grammar (manual walk, chapter by chapter); rewrite them to the final syntax and drop the "illustrative" labels.
 - [ ] **Steps 4–8:** Chapter Procedure 5–9.
 
 ### Task 12: Ch. 1 Introduction — notation and reading guides
 
 **Files:** Modify `docs/spec/01-introduction.md`, `docs/spec/README.md`.
 
-- [ ] **Step 1: Write** the notation guide covering every notation used in chapters 2–11, and a reading guide; re-check every principle still holds across the approved chapters.
+- [ ] **Step 1: Write** the notation guide covering every notation used in chapters 2–10, and a reading guide; re-check every principle still holds across the approved chapters.
 - [ ] **Step 2: Verify** every notation used anywhere in the spec is explained in the guide.
 - [ ] **Steps 3–7:** Chapter Procedure 5–9.
 
@@ -220,5 +222,5 @@
 - **Cross-chapter drift:** a term or rule redefined differently in a later chapter, or a chapter deviating from a ch. 1 principle. The fresh-reader check in every chapter is given all approved chapters; Task 8 and Task 11 explicitly reopen earlier chapters.
 - **Vectors that contradict rules:** a test vector whose expected output does not follow from the rules. Checklist item and fresh-reader prompt both require checking each vector.
 - **Happy-path-only timing:** rules silent on same-timestamp events, events exactly at a timeout, or no input at all. Checklist item "boundary cases"; Task 4 Step 2 names them.
-- **MVP subset referencing non-MVP rules:** the MVP cannot be built because a required rule is unmarked. Task 9 Step 3.
+- ~~**MVP subset referencing non-MVP rules:** the MVP cannot be built because a required rule is unmarked. Task 9 Step 3.~~ (The MVP is planned outside the specification.)
 - **Owner cannot follow a chapter:** rules without readings or jargon left unexplained. Checklist item "every rule has a reading"; owner approval per PR.

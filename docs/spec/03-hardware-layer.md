@@ -155,7 +155,7 @@ bound means, not its value, which depends on the hardware.
 
 ## Rules
 
-### Rule 3.1: Hardware declarations are checked data `[MVP core]`
+### Rule 3.1: Hardware declarations are checked data
 
 The hardware layer consists of declarations only: it has no behavior
 over time and no effects (durations appear in it only as data, such as
@@ -170,7 +170,7 @@ not as keys that do nothing or keys that seem stuck. Since the hardware
 layer has no behavior, Principle 1.5's translation into behaviors does not
 apply to it; its meaning is the hardware it describes.
 
-### Rule 3.2: Boards, connectors and pin references `[MVP core]`
+### Rule 3.2: Boards, connectors and pin references
 
 Each half uses exactly one board. A pin reference in a half is resolved
 through that half's board:
@@ -198,7 +198,7 @@ Because checks run on resolved pins, using one MCU pin under two names is
 caught by Rule 3.3. How boards, connectors and MCUs are packaged as
 libraries and chosen at build time is fixed in ch. 9.
 
-### Rule 3.3: Pin use `[MVP core]`
+### Rule 3.3: Pin use
 
 Within one half, every resolved pin
 
@@ -219,7 +219,7 @@ taken. A pin used by many keys of one matrix counts as one use: the
 matrix. The warning covers boards whose on-board LED shares a pin
 that a keyboard may deliberately reuse.
 
-### Rule 3.4: Physical keys and their wiring `[MVP core]`
+### Rule 3.4: Physical keys and their wiring
 
 A physical key is declared once, by a name and a wiring under one scan
 method. Physical keys, encoders and
@@ -235,7 +235,7 @@ with no special mechanism. The largest number of keys a scan method can
 hold (*n*, *r*·*c*, *n*(*n*−1), …) follows from unique wiring and is not a
 separate rule.
 
-### Rule 3.5: Direct-pin keys `[MVP core]`
+### Rule 3.5: Direct-pin keys
 
 A direct-pin key is wired to one pin and declares whether the pin reads
 low or high while the switch is closed.
@@ -245,7 +245,7 @@ at once. A wrong active level makes a key read as always pressed, which
 no static check can catch; such a key produces no input events at all
 (Rule 3.16, below).
 
-### Rule 3.6: Matrices `[MVP core]`
+### Rule 3.6: Matrices
 
 A matrix declares its row pins, its column pins and the direction of its
 diodes: row to column, column to row, or **per key**, which makes it a
@@ -286,7 +286,7 @@ Direct-pin keys and matrices can wake the MCU without an extra pin; a
 round-robin matrix needs one because each of its pins also serves as a
 column.
 
-### Rule 3.8: Layouts `[MVP core]`
+### Rule 3.8: Layouts
 
 A keyboard may declare layouts. A layout is a sequence of rows; each row
 is a sequence of cells, and rows may have different numbers of cells;
@@ -309,7 +309,7 @@ by one. A keyboard with one layout needs no name for it, and a grid of
 that keyboard needs none either. How a keyboard with several layouts (for example, alternative
 bottom rows on one circuit board) chooses among them is fixed in ch. 9.
 
-### Rule 3.9: Encoders `[MVP core]`
+### Rule 3.9: Encoders
 
 An encoder declares the pins of its two phases, its resolution, which is
 1, 2 or 4, and optionally that its directions are reversed. It has no
@@ -343,7 +343,7 @@ firmware image for both halves or one per half is its own choice
 (Principle 1.8). Flashing only one half with a newer program leaves the
 other half's keys unresponsive instead of misbehaving.
 
-### Rule 3.11: Debounce settings `[MVP core]`
+### Rule 3.11: Debounce settings
 
 The hardware layer gives a debounce setting for presses and one for
 releases, each a mode (eager or deferred) and a duration, as a default for
@@ -355,7 +355,7 @@ get deferred debounce without slowing down the others. By Rule 3.12
 (below), these settings change how late events arrive, never their
 timestamps, so changing them never changes what a program means.
 
-### Rule 3.12: Input event timestamps `[MVP core]`
+### Rule 3.12: Input event timestamps
 
 The timestamp of a press or release of a physical key is within *P* of
 the physical time at which the switch first closed (or opened) in the
@@ -387,7 +387,7 @@ eagerly or deferred (TV 3.18). The cost of deferred debounce is that
 events arrive later; Rule 3.13 (below) makes that harmless to the order
 of events and timeouts.
 
-### Rule 3.13: Delivery bound and processing order `[MVP core]`
+### Rule 3.13: Delivery bound and processing order
 
 Every input event arrives at the behavior layer no later than physical
 time *t* + *L*, where *t* is its timestamp, unless it is late (below);
@@ -430,7 +430,7 @@ and the meaning stays a function of the events as delivered (Principle
 ordered by timestamp. Declaring a larger *L* (for a wireless link, say)
 trades latency for fewer late events.
 
-### Rule 3.14: Order of input events with the same timestamp `[MVP core]`
+### Rule 3.14: Order of input events with the same timestamp
 
 Input events with the same timestamp are delivered in this order:
 
@@ -458,7 +458,7 @@ a release in one scan, since a scan sees only the current state. A host
 event comes first because the host state it reports already holds at
 that time. Events and timers at the same timestamp are ordered by ch. 4.
 
-### Rule 3.15: Encoder steps `[MVP core]`
+### Rule 3.15: Encoder steps
 
 A step of an encoder is delivered when its phases complete one detent's
 worth of valid changes in one direction; its timestamp follows Rule 3.12
@@ -484,7 +484,7 @@ beyond it, steps are dropped rather than reversed, so a volume knob
 turned up quickly does not turn the volume down. Turning back and forth
 within a detent produces no step.
 
-### Rule 3.16: Keys held at the start of a run `[MVP core]`
+### Rule 3.16: Keys held at the start of a run
 
 At the start of every run, a physical key whose switch is closed
 produces no input event until it has been seen open; from then on it
@@ -562,7 +562,7 @@ key stuck, and presses and releases still alternate for every key (Rule
 since its key has already been released. Keys of the host half and the
 shared state are not affected by the loss.
 
-### Rule 3.20: Delivery of report changes `[MVP core]`
+### Rule 3.20: Delivery of report changes
 
 While the host is connected and not suspended, the report changes
 committed at the boundary (Rule 2.15) are delivered to the host in the
@@ -582,7 +582,7 @@ by the minimum interval, which delays delivery but changes neither the
 reports nor their order, so no behavior and no test vector of the
 behavior layer depends on the host.
 
-### Rule 3.21: Host connection and suspend `[MVP core]`
+### Rule 3.21: Host connection and suspend
 
 "Connected" and "suspended" here describe the actual state of the host
 connection, which host events report to the behavior layer (Rule 3.24,
@@ -602,7 +602,7 @@ in. After connecting or resuming, the host's idea of which keys are held
 matches the keyboard's, including any change that behaviors made in
 reaction to `resume`.
 
-### Rule 3.22: Report capacity `[MVP core]`
+### Rule 3.22: Report capacity
 
 The host connection's report capacity limits how many host keys a
 delivered keyboard report contains, and how many consumer controls a
@@ -647,7 +647,7 @@ which would happen if the newest changes were dropped (a dropped release
 leaves its key held at the host), and the keyboard never stops
 responding.
 
-### Rule 3.24: Host state `[MVP core]`
+### Rule 3.24: Host state
 
 Host state consists of one `bool` for each host LED (`host.caps_lock`,
 `host.num_lock`, `host.scroll_lock`, `host.compose`, `host.kana`) and
@@ -663,7 +663,7 @@ can ask, instead of tracking host events itself, and indicator bindings
 (Rule 3.25, below) can show host state directly. Host events still
 produce no output by themselves (Rule 2.5).
 
-### Rule 3.25: Indicators and their bindings `[MVP core]`
+### Rule 3.25: Indicators and their bindings
 
 An indicator is declared in the hardware layer by a name, a pin and
 whether it is lit when the pin is driven low or high. In the behavior
@@ -704,8 +704,8 @@ delivered reports.
 The examples use illustrative syntax. Board, connector and MCU names are
 placeholders, not products.
 
-**The MVP macropad.** Four direct-pin keys on a controller board, an
-encoder with a push switch, and one indicator. `[MVP core]`
+**A small macropad.** Four direct-pin keys on a controller board, an
+encoder with a push switch, and one indicator.
 
 ```
 hardware {
@@ -838,14 +838,14 @@ Unless stated, the vectors assume a scan period of 1 ms, eager debounce of
 5 ms, clocks with no error (so a timestamp equals the physical time of
 the scan that saw the change) and *L* = 1 ms.
 
-### TV 3.1 — The MVP macropad *(static)* `[MVP core]`
+### TV 3.1 — A small macropad *(static)*
 
 The first example above.
 
 Expected: **accepted**. Follows from: Rules 3.2, 3.3, 3.4, 3.5, 3.8,
 3.9, 3.11, 3.25.
 
-### TV 3.2 — One pin, two uses *(static)* `[MVP core]`
+### TV 3.2 — One pin, two uses *(static)*
 
 ```
 keys { K0 = direct(D2, active: low) }
@@ -855,7 +855,7 @@ indicator I0 = led(D2, lit: high)
 Expected: **error** — pin `P2` is used by key `K0` and by indicator `I0`.
 Follows from: Rule 3.3.
 
-### TV 3.3 — A pin the MCU does not have, and a reserved pin *(static)* `[MVP core]`
+### TV 3.3 — A pin the MCU does not have, and a reserved pin *(static)*
 
 ```
 keys {
@@ -867,7 +867,7 @@ keys {
 Expected: **error** (each key) — the MCU has no pin `P31`; `P24` is
 reserved for USB. Follows from: Rule 3.3.
 
-### TV 3.4 — Two names for one pin *(static)* `[MVP core]`
+### TV 3.4 — Two names for one pin *(static)*
 
 `SomeBoard` prints the name `D3` on its MCU pin `P3`, and implements
 `FootprintX`, whose position `p3` it also maps to `P3`. A board's printed
@@ -883,7 +883,7 @@ keys {
 Expected: **error** — `D3` and `FootprintX.p3` both resolve to `P3`.
 Follows from: Rules 3.2, 3.3.
 
-### TV 3.5 — A connector the board does not implement *(static)* `[MVP core]`
+### TV 3.5 — A connector the board does not implement *(static)*
 
 ```
 keys { K0 = direct(FootprintY.p3, active: low) }
@@ -892,7 +892,7 @@ keys { K0 = direct(FootprintY.p3, active: low) }
 Expected: **error** — `SomeBoard` does not implement `FootprintY`.
 Follows from: Rule 3.2.
 
-### TV 3.6 — A key on a pin wired to an on-board part *(static)* `[MVP core]`
+### TV 3.6 — A key on a pin wired to an on-board part *(static)*
 
 ```
 keys { K0 = direct(P21, active: low) }
@@ -902,7 +902,7 @@ Expected: **warning** — `P21` drives the board's on-board LED. Follows
 from: Rules 3.1, 3.3. (Using `P21` for an indicator is accepted without a
 warning.)
 
-### TV 3.7 — Duplicate names and duplicate wiring *(static)* `[MVP core]`
+### TV 3.7 — Duplicate names and duplicate wiring *(static)*
 
 ```
 matrix M = matrix(rows: [D0, D1], cols: [D2, D3], diodes: col_to_row)
@@ -916,7 +916,7 @@ keys {
 Expected: **error** — `K0` is declared twice; the first `K0` and `K1`
 have the same wiring. Follows from: Rule 3.4.
 
-### TV 3.8 — A matrix key between two row pins *(static)* `[MVP core]`
+### TV 3.8 — A matrix key between two row pins *(static)*
 
 ```
 matrix M = matrix(rows: [D0, D1], cols: [D2, D3], diodes: col_to_row)
@@ -926,7 +926,7 @@ keys { K0 = M(D0, D1) }
 Expected: **error** — `D0` and `D1` are both row pins. Follows from:
 Rule 3.6.
 
-### TV 3.9 — Duplex matrix *(static)* `[MVP core]`
+### TV 3.9 — Duplex matrix *(static)*
 
 ```
 matrix M = matrix(rows: [D0], cols: [D2], diodes: per_key)
@@ -957,7 +957,7 @@ wiring); `K2` is an **error** (a pin paired with itself); `K3` is an
 **error** (`D3` is the interrupt pin and is not a pin of the matrix).
 Follows from: Rules 3.3, 3.4, 3.7.
 
-### TV 3.11 — The only layout misses a key *(static)* `[MVP core]`
+### TV 3.11 — The only layout misses a key *(static)*
 
 ```
 keys { K0 = … ; K1 = … ; K2 = … }
@@ -971,7 +971,7 @@ Expected: **error** — row 2 lists `K1` a second time and names `K9`,
 which is not a physical key; `K2` appears nowhere in the keyboard's only
 layout. (Rows of different lengths are allowed.) Follows from: Rule 3.8.
 
-### TV 3.12 — Encoder resolution *(static)* `[MVP core]`
+### TV 3.12 — Encoder resolution *(static)*
 
 ```
 encoder E0 = encoder(a: D6, b: D7, resolution: 3)
@@ -980,7 +980,7 @@ encoder E0 = encoder(a: D6, b: D7, resolution: 3)
 Expected: **error** — the resolution must be 1, 2 or 4. Follows from:
 Rule 3.9.
 
-### TV 3.13 — Delivery bound below the computed one *(static)* `[MVP core]`
+### TV 3.13 — Delivery bound below the computed one *(static)*
 
 The compiler computes *L* = 6 ms for the declarations.
 
@@ -1010,7 +1010,7 @@ declared. With `host_half: detected(by: usb_power(D0))`, **accepted**:
 `left.D2` and `right.D2` are different pins. Follows from: Rules 3.3,
 3.10.
 
-### TV 3.15 — Indicator binding reads undeclared state *(static)* `[MVP core]`
+### TV 3.15 — Indicator binding reads undeclared state *(static)*
 
 ```
 bind I0 = raise
@@ -1020,7 +1020,7 @@ with no shared state `raise` declared.
 
 Expected: **error** — `raise` is not declared. Follows from: Rule 3.25.
 
-### TV 3.16 — Indicator binding calls a behavior *(static)* `[MVP core]`
+### TV 3.16 — Indicator binding calls a behavior *(static)*
 
 ```
 bind I0 = signal()
@@ -1029,13 +1029,13 @@ bind I0 = signal()
 Expected: **error** — a binding calls no behavior and performs no
 effect. Follows from: Rule 3.25.
 
-### TV 3.17 — An extra direct-pin key next to a matrix *(static)* `[MVP core]`
+### TV 3.17 — An extra direct-pin key next to a matrix *(static)*
 
 The third example above (matrix `M` with grid shorthand, and `Kx`).
 
 Expected: **accepted**. Follows from: Rules 3.3, 3.4, 3.5, 3.6.
 
-### TV 3.18 — Deferred debounce does not shift timestamps *(dynamic)* `[MVP stretch]`
+### TV 3.18 — Deferred debounce does not shift timestamps *(dynamic)*
 
 Setup: presses debounced deferred, 5 ms; releases eager. *L* = 6 ms.
 `K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms)` (ch. 2 test-vector
@@ -1050,7 +1050,7 @@ Follows from: Rules 3.11, 3.12, 3.13. (The release arrived at 198, before
 the timer due at 200 could be processed; by the semantics the key was
 held for 198 ms.)
 
-### TV 3.19 — A timeout waits for the delivery bound *(dynamic)* `[MVP stretch]`
+### TV 3.19 — A timeout waits for the delivery bound *(dynamic)*
 
 Setup: as TV 3.18, but the key is held. In addition to the case used in
 ch. 2, `tap_or_hold` here claims its *hold* once *term* has passed with
@@ -1066,7 +1066,7 @@ Follows from: Rules 3.12, 3.13. (The timer is processed once no earlier
 release can still arrive, and by physical 206 at the latest; the hold is
 committed with timestamp 200.)
 
-### TV 3.20 — A roll within one scan reads as release first *(dynamic)* `[MVP stretch]`
+### TV 3.20 — A roll within one scan reads as release first *(dynamic)*
 
 Setup: `K1` is declared before `K0`.
 `K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms)`, `K1 => B`.
@@ -1089,7 +1089,7 @@ pressed while K0 is held, and the tap-or-hold behavior could choose hold,
 giving Shift+B. The setup declares K1 first to show that declaration order
 does not override this.
 
-### TV 3.21 — Same-timestamp order *(dynamic)* `[MVP core]`
+### TV 3.21 — Same-timestamp order *(dynamic)*
 
 Setup: keys declared in the order `K0`, `K1`; `K0 => A`, `K1 => B`,
 `E0.cw => VolumeUp`. All of the following are seen by one scan at 10 ms,
@@ -1105,7 +1105,7 @@ after `K0` was pressed at 0; the host sends `led(CapsLock, on)` at 10 ms.
 
 Follows from: Rules 2.9, 3.14. (Host event, releases, steps, presses.)
 
-### TV 3.22 — Two steps in one scan *(dynamic)* `[MVP core]`
+### TV 3.22 — Two steps in one scan *(dynamic)*
 
 Setup: `E0.cw => VolumeUp`. The encoder turns two detents clockwise
 between two scans.
@@ -1117,7 +1117,7 @@ between two scans.
 
 Follows from: Rules 3.14, 3.15.
 
-### TV 3.23 — Missed encoder changes never reverse *(dynamic)* `[MVP core]`
+### TV 3.23 — Missed encoder changes never reverse *(dynamic)*
 
 Setup: `E0.cw => VolumeUp`, `E0.ccw => VolumeDown`. The encoder is turned
 clockwise faster than it is read; between two scans the phases change by
@@ -1179,7 +1179,7 @@ Setup: `RA => LShift` on the other half; `K0 => A` on the host half.
 
 Follows from: Rules 3.16, 3.19.
 
-### TV 3.27 — A tap with a minimum interval *(dynamic)* `[MVP core]`
+### TV 3.27 — A tap with a minimum interval *(dynamic)*
 
 Setup: `E0.cw => VolumeUp`; the host connection declares a minimum
 interval of 10 ms between delivered reports. Assume *L_out* = 1 ms.
@@ -1191,7 +1191,7 @@ interval of 10 ms between delivered reports. Assume *L_out* = 1 ms.
 Follows from: Rule 3.20. (Two reports, in order; only delivery is
 delayed.)
 
-### TV 3.28 — Unplugged, then plugged in *(dynamic)* `[MVP core]`
+### TV 3.28 — Unplugged, then plugged in *(dynamic)*
 
 Setup: `K0 => A`, `K1 => LShift`. The host is not connected until 100 ms.
 
@@ -1206,7 +1206,7 @@ Setup: `K0 => A`, `K1 => LShift`. The host is not connected until 100 ms.
 Follows from: Rule 3.21. (`A` is never typed; the host learns that Shift
 is held.)
 
-### TV 3.29 — Report capacity *(dynamic)* `[MVP core]`
+### TV 3.29 — Report capacity *(dynamic)*
 
 Setup: the host has chosen the boot protocol (capacity six host keys).
 Keys `KA`…`KG` output `A`…`G`.
@@ -1242,7 +1242,7 @@ keyboard report and the current consumer report; and the last delivered
 keyboard report is `kb{}`, so the host does not see `A` held after K0 is
 released. Follows from: Rules 3.20, 3.23.
 
-### TV 3.31 — Indicator follows host state *(dynamic)* `[MVP core]`
+### TV 3.31 — Indicator follows host state *(dynamic)*
 
 Setup: `bind CapsInd = host.caps_lock`; `K0 => CapsLock`.
 
@@ -1258,7 +1258,7 @@ Setup: `bind CapsInd = host.caps_lock`; `K0 => CapsLock`.
 Follows from: Rules 2.5, 3.24, 3.25. (The indicator follows the host's
 report of its state, not the key.)
 
-### TV 3.32 — Indicator for a layer, with no flicker *(dynamic)* `[MVP stretch]`
+### TV 3.32 — Indicator for a layer, with no flicker *(dynamic)*
 
 Setup: `state lower: bool = false`; `bind LowerInd = lower`;
 `K1 => momentary(lower)`; K2 is a behavior that, when activated, sets
@@ -1274,9 +1274,9 @@ Setup: `state lower: bool = false`; `bind LowerInd = lower`;
 Follows from: Rule 3.25. (At 50, `lower` changes twice while one event is
 processed and ends where it started, so no indicator change is output.)
 
-### TV 3.33 — No input *(dynamic)* `[MVP core]`
+### TV 3.33 — No input *(dynamic)*
 
-Setup: the MVP macropad, `bind CapsInd = host.caps_lock`, no
+Setup: the small macropad of TV 3.1, `bind CapsInd = host.caps_lock`, no
 resident behaviors.
 
 | t (ms) | input | expected output |
@@ -1288,7 +1288,7 @@ count as off), 2.15. (An indicator bound to `!host.caps_lock` would
 output `ind(CapsInd, on)` at the start of the run, after the start-up
 processing at timestamp 0.)
 
-### TV 3.34 — No flicker across events at one timestamp *(dynamic)* `[MVP stretch]`
+### TV 3.34 — No flicker across events at one timestamp *(dynamic)*
 
 Setup: `state lower: bool = false`; `bind LowerInd = lower`;
 `K1 => momentary(lower)` and `K3 => momentary(lower)`. At 100 ms one scan
@@ -1305,7 +1305,7 @@ Follows from: Rules 3.14, 3.25. (`lower` is false after the release and
 true again after the press; bindings are evaluated once timestamp 100 is
 finished, when `lower` is true as before.)
 
-### TV 3.35 — Indicator without a binding, or with two *(static)* `[MVP core]`
+### TV 3.35 — Indicator without a binding, or with two *(static)*
 
 The hardware layer declares indicators `I0` and `I1`; the behavior layer
 has `bind I1 = lower` twice and no binding for `I0`.
@@ -1313,7 +1313,7 @@ has `bind I1 = lower` twice and no binding for `I0`.
 Expected: **error** — `I0` has no binding; `I1` has two. Follows from:
 Rule 3.25.
 
-### TV 3.36 — A connector position that is not general-purpose *(static)* `[MVP core]`
+### TV 3.36 — A connector position that is not general-purpose *(static)*
 
 `FootprintX` declares position `vcc` as power.
 
@@ -1390,7 +1390,7 @@ on the other half.
 Follows from: Rule 3.19. (The made-up release at 150 already released
 RA; the stale one would be a second release in a row.)
 
-### TV 3.41 — Resuming delivers the current reports *(dynamic)* `[MVP core]`
+### TV 3.41 — Resuming delivers the current reports *(dynamic)*
 
 Setup: `K0 => LShift`; no remote wakeup.
 
@@ -1405,7 +1405,7 @@ Follows from: Rules 3.21, 3.24. (The release committed while the host was
 suspended is not delivered, but the reports delivered on resume tell the
 host that Shift is no longer held.)
 
-### TV 3.42 — Layout names *(static)* `[MVP core]`
+### TV 3.42 — Layout names *(static)*
 
 ```
 keys { K0 = … ; K1 = … }
@@ -1419,23 +1419,6 @@ the keyboard is accepted; with it written `layout split { K0 K1 }`, it
 is an error, since two layouts are named `split`. With the second
 layout removed, the unnamed first one is accepted. Follows from: Rule
 3.8.
-
-## MVP
-
-Core: hardware declarations and their checks for boards, pins,
-direct-pin keys, matrices, layouts, encoders and debounce (Rules
-3.1–3.6, 3.8, 3.9, 3.11); the input side of the layer-boundary contract
-for a keyboard that is neither split nor power-saving, including keys
-held at the start of a run (Rules 3.12–3.16); the delivery of reports
-over USB, including the report capacity a host may choose
-(Rules 3.20–3.22); host state and indicators (Rules 3.24, 3.25).
-Matrices are core because they cost little once direct pins work, and
-most keyboards beyond a macropad need them; the MVP hardware profile
-itself uses direct pins only.
-
-Not in the MVP: round-robin matrices (Rule 3.7), split keyboards
-(Rules 3.10, 3.19), idle scanning and deep sleep (Rules 3.17, 3.18), and
-the output backlog (Rule 3.23).
 
 ## Decisions and Claude's calls
 
@@ -1527,12 +1510,9 @@ Decided with the owner:
   their changes come after the report changes of the same processing.
 - Host state (host LEDs and `suspended`) is a built-in read-only state,
   updated before a host event is delivered, so that indicator bindings
-  can show host LEDs without a resident behavior (which the MVP lacks).
+  can show host LEDs without a resident behavior.
 - After resuming, the current reports are delivered; if the key that
   woke the host is still held at that moment, the host sees it held.
-- Matrices are in the MVP core although the MVP hardware profile uses
-  direct pins only (see MVP). The report capacity of the boot protocol is
-  in the MVP core too, since any host may choose that protocol.
 - Rule 2.15 in ch. 2 now refers to this chapter for which report changes
   reach the host, and ch. 2's open question on same-timestamp order
   points to Rule 3.14. Rule 2.8 now names indicator bindings, beside the
@@ -1565,6 +1545,9 @@ Decided with the owner:
   - Encoder resolution counts phase changes per detent (Rule 3.9).
   - Principles 1.5, 1.8 and 1.9 are revised alongside this chapter; see
     ch. 1.
+- *Revised when the MVP left the specification* (see ch. 6's
+  decisions): the first example and TV 3.1, formerly "the MVP
+  macropad", are "a small macropad".
 
 ## Open questions left
 

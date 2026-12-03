@@ -67,10 +67,14 @@ programming knowledge is assumed, programming-language theory is not.
 
 - A specification precise enough that a compiler can be built from it, and
   that the owner can read and reason about.
-- An explicitly marked **MVP subset**: enough to build firmware with basic
-  input for a **small macropad**. The concrete MVP board is not fixed, so the
-  spec describes the MVP by a hardware profile instead of a product. If the
-  board finally chosen falls outside this profile, the profile is adjusted.
+- An **MVP** for the first implementation: enough to build firmware with
+  basic input for a **small macropad**. *Revised (owner, 2026-12-03):* the
+  MVP is a plan for where implementation starts, not part of the language,
+  and what matters is the order of the work rather than names for its
+  parts. The specification has no MVP subset, tags or chapter; the order
+  of implementation, starting with the profile below as refined in
+  discussion, is `docs/implementation/order.md`. The items below record
+  the original intent.
   - **MVP hardware profile (Claude's call):** a handful of key switches wired
     one key per pin (diode-less, direct pin), one rotary encoder, optionally
     an extra switch and simple LEDs; an RP2040-class board connected over USB
@@ -189,8 +193,8 @@ owner):
 ### 4.2 Scan methods
 
 Scanning is chosen from a fixed set of methods with parameters. The set,
-as settled in ch. 3: **direct pin** (one key per pin; required by the MVP
-hardware profile); **matrix** with diodes, whose diode direction may be per
+as settled in ch. 3: **direct pin** (one key per pin; used by the MVP
+target); **matrix** with diodes, whose diode direction may be per
 key (the duplex matrix, 2rc keys); and the **round-robin matrix**
 ("二乗マトリクス", n pins for up to n(n−1) keys), which is the same circuit
 as what keyboard builders call Charlieplexing, with an optional interrupt
@@ -360,8 +364,8 @@ Each chapter contains: informal explanation for the owner, precise rules
 (typing rules / semantics in semi-formal notation with plain-English
 reading), examples, and **negative examples** (programs that must be
 rejected). Pain points from §1 are covered by examples and test vectors
-without naming any framework. Chapters mark which parts are in the MVP
-subset.
+without naming any framework. ~~Chapters mark which parts are in the MVP
+subset.~~ (Revised: the MVP is planned outside the specification; see §2.)
 
 Chapters are numbered in reading order; dynamic semantics comes before
 static semantics (types), because the behavior is what represents the
@@ -402,7 +406,9 @@ domain, and types exist to rule out wrong behavior (owner's decision).
 9. Program structure and modules (including how multiple keyboards share code
    without generated headers)
 10. Concrete syntax (grammar)
-11. MVP subset summary (hardware profile; core and stretch)
+11. ~~MVP subset summary (hardware profile; core and stretch)~~ Dropped:
+    the order of implementation is planned in
+    `docs/implementation/order.md`.
 
 Abstract syntax and semantics come before concrete syntax; syntax in early
 chapters is illustrative.
@@ -411,7 +417,7 @@ chapters is illustrative.
 
 Chapters are drafted one at a time, each preceded by a discussion with the
 owner of the open questions it touches (§8). The owner approves each chapter.
-Suggested order: 1 (principles) → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 11 → 9 → 10 → 1 (notation and reading guides).
+Suggested order: 1 (principles) → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 1 (notation and reading guides). (Ch. 11 was dropped after ch. 8; see §2.)
 
 Three principles drive the order: **write what is referred to before what
 refers to it**, **settle meaning before spelling**, and **settle what the
@@ -427,7 +433,7 @@ program does before what the type system rules out**.
 | 5 | 6 Types, core language, static analysis | The most programming-language-heavy chapter; easier once it is clear what the types must protect. Classifies static findings into error / warning / resolved by rule. |
 | 6 | 7 Keymaps and layers | A keymap assigns behaviors to physical positions, and layer changes interact with pending behaviors, so it sits on top of ch. 4–6. |
 | 7 | 8 Standard library | Writes Permissive Hold, Key Override, Combo, Tap Dance, One-shot, Leader, Auto Shift equivalents in Jobo itself. Doubles as the **expressiveness check of ch. 4–7**: anything that cannot be written sends us back to fix earlier chapters. |
-| 8 | 11 MVP summary | Selects the MVP subset once the semantic chapters (3–8) exist. Placed before 9 and 10 so those can prioritize what the MVP needs. This placement is the least strongly motivated; putting it after ch. 10 would also work. |
+| 8 | ~~11 MVP summary~~ (dropped) | Selects the MVP subset once the semantic chapters (3–8) exist. Placed before 9 and 10 so those can prioritize what the MVP needs. This placement is the least strongly motivated; putting it after ch. 10 would also work. |
 | 9 | 9 Program structure and modules | How programs are organized across files and keyboards. Can only be designed once the kinds of declarations are known (hardware, behaviors, keymaps, libraries). Not part of the semantic core, so it can wait. |
 | 10 | 10 Concrete syntax | Spelling is decided after every construct exists (see §4.5). |
 | 11 | 1 Introduction: notation and reading guides | Completed last, once every notation used in the spec is known. |
