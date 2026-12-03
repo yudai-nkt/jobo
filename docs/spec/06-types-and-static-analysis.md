@@ -41,6 +41,10 @@ The design in a few sentences:
   that leaves out part of the language rejects programs that use that
   part, so it never compiles a program with part of its meaning
   dropped.
+- **Memory is known at compile time.** Since values, behaviors and
+  claims are bounded, the memory a program needs is known when it is
+  built, and firmware built from an accepted program never runs out of
+  memory.
 
 The chapter also revises output mappings (ch. 4) to a simpler form: a
 mapping turns one claim into at most one claim, and reads the modifiers
@@ -723,6 +727,7 @@ scopes is not promised.
 | a non-exhaustive `match` on a value | error | one `match` | 6.15 |
 | a closure | error | one anonymous function | 6.13 |
 | a loop without `await` and without a compile-time bound; recursion | error | one body; the call graph | 6.16, 4.17 |
+| a loop without a compile-time bound that can carry a claim into its next iteration | error | one behavior and the functions it calls | 4.17 |
 | division by a value not compile-time evaluable, or by zero | error | one operation, per use | 6.8 |
 | a recursive type; a compile-time type in shared state | error | type declarations | 6.2, 6.18 |
 | shadowing, a duplicate name or keymap entry, an ambiguous variant | error | one module | 6.17 |
@@ -944,6 +949,43 @@ programs and changes the meaning of none: an implementation has no
 dialect of its own. What a first
 implementation leaves out is a matter of planning, not of this
 specification.
+
+### Rule 6.27: Memory bound
+
+The memory a program needs is bounded at compile time:
+
+- every value has a size bounded at compile time (Rule 6.2), and so has
+  shared state (Rules 2.6, 6.18);
+- every behavior is a finite-state machine, with one timer at most and
+  a number of claims bounded at compile time (Rules 4.3, 4.17, 2.13),
+  and calls nest to a depth bounded at compile time (Rule 6.16);
+- activations are at most one per input source, with the resident
+  activations the program declares (Rules 4.14, 2.10), and scoped
+  writes at most one per variable per activation (Rule 5.7);
+- deferred events and the output backlog have capacities fixed at
+  compile time (Rules 4.13, 3.23), and items waiting to enter a report
+  are bounded by the finite set of output items (Rule 3.22).
+
+Input events waiting to be processed and data in transit between
+halves are held by the implementation, which bounds them as Rules 3.13
+and 3.19 require. The firmware reserves memory for all of these when
+it is built.
+
+*Reading:* firmware built from an accepted program can never run out of
+memory while it runs.
+
+*Consequences:* memory exhaustion is not a run-time event and needs no
+semantics (Principle 1.8). How much memory a given program needs is the
+implementation's, as long as it is enough for every reachable state.
+Whether that memory fits the chip is not a rule of the language: MCU
+descriptions (ch. 3) give no memory figures. An implementation normally
+reserves this memory statically, so code and constants too large for
+the flash, or data too large for the RAM, are found when the firmware
+is linked, outside the language. No verdict in this specification
+depends on the board.
+A program that is accepted can still be too large for a given chip,
+for example with a very large deferral capacity (Rule 4.13). The build
+report may give the amounts used (Rule 6.24).
 
 ## Examples
 
@@ -1938,6 +1980,18 @@ accepted. Follows from: Rules 6.26, 2.10, 8.8.
   left out, but no rule that gives meaning to an accepted program may
   (so an implementation keeps the output backlog of Rule 3.23); an
   accepted verdict assumes no left-out feature.
+- *Revised with the memory bound:* the memory a program needs is
+  bounded at compile time (Rule 6.27), which Principle 1.11 promised
+  and the existing rules nearly gave. Writing the rule down showed that
+  claims were not bounded, so Rules 2.13 and 4.17 bound them (see
+  ch. 4's decisions), and Rule 6.20 gains a row for that check. The
+  owner chose not to check a program against the memory of its chip:
+  that would put memory figures in every MCU description and repeat a
+  check that linking the firmware already makes: code and constants too
+  large for the flash, or data too large for the RAM, are found at link
+  time, outside the language. *Claude's
+  call:* memory held for input events and the link is the
+  implementation's, within Rules 3.13 and 3.19.
 
 ## Open questions left
 

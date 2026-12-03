@@ -24,8 +24,10 @@ with data and power over USB only:
 A small macropad with an RP2040-class board fits the same steps, so the
 example below uses direct-pin keys and an encoder.
 
-There is no minimum memory figure. Checking at compile time that a
-program fits the board is proposed as a language rule separately.
+The language bounds the memory a program needs at compile time (Rule
+6.27). Whether a program fits the device is found when the firmware is
+linked: code and constants too large for the flash, or data too large
+for the RAM, are reported by the linker.
 
 ## Steps
 
@@ -44,7 +46,7 @@ first target.
 | 3 | 3.1–3.6, 3.8, 3.9, 3.11–3.16, 3.20–3.25 |
 | 4 | 4.1–4.5, 4.9, 4.12, 4.14, 4.17, 4.18 |
 | 5 | 5.1–5.5, 5.8, 5.9 |
-| 6 | 6.1–6.12, 6.13 (function declarations only), 6.14–6.20, 6.26 |
+| 6 | 6.1–6.12, 6.13 (function declarations only), 6.14–6.20, 6.26, 6.27 |
 | 7 | 7.1–7.5 |
 | 8 | 8.1, 8.2 |
 
@@ -55,8 +57,9 @@ Notes:
   keyboards beyond a macropad need them.
 - The report capacity of the boot protocol (Rule 3.22) comes in this
   step, since any host may choose that protocol, and so does the output
-  backlog (Rule 3.23): delivery (Rule 3.20) relies on it, and Rule 6.26
-  lets no rule that gives meaning to a program be left out.
+  backlog (Rule 3.23): delivery (Rule 3.20) and the memory bound (Rule
+  6.27) rely on it, and Rule 6.26 lets no rule that gives meaning to a
+  program be left out.
 - Declaring and calling functions (Rule 6.13, first sentence, with
   Rules 6.10, 6.14 and 6.16) comes in this step, because base blocks
   (Rule 7.5) are functions. Function types and function values come
@@ -186,8 +189,9 @@ that took the MVP out of the specification:
 - An implementation that leaves out a feature rejects programs that use
   it. Naming the feature is recommended, not required (Rule 6.26). This
   may be tightened once there are users.
-- No memory figures: a program that does not fit its board should be an
-  error at compile time (proposed as a language rule separately).
+- Memory is bounded at compile time (Rule 6.27), but whether a program
+  fits its device is not a language rule: the linker finds code and
+  constants too large for the flash, or data too large for the RAM.
 - The specification names no MCU. This document may name one.
 - The first target is an nRF52840-class device the owner already has,
   over USB only, with its pointing sensor unused; the RP2040-class
