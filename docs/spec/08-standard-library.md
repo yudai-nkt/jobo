@@ -129,7 +129,7 @@ block it is not transparent: `none` lets the lookup go on down the chain
 giving it `noop` (TV 8.2). Writing `noop` or `noop()` is ch. 10's
 choice; this chapter writes `noop`.
 
-### Rule 8.3: Host-layout constants `[MVP core]`
+### Rule 8.3: Host-layout constants `[MVP stretch]`
 
 The library has two modules of host-layout constants, `us` for the US
 host layout and `jis` for the Japanese (JIS) host layout. Each module has
@@ -595,7 +595,7 @@ keeps the Shift and applies only on the `nav` layer:
 `mapping nav_ins(c, mods) = if nav in layers and c == kb(Backspace) and
 LShift in mods then kb(Insert) else c`.
 
-**Characters on a JIS host.** `[MVP stretch]` `K0 => jis.Colon`, `K1 => jis.At`,
+**Characters on a JIS host.** `K0 => jis.Colon`, `K1 => jis.At`,
 `K2 => tap_or_hold(tap: jis.Plus, hold: LCtrl, term: 200ms, decide:
 by_term)`.
 
@@ -803,7 +803,7 @@ and `K2 => none`.
 
 Follows from: Rules 8.2, 7.7.
 
-### TV 8.3 — A US character with Shift *(dynamic)* `[MVP core]`
+### TV 8.3 — A US character with Shift *(dynamic)* `[MVP stretch]`
 
 Setup: `K0 => us.Plus`.
 
@@ -814,7 +814,7 @@ Setup: `K0 => us.Plus`.
 
 Follows from: Rules 8.3, 2.12, 2.14.
 
-### TV 8.4 — JIS characters, with and without Shift held *(dynamic)* `[MVP core]`
+### TV 8.4 — JIS characters, with and without Shift held *(dynamic)*
 
 Setup: `K0 => jis.Colon`, `K1 => jis.Plus`, `K2 => LShift`.
 
@@ -833,7 +833,7 @@ At 50 `jis.Colon` suppresses both Shifts and is the newest claim that
 mentions `LShift`, so Shift is not reported while it lasts. Follows
 from: Rules 8.3, 2.14.
 
-### TV 8.5 — Shift added to an unshifted character *(static)* `[MVP core]`
+### TV 8.5 — Shift added to an unshifted character *(static)*
 
 ```
 base main { K0 => LShift + jis.Colon  … }
@@ -1348,13 +1348,15 @@ and the release is let through. Follows from: Rules 8.6, 8.7, 4.6,
 
 ## MVP
 
-- `[MVP core]`: Rule 8.1 (the library), Rule 8.2 (`noop`), Rule 8.3
-  (host-layout constants).
-- `[MVP stretch]`: Rule 8.4 (default deferral capacity), Rules 8.5–8.7
+- `[MVP core]`: Rule 8.1 (the library), Rule 8.2 (`noop`).
+- `[MVP stretch]`: Rule 8.3 for the `us` module only (host-layout
+  constants), Rule 8.4 (default deferral capacity), Rules 8.5–8.7
   (`tap_or_hold`, decision functions, `linger`).
-- Not in the MVP: Rule 8.8 (flow tap needs a resident behavior) and Rule
-  8.9 (overrides need output mappings), and every check of
-  expressiveness in the Examples.
+- Not in the MVP: the `jis` module of Rule 8.3, Rule 8.8 (flow tap needs
+  a resident behavior) and Rule 8.9 (overrides need output mappings),
+  and every check of expressiveness in the Examples. Without host-layout
+  constants, a core program types a character with the host key and,
+  where needed, Shift (`LShift + Semicolon` for `:` on a US host).
 
 ## Decisions and Claude's calls
 
@@ -1405,6 +1407,9 @@ Decided with the owner:
   (Rule 2.15 is unchanged); the library has US and JIS host-layout
   constants; one name per host key, with no short aliases (a program
   defines its own constants); no string macros.
+- **Host-layout constants are not core:** the `us` module is MVP
+  stretch and the `jis` module is outside the MVP, since a core program
+  can write the host key and Shift itself.
 - **The limit of three-key combos stays** (Examples): the language is
   not changed so that a timeout can count from the key's press.
 - **Revision of ch. 4, Rule 4.16:** with continuous judgment, pressing
