@@ -438,8 +438,11 @@ changes of a run form one sequence, totally ordered, and "more recently begun" r
 position in that sequence, not to timestamps (which several claims may
 share). Several activations may claim the same output item at the same
 time, and one activation may claim the same item more than once; each
-claim is separate, and ending one does not end another. An activation's
-claims end when it ends them, and at the latest when the activation
+claim is separate, and ending one does not end another. Ending an item
+*x* ends the most recently begun of the activation's claims of *x*, and
+does nothing if it has none; tapping *x* ends the claim the tap began.
+How many claims an activation can hold at once is bounded at compile
+time (Rule 4.17). An activation's claims end when it ends them, and at the latest when the activation
 finishes (ch. 4); ending all remaining claims of a finishing activation
 is a single claim change.
 
@@ -1167,6 +1170,10 @@ Decided with the owner:
 - *Keyboard* and *host* are defined (owner's request); the host's
   interpretation of reports (layout, repeat) is outside a program's
   meaning, in line with Rule 2.5.
+- *Revised when the MVP left the specification:* Rule 2.13 says which
+  claim ending an item ends (the activation's most recently begun claim
+  of it, or none) and that the number of claims an activation holds is
+  bounded by Rule 4.17 (see ch. 4's decisions).
 
 ## Open questions left
 

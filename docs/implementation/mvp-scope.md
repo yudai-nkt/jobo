@@ -19,7 +19,7 @@ A small macropad, connected over USB only:
 - a controller board with an RP2040-class MCU. The chip the first
   implementation supports is picked when implementation starts. What it
   needs is a USB full-speed device port, a bootloader that firmware can
-  enter (Rule 5.8), and enough pins for the keys, the encoder and the
+  enter (Rule 5.9), and enough pins for the keys, the encoder and the
   LEDs.
 
 There is no minimum memory figure: the compiler rejects a program that
@@ -48,10 +48,10 @@ controls and the bootloader.
 | Chapter | Rules |
 |---|---|
 | 2 | 2.1–2.5, 2.7–2.9, 2.11–2.16 |
-| 3 | 3.1–3.6, 3.8, 3.9, 3.11–3.16, 3.20–3.22, 3.24, 3.25 |
+| 3 | 3.1–3.6, 3.8, 3.9, 3.11–3.16, 3.20–3.25 |
 | 4 | 4.1–4.5, 4.9, 4.12, 4.14, 4.17, 4.18 |
 | 5 | 5.1–5.5, 5.8, 5.9 |
-| 6 | 6.1–6.12, 6.14–6.20, 6.26, 6.27 |
+| 6 | 6.1–6.12, 6.13 (function declarations only), 6.14–6.20, 6.26, 6.27 |
 | 7 | 7.1–7.5 |
 | 8 | 8.1, 8.2 |
 
@@ -61,7 +61,14 @@ Notes:
   pins only: they cost little once direct pins work, and most keyboards
   beyond a macropad need them.
 - The report capacity of the boot protocol (Rule 3.22) is in the core,
-  since any host may choose that protocol.
+  since any host may choose that protocol, and so is the output backlog
+  (Rule 3.23): delivery (Rule 3.20) and the memory bound (Rule 6.27)
+  rely on it, and Rule 6.26 lets no rule that gives meaning to a
+  program be left out.
+- Declaring and calling functions (Rule 6.13, first sentence, with
+  Rules 6.10, 6.14 and 6.16) is in the core: base blocks (Rule 7.5) are
+  functions. Function types and function values are in the tap-hold
+  group.
 - Indicators (Rule 3.25) can show only host state until the layer group
   brings shared state.
 - Without host-layout constants, a program types a character with its
@@ -86,7 +93,7 @@ tap-hold behaviors.
 | Chapter | Rules |
 |---|---|
 | 4 | 4.6–4.8, 4.10, 4.11, 4.13 |
-| 6 | 6.13 |
+| 6 | 6.13 (function types and values) |
 | 8 | 8.4–8.7 |
 
 The `us` host-layout constants (Rule 8.3) are added when convenient;
@@ -95,12 +102,12 @@ they need nothing beyond the core.
 ### Not in the MVP
 
 Resident behaviors (Rule 2.10); round-robin matrices, split keyboards,
-idle scanning, deep sleep and the output backlog (Rules 3.7, 3.10,
-3.17–3.19, 3.23); claim-change events and output mappings (Rules 4.15,
-4.16); unused-effect warnings, the bootloader of one half or at power-on,
-and test blocks (Rules 5.6, 5.10–5.12); the warnings, the build report
-and warning control (Rules 6.21–6.25); the stuck-element warning
-(Rule 7.11); the `jis` host-layout constants, flow tap and key overrides
+idle scanning and deep sleep (Rules 3.7, 3.10, 3.17–3.19); claim-change
+events and output mappings (Rules 4.15,
+4.16); the bootloader of one half or at power-on, and test blocks
+(Rules 5.10–5.12); every warning, the build report and warning control
+(Rules 5.6, 6.21–6.25, the `unused_layer` warning of 7.10, 7.11), which
+Rule 6.26 allows an implementation to leave out; the `jis` host-layout constants, flow tap and key overrides
 (Rules 8.3, 8.8, 8.9).
 
 ## End-to-end check of the core
@@ -158,12 +165,13 @@ keymap {
 | 500    | press K3           | bootloader                     |
 
 The times are event timestamps. With eager debounce, they are the
-times the switches moved. Follows from: Rules 2.8, 2.12, 2.14, 3.12,
-3.15, 3.24, 3.25, 5.8, 6.7. The compiler also accepts the hardware declaration
+times the switches moved. Follows from: Rules 2.7–2.9, 2.12, 2.14,
+2.15, 3.12, 3.15, 3.20, 3.24, 3.25, 5.9, 6.7, 7.1. The compiler also accepts the hardware declaration
 (TV 3.1) and finds that the program fits the board (Rule 6.27).
 
-For the layer and tap-hold groups, the test vectors of ch. 7 and of
-ch. 8 (Rules 8.5–8.7) are the checks.
+For the layer and tap-hold groups, the checks are the test vectors that
+belong to each group by the placement rule above. Some vectors of ch. 7
+need both groups, and some need warnings that the MVP leaves out.
 
 ## Decisions
 

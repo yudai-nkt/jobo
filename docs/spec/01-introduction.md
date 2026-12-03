@@ -434,4 +434,4 @@ None. Principles are checked through the test vectors of later chapters.
 
 ## Notation guide (completed last)
 
-To be written once every notation used in chapters 2–11 is known.
+To be written once every notation used in chapters 2–10 is known.

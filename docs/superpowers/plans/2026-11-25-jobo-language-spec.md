@@ -16,7 +16,7 @@
 - Location: `docs/spec/`, one file per chapter, file names `NN-kebab-name.md` (Task 1 fixes the names).
 - Every precise rule has a plain-English reading next to it.
 - Syntax before ch. 10 is illustrative and labeled as such.
-- The MVP is described by a hardware profile, never by a product name.
+- ~~The MVP is described by a hardware profile, never by a product name.~~ Revised: the MVP is planned outside the specification, and only keyboard product names are excluded.
 - No compiler code, scaffolding, or dependencies.
 - Decisions from the design doc §2 and §4 are settled; reopen one only if the owner raises it.
 - Each chapter starts with a discussion of the open questions it touches (design doc §8), one question at a time, in plain language; the owner is new to language implementation.

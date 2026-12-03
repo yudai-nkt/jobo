@@ -723,6 +723,7 @@ scopes is not promised.
 | a non-exhaustive `match` on a value | error | one `match` | 6.15 |
 | a closure | error | one anonymous function | 6.13 |
 | a loop without `await` and without a compile-time bound; recursion | error | one body; the call graph | 6.16, 4.17 |
+| a loop without a compile-time bound that can carry a claim into its next iteration | error | one behavior | 4.17 |
 | division by a value not compile-time evaluable, or by zero | error | one operation, per use | 6.8 |
 | a recursive type; a compile-time type in shared state | error | type declarations | 6.2, 6.18 |
 | shadowing, a duplicate name or keymap entry, an ambiguous variant | error | one module | 6.17 |
@@ -741,7 +742,7 @@ scopes is not promised.
 | `self` in a behavior that a resident activation can run | error | the behaviors reachable from a resident by `become` | 6.19 |
 | a key intent that adds and suppresses one modifier, formed in a compile-time context | error | one evaluation | 2.12, 6.3 |
 | a feature the implementation leaves out | error | one use | 6.26 |
-| code or data that does not fit the board's memory | error | the program | 6.27 |
+| code or data that does not fit the memory of the MCU and board | error | the program, per half | 6.27 |
 | the other static checks stated in chapters 2–5: keymap coverage (2.8), hardware declarations (ch. 3), effect kinds and lists (5.1, 5.3), halves (5.10), test blocks (5.12), `tap` and `become` last (4.17) | error | as stated there | — |
 | a tap-hold key that is also part of a combo | resolved by rule | — | 4.2, 4.5 |
 | output mappings that rewrite the same claim | resolved by rule | — | 4.16 |
@@ -915,19 +916,28 @@ versioning of ch. 9.
 
 ### Rule 6.26: Features an implementation leaves out
 
-An implementation may leave out features of the language. A program
-that uses a feature the implementation leaves out is an **error** in
-that implementation. The error should name the feature; an
-implementation that cannot tell an unknown construct from a mistyped
-one may report it as a syntax error. An implementation states in its
-documentation which features it leaves out.
+An implementation may leave out features of the language. A
+**feature** is a construct, a library declaration or a build setting
+that a program can use, each with the rules that give it meaning. A
+program that uses a feature the implementation leaves out is an
+**error** in that implementation; the error should name the feature,
+but may be reported as not understood when the implementation cannot
+tell an unknown construct from a mistyped one. An implementation may
+also leave out warnings (Rules 6.21–6.23, 7.10, 7.11, 5.6) and the
+build report (Rule 6.24); the expect annotations and warning promotion
+of Rule 6.25 are then features it leaves out. Nothing else may be left
+out: every rule that gives meaning to a program it accepts applies in
+full, including those on delivery and capacities (ch. 3). An
+implementation states in its documentation which features it leaves
+out.
 
 *Reading:* an implementation that is still being built, or one made
 for small chips, may support only part of the language, but it never
 compiles a program it does not fully understand.
 
 *Consequences:* a program is never compiled with part of its meaning
-silently dropped (TV 6.55). A program that an implementation leaving
+silently dropped (TV 6.55), and an accepted program runs as this
+specification says, down to what happens when a queue fills. A program that an implementation leaving
 out features accepts has the meaning this specification gives it, since
 leaving out features removes programs and changes the meaning of none:
 an implementation has no dialect of its own. What a first
@@ -936,21 +946,37 @@ specification.
 
 ### Rule 6.27: Memory bound
 
-The memory a program needs is determined at compile time: every value
-has a size bounded at compile time (Rule 6.2), every behavior is a
-finite-state machine (Rule 4.17), and every queue and capacity is
-bounded (Rules 3.22, 3.23, 4.13, 4.14). A program whose code or data
-does not fit the memory the descriptions of its board and MCU give
-(ch. 3) is an **error**.
+The memory a program needs is bounded at compile time:
+
+- every value has a size bounded at compile time (Rule 6.2), and so has
+  shared state (Rules 2.6, 6.18);
+- every behavior is a finite-state machine, with one timer at most and
+  a number of claims bounded at compile time (Rules 4.3, 4.17, 2.13),
+  and calls nest to a depth bounded at compile time (Rule 6.16);
+- activations are at most one per input source, with the resident
+  activations the program declares (Rules 4.14, 2.10), and scoped
+  writes at most one per variable per activation (Rule 5.7);
+- deferred events and the output backlog have capacities fixed at
+  compile time (Rules 4.13, 3.23), and items waiting to enter a report
+  are bounded by the finite set of output items (Rule 3.22).
+
+Input events waiting to be processed and data in transit between
+halves are held by the implementation, which bounds them as Rules 3.13
+and 3.19 require and counts them in its figure. A program whose code
+or data does not fit the memory that the descriptions of its MCU and
+board give (ch. 3), for each half, is an **error**.
 
 *Reading:* if the compiler accepts a program, the firmware fits the
 chip, and it can never run out of memory while it runs.
 
 *Consequences:* memory exhaustion is not a run-time event and needs no
 semantics (Principle 1.8; TV 6.56). The figures that decide the error
-come from the descriptions of boards and MCUs, which a language or its
+come from the descriptions of MCUs and boards, which a language or its
 libraries provide (ch. 3); how much memory a given program needs is the
-implementation's. The build report may give the amounts used (Rule
+implementation's, as long as it is enough for every reachable state.
+Whether a program is accepted can therefore depend on the board, and a
+test vector whose verdict is **accepted** assumes a board with enough
+memory. The build report may give the amounts used (Rule
 6.24).
 
 ## Examples
@@ -1781,16 +1807,24 @@ resident typing = track_typing(idle: 150ms)
 Expected: **error** in that implementation — the program uses a
 feature the implementation leaves out; the message should name resident
 behaviors. In an implementation that has them, the declaration is
-accepted. Follows from: Rules 6.26, 2.10.
+accepted. Follows from: Rules 6.26, 2.10, 8.8.
 
 ### TV 6.56 — A program that does not fit its board *(static)*
 
-Setup: a board whose description gives the firmware 264 KiB of RAM; a
-deferral capacity of 1 000 000 (Rule 4.13).
+Setup: an MCU whose description gives the firmware 264 KiB of RAM; a
+deferral capacity of 10 000 000 (Rule 4.13).
 
-Expected: **error** — memory for the deferred events is reserved at
-compile time, and a million deferred events, each needing at least one
-byte, do not fit in 264 KiB. Follows from: Rules 6.27, 4.13.
+```
+behavior gather() { match await deferring { release(self) => (); full => () } }
+keymap { K0 => gather(); _ => A }
+```
+
+Expected: **error** — while K0 is held, every press and release of the
+other keys is deferred, so the capacity can be reached, and memory for
+it is fixed at compile time (Rule 4.13). Each deferred event records at
+least which of two kinds it is, so ten million of them need at least
+ten million bits, more than 264 KiB. Follows from: Rules 6.27, 4.13,
+4.6.
 
 ## Decisions and Claude's calls
 
@@ -1953,7 +1987,12 @@ byte, do not fit in 264 KiB. Follows from: Rules 6.27, 4.13.
   it, naming the feature only as a recommendation) and Rule 6.27 (the
   owner chose that a program which does not fit its board's memory is
   an error, with no minimum figures in the specification). Rule 6.20
-  gains their rows.
+  gains their rows. *Claude's calls:* a feature is a construct, a
+  library declaration or a build setting; warnings and the build report
+  may be left out, but no rule that gives meaning to an accepted
+  program may (so an implementation keeps the output backlog of Rule
+  3.23); the memory check is per half; an accepted verdict assumes a
+  board with enough memory.
 
 ## Open questions left
 
