@@ -498,7 +498,7 @@ them:
   so they are easier to understand and tune (per key, per policy, units via
   `duration`).~~ Settled in `docs/spec/08-standard-library.md` (every
   duration is an argument; no defaults; constants, functions and grids
-  share values; the meaning of a term is one `after` in one engine).
+  share values; the meaning of a term is one `after` in `tap_or_hold`).
 - ~~**Combos (ch. 4, 8):** how they interact with tap-hold buffering (they are
   in the full vision as a standard-library behavior). Ch. 4 settles the
   interaction: a combo is a behavior nested around the key's own

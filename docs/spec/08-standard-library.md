@@ -16,8 +16,8 @@ privileges.
 The design in a few sentences:
 
 - **Policies are functions, not flags (Principle 1.7).** A tap-hold key
-  is one engine, `tap_or_hold`, that takes a **decision function**. The
-  engine does the waiting, deferring, timing and handling of `full`;
+  is one behavior, `tap_or_hold`, that takes a **decision function**.
+  `tap_or_hold` does the waiting, deferring, timing and handling of `full`;
   the decision function looks at one thing that happened while the key
   was undecided — another key pressed, a key released, the term ended,
   the key itself released — and says *tapped*, *held* or *undecided*.
@@ -25,9 +25,10 @@ The design in a few sentences:
   alone, hold on another key's press, permissive, same-hand chords), and
   combining them is a few lines of ordinary code in which the order of
   the cases is the order of priority.
-- **What happens before or after the decision wraps the engine.** Flow
-  tap (a key pressed while typing quickly is always a tap) chooses
-  before the engine starts; `linger` decides what a second press soon
+- **What happens before or after the decision is outside
+  `tap_or_hold`.** Flow tap (a key pressed while typing quickly is
+  always a tap) chooses before `tap_or_hold` starts; `linger`, given as
+  its tap, decides what a second press soon
   after a tap means, which covers quick tap (re-press to repeat) and tap
   dance (count taps) with one behavior.
 - **Timing is explicit.** Every duration is an argument. The library
@@ -339,7 +340,7 @@ A release of an input source whose press the key did not defer (it was
 pressed before the key) is not offered to *f*; it is deferred like any
 other event the key is not waiting for.
 
-*Reading:* the engine keeps everything back until the decision
+*Reading:* `tap_or_hold` keeps everything back until the decision
 function says what the key is, and asks it about each thing that
 happens. Answering "undecided" costs nothing: the term keeps running
 from the press.
@@ -1367,9 +1368,9 @@ Decided with the owner:
   policies that are chosen and combined, not switches.
 - **Policies: decision functions plus wrappers, and own behaviors
   beyond that.** The decision during a tap-hold key's undecided time is
-  a decision function given to one engine (Rules 8.5, 8.6); what comes
-  before the decision (flow tap) or after a tap (`linger`) wraps or
-  fills the engine; anything else is a behavior written from scratch.
+  a decision function given to `tap_or_hold` (Rules 8.5, 8.6); flow
+  tap, which comes before the decision, wraps `tap_or_hold`, and
+  `linger`, which comes after a tap, is given as its tap; anything else is a behavior written from scratch.
   Considered: one behavior per combination (copies multiply), only
   nested wrappers (arguments repeated, later events unseen), and
   concurrent child behaviors in the core (no example needs them).
@@ -1435,7 +1436,7 @@ Decided with the owner:
   of waits may only read: Rule 4.3 now says when a guard is evaluated
   and that it may only read, with a general row in Rule 6.20, so the
   restriction is not special to the library (Rule 8.1).
-- The engine asks the decision function inside guards (Rule 8.6), so an
+- `tap_or_hold` asks the decision function inside guards (Rule 8.6), so an
   `undecided` answer defers the event without ending the wait, and the
   term keeps counting from the press. Without this, each answer would
   restart the timer, since a wait's timeout counts from the reaction
