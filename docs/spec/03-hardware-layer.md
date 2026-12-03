@@ -52,8 +52,9 @@ ch. 2.
 - **Microcontroller** (MCU) — the chip that runs the firmware. Its
   description lists its **pins** (the electrical contacts the firmware can
   read or drive), the pins reserved for fixed purposes (such as USB), and
-  what each pin can do (e.g. wake the chip by interrupt). MCU descriptions
-  are provided by the language or its libraries, not written by users.
+  what each pin can do (e.g. wake the chip by interrupt); it also gives
+  the memory the chip has (Rule 6.27). MCU descriptions are provided by
+  the language or its libraries, not written by users.
 - **Connector** — a standard arrangement of named positions, such as the
   pin footprint shared by several interchangeable controller boards. It
   lists its positions and what each is for (power, ground, general
@@ -64,7 +65,8 @@ ch. 2.
   positions of each connector the board implements, to MCU pins; lists
   pins the board itself reserves (e.g. for its flash memory) and the
   on-board parts wired to pins (e.g. an LED); and gives the facts the
-  firmware needs to run on it (clock, flash memory, power). A board plays
+  firmware needs to run on it (clock, flash memory added to the MCU's,
+  power). A board plays
   the role of an implementation of its connectors. A controller board
   that plugs into a keyboard is a board; so is a keyboard's own circuit
   board when the MCU is soldered onto it.
@@ -1548,6 +1550,9 @@ Decided with the owner:
 - *Revised when the MVP left the specification* (see ch. 6's
   decisions): the first example and TV 3.1, formerly "the MVP
   macropad", are "a small macropad".
+- *Revised with the memory bound* (see ch. 6's decisions): an MCU
+  description gives its memory, which, with any flash memory the board
+  adds, Rule 6.27 checks programs against.
 
 ## Open questions left
 

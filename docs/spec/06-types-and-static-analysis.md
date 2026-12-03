@@ -41,6 +41,9 @@ The design in a few sentences:
   that leaves out part of the language rejects programs that use that
   part, so it never compiles a program with part of its meaning
   dropped.
+- **Memory is known at compile time.** Since values, behaviors and
+  claims are bounded, a program that does not fit its board is
+  rejected, and an accepted one never runs out of memory.
 
 The chapter also revises output mappings (ch. 4) to a simpler form: a
 mapping turns one claim into at most one claim, and reads the modifiers
@@ -723,6 +726,7 @@ scopes is not promised.
 | a non-exhaustive `match` on a value | error | one `match` | 6.15 |
 | a closure | error | one anonymous function | 6.13 |
 | a loop without `await` and without a compile-time bound; recursion | error | one body; the call graph | 6.16, 4.17 |
+| a loop without a compile-time bound that can carry a claim into its next iteration | error | one behavior and the functions it calls | 4.17 |
 | division by a value not compile-time evaluable, or by zero | error | one operation, per use | 6.8 |
 | a recursive type; a compile-time type in shared state | error | type declarations | 6.2, 6.18 |
 | shadowing, a duplicate name or keymap entry, an ambiguous variant | error | one module | 6.17 |
@@ -741,6 +745,7 @@ scopes is not promised.
 | `self` in a behavior that a resident activation can run | error | the behaviors reachable from a resident by `become` | 6.19 |
 | a key intent that adds and suppresses one modifier, formed in a compile-time context | error | one evaluation | 2.12, 6.3 |
 | a feature the implementation leaves out | error | one use | 6.26 |
+| code or data that does not fit the memory of the MCU and board | error | the program, per half | 6.27 |
 | the other static checks stated in chapters 2–5: keymap coverage (2.8), hardware declarations (ch. 3), effect kinds and lists (5.1, 5.3), halves (5.10), test blocks (5.12), `tap` and `become` last (4.17) | error | as stated there | — |
 | a tap-hold key that is also part of a combo | resolved by rule | — | 4.2, 4.5 |
 | output mappings that rewrite the same claim | resolved by rule | — | 4.16 |
@@ -945,6 +950,41 @@ dialect of its own. What a first
 implementation leaves out is a matter of planning, not of this
 specification.
 
+### Rule 6.27: Memory bound
+
+The memory a program needs is bounded at compile time:
+
+- every value has a size bounded at compile time (Rule 6.2), and so has
+  shared state (Rules 2.6, 6.18);
+- every behavior is a finite-state machine, with one timer at most and
+  a number of claims bounded at compile time (Rules 4.3, 4.17, 2.13),
+  and calls nest to a depth bounded at compile time (Rule 6.16);
+- activations are at most one per input source, with the resident
+  activations the program declares (Rules 4.14, 2.10), and scoped
+  writes at most one per variable per activation (Rule 5.7);
+- deferred events and the output backlog have capacities fixed at
+  compile time (Rules 4.13, 3.23), and items waiting to enter a report
+  are bounded by the finite set of output items (Rule 3.22).
+
+Input events waiting to be processed and data in transit between
+halves are held by the implementation, which bounds them as Rules 3.13
+and 3.19 require and counts them in its figure. A program whose code
+or data does not fit the memory that the descriptions of its MCU and
+board give (ch. 3), for each half, is an **error**.
+
+*Reading:* if the compiler accepts a program, the firmware fits the
+chip, and it can never run out of memory while it runs.
+
+*Consequences:* memory exhaustion is not a run-time event and needs no
+semantics (Principle 1.8; TV 6.56). The figures that decide the error
+come from the descriptions of MCUs and boards, which a language or its
+libraries provide (ch. 3); how much memory a given program needs is the
+implementation's, as long as it is enough for every reachable state.
+Whether a program is accepted can therefore depend on the board, and a
+test vector whose verdict is **accepted** assumes a board with enough
+memory. The build report may give the amounts used (Rule
+6.24).
+
 ## Examples
 
 All syntax is illustrative. `type` declares an enumeration or a record,
@@ -1065,7 +1105,8 @@ verdicts.
 - Branches of different types where no type is required (TV 6.43); an
   indicator binding that is not a `bool` (TV 6.45); a function with a
   compile-time parameter used as a value (TV 6.51).
-- A feature the implementation leaves out (TV 6.55).
+- A feature the implementation leaves out (TV 6.55); a program that
+  does not fit its board's memory (TV 6.56).
 - Warnings: an unreachable branch (TVs 6.25, 6.29), an ineffective
   mapping (TV 6.30), a stuck state (TV 6.31), saturation in a
   compile-time context (TVs 6.16, 6.50), overproduction (TV 6.34),
@@ -1774,6 +1815,26 @@ feature the implementation leaves out; the message should name resident
 behaviors. In an implementation that has them, the declaration is
 accepted. Follows from: Rules 6.26, 2.10, 8.8.
 
+### TV 6.56 — A program that does not fit its board *(static)*
+
+Setup: the small macropad of TV 3.1, on an MCU whose description gives
+the firmware 264 KiB of RAM; a deferral capacity of 10 000 000
+(Rule 4.13).
+
+```
+behavior gather() { match await deferring { release(self) => (); full => () } }
+keymap { K0 => gather(); _ => A }
+```
+
+Expected: **error** — while K0 is held, every press and release of the
+other keys is deferred, so the capacity can be reached, and memory for
+it is fixed at compile time (Rule 4.13). Each place for a deferred event
+can come to hold either of at least two different events (from
+different keys), so it needs at least one bit, and ten million of them
+need more than 264 KiB. The wait also draws the warning
+`defer_without_timeout`, which the error outranks. Follows from: Rules 6.27, 4.13,
+4.6.
+
 ## Decisions and Claude's calls
 
 *Decided with the owner:*
@@ -1938,6 +1999,15 @@ accepted. Follows from: Rules 6.26, 2.10, 8.8.
   left out, but no rule that gives meaning to an accepted program may
   (so an implementation keeps the output backlog of Rule 3.23); an
   accepted verdict assumes no left-out feature.
+- *Revised with the memory bound:* the owner chose, in the MVP
+  discussion, that a program which does not fit its board's memory is
+  an error, with no minimum figures in the specification (Rule 6.27,
+  TV 6.56). Writing the rule down showed that claims were not bounded,
+  so Rules 2.13 and 4.17 bound them (see ch. 4's decisions). Rule 6.20
+  gains the rows for both. *Claude's calls:* the memory check is per
+  half; memory held for input events and the link is the
+  implementation's, within Rules 3.13 and 3.19; an accepted verdict
+  also assumes a board with enough memory.
 
 ## Open questions left
 

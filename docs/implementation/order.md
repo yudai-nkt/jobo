@@ -24,8 +24,8 @@ with data and power over USB only:
 A small macropad with an RP2040-class board fits the same steps, so the
 example below uses direct-pin keys and an encoder.
 
-There is no minimum memory figure. Checking at compile time that a
-program fits the board is proposed as a language rule separately.
+There is no minimum memory figure: the compiler rejects a program that
+does not fit the board (Rule 6.27).
 
 ## Steps
 
@@ -44,7 +44,7 @@ first target.
 | 3 | 3.1–3.6, 3.8, 3.9, 3.11–3.16, 3.20–3.25 |
 | 4 | 4.1–4.5, 4.9, 4.12, 4.14, 4.17, 4.18 |
 | 5 | 5.1–5.5, 5.8, 5.9 |
-| 6 | 6.1–6.12, 6.13 (function declarations only), 6.14–6.20, 6.26 |
+| 6 | 6.1–6.12, 6.13 (function declarations only), 6.14–6.20, 6.26, 6.27 |
 | 7 | 7.1–7.5 |
 | 8 | 8.1, 8.2 |
 
@@ -55,8 +55,9 @@ Notes:
   keyboards beyond a macropad need them.
 - The report capacity of the boot protocol (Rule 3.22) comes in this
   step, since any host may choose that protocol, and so does the output
-  backlog (Rule 3.23): delivery (Rule 3.20) relies on it, and Rule 6.26
-  lets no rule that gives meaning to a program be left out.
+  backlog (Rule 3.23): delivery (Rule 3.20) and the memory bound (Rule
+  6.27) rely on it, and Rule 6.26 lets no rule that gives meaning to a
+  program be left out.
 - Declaring and calling functions (Rule 6.13, first sentence, with
   Rules 6.10, 6.14 and 6.16) comes in this step, because base blocks
   (Rule 7.5) are functions. Function types and function values come
@@ -121,7 +122,8 @@ keymap {
 The times are event timestamps. With eager debounce, they are the
 times the switches moved. Follows from: Rules 2.7–2.9, 2.12, 2.14,
 2.15, 3.12, 3.15, 3.20, 3.24, 3.25, 5.9, 6.7, 7.1. The compiler also
-accepts the hardware declaration (TV 3.1).
+accepts the hardware declaration (TV 3.1) and finds that the program
+fits the board (Rule 6.27).
 
 ### Steps 2 and 3: layers and tap-hold
 
@@ -186,8 +188,8 @@ that took the MVP out of the specification:
 - An implementation that leaves out a feature rejects programs that use
   it. Naming the feature is recommended, not required (Rule 6.26). This
   may be tightened once there are users.
-- No memory figures: a program that does not fit its board should be an
-  error at compile time (proposed as a language rule separately).
+- No memory figures: a program that does not fit its board is an error
+  at compile time (Rule 6.27).
 - The specification names no MCU. This document may name one.
 - The first target is an nRF52840-class device the owner already has,
   over USB only, with its pointing sensor unused; the RP2040-class

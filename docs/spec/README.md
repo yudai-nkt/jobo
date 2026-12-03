@@ -108,7 +108,8 @@ milliseconds from the first event. `—` means no output.
 
 A program and the verdict the compiler must reach: **error**, **warning**,
 or **accepted**, with the reason. **Accepted** assumes an implementation
-that leaves out no feature the program uses (Rule 6.26).
+that leaves out no feature the program uses (Rule 6.26) and a board with
+enough memory (Rule 6.27).
 
 > **TV 6.1 — Same key declared twice in one layer** *(static)*
 >
