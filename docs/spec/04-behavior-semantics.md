@@ -685,9 +685,13 @@ A behavior must satisfy these restrictions, checked statically:
   Rule 6.2);
 - a loop whose number of iterations is not bounded at compile time
   carries no claim from one iteration into the next: on every path
-  through its body back to its start, every claim begun on that path
-  has been ended on it (by ending the item, which ends the most recently
-  begun claim of it, Rule 2.13, or by the tap that began it).
+  through its body back to its start, including the paths through the
+  functions it calls (Rule 5.5), every claim begun on that path has
+  been ended on it, by the tap that began it or by ending the item
+  (Rule 2.13). The check is conservative: ending an item counts as
+  ending a claim begun on the path only when both name the same
+  compile-time value, or the same local variable not assigned in
+  between.
 
 *Reading:* a behavior never spins without waiting, never grows a call
 stack, never piles up claims, and never needs unbounded memory. Each one compiles to a state
@@ -1454,7 +1458,14 @@ Follows from: Rule 4.6.
 ### TV 4.38 — Claims piled up by a loop *(static)*
 
 ```
-behavior pile() { loop { match await { press(other) => claim A; release(self) => become noop } } }
+behavior pile() {
+  loop {
+    match await {
+      press(other)  => claim A
+      release(self) => become noop
+    }
+  }
+}
 ```
 
 Expected: **error** — the path through the loop body that takes
@@ -1512,13 +1523,15 @@ behavior twice() {
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
-| 0      | press K0   | kb{A}           |
+| 0      | press K0   | kb{A} then kb{} then kb{A} |
 | 10     | press K1   | —               |
 | 20     | release K0 | kb{}            |
 
-At 10 `end A` ends the more recent of the two claims; the other keeps
-`A` reported until the activation finishes at 20. Follows from: Rules
-2.13, 2.14, 4.12.
+At 0 the second claim of `A` begins while `A` is reported, so `A` is
+released and reported again (Rule 2.16), as for claims of two
+activations. At 10 `end A` ends the more recent of the two claims; the
+other keeps `A` reported until the activation finishes at 20. Follows
+from: Rules 2.13, 2.14, 2.15, 2.16, 4.12.
 
 ## Decisions and Claude's calls
 

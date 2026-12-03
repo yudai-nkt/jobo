@@ -723,7 +723,7 @@ scopes is not promised.
 | a non-exhaustive `match` on a value | error | one `match` | 6.15 |
 | a closure | error | one anonymous function | 6.13 |
 | a loop without `await` and without a compile-time bound; recursion | error | one body; the call graph | 6.16, 4.17 |
-| a loop without a compile-time bound that can carry a claim into its next iteration | error | one behavior | 4.17 |
+| a loop without a compile-time bound that can carry a claim into its next iteration | error | one behavior and the functions it calls | 4.17 |
 | division by a value not compile-time evaluable, or by zero | error | one operation, per use | 6.8 |
 | a recursive type; a compile-time type in shared state | error | type declarations | 6.2, 6.18 |
 | shadowing, a duplicate name or keymap entry, an ambiguous variant | error | one module | 6.17 |
@@ -923,9 +923,11 @@ program that uses a feature the implementation leaves out is an
 **error** in that implementation; the error should name the feature,
 but may be reported as not understood when the implementation cannot
 tell an unknown construct from a mistyped one. An implementation may
-also leave out warnings (Rules 6.21–6.23, 7.10, 7.11, 5.6) and the
-build report (Rule 6.24); the expect annotations and warning promotion
-of Rule 6.25 are then features it leaves out. Nothing else may be left
+also leave out any warning of Rule 6.20 and the build report (Rule
+6.24); the expect annotations and warning promotion of Rule 6.25 are
+then features it leaves out, and a definition that another rule takes
+from a left-out warning still applies (such as the burst of Rule 6.23,
+which sizes the output backlog of Rule 3.23). Nothing else may be left
 out: every rule that gives meaning to a program it accepts applies in
 full, including those on delivery and capacities (ch. 3). An
 implementation states in its documentation which features it leaves
@@ -1811,8 +1813,9 @@ accepted. Follows from: Rules 6.26, 2.10, 8.8.
 
 ### TV 6.56 — A program that does not fit its board *(static)*
 
-Setup: an MCU whose description gives the firmware 264 KiB of RAM; a
-deferral capacity of 10 000 000 (Rule 4.13).
+Setup: the small macropad of TV 3.1, on an MCU whose description gives
+the firmware 264 KiB of RAM; a deferral capacity of 10 000 000
+(Rule 4.13).
 
 ```
 behavior gather() { match await deferring { release(self) => (); full => () } }
@@ -1821,9 +1824,11 @@ keymap { K0 => gather(); _ => A }
 
 Expected: **error** — while K0 is held, every press and release of the
 other keys is deferred, so the capacity can be reached, and memory for
-it is fixed at compile time (Rule 4.13). Each deferred event records at
-least which of two kinds it is, so ten million of them need at least
-ten million bits, more than 264 KiB. Follows from: Rules 6.27, 4.13,
+it is fixed at compile time (Rule 4.13). Each place for a deferred event
+can come to hold either of at least two different events (from
+different keys), so it needs at least one bit, and ten million of them
+need more than 264 KiB. The wait also draws the warning
+`defer_without_timeout`, which the error outranks. Follows from: Rules 6.27, 4.13,
 4.6.
 
 ## Decisions and Claude's calls

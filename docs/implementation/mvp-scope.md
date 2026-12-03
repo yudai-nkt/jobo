@@ -107,7 +107,8 @@ events and output mappings (Rules 4.15,
 4.16); the bootloader of one half or at power-on, and test blocks
 (Rules 5.10–5.12); every warning, the build report and warning control
 (Rules 5.6, 6.21–6.25, the `unused_layer` warning of 7.10, 7.11), which
-Rule 6.26 allows an implementation to leave out; the `jis` host-layout constants, flow tap and key overrides
+Rule 6.26 allows an implementation to leave out (the burst that Rule
+6.23 defines still sizes the output backlog); the `jis` host-layout constants, flow tap and key overrides
 (Rules 8.3, 8.8, 8.9).
 
 ## End-to-end check of the core
