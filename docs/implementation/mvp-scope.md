@@ -22,8 +22,8 @@ A small macropad, connected over USB only:
   enter (Rule 5.9), and enough pins for the keys, the encoder and the
   LEDs.
 
-There is no minimum memory figure: the compiler rejects a program that
-does not fit the board (Rule 6.27).
+There is no minimum memory figure. Checking at compile time that a
+program fits the board is proposed as a language rule separately.
 
 Wireless, split keyboards, power saving and pointing devices are not in
 the MVP. The language already has room for them.
@@ -51,7 +51,7 @@ controls and the bootloader.
 | 3 | 3.1–3.6, 3.8, 3.9, 3.11–3.16, 3.20–3.25 |
 | 4 | 4.1–4.5, 4.9, 4.12, 4.14, 4.17, 4.18 |
 | 5 | 5.1–5.5, 5.8, 5.9 |
-| 6 | 6.1–6.12, 6.13 (function declarations only), 6.14–6.20, 6.26, 6.27 |
+| 6 | 6.1–6.12, 6.13 (function declarations only), 6.14–6.20, 6.26 |
 | 7 | 7.1–7.5 |
 | 8 | 8.1, 8.2 |
 
@@ -62,9 +62,8 @@ Notes:
   beyond a macropad need them.
 - The report capacity of the boot protocol (Rule 3.22) is in the core,
   since any host may choose that protocol, and so is the output backlog
-  (Rule 3.23): delivery (Rule 3.20) and the memory bound (Rule 6.27)
-  rely on it, and Rule 6.26 lets no rule that gives meaning to a
-  program be left out.
+  (Rule 3.23): delivery (Rule 3.20) relies on it, and Rule 6.26 lets no
+  rule that gives meaning to a program be left out.
 - Declaring and calling functions (Rule 6.13, first sentence, with
   Rules 6.10, 6.14 and 6.16) is in the core: base blocks (Rule 7.5) are
   functions. Function types and function values are in the tap-hold
@@ -168,7 +167,7 @@ keymap {
 The times are event timestamps. With eager debounce, they are the
 times the switches moved. Follows from: Rules 2.7–2.9, 2.12, 2.14,
 2.15, 3.12, 3.15, 3.20, 3.24, 3.25, 5.9, 6.7, 7.1. The compiler also accepts the hardware declaration
-(TV 3.1) and finds that the program fits the board (Rule 6.27).
+(TV 3.1).
 
 For the layer and tap-hold groups, the checks are the test vectors that
 belong to each group by the placement rule above. Some vectors of ch. 7
@@ -186,8 +185,8 @@ MVP out of the specification (December 2026):
 - An implementation that leaves out a feature rejects programs that use
   it. Naming the feature is recommended, not required (Rule 6.26). This
   may be tightened once there are users.
-- No memory figures: a program that does not fit its board is an error
-  (Rule 6.27).
+- No memory figures: a program that does not fit its board should be an
+  error at compile time (proposed as a language rule separately).
 - The specification names no MCU. This document may name one.
 - Host-layout constants are not in the core: `us` comes with or after
   the core, and `jis` is outside the MVP, since the owner uses a US host

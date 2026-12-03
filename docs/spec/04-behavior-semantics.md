@@ -682,19 +682,10 @@ A behavior must satisfy these restrictions, checked statically:
 - `tap` of a behavior that is not an output item or key intent, and
   `become`, are the last thing on their path;
 - its local data has types with finitely many values (every type has,
-  Rule 6.2);
-- a loop whose number of iterations is not bounded at compile time
-  carries no claim from one iteration into the next: on every path
-  through its body back to its start, including the paths through the
-  functions it calls (Rule 5.5), every claim begun on that path has
-  been ended on it, by the tap that began it or by ending the item
-  (Rule 2.13). The check is conservative: ending an item counts as
-  ending a claim begun on the path only when both name the same
-  compile-time value, or the same local variable not assigned in
-  between.
+  Rule 6.2).
 
 *Reading:* a behavior never spins without waiting, never grows a call
-stack, never piles up claims, and never needs unbounded memory. Each one compiles to a state
+stack, and never needs unbounded memory. Each one compiles to a state
 machine whose states are the places it can wait.
 
 *Consequences:* every behavior lowers to a finite-state machine
@@ -857,7 +848,6 @@ Each is rejected statically; the test vectors give the verdicts.
 - `tap` of a behavior followed by more code (TV 4.34).
 - An output mapping that writes state (TV 4.35).
 - A resident behavior that defers (TV 4.37).
-- A loop that begins a claim on each press without ending it (TV 4.38).
 
 ## Test vectors
 
@@ -1455,84 +1445,6 @@ resident wait_all { match await deferring { after(1s) | full => () } }
 Expected: **error** — a resident activation cannot use a deferring wait.
 Follows from: Rule 4.6.
 
-### TV 4.38 — Claims piled up by a loop *(static)*
-
-```
-behavior pile() {
-  loop {
-    match await {
-      press(other)  => claim A
-      release(self) => become noop
-    }
-  }
-}
-```
-
-Expected: **error** — the path through the loop body that takes
-`press(other)` begins a claim of `A` and returns to the start of the
-loop without ending it, so the claims could grow with every press.
-Follows from: Rule 4.17.
-
-### TV 4.39 — A claim begun and ended in one iteration *(dynamic)*
-
-```
-behavior echo() {
-  loop {
-    match await {
-      press(other) => {
-        claim A
-        match await { release(other) => end A; release(self) => { end A; become noop } }
-      }
-      release(self) => become noop
-    }
-  }
-}
-```
-
-`K0 => echo()`, `K1 => B`.
-
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K1   | kb{A} then kb{A, B} |
-| 20     | release K1 | kb{B} then kb{}     |
-| 30     | release K0 | —               |
-
-Expected: **accepted**, with the output shown. Every path through the
-loop body ends the claim it began or becomes another behavior, so the
-loop holds at most one claim of its own. At 10 the press of K1 reaches
-K0's activation first, which claims `A`, and then starts K1's
-activation, which claims `B`; at 20 the release reaches K0's activation
-first, which ends `A`, then K1's, which ends `B`. Follows from: Rules
-4.17, 2.13, 4.5, 2.15.
-
-### TV 4.40 — Ending one of two claims of one item *(dynamic)*
-
-```
-behavior twice() {
-  claim A
-  claim A
-  match await {
-    press(other)  => { end A; match await { release(self) => () } }
-    release(self) => ()
-  }
-}
-```
-
-`K0 => twice()`, `K1 => noop`.
-
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | kb{A} then kb{} then kb{A} |
-| 10     | press K1   | —               |
-| 20     | release K0 | kb{}            |
-
-At 0 the second claim of `A` begins while `A` is reported, so `A` is
-released and reported again (Rule 2.16), as for claims of two
-activations. At 10 `end A` ends the more recent of the two claims; the
-other keeps `A` reported until the activation finishes at 20. Follows
-from: Rules 2.13, 2.14, 2.15, 2.16, 4.12.
-
 ## Decisions and Claude's calls
 
 Decided with the owner:
@@ -1669,13 +1581,6 @@ Decided with the owner:
   "any input source other than its own" is any input source (Rule 4.3),
   and Rule 4.14 applies to behaviors the keymap can start. No expected
   output of a test vector of this chapter changes.
-- *Revised when the MVP left the specification:* the review of Rule
-  6.27 found that a looping behavior could pile up claims without
-  bound. The owner chose to bound them statically: Rule 4.17 forbids a
-  loop that is not bounded at compile time from carrying a claim into
-  its next iteration (TVs 4.38, 4.39). *Claude's call:* ending an item
-  ends the activation's most recently begun claim of it, and does
-  nothing if there is none (Rule 2.13; TV 4.40).
 
 ## Open questions left
 
