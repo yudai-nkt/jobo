@@ -978,9 +978,11 @@ memory while it runs.
 semantics (Principle 1.8). How much memory a given program needs is the
 implementation's, as long as it is enough for every reachable state.
 Whether that memory fits the chip is not a rule of the language: MCU
-descriptions (ch. 3) give no memory figures, and firmware too large for
-its chip fails to build, outside the language. No verdict in this
-specification depends on the board.
+descriptions (ch. 3) give no memory figures. An implementation normally
+reserves this memory statically, so code and constants too large for
+the flash, or data too large for the RAM, are found when the firmware
+is linked, outside the language. No verdict in this specification
+depends on the board.
 A program that is accepted can still be too large for a given chip,
 for example with a very large deferral capacity (Rule 4.13). The build
 report may give the amounts used (Rule 6.24).
@@ -1985,8 +1987,9 @@ accepted. Follows from: Rules 6.26, 2.10, 8.8.
   ch. 4's decisions), and Rule 6.20 gains a row for that check. The
   owner chose not to check a program against the memory of its chip:
   that would put memory figures in every MCU description and repeat a
-  check that building the firmware already makes, so a firmware too
-  large for its chip fails to build, outside the language. *Claude's
+  check that linking the firmware already makes: code and constants too
+  large for the flash, or data too large for the RAM, are found at link
+  time, outside the language. *Claude's
   call:* memory held for input events and the link is the
   implementation's, within Rules 3.13 and 3.19.
 

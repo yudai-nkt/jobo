@@ -24,9 +24,10 @@ with data and power over USB only:
 A small macropad with an RP2040-class board fits the same steps, so the
 example below uses direct-pin keys and an encoder.
 
-There is no minimum memory figure. The language bounds the memory a
-program needs at compile time (Rule 6.27); a firmware too large for
-the device simply fails to build.
+The language bounds the memory a program needs at compile time (Rule
+6.27). Whether a program fits the device is found when the firmware is
+linked: code and constants too large for the flash, or data too large
+for the RAM, are reported by the linker.
 
 ## Steps
 
@@ -188,9 +189,9 @@ that took the MVP out of the specification:
 - An implementation that leaves out a feature rejects programs that use
   it. Naming the feature is recommended, not required (Rule 6.26). This
   may be tightened once there are users.
-- No memory figures. Memory is bounded at compile time (Rule 6.27), but
-  whether a program fits its device is not a language rule: a firmware
-  too large for it fails to build.
+- Memory is bounded at compile time (Rule 6.27), but whether a program
+  fits its device is not a language rule: the linker finds code and
+  constants too large for the flash, or data too large for the RAM.
 - The specification names no MCU. This document may name one.
 - The first target is an nRF52840-class device the owner already has,
   over USB only, with its pointing sensor unused; the RP2040-class
