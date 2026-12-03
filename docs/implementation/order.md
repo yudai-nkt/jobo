@@ -24,8 +24,9 @@ with data and power over USB only:
 A small macropad with an RP2040-class board fits the same steps, so the
 example below uses direct-pin keys and an encoder.
 
-There is no minimum memory figure: the compiler rejects a program that
-does not fit the board (Rule 6.27).
+There is no minimum memory figure. The language bounds the memory a
+program needs at compile time (Rule 6.27); a firmware too large for
+the device simply fails to build.
 
 ## Steps
 
@@ -122,8 +123,7 @@ keymap {
 The times are event timestamps. With eager debounce, they are the
 times the switches moved. Follows from: Rules 2.7–2.9, 2.12, 2.14,
 2.15, 3.12, 3.15, 3.20, 3.24, 3.25, 5.9, 6.7, 7.1. The compiler also
-accepts the hardware declaration (TV 3.1) and finds that the program
-fits the board (Rule 6.27).
+accepts the hardware declaration (TV 3.1).
 
 ### Steps 2 and 3: layers and tap-hold
 
@@ -188,8 +188,9 @@ that took the MVP out of the specification:
 - An implementation that leaves out a feature rejects programs that use
   it. Naming the feature is recommended, not required (Rule 6.26). This
   may be tightened once there are users.
-- No memory figures: a program that does not fit its board is an error
-  at compile time (Rule 6.27).
+- No memory figures. Memory is bounded at compile time (Rule 6.27), but
+  whether a program fits its device is not a language rule: a firmware
+  too large for it fails to build.
 - The specification names no MCU. This document may name one.
 - The first target is an nRF52840-class device the owner already has,
   over USB only, with its pointing sensor unused; the RP2040-class
