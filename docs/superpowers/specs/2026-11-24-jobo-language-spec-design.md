@@ -494,20 +494,32 @@ them:
   conditional layers or combo declarations yet; layer behaviors as user
   code; grids in the shape of a layout; layer changes act only through
   the keymap at press time).
-- **Timing tuning (ch. 4–8):** how timeouts like `TAPPING_TERM` are expressed
+- ~~**Timing tuning (ch. 4–8):** how timeouts like `TAPPING_TERM` are expressed
   so they are easier to understand and tune (per key, per policy, units via
-  `duration`).
-- **Combos (ch. 4, 8):** how they interact with tap-hold buffering (they are
+  `duration`).~~ Settled in `docs/spec/08-standard-library.md` (every
+  duration is an argument; no defaults; constants, functions and grids
+  share values; the meaning of a term is one `after` in `tap_or_hold`).
+- ~~**Combos (ch. 4, 8):** how they interact with tap-hold buffering (they are
   in the full vision as a standard-library behavior). Ch. 4 settles the
   interaction: a combo is a behavior nested around the key's own
   behavior; the library behavior is ch. 8's. Ch. 7 has no combo
-  declaration in this revision: combos are written as behaviors.
-- **Key Overrides (ch. 4, 8):** how they fit the behavior model. Unlike
+  declaration in this revision: combos are written as behaviors.~~
+  Settled in `docs/spec/08-standard-library.md`: a combo is a check of
+  expressiveness in the Examples, not a library behavior; its result
+  ends when any member is released; for three or more keys its window
+  applies between consecutive presses (a timeout from the key's press is
+  an open question).
+- ~~**Key Overrides (ch. 4, 8):** how they fit the behavior model. Unlike
   tap-hold they depend mainly on *which other keys/modifiers are currently
   held* rather than on timing, so the model must let a behavior observe
   that state (and decide what happens to the overridden modifier in the
   output). Ch. 4 settles the mechanism: output mappings rewrite the claims
-  before reports are computed (Rule 4.16).
+  before reports are computed (Rule 4.16).~~ Settled in
+  `docs/spec/08-standard-library.md`: judged continuously, written with
+  the helper `override`, which suppresses the triggering modifiers; Rule
+  4.16 is revised so that a replacement that differs from its claim
+  moves to the end of the list, so the triggering modifiers stay
+  suppressed even when pressed after the key.
 - **Runtime errors (ch. 4–6):** a *language* question, because whether a
   program can fail at runtime and what is then observable are part of its
   meaning. Claude's recommendation: aim for no runtime errors in user code

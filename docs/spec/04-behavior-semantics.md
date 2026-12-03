@@ -256,7 +256,10 @@ wait ends with the first outcome that occurs, according to the order in
 which the items and events are processed (Rules 4.4, 4.5). An event that
 matches no outcome, or matches only outcomes whose condition is false,
 is an event the activation is not waiting for, and does not end the
-wait. A timeout `after(d)` set when the wait begins has the deadline
+wait. A guard is evaluated when the event is offered to the activation
+(Rule 4.5), with the shared state as it is then; it may read shared
+state and must perform no other effect (checked statically, also
+through the functions it calls). A timeout `after(d)` set when the wait begins has the deadline
 *event time* + *d* (Rule 4.9); it is the activation's only timer, and it
 is discarded when the wait ends in any way, or when the activation
 becomes another behavior or finishes. A wait may be a deferring wait
@@ -264,7 +267,9 @@ becomes another behavior or finishes. A wait may be a deferring wait
 
 The events a wait can list are: a press or release of the activation's
 own input source, of a given input source, or of any input source other
-than its own; a release whose press this activation has deferred; host events
+than its own (for a resident activation, which has no input source of
+its own, any input source); a release whose press this activation has
+deferred; host events
 (Rule 2.5); claim-change events (Rule 4.15); and `full`, for a deferring
 wait (Rule 4.13).
 
@@ -529,8 +534,8 @@ deferred.
 
 A program has one deferral capacity *N*, a positive integer: the
 largest number of events all activations together may defer. If the
-program does not declare it, the standard library's default applies
-(ch. 8; where the declaration goes is ch. 9).
+program does not declare it, the standard library's default of 16
+applies (Rule 8.4; where the declaration goes is ch. 9).
 
 When an event *e* is about to join an activation *A*'s deferred events
 (Rule 4.5, step 2) while *N* events are already deferred, *A* receives `full`
@@ -572,7 +577,10 @@ recent press of *s* it received has been delivered to it, not merely deferred
 by it), each of its waits must include the next press of *s*, and its
 reaction to that press must take it or finish. Once it has taken a press
 of *s*, the obligation lapses until that press's release is delivered to it.
-This is checked statically, through `become` and `tap`.
+This is checked statically, through `become` and `tap`, for every
+behavior that the keymap can start; a behavior that only resident
+activations run has no input source of its own, and no such
+obligation.
 
 *Reading:* a behavior that lingers after its key is released (a tap
 dance waiting for a second tap, a one-shot key, a quick-tap window)
@@ -627,13 +635,16 @@ claim, the modifiers of the keyboard report that Rule 2.14 derives from
 the list it receives, and the values of shared state, gives either
 nothing, which removes the claim, or one output item or key intent,
 which replaces it (possibly the claim itself); its type is given in
-Rule 6.19. A replacement keeps the place, and so the age, of the claim
-it replaces. A mapping performs no effects and does not read
-host state. The program's output mappings are applied in declaration
+Rule 6.19. A replacement that is the claim itself keeps the claim's
+place. After each mapping is applied, the replacements it gave that
+differ from their claims are moved to the end of the list, keeping
+their order among themselves; the next mapping receives the list so
+ordered. A mapping performs no effects and does not read host state. The program's output mappings are applied in declaration
 order (across modules, in an order fixed by ch. 9), and Rules 2.14 and
 2.16 apply to the resulting list instead of the claims themselves; for
 Rule 2.16, a claim change that begins a claim begins the item that
-replaces it, if any.
+replaces it, if any, and a replacement that starts or changes without
+its claim beginning begins nothing.
 
 The reports are recomputed, and report changes output as in Rule 2.15,
 after every claim change and after every write of a shared state
@@ -642,10 +653,17 @@ variable that an output mapping reads.
 *Reading:* an output mapping says what should reach the host for a given
 set of claims, at every moment. It is a relation, not a step in a
 procedure: when Shift stops being claimed, an override that depended on
-Shift stops applying on its own.
+Shift stops applying on its own. A replacement counts as newer than
+every claim, so the modifiers it adds or suppresses win over the claims
+that made it apply.
 
 *Consequences:* key overrides, US-on-JIS character fixes and swapping
-Ctrl and Gui by an OS mode are output mappings (TV 4.25). The keymap,
+Ctrl and Gui by an OS mode are output mappings (TV 4.25). A key
+override works whichever of the modifier and the key is pressed first,
+and however many modifier keys are held: pressing Shift while Backspace
+is held gives Delete, not Shift + Delete (TVs 8.32, 8.37). The reports
+remain a function of the claims, their order and shared state (Rule
+2.14). The keymap,
 indicator bindings and output mappings are the three declarations of the
 behavior layer that are not behaviors (Principle 1.5). Since mappings are
 pure and their inputs are finite, conflicts between them can be found
@@ -693,7 +711,10 @@ The behaviors below are used by the examples and test vectors. Their
 syntax is illustrative. Arms of a `match await` are its outcomes;
 `await deferring` is a deferring wait; `take` takes the press being reacted
 to; `release(deferred)` matches a release whose press this activation has deferred. Helper functions such as `word_key` or `replace` are illustrative
-too; their library is ch. 8.
+too. The behaviors here are simpler illustrations than those of the
+standard library: the library's `tap_or_hold` also takes a decision
+function (Rule 8.6), and its combo is a check of expressiveness in
+ch. 8's Examples.
 
 **A simple tap-hold.** Taps when released within the term, otherwise
 becomes its hold behavior.
@@ -979,8 +1000,9 @@ otherwise: tap_or_hold(tap: A, hold: LCtrl, term: 200ms))`;
 
 K0's activation takes K1's press and becomes `Esc`, which claims `Esc`
 and ends the claim at the release of its own key, K0. K1's release
-reaches K0's activation, which received K1's press, and passes. (When a
-combo's result ends is a choice of the library behavior, ch. 8.) Follows
+reaches K0's activation, which received K1's press, and passes. (This
+combo's result ends at its own key's release; the combo written in
+ch. 8's Examples ends it at either key's release.) Follows
 from: Rules 4.5, 4.10, 2.7.
 
 ### TV 4.10 — Second key exactly at the end of the combo window *(dynamic)* `[MVP stretch]`
@@ -1467,8 +1489,8 @@ Decided with the owner:
   side by side inside an activation and nothing is canceled from
   outside. A became behavior starts as of the key's most recent press,
   so a combo or a nested tap-hold does not shift a term. Concurrent child
-  behaviors can be added later without breaking programs if ch. 8 needs
-  them.
+  behaviors can be added later without breaking programs; ch. 8's
+  library does not need them.
 - **The Backspace example of the design doc (§4.4)** is a check of
   expressiveness, not the owner's configuration; the owner's own key
   (tap Backspace, hold Ctrl, quick tap) is TV 4.13.
@@ -1561,6 +1583,15 @@ Decided with the owner:
   from the claims it receives instead of the whole list (Rule 4.16,
   Rule 6.19). No expected output of a test vector changes; the examples
   and TV 4.35 use the new form.
+- *Revised with ch. 8:* a replacement made by an output mapping that
+  differs from its claim moves to the end of the list, rather than
+  keeping the age of the claim it replaces (Rule 4.16), so a key
+  override does not depend on the order in which the modifier and the
+  key were pressed (TVs 8.32, 8.37). Guards of waits may only read and
+  are evaluated when an event is offered (Rule 4.3). For a resident,
+  "any input source other than its own" is any input source (Rule 4.3),
+  and Rule 4.14 applies to behaviors the keymap can start. No expected
+  output of a test vector of this chapter changes.
 
 ## Open questions left
 
@@ -1571,17 +1602,16 @@ Decided with the owner:
   written. Scoped writes, undone when the behavior that made them ends,
   would make stuck states impossible: settled in ch. 5 (Rule 5.7); how
   layers use them: settled in ch. 7 (scoped adds, Rule 7.8).
-- Concurrent child behaviors with cancellation, if the standard library
-  needs a policy that runs an arbitrary behavior and switches away from
-  it (ch. 8).
+- Concurrent child behaviors with cancellation: ch. 8's library does
+  not need them; they can be added later.
 - The static checks of Rules 4.13, 4.14, 4.15 and 4.17, and the reports
   of ch. 6: whether `full` is reachable for a given capacity, deferring
   without a timeout, conflicting output mappings: settled in ch. 6
   (Rules 6.20, 6.21, 6.24).
-- Where the deferral capacity is declared, and its default (ch. 8,
-  ch. 9).
+- Where the deferral capacity is declared (ch. 9); its default is
+  settled in ch. 8 (Rule 8.4).
 - How keymap declarations such as combos translate into nested behaviors:
   ch. 7 has no combo declaration in this revision and leaves it open.
 - Whether a behavior should keep a tapped key intent claimed until the
-  next key press (ch. 8).
+  next key press: settled in ch. 8 (it does not).
 - Receiving host state that HID LED reports do not carry (design doc §8).
