@@ -69,11 +69,12 @@ programming knowledge is assumed, programming-language theory is not.
   that the owner can read and reason about.
 - An **MVP** for the first implementation: enough to build firmware with
   basic input for a **small macropad**. *Revised (owner, 2026-12-03):* the
-  MVP is a plan for where implementation starts, not part of the language.
-  The specification has no MVP subset, tags or chapter; the plan, with
-  the profile and groups below as refined in discussion, is
-  `docs/implementation/mvp-scope.md`. The items below record the original
-  intent.
+  MVP is a plan for where implementation starts, not part of the language,
+  and what matters is the order of the work rather than names for its
+  parts. The specification has no MVP subset, tags or chapter; the order
+  of implementation, starting with the profile below as refined in
+  discussion, is `docs/implementation/order.md`. The items below record
+  the original intent.
   - **MVP hardware profile (Claude's call):** a handful of key switches wired
     one key per pin (diode-less, direct pin), one rotary encoder, optionally
     an extra switch and simple LEDs; an RP2040-class board connected over USB
@@ -406,7 +407,8 @@ domain, and types exist to rule out wrong behavior (owner's decision).
    without generated headers)
 10. Concrete syntax (grammar)
 11. ~~MVP subset summary (hardware profile; core and stretch)~~ Dropped:
-    the MVP is planned in `docs/implementation/mvp-scope.md`.
+    the order of implementation is planned in
+    `docs/implementation/order.md`.
 
 Abstract syntax and semantics come before concrete syntax; syntax in early
 chapters is illustrative.

@@ -180,7 +180,7 @@
 
 ### Task 9: Ch. 11 MVP subset — dropped
 
-*Dropped (owner, 2026-12-03):* the MVP is a plan for where implementation starts, not part of the language. The MVP tags, sections and this chapter were removed from the specification; the plan is `docs/implementation/mvp-scope.md`, and the language rule found in the discussion became Rule 6.26 (a memory bound and a bound on claims are proposed separately). The original steps are kept below for the record.
+*Dropped (owner, 2026-12-03):* the MVP is a plan for where implementation starts, not part of the language. The MVP tags, sections and this chapter were removed from the specification; the order of implementation is planned in `docs/implementation/order.md`, and the language rule found in the discussion became Rule 6.26 (a memory bound and a bound on claims are proposed separately). The original steps are kept below for the record.
 
 **Files:** Create `docs/spec/11-mvp-subset.md`; Modify `docs/spec/README.md`.
 

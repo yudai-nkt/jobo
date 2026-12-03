@@ -1926,10 +1926,10 @@ accepted. Follows from: Rules 6.26, 2.10, 8.8.
   aliases. No expected output or verdict of a test vector of this
   chapter changes.
 - *Revised when the MVP left the specification:* the owner decided that
-  the MVP is a plan for where implementation starts, not part of the
-  language, so the MVP tags and sections are gone from every chapter
-  and the plan lives outside the specification
-  (`docs/implementation/mvp-scope.md`). A language rule that
+  the order of implementation is a plan, not part of the language, so
+  the MVP tags and sections are gone from every chapter and the order
+  is planned outside the specification
+  (`docs/implementation/order.md`). A language rule that
   discussion found is kept here: Rule 6.26 (the owner chose that an
   implementation leaving out a feature must reject programs that use
   it, naming the feature only as a recommendation). Rule 6.20 gains its

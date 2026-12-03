@@ -31,9 +31,9 @@ change is made as a revision of ch. 1 and approved by the owner.
 
 Status values: `not started`, `discussing`, `in PR`, `approved`.
 
-The specification has no MVP subset. Where implementation starts is
-planned outside it, in
-[`docs/implementation/mvp-scope.md`](../implementation/mvp-scope.md).
+The specification has no MVP subset. The order in which the language is
+implemented is planned outside it, in
+[`docs/implementation/order.md`](../implementation/order.md).
 
 ## Chapter template
 
