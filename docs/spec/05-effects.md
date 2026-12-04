@@ -424,7 +424,9 @@ assertions or a scenario.
   fail; it is not a compile error.
 - A **scenario** gives, optionally, a keymap that replaces the program's
   for this test (and, like any keymap, must cover every input source,
-  Rule 2.8); then a sequence of input events of Rule 2.4 (presses and
+  Rule 2.8), written in place or as the name of a keymap declaration;
+  optionally a deferral capacity (Rule 4.13); outside an entry module, a
+  keyset (Rule 9.15); then a sequence of input events of Rule 2.4 (presses and
   releases of input sources, including encoder steps, and host events),
   each with a timestamp in semantic time; and the expected output events
   (report changes, indicator changes, `bootloader`, `bootloader(h)`,
@@ -432,7 +434,7 @@ assertions or a scenario.
 
 A scenario runs the program from the start of a run (Rule 4.18), with
 the program's hardware declarations, shared state and resident
-behaviors, and with the given events as the whole input from the layer
+behaviors (outside an entry module, the program Rule 9.15 describes), and with the given events as the whole input from the layer
 boundary (ch. 3). Time is simulated, so timers expire at their deadlines
 as ch. 4 says. The run goes up to the latest timestamp written in the
 scenario, including every input event and timer at that timestamp; a

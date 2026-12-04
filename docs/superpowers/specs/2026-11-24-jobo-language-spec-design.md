@@ -576,13 +576,22 @@ them:
   - *Format:* the grammar should admit one canonical layout and keep
     comments attached to syntax nodes (ch. 10).
   - *LSP:* the module system must let tools resolve every name without
-    build-time generation (ch. 9); the grammar should allow error recovery
-    for editing (ch. 10).
+    build-time generation (ch. 9; settled in Rules 9.1–9.5: a file is a
+    module, every import is written in the module that uses it, and the
+    package description holds no settings); the grammar should allow
+    error recovery for editing (ch. 10).
 - **Grammar formalism (ch. 10):** EBNF, PEG, or another method, weighed
   against ambiguity, readability for the owner, and fit with parser and
   editor tooling.
-- **Modules (ch. 9):** how keyboards, keymaps and shared libraries are
-  organized.
+- ~~**Modules (ch. 9):** how keyboards, keymaps and shared libraries are
+  organized.~~ Settled in `docs/spec/09-program-structure.md` (a file is
+  a module; explicit imports and exports, no glob imports, no cycles; an
+  entry module declares `main`, a description of the firmware naming
+  hardware, board, keymap and settings; keysets separate what the
+  behavior layer sees from wiring, and extend one base; explicit keyset
+  types with narrowing; residents in any module, in dependency order;
+  the standard library imported like any package; one language version
+  until stable; tests anywhere, scenarios on a keyset).
 - **Build artifact format:** remains open; spec must stay independent of it.
 - **Host state beyond HID LEDs (later revision):** the standard HID LED
   report does not carry some host state a keymap may depend on, such as

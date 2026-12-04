@@ -77,8 +77,9 @@ are used as defined there.
   declared (such as `kb`), a returned value, a field value, a keymap
   entry, or the right-hand side of an assignment to a variable whose
   type is declared.
-- **Exported** — visible to other modules (ch. 9). Illustrative syntax:
-  `pub`.
+- **Exported** — visible to other modules (Rule 9.4). Illustrative
+  syntax: `pub` here, `export` in later chapters; the spelling is
+  ch. 10's.
 - **Compile-time evaluable** — an expression whose value the compiler
   computes (Rule 6.10).
 - **Compile-time parameter** — a parameter whose argument must be
@@ -102,7 +103,7 @@ Every type is one of:
 |-------|-------|------|
 | primitive | `bool`, `Int`, `Duration`, `()` | 6.1, 6.8, 6.9 |
 | built-in key types | `HostKey`, `Modifier`, `ConsumerControl`, `KeyIntent`, `Output` | 6.3 |
-| hardware-generated | `PhysicalKey`, `InputSource`, `Half` | 6.4 |
+| generated from keysets | `PhysicalKey`, `InputSource`, `Half`, and each keyset's `K.PhysicalKey`, `K.InputSource`, `K.Half` | 6.4, 9.8 |
 | behaviors | `Behavior` | ch. 4, 5 |
 | user-defined | enumerations, records | 6.2 |
 | built-in containers | `Set<T>`, `Option<T>` | 6.11 |
@@ -206,9 +207,10 @@ modifier is a type error, since `+` takes a modifier and a key intent
 (Rule 2.12; TV 6.41). Consumer controls can be added in a later revision
 without changing existing programs.
 
-### Rule 6.4: Types generated from the hardware
+### Rule 6.4: Types generated from keysets
 
-The hardware declaration (ch. 3) defines three enumerations:
+Each keyset (Rule 9.6), including the one a hardware declaration that
+declares its own keys is (ch. 3, Rule 9.9), defines three enumerations:
 
 - `PhysicalKey`, with one variant for each declared physical key;
 - `InputSource`, with a variant `key(k)` for each physical key *k* and
@@ -217,9 +219,15 @@ The hardware declaration (ch. 3) defines three enumerations:
 - `Half`, with one variant for each half of a split keyboard; it has no
   variants on a keyboard that is not split.
 
+Unqualified, `PhysicalKey`, `InputSource` and `Half` are the types of
+the program's keyset; a keyset *K*'s own are written `K.PhysicalKey`,
+`K.InputSource` and `K.Half`, and Rule 9.8 says how the two relate.
+
 The built-in pure function `half(k: PhysicalKey) -> Half` gives the half
-a key is wired to. Using `half` on a keyboard that is not split is a
-static error.
+a key belongs to, and is defined likewise on each keyset's types. Using
+`half` on a keyset's types when that keyset declares no halves is a
+static error; using it on the program's types when the program's keyset
+declares no halves is a static error of the program (Rule 9.11).
 
 Facts about keys that the hardware does not determine — which hand
 presses a key, which finger, whether it is a thumb key — are not part of
@@ -322,6 +330,7 @@ times, leads from the one to the other:
 | `ConsumerControl` | `Output` | `consumer(x)` | Rule 6.3 |
 | `Output` | `Behavior` | the behavior that claims *x* (Rule 2.7) | Rule 2.7 |
 | *T* (any type) | `Option<T>` | `some(x)` | Rule 7.4 |
+| `K.PhysicalKey`, `K.InputSource`, `K.Half` | the same type of a keyset extending *K*, or the program's | the same value | Rule 9.8 |
 
 Coercions are decided after types: an expression's type is the one Rule
 6.6 determines without coercions, and a coercion applies only where
@@ -469,7 +478,8 @@ arguments, saturates silently (TV 6.10).
 - `Set<T>` has as values the finite sets of values of *T*. *T* must be an
   **enumerable type**: `bool`, an enumeration whose variants carry no
   values, `HostKey`, `Modifier`, `ConsumerControl`, `PhysicalKey`,
-  `InputSource` or `Half`. Sets are written `{a, b}`; `{}` is the empty
+  `InputSource` or `Half`, or a keyset's `K.PhysicalKey`, `K.InputSource`
+  or `K.Half` (Rule 9.8). Sets are written `{a, b}`; `{}` is the empty
   set. The operations are membership (`x in s`), adding and removing an
   element, union, intersection, difference, emptiness and size, and
   `for x in s` (Rule 6.16), which visits elements in the order the
@@ -576,9 +586,9 @@ pattern matches the value of *e* and whose guard, if any, is true.
 Patterns are: `_`; a variable name, which matches anything and binds
 it; a literal or constant; a variant with patterns for its values
 (`counting(n)`, `some(x)`); a record with patterns for some of its
-fields; and alternatives `p | q`. In a `match` on an `InputSource`, a
-physical key name stands for `key(k)` (Rule 7.2); a grid stands for a
-group of branches (Rule 7.3).
+fields; alternatives `p | q`; and narrowing patterns `K(x)` (Rule 9.8).
+In a `match` on an `InputSource`, a physical key name stands for
+`key(k)` (Rule 7.2); a grid stands for a group of branches (Rule 7.3).
 
 A `match` on a value must be **exhaustive**: every value of the type of
 *e* must match some pattern of a branch without a guard. A `match` that
@@ -640,13 +650,13 @@ local variable still in scope (no shadowing); a program that does so has
 a static error. A name declared twice in one module, and two keymap
 entries for the same input source under the same conditions, are static
 errors. A user declaration must not reuse the name of a built-in
-constant (`A`, `LShift`, `VolumeUp`, …) or of a hardware-generated
-variant.
+constant (`A`, `LShift`, `VolumeUp`, …) or a key, encoder or indicator
+name of a keyset in scope in its module (Rule 9.5).
 
 A variant name may be written without its type when exactly one type in
 scope has a variant of that name; otherwise it must be qualified
 (`Layer.nav`), and an unqualified use is a static error. How names cross
-modules is ch. 9's.
+modules is Rule 9.5's.
 
 *Reading:* every name means one thing where it is used; a short variant
 name is fine until it becomes ambiguous.
@@ -683,7 +693,8 @@ holds for every behavior.
   shared state values given by the language and call only pure
   functions (Rule 5.5). *mods* holds the modifiers of the keyboard report
   that Rule 2.14 derives from the claims the mapping receives, after the
-  mappings declared before it. `none` removes the claim, `some(x)`
+  mappings that come before it (in declaration order, and across modules
+  in module order, Rules 4.16, 9.13). `none` removes the claim, `some(x)`
   replaces it by *x*.
 - In a wait (Rule 4.3), the outcomes `began(x)` and `ended(x)` bind *x*
   of type `Output`; an outcome for a press or release of an input source
@@ -723,7 +734,7 @@ scopes is not promised.
 | a missing parameter or result type on an exported declaration | error | one declaration | 6.6 |
 | an argument that is not compile-time evaluable for a compile-time parameter; an exported declaration that needs an unmarked one | error | one call; one declaration | 6.10 |
 | a function with compile-time parameters used as a value | error | one use | 6.13 |
-| `half` on a keyboard that is not split | error | one use | 6.4 |
+| `half` on a keyboard or keyset that is not split | error | one use | 6.4 |
 | a non-exhaustive `match` on a value | error | one `match` | 6.15 |
 | a closure | error | one anonymous function | 6.13 |
 | a loop without `await` and without a compile-time bound; recursion | error | one body; the call graph | 6.16, 4.17 |
@@ -733,7 +744,16 @@ scopes is not promised.
 | shadowing, a duplicate name or keymap entry, an ambiguous variant | error | one module | 6.17 |
 | a grid whose shape differs from its layout | error | one grid | 7.3 |
 | an unknown key name in a pattern on keys | error | one `match` | 7.2 |
-| no keymap declaration, or more than one | error | the program | 7.1 |
+| `main` without hardware or keymap, or naming a keymap with further parameters or of another input type; a board missing from or superfluous in `main`, or one that does not implement the connector; used declarations that widen or narrow for a keyset the program's keyset neither is nor extends; `half` on the program's types without halves | error | the program | 6.4, 9.8, 9.10–9.12 |
+| a package named `std` other than the standard library; two packages of one name; an import of a missing package, module or name, of a private declaration or of an entry module; a cyclic import | error | one import; the packages and imports of the program | 9.2, 9.3 |
+| an import after a declaration | error | one module | 9.1 |
+| a name made usable by an import and declared, made usable by two imports, or also a key name in scope; two qualifiers of one name; an unqualified name shared by unrelated keysets | error | one module | 9.5 |
+| a declaration that cannot be exported marked `export`; an exported declaration without its written types, or with a private type in them | error | one declaration | 9.4 |
+| a keyset extension that redeclares a name of its base, declares halves its base lacks, or leaves a key without a half its base requires; a cycle of extensions; a key in none of its keyset's layouts | error | keyset declarations | 9.7, 3.8 |
+| hardware that does not wire exactly its keyset, wires a key on the wrong half, declares layouts while implementing a keyset, or is split when its keyset is not (or the reverse) | error | one hardware declaration | 9.9 |
+| a keymap declaration that calls itself, directly or through others, or is called by something other than a keymap declaration | error | the keymap declarations of the program | 9.12 |
+| two bindings of one indicator | error | the program | 9.13, 3.25 |
+| a scenario outside an entry module without a keyset and keymap, or with a keymap of another input type; a scenario in an entry module that states a keyset | error | one test block | 9.15 |
 | a layer chain over a state that is not a set, or naming one layer twice | error | one chain | 7.10 |
 | an effect not in the effect list | error | one body | 5.4 |
 | an effect where none may occur | error | one body | 5.5 |
@@ -770,8 +790,8 @@ and what each finding means.
 *Consequences:* a program never fails to compile for a reason not in
 this table, and a library author is never told about a problem that only
 a particular user's arguments create (TV 6.29). Adding a check in a later
-revision adds a row; adding an error row is an incompatible change and
-needs the versioning of ch. 9.
+revision adds a row; adding an error row is an incompatible change,
+which applies to every program (Rule 9.16).
 
 ### Rule 6.21: Unreachable code and ineffective mappings
 
@@ -900,10 +920,10 @@ optionally with a reason (illustrative: `@expect(stuck_state, reason:
 construct are not reported. If no warning of a named kind arises there,
 the annotation is reported as a **warning** (`unfulfilled_expect`).
 
-A program's build settings (ch. 9) may promote warnings to errors: all
-of them, or the ones named. Warnings that arise inside libraries the
-program depends on are not reported to it, except those reported at a
-use (Rule 6.20).
+A program's build settings (fields of `main`, Rule 9.11) may promote
+warnings to errors: all of them, or the ones named. Warnings that arise
+inside modules of other packages the program depends on are not
+reported to it, except those reported at a use (Rule 6.20).
 
 *Reading:* you silence a warning exactly where you meant it, and if the
 code later changes so that the warning no longer arises, you are told to
@@ -914,8 +934,8 @@ them errors.
 elsewhere (TV 6.32); a stale annotation is reported (TV 6.37). Since
 promotion is opt-in, turning a warning into an error is not an
 incompatible change for programs that do not opt in; a later revision
-that makes `constant_saturation` an error by default needs the
-versioning of ch. 9.
+that makes `constant_saturation` an error by default is an incompatible
+change, which applies to every program (Rule 9.16).
 
 ### Rule 6.26: Features an implementation leaves out
 
@@ -1836,8 +1856,8 @@ accepted. Follows from: Rules 6.26, 2.10, 8.8.
   now, so generics can later generalize them.
 - **One `Int`, saturating** (Rule 6.8). Saturation in compile-time
   evaluation is a warning (the owner's choice), with room to become an
-  error: projects can promote it now, and ch. 9's versioning can change
-  the default. Division only by compile-time non-zero values, with
+  error: projects can promote it now, and a later revision can change
+  the default (Rule 9.16). Division only by compile-time non-zero values, with
   compile-time parameters marked in exported declarations. No wrapping
   operators for now.
 - **Durations up to 2⁶³ − 1 µs, clamped at 0 and the maximum** (Rule
@@ -1997,7 +2017,8 @@ accepted. Follows from: Rules 6.26, 2.10, 8.8.
 
 - How names cross modules, what "exported" means exactly, where build
   settings (warning promotion, deferral capacity) are written, and
-  versioning for incompatible changes (ch. 9).
+  versioning for incompatible changes: settled in ch. 9 (Rules 9.4,
+  9.5, 9.11, 9.16).
 - Spellings: type names, `const`, `@expect`, literals (digit separators,
   hexadecimal), the names of host keys (ch. 10).
 - Writing a function over keys as a grid in the shape of a layout:

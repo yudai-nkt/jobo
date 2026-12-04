@@ -72,7 +72,7 @@ which is an output concept.
 *Inputs*
 
 - **Physical key** — a switch position declared in the hardware layer
-  (ch. 3). It identifies *where* something was pressed, not what it
+  (ch. 3), possibly through a keyset that names it (ch. 9). It identifies *where* something was pressed, not what it
   means.
 - **Encoder** — a rotary encoder declared in the hardware layer. Its
   rotation arrives as *steps*: one per detent (the click felt when
@@ -316,7 +316,7 @@ each step, since a step is a press and a release (Rule 2.9; TV 2.10).
 
 A program has a keymap: a function from an input source and the values of
 the shared state to a behavior. It must give a behavior for every input
-source declared in the hardware layer and every combination of state
+source of the program's keyset (Rule 9.8) and every combination of state
 values; a keymap that leaves a case uncovered is a static error. The
 keymap performs no effects; it only selects. The state values are its
 arguments: reading them at press time is done by the language when it
@@ -356,11 +356,11 @@ its key is held reads the state itself.
 
 ### Rule 2.10: Resident behaviors
 
-A program may declare a fixed number of resident behaviors at its top
-level, either with a body of its own or as a behavior value (illustrative:
+A program may declare a fixed number of resident behaviors at the top
+level of any of its modules (Rule 9.13), either with a body of its own or as a behavior value (illustrative:
 `resident typing = track_typing(idle: 150ms)`). At the start of a run,
 before any input event is processed, each is activated once, at timestamp 0: in declaration order within a module,
-and across modules in an order fixed by ch. 9. A resident activation is
+and across modules in module order (Rule 9.13). A resident activation is
 an ordinary activation in every respect except how it starts: it can wait
 for any input event, including host events and presses or releases of
 any input source, read and write shared state, and claim output items,
@@ -565,7 +565,7 @@ keymap(src) = match (gaming, lower, raise) {
 
 **Characters through host-layout constants.** `us.Plus` and `jis.Plus`
 are key intents defined in the standard library; switching the host
-layout is a matter of which module is imported (ch. 9).
+layout is a matter of which module is imported (Rule 9.14).
 
 **Time as races, not clocks.** "Tap again within 150 ms to hold the tap
 key" is written as a behavior that, after a tap, waits for whichever
@@ -1132,8 +1132,8 @@ Decided with the owner:
 - Consumer controls are reported again like host keys, so encoder steps
   are not lost while another key claims the same control (Rule 2.16).
 - Resident behaviors are ordinary activations except for how they
-  start; their start order is declaration order within a module and is
-  fixed across modules by ch. 9 (Rule 2.10).
+  start; their start order is declaration order within a module and
+  module order across modules (Rules 2.10, 9.13).
 - The `+` notation for key intents and its corner cases (keyless key
   intents, adding an already-added modifier, adding a suppressed one) are
   defined in Rule 2.12. Duration subtraction and multiplication from
@@ -1202,7 +1202,8 @@ Decided with the owner:
   ch. 6 (Rules 6.8, 6.9).
 - The exact list of host keys, modifiers and consumer controls: settled
   in ch. 6 (Rule 6.3).
-- The order in which resident behaviors of different modules start
-  (ch. 9).
+- The order in which resident behaviors of different modules start:
+  settled in ch. 9 (Rule 9.13): module order, in which a module comes
+  after the modules it imports.
 - Sending text as a sequence of key intents: not provided (ch. 8).
 - Pointer reports and motion events (later revision).
