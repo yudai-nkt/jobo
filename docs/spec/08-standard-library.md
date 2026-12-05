@@ -98,8 +98,9 @@ only constructs of chapters 2–7 and have no privileges: any program may
 declare behaviors, functions, types and constants the same way. Every
 declaration the library offers to programs is exported, with its
 signature and effect list written (Rule 6.14); helpers such as
-`tap_some` and the state `typing_recent` are not exported. How a program refers to the library, and which of
-its names are in scope without an import, is ch. 9's.
+`tap_some` and the state `typing_recent` are not exported. The library is the package `std`; its modules,
+and the rule that none of its names is in scope without an import, are
+in Rule 9.14.
 
 Findings that arise from the arguments a use passes to a library
 declaration are reported at that use (Rule 6.20); the library itself
@@ -132,8 +133,9 @@ choice; this chapter writes `noop`.
 
 ### Rule 8.3: Host-layout constants
 
-The library has two modules of host-layout constants, `us` for the US
-host layout and `jis` for the Japanese (JIS) host layout. Each module has
+The library has two modules of host-layout constants, `us` (`std.us`)
+for the US host layout and `jis` (`std.jis`) for the Japanese (JIS)
+host layout. Each module has
 one constant of type `KeyIntent` for each printable ASCII character
 other than letters, digits and space; `jis` also has one for `¥`. A
 constant is
@@ -209,7 +211,8 @@ existing programs.
 ### Rule 8.4: Default deferral capacity
 
 A program that does not declare its deferral capacity (Rule 4.13) has a
-deferral capacity of 16 events. Where a program declares it is ch. 9's.
+deferral capacity of 16 events. A program declares it in `main`
+(Rule 9.11).
 
 *Reading:* up to 16 events can wait behind undecided keys at once.
 That is eight keys pressed and released while a tap-hold key is held,
@@ -452,8 +455,11 @@ words (TV 8.28), and keep their hold after a pause (TV 8.29). "At most
 starts its activation when it is replayed (Rule 4.7), so `flow_tap`
 then reads `typing_recent` as left by the presses that arrived up to
 the replay, not up to its own press. A program that uses `flow_tap`
-without starting `track_typing` never sees `typing_recent` true; how a
-library could start its own resident is ch. 9's (Open questions).
+without starting `track_typing` never sees `typing_recent` true. A
+resident declared in a module starts in every program that imports the
+module (Rule 9.13), so a program's own shared module can start it once
+for all its keyboards; the library cannot, since the idle duration is
+the program's (Open questions).
 
 ### Rule 8.9: Key overrides
 
@@ -525,7 +531,7 @@ fn hrm(t: HostKey, h: Modifier) -> Behavior =
 
 resident typing = track_typing(idle: 150ms)
 
-base main {
+base main_keys {
   K10 => hrm(A, LGui)
   K11 => hrm(S, LAlt)
   …
@@ -837,7 +843,7 @@ from: Rules 8.3, 2.14.
 ### TV 8.5 — Shift added to an unshifted character *(static)*
 
 ```
-base main { K0 => LShift + jis.Colon  … }
+base main_keys { K0 => LShift + jis.Colon  … }
 ```
 
 Expected: **error** — the key intent would add and suppress `LShift`,
@@ -1036,7 +1042,7 @@ fn noting(me: InputSource, o: Observation) -> Verdict ! writes {
   seen := true
   by_term(me, o)
 }
-base main { K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms, decide: noting)  … }
+base main_keys { K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms, decide: noting)  … }
 ```
 
 Expected: **error** at the keymap entry — a decision function may only
@@ -1048,7 +1054,7 @@ the argument, so it is reported at the use. Follows from: Rules 8.5,
 
 ```
 fn yes(me: InputSource, o: Observation) -> bool = true
-base main { K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms, decide: yes)  … }
+base main_keys { K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms, decide: yes)  … }
 ```
 
 Expected: **error** — `(InputSource, Observation) -> bool` is not the
@@ -1171,7 +1177,7 @@ and takes the press at 150. Follows from: Rules 8.6, 8.7, 4.11.
 ### TV 8.27 — A behavior as `now` *(static)*
 
 ```
-base main { K0 => linger(now: toggle(nav), retap: B, otherwise: noop, window: 200ms)  … }
+base main_keys { K0 => linger(now: toggle(nav), retap: B, otherwise: noop, window: 200ms)  … }
 ```
 
 Expected: **error** — `now` has type `Option<Output>`, and no coercion
@@ -1478,9 +1484,10 @@ Decided with the owner:
   `tap_or_hold` be written as a loop instead of with guards.
 - Whether a behavior should be able to read the modifiers currently
   reported, which a key override fixed at the key's press would need.
-- How a library starts a resident behavior of its own (with a module
-  parameter, say), so that flow tap needs no declaration in the program
-  (ch. 9).
+- How a library starts a configured resident behavior of its own (with
+  a module parameter, say), so that flow tap needs no declaration in the
+  program. Ch. 9 lets any module start residents (Rule 9.13) but leaves
+  module parameters open.
 - Library factories that return configured behaviors, once closures over
   compile-time values exist (ch. 6).
 - Host-layout constants for layouts other than US and JIS.

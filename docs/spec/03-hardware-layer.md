@@ -196,7 +196,8 @@ they are. A keyboard with the MCU on its own circuit board declares that
 board (possibly inline, as a shorthand) and uses MCU pin names directly.
 Because checks run on resolved pins, using one MCU pin under two names is
 caught by Rule 3.3. How boards, connectors and MCUs are packaged as
-libraries and chosen at build time is fixed in ch. 9.
+libraries, and where the board of a keyboard written against a
+connector is chosen, is fixed in ch. 9 (Rule 9.10).
 
 ### Rule 3.3: Pin use
 
@@ -222,7 +223,9 @@ that a keyboard may deliberately reuse.
 ### Rule 3.4: Physical keys and their wiring
 
 A physical key is declared once, by a name and a wiring under one scan
-method. Physical keys, encoders and
+method; the name may be declared in a keyset and the wiring in a
+hardware declaration that implements it (Rule 9.9). Physical keys,
+encoders and
 indicators share one set of names: no two of them, across all halves,
 have the same name. No two physical keys have the same wiring. Keys of
 different scan methods may be mixed in one keyboard; one keyboard may
@@ -288,16 +291,18 @@ column.
 
 ### Rule 3.8: Layouts
 
-A keyboard may declare layouts. A layout is a sequence of rows; each row
+A keyboard may declare layouts, as part of its keyset (Rule 9.6). A
+layout is a sequence of rows; each row
 is a sequence of cells, and rows may have different numbers of cells;
 each cell is a physical key name or a gap. A cell naming something that
 is not a physical key is an error, and so is a key that appears twice in
-one layout; the error names the row. If the keyboard declares exactly
-one layout, every physical key appears in it; the error for a missing
-key names the key.
+one layout; the error names the row. If the keyboard declares any
+layout, every physical key appears in at least one of its layouts; the
+error for a missing key names the key.
 
 A layout has a name, by which grids refer to it (Rule 7.3). The name may
-be left out only if the keyboard declares exactly one layout. Two layouts
+be left out only if the keyboard declares exactly one layout (a layout
+inherited without a name is named after its keyset, Rule 9.7). Two layouts
 of one keyboard with the same name are an error, and so is a layout
 without a name next to another layout.
 
@@ -306,8 +311,9 @@ a layout (Rule 7.3), which keeps the visual arrangement of the keys in the
 source, without positions that can drift: each cell names its key.
 Mistakes are reported where they are, not as a total count that is off
 by one. A keyboard with one layout needs no name for it, and a grid of
-that keyboard needs none either. How a keyboard with several layouts (for example, alternative
-bottom rows on one circuit board) chooses among them is fixed in ch. 9.
+that keyboard needs none either. A keyboard with several layouts (for
+example, alternative bottom rows on one circuit board) needs no choice
+among them: each grid names the layout it follows (Rule 7.3).
 
 ### Rule 3.9: Encoders
 
@@ -331,7 +337,9 @@ The hardware layer declares the link and which half is the host half:
 either one fixed half, or detected when the keyboard is powered, in which
 case it declares how (for example, by sensing USB power on a pin). If the
 same firmware can run on either half, the hardware layer declares how a
-half tells which one it is. When the halves connect, they check that they
+half tells which one it is. If the keyboard implements a keyset that
+declares halves, each key and encoder is wired on the half the keyset
+assigns it to (Rule 9.9). When the halves connect, they check that they
 run the same program; if they do not, they treat each other as not
 connected (Rule 3.19, below).
 
@@ -665,7 +673,8 @@ produce no output by themselves (Rule 2.5).
 
 ### Rule 3.25: Indicators and their bindings
 
-An indicator is declared in the hardware layer by a name, a pin and
+An indicator is declared by a name, which belongs to the keyboard's
+keyset (Rule 9.6), and is wired in the hardware layer by a pin and
 whether it is lit when the pin is driven low or high. In the behavior
 layer, each indicator has exactly one binding: an expression of type
 `bool` over shared state and host state that calls no behavior and
@@ -709,7 +718,7 @@ encoder with a push switch, and one indicator.
 
 ```
 hardware {
-  board: SomeBoard                    // from a board library (ch. 9)
+  board: SomeBoard                    // from a board library (Rule 9.10)
 
   keys {
     K0 = direct(D2, active: low)
@@ -1430,7 +1439,7 @@ Decided with the owner:
   functions over physical keys (Rule 6.4). A layout is a grid of key names with gaps, checked row by row,
   so that keymaps keep the visual arrangement of a positional grid
   without positions that can drift. Several layouts per keyboard are
-  allowed; choosing among them is ch. 9.
+  allowed; each grid names the one it follows (settled in ch. 9).
 - The scan methods are a closed catalog of three: direct pin; matrix,
   whose diode direction may be per key (the duplex matrix); and the
   round-robin matrix, which covers both the "two-squared matrix" and what
@@ -1503,8 +1512,8 @@ Decided with the owner:
   output, which defines meaning (Principle 1.8), does not depend on them.
   So no host event is added for connection or for the boot protocol.
 - With exactly one layout, a key missing from it is an error rather than
-  a warning, since every key must appear in it. Whether a key absent from
-  all of several layouts is a warning is left to ch. 9.
+  a warning, since every key must appear in it. Ch. 9 makes a key absent
+  from all of several layouts an error as well.
 - Indicator bindings are evaluated once the processing of each event or
   timer is complete, so an indicator never flickers within a timestamp;
   their changes come after the report changes of the same processing.
@@ -1559,10 +1568,12 @@ Decided with the owner:
   from published designs and need checking on real hardware; neither the
   owner nor Claude has built one.
 - Choosing among several layouts, and whether a key absent from all of
-  them is a warning (ch. 9).
+  them is a warning: settled in ch. 9 (each grid names its layout; such
+  a key is an error, Rule 3.8).
+- Packaging boards, connectors and MCUs as libraries: settled in ch. 9
+  (Rule 9.10).
 - Reusing the declarations of one half for the other (for reversible
-  circuit boards), and packaging boards, connectors and MCUs as libraries
-  (ch. 9).
+  circuit boards); left open by ch. 9 as well.
 - The grid shorthand for matrix wiring and inline board declarations are
   illustrative; their syntax is ch. 10.
 - How a duplex key states its diode direction (ch. 10). The direction

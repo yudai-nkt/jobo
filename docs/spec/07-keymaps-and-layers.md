@@ -91,15 +91,19 @@ exhaustive `match`, …) are used as defined there.
 
 ### Rule 7.1: Keymap declarations
 
-A program has exactly one keymap declaration, in one of these forms:
+A keymap declaration has one of these forms (illustrative: `keys` is
+its name, Rule 9.12):
 
-1. `keymap { b₁ … bₙ }`, which means `keymap(src) = match src { b₁ … bₙ }`;
-2. `keymap(src) = e`, where *src* names the input source, of type
-   `InputSource`, and *e* is a coercion site of type `Behavior`.
+1. `keymap keys { b₁ … bₙ }`, which means `keymap keys(src) = match src { b₁ … bₙ }`;
+2. `keymap keys(src) = e`, where *src* names the input source, of type
+   `InputSource` (or a keyset's `K.InputSource`, Rule 9.12), and *e* is
+   a coercion site of type `Behavior`.
 
-The keymap reads shared state values as its arguments and calls only
-pure functions (Rule 5.5). A program with no keymap declaration, or with
-more than one, has a static error.
+The program's **keymap** is the keymap declaration that `main` names
+(Rules 9.11, 9.12), together with the keymap declarations it calls. The
+keymap reads shared state values as its arguments and calls only
+pure functions (Rule 5.5). A `main` that names no keymap is a static
+error.
 
 The branches of a keymap's `match`, and of the `match` of a base or
 layer block (Rules 7.5, 7.6), are **keymap entries**. Rule 6.17's
@@ -114,9 +118,12 @@ the keymap and in a base block, `Option<Behavior>` in a layer block
 of entries, or as an expression, typically a layer chain (Rule 7.7).
 
 *Consequences:* the `keymap { K0 => A … }` of earlier chapters is the
-first form, and ch. 2's `keymap(src) = …` the second. A keymap that forgets an input source is a non-exhaustive
+first form, and ch. 2's `keymap(src) = …` the second. In the examples
+and test vectors of this specification, a program written with one
+unnamed keymap and no `main` stands for an entry module whose `main`
+names that keymap and the vector's hardware (Rule 9.11). A keymap that forgets an input source is a non-exhaustive
 `match` (Rule 6.15), which is ch. 2's coverage error (TV 2.27). A
-second keymap is reported (TV 7.47). Since
+keymap declared twice under one name is reported (TV 7.47). Since
 the keymap reads state only as arguments, state reaches a base or layer
 block only if the keymap passes it: blocks are pure functions (TV 7.21).
 
@@ -125,9 +132,12 @@ block only if the keymap passes it: blocks are pure functions (TV 7.21).
 In a `match` on a value of type `InputSource`, a pattern that is the
 name of a physical key *k* stands for `key(k)` (Rule 6.4). Encoder
 directions (`e.cw`, `e.ccw`) are variants of `InputSource` and are
-written as they are.
+written as they are. The same holds for a keyset's `K.InputSource` and
+`K.PhysicalKey`, with *K*'s keys and encoders, and for the program's
+types only where the program's keyset is known (Rule 9.8).
 
-In a `match` on a value of type `InputSource` or `PhysicalKey`, a
+In a `match` on a value of type `InputSource` or `PhysicalKey`, or a
+keyset's, a
 pattern that is a name, but not the name of a physical key, encoder
 direction, constant or variant, is a variable pattern (Rule 6.15) only
 if its branch uses the variable; otherwise it is a static error, an
@@ -146,9 +156,10 @@ reported instead (TV 7.43).
 ### Rule 7.3: Grids
 
 A **grid** `grid L { … }` may stand among the branches of a `match` on a
-value of type `PhysicalKey` or `InputSource`. *L* names a layout of the
-keyboard (Rule 3.8), and may be left out if the keyboard declares
-exactly one. The grid has as many rows as *L*; each of its rows has as
+value of type `PhysicalKey` or `InputSource`, or of a keyset's
+`K.PhysicalKey` or `K.InputSource` (Rule 9.8), whose keyset is known
+where the grid stands. *L* names a layout of that keyset (Rule 3.8),
+and may be left out if the keyset has exactly one. The grid has as many rows as *L*; each of its rows has as
 many cells as the row of *L* in the same place; each cell is one
 expression or a gap (`_`), and it is a gap exactly where *L* has a gap.
 How cells are delimited, and which expressions need parentheses to be
@@ -255,8 +266,8 @@ chain S {
 } over b
 ```
 
-is an expression of type `Behavior`, allowed only in the keymap
-declaration. *S* is a shared state variable of type `Set<T>`, the
+is an expression of type `Behavior`, allowed only in keymap
+declarations (Rule 9.12). *S* is a shared state variable of type `Set<T>`, the
 **layer set**, where *T* is an enumeration whose variants carry no
 values. Each *vᵢ* is a variant of *T*, resolved in *T* (it needs no
 qualification, Rule 6.17); each *eᵢ* is a coercion site of type
@@ -291,8 +302,8 @@ behavior, take the base behavior.
 - An entry may also be an expression of type `Behavior`, which Rule 7.4
   makes `some` of it: such a layer is never transparent and hides every
   layer below it while it is active (TV 7.42).
-- A chain stands only in the keymap, which reads state as its arguments
-  (Rule 7.1); so the chain performs no effect, and Rules 7.10 and 7.11
+- A chain stands only in keymap declarations, which read state as their
+  arguments (Rules 7.1, 9.12); so the chain performs no effect, and Rules 7.10 and 7.11
   see every chain.
 - The guard is a defined term so that a later revision can extend it,
   for example with a condition written on a layer (Open questions left).
@@ -1286,15 +1297,17 @@ deferring wait defers it; then the timer makes `K8` become
 `momentary(nav)`, and the press is looked up with `nav` active. Follows
 from: Rules 7.9, 4.4, 4.7, 4.10.
 
-### TV 7.47 — Two keymap declarations *(static)*
+### TV 7.47 — Two keymap declarations of one name *(static)*
 
 ```
-keymap { … }                            // complete
-keymap(src) = main_keys(src)
+keymap keys { … }                       // complete
+keymap keys(src) = main_keys(src)
 ```
 
-Expected: **error** — a program has exactly one keymap declaration.
-Follows from: Rule 7.1.
+Expected: **error** — the name `keys` is declared twice in one module.
+Two keymap declarations with different names are accepted; `main`
+names the one that is the program's keymap (Rule 9.12).
+Follows from: Rules 7.1, 6.17, 9.12.
 
 ### TV 7.48 — A value where an option is expected *(static)*
 
@@ -1390,8 +1403,8 @@ Rule 7.4.
 - `unused_layer` covers both unused variants and unused blocks; it is
   reported at the chain and at the block (Rule 7.10).
 - Rule 7.9 restates earlier rules for layers instead of adding any.
-- A chain is allowed only in the keymap, so that it never performs an
-  effect and every chain is seen by Rules 7.10 and 7.11 (Rule 7.7).
+- A chain is allowed only in keymap declarations (the keymap, before
+  ch. 9 named them), so that it never performs an effect and every chain is seen by Rules 7.10 and 7.11 (Rule 7.7).
 - A name in a pattern on keys that is not a key and is not used as a
   variable is an error (Rule 7.2), so that a misspelled key does not
   silently match everything.
@@ -1423,13 +1436,14 @@ Rule 7.4.
   whether they can be limited to some layers.
 - Compile-time lists, and a chain redefined as sugar over a library
   function (Decisions).
-- Module parameters (ch. 9), with which the standard library could
-  provide `momentary`, `toggle`, `to` and `lock` for a program's own
-  layer type and set.
+- Module parameters, with which the standard library could provide
+  `momentary`, `toggle`, `to` and `lock` for a program's own layer type
+  and set; ch. 9 leaves them open.
 - Whether the standard library offers a one-shot layer, and the name of
   the behavior that does nothing: settled in ch. 8 (an example, not a
   library behavior; `noop`).
 - Spellings: `grid`, `base`, `layer`, `chain … over`, `scoped +=`, set
   operators, the gap marker (ch. 10).
 - Choosing among several layouts in a grid when a keyboard has more than
-  one (ch. 9, with Rule 3.8).
+  one: settled in ch. 9 (each grid names its layout, Rule 7.3; a key
+  must appear in at least one layout, Rule 3.8).

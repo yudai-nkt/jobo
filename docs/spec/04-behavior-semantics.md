@@ -535,7 +535,7 @@ deferred.
 A program has one deferral capacity *N*, a positive integer: the
 largest number of events all activations together may defer. If the
 program does not declare it, the standard library's default of 16
-applies (Rule 8.4; where the declaration goes is ch. 9).
+applies (Rule 8.4). A program declares it in `main` (Rule 9.11).
 
 When an event *e* is about to join an activation *A*'s deferred events
 (Rule 4.5, step 2) while *N* events are already deferred, *A* receives `full`
@@ -640,7 +640,7 @@ place. After each mapping is applied, the replacements it gave that
 differ from their claims are moved to the end of the list, keeping
 their order among themselves; the next mapping receives the list so
 ordered. A mapping performs no effects and does not read host state. The program's output mappings are applied in declaration
-order (across modules, in an order fixed by ch. 9), and Rules 2.14 and
+order (across modules, in module order, Rule 9.13), and Rules 2.14 and
 2.16 apply to the resulting list instead of the claims themselves; for
 Rule 2.16, a claim change that begins a claim begins the item that
 replaces it, if any, and a replacement that starts or changes without
@@ -1692,7 +1692,8 @@ Decided with the owner:
   of ch. 6: whether `full` is reachable for a given capacity, deferring
   without a timeout, conflicting output mappings: settled in ch. 6
   (Rules 6.20, 6.21, 6.24).
-- Where the deferral capacity is declared (ch. 9); its default is
+- Where the deferral capacity is declared: settled in ch. 9 (in `main`,
+  Rule 9.11); its default is
   settled in ch. 8 (Rule 8.4).
 - How keymap declarations such as combos translate into nested behaviors:
   ch. 7 has no combo declaration in this revision and leaves it open.
