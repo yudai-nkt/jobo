@@ -27,7 +27,7 @@ change is made as a revision of ch. 1 and approved by the owner.
 | 7 | `07-keymaps-and-layers.md` | Keymaps and layers | approved | [#10](https://github.com/yudai-nkt/jobo/pull/10) |
 | 8 | `08-standard-library.md` | Behaviors written in Jobo (tap-hold policies, combos, …) | approved | [#11](https://github.com/yudai-nkt/jobo/pull/11) |
 | 9 | `09-program-structure.md` | Modules and program organization | in PR | [#14](https://github.com/yudai-nkt/jobo/pull/14) |
-| 10 | `10-concrete-syntax.md` | Grammar | discussing | |
+| 10 | `10-concrete-syntax.md` | Grammar | in PR | [#15](https://github.com/yudai-nkt/jobo/pull/15) |
 
 Status values: `not started`, `discussing`, `in PR`, `approved`.
 
