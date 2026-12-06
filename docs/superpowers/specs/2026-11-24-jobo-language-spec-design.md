@@ -575,7 +575,7 @@ them:
     ch. 5 (Rule 5.12): test blocks, not in the MVP.
   - *Format:* the grammar should admit one canonical layout and keep
     comments attached to syntax nodes (ch. 10). Settled in ch. 10
-    (Rules 10.3, 10.7 and the formatting guide): comments attach to
+    (Rules 10.3, 10.7, and the formatting guide in `docs/style/`): comments attach to
     tokens and declarations by rule, line breaks mean nothing, and the
     canonical layout is a guide, not a language rule.
   - *LSP:* the module system must let tools resolve every name without

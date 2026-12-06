@@ -16,6 +16,10 @@ The design principles in ch. 1 are the yardstick for every other chapter.
 A chapter that needs a principle changed does not deviate silently: the
 change is made as a revision of ch. 1 and approved by the owner.
 
+How programs are laid out is not part of the language. The layout the
+official formatter produces is described in the non-normative
+[formatting guide](../style/formatting.md).
+
 | # | File | Topic | Status | PR |
 |--:|------|-------|--------|----|
 | 1 | `01-introduction.md` | Purpose, design principles, notation guide | approved (principles; notation guide comes last) | [#3](https://github.com/yudai-nkt/jobo/pull/3) |

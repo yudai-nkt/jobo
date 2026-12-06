@@ -40,8 +40,10 @@ it. The design in a few sentences:
   revision, no string literals either: test names are identifiers.
 
 The grammar is given in a variant of EBNF (Rule 10.1), with a
-plain-English reading after each group of productions. A short guide to
-formatting, which is not part of the language, closes the chapter.
+plain-English reading after each group of productions. Formatting is not
+part of the language; the layout the official formatter produces is
+described in a separate, non-normative
+[formatting guide](../style/formatting.md).
 
 ## Concepts
 
@@ -1367,7 +1369,9 @@ Decided with the owner:
   parsers and tools: one shape for every callable, braces delimit every
   body, and a one-line body grows without being rewritten.
 - **A formatting guide that is not normative**, with comment attachment
-  in the grammar.
+  in the grammar. The guide is kept outside the specification, in
+  [`docs/style/formatting.md`](../style/formatting.md), so that a change
+  of style is not a revision of the language.
 - **No string literals in this revision**: test names are identifiers.
   The owner prefers to add strings for test names later, as a breaking
   change, if they are wanted.
@@ -1583,29 +1587,3 @@ qualified (Rule 6.17).
 | `*` | `Asterisk` | | `[` | `LeftBracket` | | | |
 | `+` | `Plus` | | `\` | `Backslash` | | | |
 | `,` | `Comma` | | `-` | `Minus` | | | |
-
-## Formatting guide (not normative)
-
-This section describes the layout the official formatter produces. A
-program laid out otherwise means the same; nothing here is checked by
-the compiler.
-
-- Indent by two spaces per level of braces; no tabs.
-- One item per line inside braces, except that a block, `match` or wait
-  whose items all fit on one line within 100 columns may stay on one
-  line (`match await { release(self) => (); };`).
-- One space around binary operators, `=>`, `=` and `:=`; none inside
-  parentheses or before `,`, `;` and `:`; one space after `,` and `:`.
-- The `=>` of consecutive branches of one `match` are aligned when the
-  patterns are short.
-- Grid, layout and key rows: one row per line; cells are aligned in
-  columns, padded with spaces to the widest cell of each column; a cell
-  wider than the others does not reflow the row. The formatter never
-  joins or splits rows.
-- Long argument lists break after `(` and after each `,`, with the
-  arguments indented one level and `)` on the line of the last
-  argument.
-- Imports first, one per line, in the order written; one blank line
-  between the imports and the declarations, and between declarations.
-- A doc comment stays directly above its declaration; a trailing `//`
-  comment stays at the end of its line.
