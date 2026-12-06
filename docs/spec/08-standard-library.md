@@ -44,7 +44,7 @@ library declarations in this revision. The Examples write each of them
 in Jobo, which is the check of expressiveness Principle 1.1 asks for;
 a user can copy them.
 
-```
+```text
                      ┌──────────────── tap_or_hold ────────────────┐
  press ─▶ flow_tap? ─┤ waits deferring; each observation ─▶ decide │─▶ tapped: tap t ─▶ (t may be linger)
           (before)   │ (other press / release / term / own release)│─▶ held:   become h

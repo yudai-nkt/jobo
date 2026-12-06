@@ -630,8 +630,8 @@ Vocabulary used in setups (defined in later chapters):
 - `tap_or_hold(tap: x, hold: y, term: d)` — a standard-library tap-hold
   behavior (ch. 8). Here only one case is used: if its key is released
   before *d* has passed, it taps *x* at the release.
-- `momentary(s)` — sets the `Bool` state *s* to true when activated and
-  back to false when its key is released, then finishes.
+- `hold_lower()` — the behavior of the first example above: `lower` is
+  true while its key is held.
 - `intent(key, add: …, suppress: …)` — the key intent constructor of
   Rule 2.12.
 - `after(d)` — the outcome of a wait when duration *d* has passed (ch. 4).
@@ -766,7 +766,7 @@ new for it.)
 ### TV 2.9 — Release reaches the activation of the press *(dynamic)*
 
 Setup: the first example above (K1 is
-`momentary(lower)`).
+`hold_lower()`).
 
 | t (ms) | input      | expected output     |
 |-------:|------------|---------------------|
@@ -1007,8 +1007,11 @@ behavior b() {
 }
 ```
 
-Expected: **error** — input events received by a behavior have no
-readable timestamp: the input source `s` has no field `time`. Follows from: Rule 2.2.
+Expected: **error** — a wait gives a behavior no event value to read a
+timestamp from: an outcome can bind only the input source, and an input
+source carries no time (`s.time` is not a field). No other form gets
+closer: there is no expression for the time of an event or for the
+current time (Rule 5.8). Follows from: Rule 2.2.
 
 ### TV 2.29 — Duration arithmetic *(static)*
 
@@ -1044,7 +1047,7 @@ Rule 2.12.
 
 ```
 K0 => tap_or_hold(tap: us.Plus, hold: RCtrl, term: 200ms);
-K1 => tap_or_hold(tap: VolumeUp, hold: momentary(gaming), term: 200ms);
+K1 => tap_or_hold(tap: VolumeUp, hold: hold_lower(), term: 200ms);
 ```
 
 Expected: **accepted**. Follows from: Rules 2.1, 2.7, 2.11, 2.12.

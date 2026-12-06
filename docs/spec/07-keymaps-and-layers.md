@@ -221,8 +221,8 @@ itself; `None` still means "no value".
 
 ### Rule 7.5: Base blocks
 
-A **base block** `base f { b₁ … bₙ }` declares the function
-`fn f(src: InputSource) -> Behavior = match src { b₁ … bₙ }`.
+A **base block** `base f { b₁; … bₙ; }` declares the function
+`fn f(src: InputSource) -> Behavior { match src { b₁; … bₙ; }; }`.
 
 *Reading:* a base block is the complete map of a keyboard with no layer
 active, written as a list of entries or grids.
@@ -235,12 +235,12 @@ every input source. A branch giving `None` is a type error, since
 
 ### Rule 7.6: Layer blocks
 
-A **layer block** `layer f { b₁ … bₙ }` declares the function
-`fn f(src: InputSource) -> Option<Behavior> = match src { b₁ … bₙ }`.
+A **layer block** `layer f { b₁; … bₙ; }` declares the function
+`fn f(src: InputSource) -> Option<Behavior> { match src { b₁; … bₙ; }; }`.
 
 A branch whose value is `None` makes the layer **transparent** for the
 input sources it covers. By Rule 7.4, a branch whose value is a behavior,
-or anything that coerces to one, gives `some` of it.
+or anything that coerces to one, gives `Some` of it.
 
 *Reading:* a layer block lists, for every key, what the layer does with
 it, or `None` to leave the key to the layers below. `_ => None` leaves
@@ -257,7 +257,7 @@ keymap written by hand can call them (Examples, TV 7.19).
 
 A **layer chain**
 
-```
+```text
 chain S {
   v₁ => e₁;
   …
@@ -299,7 +299,7 @@ behavior, take the base behavior.
   with other expressions, as in a tri-layer written by hand (Examples,
   TV 7.19).
 - An entry may also be an expression of type `Behavior`, which Rule 7.4
-  makes `some` of it: such a layer is never transparent and hides every
+  makes `Some` of it: such a layer is never transparent and hides every
   layer below it while it is active (TV 7.42).
 - A chain stands only in keymap declarations, which read state as their
   arguments (Rules 7.1, 9.12); so the chain performs no effect, and Rules 7.10 and 7.11
@@ -912,7 +912,7 @@ Expected: **accepted** — `pick` and the layer blocks are pure functions,
 is an expression of type `Behavior`. Follows from: Rules 7.1, 7.6, 7.7,
 6.7, 5.5.
 
-### TV 7.20 — A mapping returns its result without `some` *(static)*
+### TV 7.20 — A mapping returns its result without `Some` *(static)*
 
 ```
 mapping shift_bspc(c, mods) {
@@ -1251,7 +1251,7 @@ Setup: the chain's first entry is `Sym => main_keys(src)`.
 | 20     | press K2   | kb{A}           |
 | 30     | release K2 | kb{}            |
 
-`main_keys(src)` is a `Behavior`, made `some` of it, so `Sym` gives a
+`main_keys(src)` is a `Behavior`, made `Some` of it, so `Sym` gives a
 behavior for every key and hides `Nav`. Follows from: Rules 7.7, 7.4.
 
 ### TV 7.43 — An unknown key name *(static)*

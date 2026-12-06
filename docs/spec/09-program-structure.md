@@ -38,7 +38,7 @@ The design in a few sentences:
   only its own declarations and the language's built-in names; the
   standard library is imported like any other.
 
-```
+```text
   package mine                              keysets and hardware
   ────────────                              ────────────────────
   keysets/ortho.jobo    Ortho3x10_6  ◀── extends ── K38   (keysets/k38.jobo)
@@ -468,7 +468,7 @@ An **entry module** is a module that declares `main`, of the form
 these fields:
 
 - `hardware` — a hardware declaration (Rule 9.9), required;
-- `board`, or one board per half — as Rule 9.10 requires;
+- `board` — the board of every half left open, as Rule 9.10 requires;
 - `keymap` — a keymap declaration (Rule 9.12) whose one parameter has
   the program's type `InputSource`, required;
 - `deferral_capacity` — the program's deferral capacity (Rule 4.13),
@@ -1494,7 +1494,7 @@ import std.tap_hold.{tap_or_hold};
 Expected: **error** — imports come before every declaration of a
 module.
 
-Follows from: Rule 9.1.
+Follows from: Rules 9.1, 10.8.
 
 ### TV 9.33 — Halves that do not match *(static)*
 

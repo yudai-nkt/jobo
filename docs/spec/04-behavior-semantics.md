@@ -93,7 +93,7 @@ is a tap-hold key that has not decided yet, so it defers what reaches it;
 the press of `K2` stops there and is replayed later, from just behind
 `K0`, once `K0` decides.
 
-```
+```text
  input event: press K2 (t = 120 ms)
       │
       ▼
@@ -110,7 +110,7 @@ the press of `K2` stops there and is replayed later, from just behind
 
 At each activation the event meets, one of four things happens:
 
-```
+```text
                      ┌─ not waiting for it ─────────────▶ passes on unchanged
  event reaches  ─────┤
  an activation       └─ waiting for it ─▶ reacts, then ─┬▶ takes it (presses only): no one behind sees it
@@ -763,12 +763,12 @@ behavior combo2(second s: PhysicalKey, result r: Behavior, window w: Duration,
 }
 ```
 
-A keymap that puts `A` and `S` in a combo makes `A`'s binding
-`combo2(second: S, result: Escape, window: 30ms, otherwise: …)`, where
-`…` is `A`'s behavior,,
-and `S`'s the mirror image (this revision has no combo declaration
-that writes these for the program; ch. 7). The combo
-sees `A`'s press before `A`'s tap-hold only because of this nesting.
+A keymap that puts the keys `K0` and `K1` in a combo makes `K0`'s
+binding `combo2(second: K1, result: Escape, window: 30ms, otherwise: …)`,
+where `…` is `K0`'s own behavior, and `K1`'s the mirror image (this
+revision has no combo declaration that writes these for the program;
+ch. 7). The combo sees `K0`'s press before `K0`'s tap-hold only because
+of this nesting.
 
 **The owner's Backspace key.** Tap for Backspace, hold for Ctrl, and a
 quick tap: pressing again soon after a tap keeps Backspace held, so the
@@ -812,7 +812,7 @@ behavior bspc_shift() {
 **A walk through the queue.** `K0 => permissive(tap: A, hold: LShift,
 term: 200ms)`, `K1 => B`.
 
-```
+```text
 press K0 (0)    queue []                → end of queue: K0's activation starts
                 queue [K0]              → it waits deferring
 press K1 (50)   K0 defers it
@@ -990,9 +990,10 @@ from: Rules 4.7, 4.8, 4.9, 4.10.
 
 ### TV 4.8 — A key pressed during a layer-tap's term uses the chosen layer *(dynamic)*
 
-Setup: `state nav: Bool = false;`,
-`K0 => tap_or_hold(tap: Space, hold: momentary(nav), term: 200ms)`,
-`K1 => if nav { Down; } else { J; }`. (`momentary` as in ch. 2.)
+Setup: `type Layer = Nav;`, `state layers: Set<Layer> = #{};`,
+`K0 => tap_or_hold(tap: Space, hold: momentary(Nav), term: 200ms)`,
+`K1 => if Nav in layers { Down; } else { J; }`. (`momentary` as in
+ch. 7.)
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1002,8 +1003,8 @@ Setup: `state nav: Bool = false;`,
 | 260    | release K1 | kb{}            |
 | 300    | release K0 | —               |
 
-At 200, K0 becomes `momentary(nav)`, which sets `nav` on receiving the
-press; the deferred press of K1 is then let through and the keymap, applied
+At 200, K0 becomes `momentary(Nav)`, which adds `Nav` to `layers` on
+receiving the press; the deferred press of K1 is then let through and the keymap, applied
 now, gives `Down`. Follows from: Rules 2.9, 4.7, 4.10.
 
 ### TV 4.9 — Combo completed *(dynamic)*
@@ -1015,7 +1016,7 @@ otherwise: tap_or_hold(tap: A, hold: LCtrl, term: 200ms))`;
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
 | 0      | press K0   | —               |
-| 20     | press K1   | kb{Escape}         |
+| 20     | press K1   | kb{Escape}      |
 | 90     | release K1 | —               |
 | 100    | release K0 | kb{}            |
 
@@ -1033,7 +1034,7 @@ Setup: as TV 4.9.
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
 | 0      | press K0   | —               |
-| 30     | press K1   | kb{Escape}         |
+| 30     | press K1   | kb{Escape}      |
 | 100    | release K0 | kb{}            |
 | 110    | release K1 | —               |
 
@@ -1095,8 +1096,8 @@ Setup: `K0 => bspc_ctrl()`.
 | t (ms) | input      | expected output          |
 |-------:|------------|--------------------------|
 | 0      | press K0   | —                        |
-| 100    | release K0 | kb{Backspace} then kb{}       |
-| 180    | press K0   | kb{Backspace}                 |
+| 100    | release K0 | kb{Backspace} then kb{}  |
+| 180    | press K0   | kb{Backspace}            |
 | 900    | release K0 | kb{}                     |
 
 Then, separately, a press after the quick-tap window starts a new
@@ -1105,7 +1106,7 @@ activation:
 | t (ms) | input      | expected output          |
 |-------:|------------|--------------------------|
 | 0      | press K0   | —                        |
-| 100    | release K0 | kb{Backspace} then kb{}       |
+| 100    | release K0 | kb{Backspace} then kb{}  |
 | 250    | (timer)    | —                        |
 | 400    | press K0   | —                        |
 | 600    | (timer)    | kb{LCtrl}                |
@@ -1122,10 +1123,10 @@ Setup: `K0 => bspc_ctrl()`, `K1 => B`.
 | t (ms) | input      | expected output    |
 |-------:|------------|--------------------|
 | 0      | press K0   | —                  |
-| 100    | release K0 | kb{Backspace}, kb{}     |
+| 100    | release K0 | kb{Backspace}, kb{} |
 | 120    | press K1   | kb{B}              |
-| 140    | press K0   | kb{B, Backspace}        |
-| 160    | release K1 | kb{Backspace}           |
+| 140    | press K0   | kb{B, Backspace}   |
+| 160    | release K1 | kb{Backspace}      |
 | 200    | release K0 | kb{}               |
 
 After its tap, K0's activation waits without deferring, so K1's events pass
@@ -1157,7 +1158,7 @@ Setup: `K0 => bspc_shift()`, `K1 => B`.
 | t (ms) | input      | expected output                |
 |-------:|------------|--------------------------------|
 | 0      | press K0   | —                              |
-| 100    | release K0 | kb{Backspace} then kb{}             |
+| 100    | release K0 | kb{Backspace} then kb{}        |
 | 300    | press K0   | —                              |
 | 350    | press K1   | kb{LShift}, kb{LShift, B}      |
 | 380    | release K1 | kb{LShift}                     |
@@ -1172,7 +1173,7 @@ Setup: as TV 4.16.
 | t (ms) | input      | expected output                          |
 |-------:|------------|------------------------------------------|
 | 0      | press K0   | —                                        |
-| 200    | (timer)    | kb{Backspace}                                 |
+| 200    | (timer)    | kb{Backspace}                            |
 | 500    | press K1   | kb{}, kb{LShift}, kb{LShift, B}          |
 | 550    | release K1 | kb{LShift}                               |
 | 600    | release K0 | kb{}                                     |

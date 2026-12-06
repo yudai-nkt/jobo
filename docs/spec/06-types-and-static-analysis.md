@@ -423,7 +423,7 @@ revision.
 ### Rule 6.10: Compile-time evaluation and compile-time parameters
 
 An expression is **compile-time evaluable** if it is built only from:
-literals; built-in constants; constants (`const n = …`, whose right-hand
+literals; built-in constants; constants (`const N = …;`, whose right-hand
 side must itself be compile-time evaluable); compile-time parameters of
 the enclosing function; parameters of the enclosing function or behavior
 whose argument, at a given use, is compile-time evaluable; operators;
@@ -510,7 +510,7 @@ types that contain either.
 functions cannot be compared.
 
 *Consequences:* a mapping tests a claim with `c == Kb(Backspace)`: the
-argument of `kb` is a coercion site of type `KeyIntent` (Rule 6.7), and
+argument of `Kb` is a coercion site of type `KeyIntent` (Rule 6.7), and
 `c == Backspace` is a type error, since `Output` and `HostKey` are
 different types (TV 6.52). Whether two behaviors "are the same" is never
 a question a program can ask, so behaviors stay opaque (Rule 4.11;
@@ -543,7 +543,7 @@ behavior values are:
 A parameter of a function type whose result contains `Behavior` remains
 excluded (Rule 5.3).
 
-*Reading:* you can pass `is_letter` or `fn(k) = k == A` to a library,
+*Reading:* you can pass `is_letter` or `fn(k) { k == A; }` to a library,
 and the library calls it, but you cannot build functions at run time,
 and an anonymous function sees only its own parameters and names
 declared outside any function.
@@ -661,7 +661,7 @@ static error.
 
 A variant name may be written without its type when exactly one type in
 scope has a variant of that name; otherwise it must be qualified
-(`Layer.nav`), and an unqualified use is a static error. How names cross
+(`Layer.Nav`), and an unqualified use is a static error. How names cross
 modules is Rule 9.5's.
 
 *Reading:* every name means one thing where it is used; a short variant
@@ -1967,7 +1967,7 @@ accepted. Follows from: Rules 6.26, 2.10, 8.8.
     swap mappings and several ch. 5 vectors did not type.
   - A key intent formed at run time never fails: an added modifier wins
     over a suppressed one; the static error of Rule 2.12 applies in
-    compile-time contexts (Rule 6.3). `Output`'s variant is `kb`, so that
+    compile-time contexts (Rule 6.3). `Output`'s variant is `Kb`, so that
     `intent(…)` names only Rule 2.12's constructor.
   - Parameters cannot be assigned, so a parameter named in an effect
     list or marked compile-time always stands for its argument.
