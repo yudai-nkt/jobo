@@ -27,7 +27,7 @@ change is made as a revision of ch. 1 and approved by the owner.
 | 7 | `07-keymaps-and-layers.md` | Keymaps and layers | approved | [#10](https://github.com/yudai-nkt/jobo/pull/10) |
 | 8 | `08-standard-library.md` | Behaviors written in Jobo (tap-hold policies, combos, …) | approved | [#11](https://github.com/yudai-nkt/jobo/pull/11) |
 | 9 | `09-program-structure.md` | Modules and program organization | in PR | [#14](https://github.com/yudai-nkt/jobo/pull/14) |
-| 10 | `10-concrete-syntax.md` | Grammar | not started | |
+| 10 | `10-concrete-syntax.md` | Grammar | discussing | |
 
 Status values: `not started`, `discussing`, `in PR`, `approved`.
 
@@ -94,13 +94,13 @@ milliseconds from the first event. `—` means no output.
 
 > **TV 4.1 — Tap-hold key tapped quickly** *(dynamic)*
 >
-> Setup (illustrative syntax):
-> `key K0 = tap_or_hold(tap: Bspc, hold: LShift, term: 200ms)`
+> Setup:
+> `K0 => tap_or_hold(tap: Backspace, hold: LShift, term: 200ms)`
 >
 > | t (ms) | input      | expected output |
 > |-------:|------------|-----------------|
 > | 0      | press K0   | —               |
-> | 120    | release K0 | tap `Bspc`      |
+> | 120    | release K0 | tap `Backspace` |
 >
 > Follows from: Rule 4.3.
 
@@ -113,13 +113,13 @@ that leaves out no feature the program uses (Rule 6.26).
 > **TV 6.1 — Same key declared twice in one layer** *(static)*
 >
 > ```
-> layer Base {
->   K0 -> A
->   K0 -> B
+> layer nav_keys {
+>   K0 => A;
+>   K0 => B;
 > }
 > ```
 >
-> Expected: **error** — `K0` has two conflicting declarations in `Base`.
+> Expected: **error** — `K0` has two conflicting entries in `nav_keys`.
 >
 > Follows from: Rule 6.x.
 
@@ -151,4 +151,4 @@ Before a chapter goes to review, check:
 - [ ] Relevant pain points of existing firmware are covered by examples or
       vectors, without naming any framework.
 - [ ] No keyboard product names.
-- [ ] Syntax is labeled illustrative (until ch. 10 is approved).
+- [ ] Examples and test vectors are written in the syntax of ch. 10.

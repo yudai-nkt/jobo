@@ -1,7 +1,6 @@
 # 5. Effects
 
-> Status: draft. Syntax in this chapter is illustrative until ch. 10 is
-> approved.
+> Status: draft.
 
 ## Overview
 
@@ -33,7 +32,7 @@ The whole design fits in a few sentences:
 
 Three additions complete the picture:
 
-- **Scoped writes.** `scoped layer := nav` sets a state variable for as
+- **Scoped writes.** `scoped layer := Nav` sets a state variable for as
   long as the behavior that wrote it lives, the way a claim holds an
   output item. A momentary layer cannot get stuck, and two keys holding
   layers do not undo each other.
@@ -147,9 +146,9 @@ for a call, look at the callee's type; for `become e`, look at what *e*
 can be. The type `Behavior` itself carries no effects, because the
 compiler can always see which behaviors a value can be.
 
-*Consequences:* `tap_or_hold(tap: A, hold: momentary(nav))` has the
+*Consequences:* `tap_or_hold(tap: A, hold: momentary(Nav), term: 200ms)` has the
 effects `await`, from its own wait, `claim`, from `A`, and `writes`,
-from `momentary(nav)` (TV 5.4). A keymap that returns this value
+from `momentary(Nav)` (TV 5.4). A keymap that returns this value
 performs nothing (TV 5.13). A helper such as `hrm(A, LCtrl)` that builds
 a tap-hold has the effects of the tap-hold it builds (TV 5.14).
 
@@ -162,21 +161,23 @@ A parameter of function type is named in the same way (Rule 6.13).
 Whether a given list must be written or may be inferred is decided in
 ch. 6 (Rule 6.14).
 
-Illustrative notation, used in this chapter:
+An effect list is written after the parameters, and after the result
+type of a function, with `involves` (Rule 10.12); a declaration that
+writes none and must write its list is pure:
 
 ```
-fn is_letter(x: HostKey) -> bool                   // pure
-fn current(x: HostKey) -> KeyIntent ! reads
-behavior momentary(l: Layer) ! await, writes
-behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) ! await, t, h
-behavior dance(once a: Behavior, again n: Behavior, window w: Duration) ! await, a, n
+fn is_letter(x: HostKey) -> Bool { … }                           // pure
+fn current(x: HostKey) -> KeyIntent involves reads { … }
+behavior momentary(l: Layer) involves await, writes { … }
+behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h { … }
+behavior dance(once a: Behavior, again n: Behavior, window w: Duration) involves await, a, n { … }
 ```
 
 A parameter of a function type whose result contains a behavior is not
 allowed in this revision: the effects of the behaviors it returns could
 not be named.
 
-*Reading:* `! await, t, h` reads "waits, and does whatever `t` and `h`
+*Reading:* `involves await, t, h` reads "waits, and does whatever `t` and `h`
 do". No type variables are involved: at every use, `t` and `h` are
 known.
 
@@ -374,7 +375,7 @@ restores every state variable to its initial value (TV 5.33).
 ### Rule 5.10: Entering the bootloader on one half
 
 On a split keyboard (Rule 3.10), `bootloader` takes the name of a half,
-as declared in the hardware layer: `bootloader(right)`. Without a half
+as declared in the hardware layer: `bootloader(RightHalf)`. Without a half
 name it is an error on a split keyboard, and with one it is an error on
 a keyboard that is not split. `reset()` resets every half; Rule 5.9
 applies to it unchanged.
@@ -411,8 +412,8 @@ run.
 declaration.
 
 *Consequences:* a keyboard can be flashed even when the program on it is
-broken (TV 5.35). The exact form of the declaration belongs to the
-hardware layer's syntax (ch. 10).
+broken (TV 5.35). The declaration is written `boot_keys: #{K0};`, with at
+most one key per half (Rule 10.20).
 
 ### Rule 5.12: Test blocks
 
@@ -420,7 +421,7 @@ A program may contain test blocks. A test block has a name and either
 assertions or a scenario.
 
 - An **assertion** `assert e` checks that the pure expression *e* of type
-  `bool` is true when the test runs. A false assertion makes the test
+  `Bool` is true when the test runs. A false assertion makes the test
   fail; it is not a compile error.
 - A **scenario** gives, optionally, a keymap that replaces the program's
   for this test (and, like any keymap, must cover every input source,
@@ -465,19 +466,19 @@ simulates hardware, which is not part of this rule.
 
 ## Examples
 
-All syntax is illustrative. `state` declares shared state (ch. 2), `:=`
-writes it, `scoped` is Rule 5.7, `! …` is an effect list (Rule 5.3).
+`state` declares shared state (ch. 2), `:=` writes it, `scoped` is
+Rule 5.7, `involves …` is an effect list (Rule 5.3).
 In `tap t: Behavior`, as in ch. 4, `tap` is the label of the argument
 (`tap_or_hold(tap: A, …)`), unrelated to the keyword `tap` in a body.
 
 **A tap-hold, typed.** Its own code waits; the rest is its arguments.
 
 ```
-behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) ! await, t, h {
+behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {
   match await deferring {
-    release(self)    => tap t
-    after(d) | full  => become h
-  }
+    release(self)    => tap t;
+    after(d) | full  => become h;
+  };
 }
 ```
 
@@ -485,7 +486,7 @@ behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) ! awai
 building it performs nothing.
 
 ```
-fn hrm(k: HostKey, m: Modifier) -> Behavior = tap_or_hold(tap: k, hold: m, term: 200ms)
+fn hrm(k: HostKey, m: Modifier) -> Behavior { tap_or_hold(tap: k, hold: m, term: 200ms); }
 ```
 
 **Layers by scoped writes.** `momentary` holds a layer while its key is
@@ -493,20 +494,20 @@ down; `toggle` switches the base value; `lock` reads the base value, so
 pressed while the same layer is held, it keeps it.
 
 ```
-type Layer = base | nav | sym
-state layer: Layer = base
+type Layer = Base | Nav | Sym;
+state layer: Layer = Base;
 
-behavior momentary(l: Layer) ! await, writes {
-  scoped layer := l
-  match await { release(self) => () }
+behavior momentary(l: Layer) involves await, writes {
+  scoped layer := l;
+  match await { release(self) => (); };
 }                                   // the scoped write ends here
 
-behavior toggle(l: Layer) ! reads, writes {
-  layer := if layer == l then base else l
+behavior toggle(l: Layer) involves reads, writes {
+  layer := if layer == l { Base; } else { l; };
 }
 
-behavior lock(l: Layer) ! reads, writes {
-  layer := if base_value(layer) == l then base else l
+behavior lock(l: Layer) involves reads, writes {
+  layer := if base_value(layer) == l { Base; } else { l; };
 }
 ```
 
@@ -515,55 +516,55 @@ at once, so keys pressed during its term are looked up in it, and taps
 when released quickly; tapping ends the scoped write.
 
 ```
-behavior layer_tap(l: Layer, tap t: Behavior, term d: Duration) ! await, writes, t {
-  scoped layer := l
+behavior layer_tap(l: Layer, tap t: Behavior, term d: Duration) involves await, writes, t {
+  scoped layer := l;
   match await {
-    release(self) => tap t        // ends the scoped write, then taps t
-    after(d)      => match await { release(self) => () }
-  }
+    release(self) => tap t;       // ends the scoped write, then taps t
+    after(d)      => match await { release(self) => (); };
+  };
 }
 ```
 
 **Three ranges by racing.** No clock value is read.
 
 ```
-behavior hold_levels(short a: Behavior, medium b: Behavior, long c: Behavior) ! await, a, b, c {
+behavior hold_levels(short a: Behavior, medium b: Behavior, long c: Behavior) involves await, a, b, c {
   match await {
-    release(self) => tap a                       // held ≤ 200 ms
+    release(self) => tap a;                      // held ≤ 200 ms
     after(200ms)  => match await {
-      release(self) => tap b                     // 200 ms < held ≤ 500 ms
-      after(300ms)  => become c                  // held > 500 ms
-    }
-  }
+      release(self) => tap b;                    // 200 ms < held ≤ 500 ms
+      after(300ms)  => become c;                 // held > 500 ms
+    };
+  };
 }
 ```
 
 **A helper function with effects.** It cannot wait, but it may claim.
 
 ```
-fn type_word(k1: HostKey, k2: HostKey, k3: HostKey) ! claim {
-  tap k1
-  tap k2
-  tap k3
+fn type_word(k1: HostKey, k2: HostKey, k3: HostKey) involves claim {
+  tap k1;
+  tap k2;
+  tap k3;
 }
 ```
 
 **A bootloader key and tests.**
 
 ```
-keymap {
-  K0 => bootloader()
-  K1 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)
+keymap keys {
+  K0 => bootloader();
+  K1 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms);
 }
 
-test "tap quickly" {
-  0ms    press K1
-  120ms  release K1   expect kb{A}, kb{}
+test tap_quickly {
+  0ms    press K1;
+  120ms  release K1   expect kb{A}, kb{};
 }
 
-test "letters" {
-  assert is_letter(A)
-  assert not is_letter(Space)
+test letters {
+  assert is_letter(A);
+  assert !is_letter(Space);
 }
 ```
 
@@ -599,7 +600,7 @@ and declarations of the Examples are used, and the keymap entry for `K2`
 is
 
 ```
-K2 => match layer { base => A, nav => B, sym => C }
+K2 => match layer { Base => A; Nav => B; Sym => C; };
 ```
 
 so that the key a press of `K2` outputs shows the layer at that press. A
@@ -612,7 +613,7 @@ test passes; they are a third kind besides static and dynamic.
 ### TV 5.1 — An effect kind that does not exist *(static)*
 
 ```
-fn log(x: HostKey) ! prints { … }
+fn log(x: HostKey) involves prints { … }
 ```
 
 Expected: **error** — `prints` is not an effect kind, and a function has
@@ -621,18 +622,18 @@ no behavior parameters. Follows from: Rules 5.1, 5.3.
 ### TV 5.2 — A pure function calls one that reads state *(static)*
 
 ```
-state caps: bool = false
-fn shifted() -> bool ! reads = caps
-fn pick(x: HostKey) -> KeyIntent = if shifted() then LShift + x else x
+state caps: Bool = false;
+fn shifted() -> Bool involves reads { caps; }
+export fn pick(x: HostKey) -> KeyIntent { if shifted() { LShift + x; } else { x; }; }
 ```
 
-Expected: **error** — `pick` is pure, but calls `shifted`, whose effect
-list contains `reads`. Follows from: Rules 5.2, 5.4.
+Expected: **error** — `pick` is exported without an effect list, so it
+is pure, but it calls `shifted`, whose effect list contains `reads`. Follows from: Rules 5.2, 5.4.
 
 ### TV 5.3 — A behavior writes state without saying so *(static)*
 
 ```
-behavior latch() ! await { layer := nav; match await { release(self) => () } }
+behavior latch() involves await { layer := Nav; match await { release(self) => (); }; }
 ```
 
 Expected: **error** — the body performs `writes`, which is not in the
@@ -641,12 +642,13 @@ effect list. Follows from: Rules 5.2, 5.4.
 ### TV 5.4 — Effects of a behavior value with behavior arguments *(static)*
 
 ```
-tap_or_hold(tap: A, hold: LCtrl, term: 200ms)
-tap_or_hold(tap: Space, hold: momentary(nav), term: 200ms)
-tap_or_hold(tap: A, hold: tap_or_hold(tap: B, hold: momentary(sym), term: 500ms), term: 200ms)
+K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms);
+K1 => tap_or_hold(tap: Space, hold: momentary(Nav), term: 200ms);
+K3 => tap_or_hold(tap: A, hold: tap_or_hold(tap: B, hold: momentary(Sym), term: 500ms), term: 200ms);
 ```
 
-Expected: **accepted**; their effects are, in order, `await, claim`;
+Expected: **accepted**; the effects of the three behavior values are, in
+order, `await, claim`;
 `await, claim, writes`; `await, claim, writes`. `tap_or_hold`'s own
 list is `await, t, h`; `A`, `LCtrl`, `Space` and `B` have
 `await, claim`; `momentary(…)` has `await, writes`. Follows from:
@@ -655,11 +657,11 @@ Rules 5.2, 5.3, 2.7.
 ### TV 5.5 — Becoming a parameter not named in the list *(static)*
 
 ```
-behavior either(first f: Behavior, second g: Behavior) ! await, f {
+behavior either(first f: Behavior, second g: Behavior) involves await, f {
   match await {
-    release(self) => tap f
-    after(200ms)  => become g
-  }
+    release(self) => tap f;
+    after(200ms)  => become g;
+  };
 }
 ```
 
@@ -669,9 +671,9 @@ in the effect list. Follows from: Rules 5.2, 5.4.
 ### TV 5.6 — A keymap calls a function that reads state *(static)*
 
 ```
-state caps: bool = false
-fn letter() -> KeyIntent ! reads = if caps then LShift + A else A
-keymap { K0 => letter() }
+state caps: Bool = false;
+fn letter() -> KeyIntent involves reads { if caps { LShift + A; } else { A; }; }
+keymap keys { K0 => letter(); }
 ```
 
 Expected: **error** — the keymap performs no effects and may call only
@@ -681,8 +683,8 @@ Rule 5.5.
 ### TV 5.7 — An output mapping calls a function that claims *(static)*
 
 ```
-fn bump(x: Output) -> Output ! claim = { tap Escape; x }
-mapping fix(c, mods) = some(bump(c))
+fn bump(x: Output) -> Output involves claim { tap Escape; x; }
+mapping fix(c, mods) { Some(bump(c)); }
 ```
 
 Expected: **error** — an output mapping performs no effects. Follows
@@ -691,9 +693,9 @@ from: Rules 5.5, 4.16.
 ### TV 5.8 — An indicator binding calls a function that reads state *(static)*
 
 ```
-state lower: bool = false
-fn lower_on() -> bool ! reads = lower
-bind StatusInd = lower_on()
+state lower: Bool = false;
+fn lower_on() -> Bool involves reads { lower; }
+bind StatusInd = lower_on();
 ```
 
 Expected: **error** — a binding performs no effects; it may use `lower`
@@ -703,7 +705,7 @@ from: Rule 5.5.
 ### TV 5.9 — A function that waits *(static)*
 
 ```
-fn wait_k0() ! await { match await { press(K0) => () } }
+fn wait_k0() involves await { match await { press(K0) => (); }; }
 ```
 
 Expected: **error** — `await` may occur only in a behavior. Follows
@@ -712,8 +714,8 @@ from: Rule 5.5.
 ### TV 5.10 — A function that enters the bootloader *(static)*
 
 ```
-fn boot() ! system { bootloader() }
-behavior b() ! await, claim { match await { release(self) => { boot(); tap A } } }
+fn boot() involves system { bootloader(); }
+behavior b() involves await, claim { match await { release(self) => { boot(); tap A; }; }; }
 ```
 
 Expected: **error** — `system` effects may occur only in a behavior's
@@ -723,7 +725,7 @@ Rules 5.5, 5.9.
 ### TV 5.11 — A declared kind the code never performs *(static)*
 
 ```
-fn pick(x: bool) -> HostKey ! reads = if x then A else B
+fn pick(x: Bool) -> HostKey involves reads { if x { A; } else { B; }; }
 ```
 
 Expected: **warning** — `reads` is never performed. Follows from:
@@ -732,8 +734,8 @@ Rule 5.6.
 ### TV 5.12 — A named parameter the code never uses *(static)*
 
 ```
-behavior just_tap(tap t: Behavior, hold h: Behavior) ! await, t, h {
-  match await { release(self) => tap t }
+behavior just_tap(tap t: Behavior, hold h: Behavior) involves await, t, h {
+  match await { release(self) => tap t; };
 }
 ```
 
@@ -742,7 +744,7 @@ Expected: **warning** — `h` is never performed. Follows from: Rule 5.6.
 ### TV 5.13 — Building a behavior value performs nothing *(static)*
 
 ```
-keymap { K0 => tap_or_hold(tap: Space, hold: momentary(nav), term: 200ms) }
+keymap keys { K0 => tap_or_hold(tap: Space, hold: momentary(Nav), term: 200ms); }
 ```
 
 Expected: **accepted** — the keymap returns a behavior value whose
@@ -752,13 +754,13 @@ from: Rules 5.2, 5.5.
 ### TV 5.14 — A function that returns a behavior *(static)*
 
 ```
-behavior combo_or_hrm() ! await, claim {
+behavior combo_or_hrm() involves await, claim {
   match await {
-    release(self) => tap A
-    after(30ms)   => become hrm(A, LCtrl)
-  }
+    release(self) => tap A;
+    after(30ms)   => become hrm(A, LCtrl);
+  };
 }
-keymap { K0 => hrm(S, LAlt) }
+keymap keys { K0 => hrm(S, LAlt); }
 ```
 
 Expected: **accepted** — `hrm(A, LCtrl)` returns
@@ -768,7 +770,7 @@ Expected: **accepted** — `hrm(A, LCtrl)` returns
 ### TV 5.15 — Code after `bootloader()` *(static)*
 
 ```
-behavior boot_then_tap() ! claim, system { bootloader(); tap A }
+behavior boot_then_tap() involves claim, system { bootloader(); tap A; }
 ```
 
 Expected: **error** — `bootloader()` must be the last thing on its path.
@@ -776,19 +778,19 @@ Follows from: Rule 5.9.
 
 ### TV 5.16 — `bootloader()` without a half on a split keyboard *(static)*
 
-Setup: a split keyboard with halves `left` and `right`.
+Setup: a split keyboard with halves `LeftHalf` and `RightHalf`.
 
 ```
-keymap { RA => bootloader() }
+keymap keys { RA => bootloader(); }
 ```
 
 Expected: **error** — a split keyboard needs the half to name. Follows
 from: Rule 5.10.
 
-### TV 5.17 — `bootloader(right)` on a keyboard that is not split *(static)*
+### TV 5.17 — `bootloader(RightHalf)` on a keyboard that is not split *(static)*
 
 ```
-keymap { K0 => bootloader(right) }
+keymap keys { K0 => bootloader(RightHalf); }
 ```
 
 Expected: **error** — the keyboard has no halves. Follows from:
@@ -797,7 +799,7 @@ Rule 5.10.
 ### TV 5.18 — A parameter that returns a behavior *(static)*
 
 ```
-behavior make_then(make m: (HostKey) -> Behavior) ! await { become m(A) }
+behavior make_then(make m: (HostKey) -> Behavior) involves await { become m(A); }
 ```
 
 Expected: **error** — a parameter of a function type whose result
@@ -807,9 +809,9 @@ Rule 5.3.
 ### TV 5.19 — A record of behaviors as one parameter *(static)*
 
 ```
-type Steps = { first: Behavior, second: Behavior, third: Behavior }
-behavior dance3(steps s: Steps) ! await, s { … }
-keymap { K0 => dance3(steps: Steps { first: A, second: momentary(nav), third: bootloader() }) }
+type Steps = { first: Behavior, second: Behavior, third: Behavior };
+behavior dance3(steps s: Steps) involves await, s { … }
+keymap keys { K0 => dance3(steps: Steps { first: A, second: momentary(Nav), third: bootloader() }); }
 ```
 
 Expected: **accepted**; `dance3(…)` has the effects
@@ -818,8 +820,8 @@ Expected: **accepted**; `dance3(…)` has the effects
 ### TV 5.20 — A helper function that claims *(static)*
 
 ```
-behavior abc() ! await, claim {
-  match await { release(self) => type_word(A, B, C) }
+behavior abc() involves await, claim {
+  match await { release(self) => type_word(A, B, C); };
 }
 ```
 
@@ -830,8 +832,8 @@ Rules 5.4, 5.5.
 ### TV 5.21 — Reading the clock *(static)*
 
 ```
-behavior timed() ! await, claim {
-  match await { release(self) => if elapsed() < 200ms then tap A else tap B }
+behavior timed() involves await, claim {
+  match await { release(self) => if elapsed() < 200ms { tap A; } else { tap B; }; };
 }
 ```
 
@@ -841,7 +843,7 @@ from: Rules 5.8, 2.2 (compare TV 2.28).
 
 ### TV 5.22 — Two momentary layers overlap *(dynamic)*
 
-Setup: `K0 => momentary(nav)`, `K1 => momentary(sym)`.
+Setup: `K0 => momentary(Nav)`, `K1 => momentary(Sym)`.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -855,12 +857,12 @@ Setup: `K0 => momentary(nav)`, `K1 => momentary(sym)`.
 | 70     | release K2 | kb{}            |
 
 At 20, K0's scoped write ends, but K1's, the latest, is still live, so
-`layer` stays `sym`. At 50 no scoped write is live, and `layer` is its
-base value, `base`. Follows from: Rule 5.7.
+`layer` stays `Sym`. At 50 no scoped write is live, and `layer` is its
+base value, `Base`. Follows from: Rule 5.7.
 
 ### TV 5.23 — Two keys hold the same layer *(dynamic)*
 
-Setup: `K0 => momentary(nav)`, `K3 => momentary(nav)`.
+Setup: `K0 => momentary(Nav)`, `K3 => momentary(Nav)`.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -878,7 +880,7 @@ Follows from: Rule 5.7.
 
 ### TV 5.24 — Tapping ends a scoped write *(dynamic)*
 
-Setup: `K0 => layer_tap(nav, tap: Space, term: 200ms)`.
+Setup: `K0 => layer_tap(Nav, tap: Space, term: 200ms)`.
 
 | t (ms) | input      | expected output     |
 |-------:|------------|---------------------|
@@ -889,13 +891,13 @@ Setup: `K0 => layer_tap(nav, tap: Space, term: 200ms)`.
 | 150    | press K2   | kb{A}               |
 | 160    | release K2 | kb{}                |
 
-At 50, `layer` is `nav`. At 100, `tap Space` replaces `layer_tap`'s
+At 50, `layer` is `Nav`. At 100, `tap Space` replaces `layer_tap`'s
 behavior (Rule 4.11), which ends its scoped write before `Space` is
-tapped, so the layer is back to `base`. Follows from: Rules 5.7, 4.11.
+tapped, so the layer is back to `Base`. Follows from: Rules 5.7, 4.11.
 
 ### TV 5.25 — A toggle under a momentary layer *(dynamic)*
 
-Setup: `K0 => momentary(nav)`, `K1 => toggle(sym)`.
+Setup: `K0 => momentary(Nav)`, `K1 => toggle(Sym)`.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -908,14 +910,14 @@ Setup: `K0 => momentary(nav)`, `K1 => toggle(sym)`.
 | 60     | press K2   | kb{C}           |
 | 70     | release K2 | kb{}            |
 
-At 10, `toggle` reads `nav`, which is not `sym`, and its plain write
-sets the base value to `sym`; K0's scoped write is live, so `layer`
-still reads `nav`. At 50 it ends and `layer` reads its base value,
-`sym`. Follows from: Rule 5.7.
+At 10, `toggle` reads `Nav`, which is not `Sym`, and its plain write
+sets the base value to `Sym`; K0's scoped write is live, so `layer`
+still reads `Nav`. At 50 it ends and `layer` reads its base value,
+`Sym`. Follows from: Rule 5.7.
 
 ### TV 5.26 — Locking the layer being held *(dynamic)*
 
-Setup: `K0 => momentary(nav)`, `K1 => lock(nav)`.
+Setup: `K0 => momentary(Nav)`, `K1 => lock(Nav)`.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -926,9 +928,9 @@ Setup: `K0 => momentary(nav)`, `K1 => lock(nav)`.
 | 40     | press K2   | kb{B}           |
 | 50     | release K2 | kb{}            |
 
-At 10, `lock` reads the base value, `base`, not the visible `nav`, and
-sets the base value to `nav`, so the layer stays when K0 is released.
-(`toggle(nav)` would read `nav` and set the base value to `base`.)
+At 10, `lock` reads the base value, `Base`, not the visible `Nav`, and
+sets the base value to `Nav`, so the layer stays when K0 is released.
+(`toggle(Nav)` would read `Nav` and set the base value to `Base`.)
 Follows from: Rule 5.7.
 
 ### TV 5.27 — Scoped writes end before deferred events go on *(dynamic)*
@@ -936,16 +938,16 @@ Follows from: Rule 5.7.
 Setup:
 
 ```
-behavior preview(l: Layer, tap t: Behavior) ! await, writes, t {
-  scoped layer := l
+behavior preview(l: Layer, tap t: Behavior) involves await, writes, t {
+  scoped layer := l;
   match await deferring {
-    release(self)       => tap t
-    after(200ms) | full => match await { release(self) => () }
-  }
+    release(self)       => tap t;
+    after(200ms) | full => match await { release(self) => (); };
+  };
 }
 ```
 
-`K0 => preview(nav, tap: Space)`.
+`K0 => preview(Nav, tap: Space)`.
 
 | t (ms) | input      | expected output               |
 |-------:|------------|-------------------------------|
@@ -957,11 +959,11 @@ behavior preview(l: Layer, tap t: Behavior) ! await, writes, t {
 At 50, `preview` defers K2's press. At 100 it taps `Space`: its scoped
 write ends, then `Space` receives its made-up press and release, and
 only then does the deferred press of K2 go on and reach the keymap,
-where `layer` is `base`. Follows from: Rules 5.7, 4.7, 4.10, 4.11.
+where `layer` is `Base`. Follows from: Rules 5.7, 4.7, 4.10, 4.11.
 
 ### TV 5.28 — A release and a press at the same timestamp *(dynamic)*
 
-Setup: `K0 => momentary(nav)`.
+Setup: `K0 => momentary(Nav)`.
 
 | t (ms) | input                   | expected output |
 |-------:|-------------------------|-----------------|
@@ -977,16 +979,16 @@ before K2's press is looked up. Follows from: Rules 5.7, 3.14.
 Setup:
 
 ```
-behavior two_step() ! await, writes {
-  scoped layer := nav
+behavior two_step() involves await, writes {
+  scoped layer := Nav;
   match await {
-    release(self) => ()
-    after(100ms)  => { scoped layer := sym; match await { release(self) => () } }
-  }
+    release(self) => ();
+    after(100ms)  => { scoped layer := Sym; match await { release(self) => (); }; };
+  };
 }
 ```
 
-`K0 => two_step()`, `K1 => momentary(base)`.
+`K0 => two_step()`, `K1 => momentary(Base)`.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1000,9 +1002,9 @@ behavior two_step() ! await, writes {
 | 210    | press K2   | kb{A}           |
 | 220    | release K2 | kb{}            |
 
-At 50 K1's write of `base` is the latest. At 100 `two_step`'s second
+At 50 K1's write of `Base` is the latest. At 100 `two_step`'s second
 scoped write replaces its first and becomes the latest, so `layer` is
-`sym`. At 200 it ends, and K1's write is the only one live. Follows
+`Sym`. At 200 it ends, and K1's write is the only one live. Follows
 from: Rule 5.7.
 
 ### TV 5.30 — The end of a scoped write recomputes reports *(dynamic)*
@@ -1010,13 +1012,15 @@ from: Rule 5.7.
 Setup:
 
 ```
-type Os = win | mac
-state os: Os = win
-behavior mac_mode() ! await, writes {
-  scoped os := mac
-  match await { release(self) => () }
+type Os = Win | Mac;
+state os: Os = Win;
+behavior mac_mode() involves await, writes {
+  scoped os := Mac;
+  match await { release(self) => (); };
 }
-mapping swap(c, mods) = if os == mac and c == kb(LCtrl) then some(LGui) else some(c)
+mapping swap(c, mods) {
+  if os == Mac && c == Kb(LCtrl) { Some(LGui); } else { Some(c); };
+}
 ```
 
 `K0 => LCtrl`, `K1 => mac_mode()`.
@@ -1059,7 +1063,7 @@ from: Rules 5.8, 4.4, 4.9, 4.10, 4.11.
 Setup:
 
 ```
-behavior tap_then_boot() ! claim, system { tap A; bootloader() }
+behavior tap_then_boot() involves claim, system { tap A; bootloader(); }
 ```
 
 `K0 => tap_then_boot()`, `K1 => B`.
@@ -1076,7 +1080,7 @@ then ends, and nothing is processed after it. Follows from: Rule 5.9.
 
 ### TV 5.33 — A reset restores state *(dynamic)*
 
-Setup: `K0 => toggle(nav)`, `K1 => reset()`.
+Setup: `K0 => toggle(Nav)`, `K1 => reset()`.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1097,15 +1101,15 @@ event (Rule 3.16), and nothing reacts to it. Follows from: Rules 5.9,
 
 ### TV 5.34 — The other half enters its bootloader *(dynamic)*
 
-Setup: a split keyboard; the host half is `left`; link timeout 100 ms;
+Setup: a split keyboard; the host half is `LeftHalf`; link timeout 100 ms;
 the last message from the right half reaches the left half at 10.
-`LA => bootloader(right)` on the left half, `RA => LShift` on the right
+`LA => bootloader(RightHalf)` on the left half, `RA => LShift` on the right
 half.
 
 | t (ms) | input      | expected output       |
 |-------:|------------|-----------------------|
 | 0      | press RA   | kb{LShift}            |
-| 10     | press LA   | bootloader(right)     |
+| 10     | press LA   | bootloader(RightHalf) |
 | 110    | —          | kb{}                  |
 
 The run goes on. The right half enters its bootloader at 10 and sends
@@ -1114,7 +1118,8 @@ nothing more; at 110 the host half finds the link lost and releases RA
 
 ### TV 5.35 — A boot key at power-on *(dynamic)*
 
-Setup: the hardware layer declares `K0` as the boot key, and `K0`'s
+Setup: the hardware layer declares `K0` as the boot key
+(`boot_keys: #{K0};`), and `K0`'s
 switch is closed when the keyboard is powered.
 
 Expected: the keyboard enters its bootloader; no run starts, and there
@@ -1126,10 +1131,10 @@ semantic time begins.) Follows from: Rule 5.11.
 Setup: `K1 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`.
 
 ```
-test "hold" {
-  0ms    press K1
-  200ms               expect kb{LCtrl}
-  300ms  release K1   expect kb{}
+test hold {
+  0ms    press K1;
+  200ms               expect kb{LCtrl};
+  300ms  release K1   expect kb{};
 }
 ```
 
@@ -1141,9 +1146,9 @@ Expected: the test passes: the output events are exactly `kb{LCtrl}` at
 Setup: as TV 5.36.
 
 ```
-test "missing release" {
-  0ms    press K1
-  120ms  release K1   expect kb{A}
+test missing_release {
+  0ms    press K1;
+  120ms  release K1   expect kb{A};
 }
 ```
 
@@ -1155,8 +1160,8 @@ Expected: the test fails: the run outputs `kb{A}` and then `kb{}` at
 Setup: the hardware declares one key, `K0`.
 
 ```
-test "nothing happens" {
-  keymap { K0 => A }
+test nothing_happens {
+  keymap { K0 => A; };
 }
 ```
 
@@ -1167,9 +1172,9 @@ from: Rules 5.12, 4.4.
 ### TV 5.39 — Assertions *(test block)*
 
 ```
-test "letters" {
-  assert is_letter(A)
-  assert is_letter(Space)
+test letters {
+  assert is_letter(A);
+  assert is_letter(Space);
 }
 ```
 
@@ -1179,10 +1184,10 @@ assertion. Follows from: Rule 5.12.
 ### TV 5.40 — A scenario presses a key twice *(static)*
 
 ```
-test "double press" {
-  0ms   press K0
-  10ms  press K0
-  20ms  release K0
+test double_press {
+  0ms   press K0;
+  10ms  press K0;
+  20ms  release K0;
 }
 ```
 
@@ -1192,10 +1197,10 @@ Expected: **error** — the presses and releases of `K0` do not alternate
 ### TV 5.41 — A scenario breaks the same-timestamp order *(static)*
 
 ```
-test "press before release" {
-  0ms   press K0
-  50ms  press K1
-  50ms  release K0
+test press_before_release {
+  0ms   press K0;
+  50ms  press K1;
+  50ms  release K0;
 }
 ```
 
@@ -1205,9 +1210,9 @@ Expected: **error** — at one timestamp, releases come before presses
 ### TV 5.42 — An assertion with an effect *(static)*
 
 ```
-state caps: bool = false
-fn caps_on() -> bool ! reads = caps
-test "caps" { assert not caps_on() }
+state caps: Bool = false;
+fn caps_on() -> Bool involves reads { caps; }
+test caps { assert !caps_on(); }
 ```
 
 Expected: **error** — an assertion must be pure. Follows from:
@@ -1314,7 +1319,8 @@ Rules 5.5, 5.12.
   in ch. 7 (Rules 7.7, 7.8).
 - Clearing stored settings, state that persists across runs, and
   powering off (a later revision, with wireless and power management).
-- The syntax of effect lists, test blocks and the boot key (ch. 10).
+- The syntax of effect lists, test blocks and the boot key: settled in
+  ch. 10 (Rules 10.12, 10.20, 10.21).
 - A test runner that simulates hardware (resets, link loss, power-on).
 - Elapsed durations as values, if a later revision finds a use for
   them.

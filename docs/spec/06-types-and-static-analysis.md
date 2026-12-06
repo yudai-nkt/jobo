@@ -1,18 +1,17 @@
 # 6. Types and static analysis
 
-> Status: draft. Syntax in this chapter is illustrative until ch. 10 is
-> approved.
+> Status: draft.
 
 ## Overview
 
 Chapters 2–5 used values, functions and types informally: durations,
-key intents, `bool` state, behaviors passed as arguments, effect lists.
+key intents, `Bool` state, behaviors passed as arguments, effect lists.
 This chapter fixes the core language they rest on, and lists every
 check the compiler makes with its verdict (Principle 1.12).
 
 The design in a few sentences:
 
-- **Few types, all finite.** Four primitive types (`bool`, `Int`,
+- **Few types, all finite.** Four primitive types (`Bool`, `Int`,
   `Duration`, `()`), built-in types for what keyboards output, types
   generated from the hardware declaration, user-defined enumerations and
   records, and two built-in containers, `Set<T>` and `Option<T>`. There
@@ -58,14 +57,14 @@ are used as defined there.
 
 - **Type** — a set of values together with the operations allowed on
   them. Every expression has exactly one type (Rule 6.6).
-- **Primitive type** — `bool`, `Int`, `Duration` or the unit type `()`
+- **Primitive type** — `Bool`, `Int`, `Duration` or the unit type `()`
   (Rule 6.1).
 - **Enumeration** — a user-defined type whose values are a fixed list of
   *variants*, each optionally carrying values (Rule 6.2).
 - **Record** — a user-defined type whose values have named fields
   (Rule 6.2).
 - **Enumerable type** — a type with few enough values to be used as the
-  element type of a set: `bool`, an enumeration whose variants carry no
+  element type of a set: `Bool`, an enumeration whose variants carry no
   values, `HostKey`, `Modifier`, `ConsumerControl` and the hardware
   types (Rule 6.11).
 - **Value semantics** — the rule that a value is never shared between two
@@ -74,16 +73,14 @@ are used as defined there.
   by the language at a coercion site, from a fixed table (Rule 6.7).
 - **Coercion site** — a position whose type is fixed by a declaration:
   an argument of a function, or of a variant whose value type is
-  declared (such as `kb`), a returned value, a field value, a keymap
+  declared (such as `Kb`), a returned value, a field value, a keymap
   entry, or the right-hand side of an assignment to a variable whose
   type is declared.
-- **Exported** — visible to other modules (Rule 9.4). Illustrative
-  syntax: `pub` here, `export` in later chapters; the spelling is
-  ch. 10's.
+- **Exported** — visible to other modules (Rule 9.4); written `export`.
 - **Compile-time evaluable** — an expression whose value the compiler
   computes (Rule 6.10).
 - **Compile-time parameter** — a parameter whose argument must be
-  compile-time evaluable (Rule 6.10). Illustrative syntax: `const`.
+  compile-time evaluable (Rule 6.10); written `const`.
 - **Saturation** — clamping a result that falls outside a type's range to
   the nearest end of the range (Rules 6.8, 6.9).
 - **Finding** — the result of a check: an error, a warning, or "resolved
@@ -101,7 +98,7 @@ Every type is one of:
 
 | group | types | rule |
 |-------|-------|------|
-| primitive | `bool`, `Int`, `Duration`, `()` | 6.1, 6.8, 6.9 |
+| primitive | `Bool`, `Int`, `Duration`, `()` | 6.1, 6.8, 6.9 |
 | built-in key types | `HostKey`, `Modifier`, `ConsumerControl`, `KeyIntent`, `Output` | 6.3 |
 | generated from keysets | `PhysicalKey`, `InputSource`, `Half`, and each keyset's `K.PhysicalKey`, `K.InputSource`, `K.Half` | 6.4, 9.8 |
 | behaviors | `Behavior` | ch. 4, 5 |
@@ -109,7 +106,7 @@ Every type is one of:
 | built-in containers | `Set<T>`, `Option<T>` | 6.11 |
 | functions | `(T₁, …, Tₙ) -> T` | 6.13 |
 
-`bool` has the values `true` and `false`; `()` has the single value
+`Bool` has the values `true` and `false`; `()` has the single value
 `()`, returned by functions that return nothing else. Types are
 *nominal*: two user-defined types with the same structure are different
 types. There is no subtyping. A program cannot define types with type
@@ -122,8 +119,8 @@ special case of another. The only conversions are the few of Rule 6.7.
 *Consequences:* every type a program uses is one of these forms, so the
 size of every value is known (Rule 6.2) and every check in this chapter
 works on a fixed set of cases. Generics can be added later: a program
-that uses none is unaffected (Rule 6.6). Spellings, including `bool`
-in lower case as in earlier chapters, are ch. 10's.
+that uses none is unaffected (Rule 6.6). Spellings are ch. 10's
+(Rule 10.10).
 
 ### Rule 6.2: Enumerations and records
 
@@ -131,10 +128,10 @@ A program may declare:
 
 - an **enumeration**, a type with a list of variants, each with a name
   and zero or more values of given types
-  (`type Layer = base | nav | sym`;
-  `type Step = idle | counting(Int)`);
+  (`type Layer = Base | Nav | Sym;`;
+  `type Step = Idle | Counting(Int);`);
 - a **record**, a type with a list of named fields of given types
-  (`type Tap = { count: Int, last: Option<KeyIntent> }`).
+  (`type Tap = { count: Int, last: Option<KeyIntent> };`).
 
 A type must not contain itself, directly or through other types
 (through fields, variant values, `Set` or `Option`); a type that does is
@@ -148,7 +145,7 @@ linked lists or trees.
 *Consequences:* every value of every type has a size bounded at compile
 time and finitely many possible values, which is what Rule 4.17 asks of
 a behavior's local data and Rule 2.6 of shared state (TV 6.33). A
-variant carrying a value is matched like `some(x)` (Rule 6.15).
+variant carrying a value is matched like `Some(x)` (Rule 6.15).
 
 ### Rule 6.3: Built-in key types and the output item catalog
 
@@ -168,8 +165,8 @@ variant carrying a value is matched like `some(x)` (Rule 6.15).
   6.10), as Rule 2.12 says; formed at run time, the shared modifiers
   are removed from *suppress* (an addition wins), so forming a key
   intent never fails.
-- `Output` is a built-in enumeration with the variants `kb(KeyIntent)`
-  and `consumer(ConsumerControl)`: the value of a claim. The types
+- `Output` is a built-in enumeration with the variants `Kb(KeyIntent)`
+  and `Consumer(ConsumerControl)`: the value of a claim. The types
   "of an output item or key intent" in earlier chapters (for example,
   Rule 4.11) are `HostKey`, `Modifier`, `ConsumerControl`, `KeyIntent`
   and `Output`.
@@ -190,7 +187,8 @@ variant carrying a value is matched like `some(x)` (Rule 6.15).
 | `BrightnessDown` | 0x70 | | | |
 
 Each host key is named after its usage name in UpperCamelCase (`A`,
-`Backspace`, `KeypadEnter`); the exact names are ch. 10's. There are no
+`Backspace`, `KeypadEnter`); the exact names are listed in ch. 10's
+appendix. There are no
 short aliases such as `Bspc`: a program that wants one declares a
 constant (ch. 8). The names of host keys, modifiers and
 consumer controls are built-in constants, not literals.
@@ -213,7 +211,7 @@ Each keyset (Rule 9.6), including the one a hardware declaration that
 declares its own keys is (ch. 3, Rule 9.9), defines three enumerations:
 
 - `PhysicalKey`, with one variant for each declared physical key;
-- `InputSource`, with a variant `key(k)` for each physical key *k* and
+- `InputSource`, with a variant `Key(k)` for each physical key *k* and
   one variant for each direction of each encoder (`e.cw` and `e.ccw`,
   Rule 3.9);
 - `Half`, with one variant for each half of a split keyboard; it has no
@@ -254,8 +252,10 @@ variable, or a field of it (`s.count := 1`), changes that variable only.
 There are no references: no value can name a variable or another value
 that it does not contain.
 
-A local variable is declared with `let x = e` and assigned with
-`x := e`. Parameters cannot be assigned. Shared state variables are the
+A local variable is declared with `let x = e`, after which it is never
+assigned, or with `var x = e`, after which it may be assigned with
+`x := e` (Rule 10.13). Assigning a variable declared with `let`, a field
+of one, or a parameter is a static error. Shared state variables are the
 only variables that several activations see, and only through the
 `reads` and `writes` effects (ch. 5).
 
@@ -326,10 +326,10 @@ times, leads from the one to the other:
 |------|----|---------|--------|
 | `HostKey` | `KeyIntent` | *x* is (*x*, ∅, ∅) | Rule 2.12 |
 | `Modifier` | `KeyIntent` | *m* is (nothing, {*m*}, ∅) | Rule 2.12 |
-| `KeyIntent` | `Output` | `kb(x)` | Rule 6.3 |
-| `ConsumerControl` | `Output` | `consumer(x)` | Rule 6.3 |
+| `KeyIntent` | `Output` | `Kb(x)` | Rule 6.3 |
+| `ConsumerControl` | `Output` | `Consumer(x)` | Rule 6.3 |
 | `Output` | `Behavior` | the behavior that claims *x* (Rule 2.7) | Rule 2.7 |
-| *T* (any type) | `Option<T>` | `some(x)` | Rule 7.4 |
+| *T* (any type) | `Option<T>` | `Some(x)` | Rule 7.4 |
 | `K.PhysicalKey`, `K.InputSource`, `K.Half` | the same type of a keyset extending *K*, or the program's | the same value | Rule 9.8 |
 
 Coercions are decided after types: an expression's type is the one Rule
@@ -339,7 +339,7 @@ that type differs from the site's. The site's type is passed inward:
 - when an `if`, a `match` or a block stands at a coercion site, the value
   of each branch (the last expression of the block) is a coercion site
   of the same type;
-- when a construction — `some(e)`, a variant or record value, a set
+- when a construction — `Some(e)`, a variant or record value, a set
   literal — stands at a coercion site, its components are coercion
   sites for the component types.
 
@@ -356,8 +356,8 @@ from this table and only where a declaration says what type is wanted.
 
 *Consequences:* `tap_or_hold(tap: A, hold: LShift, …)` is typed as
 written in earlier chapters (TV 6.8), and so is a function whose result
-is `if shifted then LShift + A else A` (TV 6.43). A mapping compares a
-claim with `c == kb(Backspace)`, not `c == Backspace` (TV 6.52), so
+is `if shifted { LShift + A; } else { A; }` (TV 6.43). A mapping compares a
+claim with `c == Kb(Backspace)`, not `c == Backspace` (TV 6.52), so
 equality always compares two values of one declared type. A parameter used only where a
 `Behavior` is expected has type `Behavior`, not `HostKey`, since without
 coercions that is its only type. The conversions are not subtyping, so
@@ -473,17 +473,19 @@ arguments, saturates silently (TV 6.10).
 
 ### Rule 6.11: Sets and options
 
-- `Option<T>` has the values `none` and `some(x)` for each value *x* of
+- `Option<T>` has the values `None` and `Some(x)` for each value *x* of
   *T*.
 - `Set<T>` has as values the finite sets of values of *T*. *T* must be an
-  **enumerable type**: `bool`, an enumeration whose variants carry no
+  **enumerable type**: `Bool`, an enumeration whose variants carry no
   values, `HostKey`, `Modifier`, `ConsumerControl`, `PhysicalKey`,
   `InputSource` or `Half`, or a keyset's `K.PhysicalKey`, `K.InputSource`
-  or `K.Half` (Rule 9.8). Sets are written `{a, b}`; `{}` is the empty
+  or `K.Half` (Rule 9.8). Sets are written `#{a, b}`; `#{}` is the empty
   set. The operations are membership (`x in s`), adding and removing an
   element, union, intersection, difference, emptiness and size, and
   `for x in s` (Rule 6.16), which visits elements in the order the
-  element type lists them.
+  element type lists them. They are written `x in s`, `s | #{x}`,
+  `s - #{x}`, `s | t`, `s & t`, `s - t`, `s == #{}`, `size(s)` and
+  `for x in s { … }` (Rule 10.14).
 
 No operation on a set or an option can fail.
 
@@ -507,7 +509,7 @@ types that contain either.
 *Reading:* equality compares contents, never identity; behaviors and
 functions cannot be compared.
 
-*Consequences:* a mapping tests a claim with `c == kb(Backspace)`: the
+*Consequences:* a mapping tests a claim with `c == Kb(Backspace)`: the
 argument of `kb` is a coercion site of type `KeyIntent` (Rule 6.7), and
 `c == Backspace` is a type error, since `Output` and `HostKey` are
 different types (TV 6.52). Whether two behaviors "are the same" is never
@@ -585,10 +587,10 @@ over the body.
 pattern matches the value of *e* and whose guard, if any, is true.
 Patterns are: `_`; a variable name, which matches anything and binds
 it; a literal or constant; a variant with patterns for its values
-(`counting(n)`, `some(x)`); a record with patterns for some of its
+(`counting(n)`, `Some(x)`); a record with patterns for some of its
 fields; alternatives `p | q`; and narrowing patterns `K(x)` (Rule 9.8).
 In a `match` on an `InputSource`, a physical key name stands for
-`key(k)` (Rule 7.2); a grid stands for a group of branches (Rule 7.3).
+`Key(k)` (Rule 7.2); a grid stands for a group of branches (Rule 7.3).
 
 A `match` on a value must be **exhaustive**: every value of the type of
 *e* must match some pattern of a branch without a guard. A `match` that
@@ -651,7 +653,11 @@ a static error. A name declared twice in one module, and two keymap
 entries for the same input source under the same conditions, are static
 errors. A user declaration must not reuse the name of a built-in
 constant (`A`, `LShift`, `VolumeUp`, …) or a key, encoder or indicator
-name of a keyset in scope in its module (Rule 9.5).
+name of a keyset in scope in its module (Rule 9.5). The host-layout
+constants of the standard library (Rule 8.3) are the exception: several
+share a name with a host key (`us.Comma` and `Comma`), so they are used
+qualified, and importing one of those by name (form 2 of Rule 9.3) is a
+static error.
 
 A variant name may be written without its type when exactly one type in
 scope has a variant of that name; otherwise it must be qualified
@@ -687,23 +693,23 @@ holds for every behavior.
 - The keymap gives a `Behavior` for each input source (Rule 2.8): every
   entry is a coercion site of type `Behavior`, except that an entry of a
   layer block is one of type `Option<Behavior>` (Rules 7.1, 7.6).
-- An indicator binding is an expression of type `bool` (Rule 3.25).
+- An indicator binding is an expression of type `Bool` (Rule 3.25).
 - An output mapping (Rule 4.16) is a pure function
   `(c: Output, mods: Set<Modifier>) -> Option<Output>`, which may also use
   shared state values given by the language and call only pure
   functions (Rule 5.5). *mods* holds the modifiers of the keyboard report
   that Rule 2.14 derives from the claims the mapping receives, after the
   mappings that come before it (in declaration order, and across modules
-  in module order, Rules 4.16, 9.13). `none` removes the claim, `some(x)`
+  in module order, Rules 4.16, 9.13). `None` removes the claim, `Some(x)`
   replaces it by *x*.
 - In a wait (Rule 4.3), the outcomes `began(x)` and `ended(x)` bind *x*
   of type `Output`; an outcome for a press or release of an input source
   other than the activation's own may bind that source, of type
   `InputSource`, or match it with a pattern (Rule 6.15), such as
-  `press(other key(k))`; such an outcome is one only for the sources the
+  `press(other Key(k))`; such an outcome is one only for the sources the
   pattern matches. An outcome `press(e)` or `release(e)` names its input
   source by an expression *e* of type `InputSource` or `PhysicalKey`; a
-  physical key *k* stands for `key(k)`. Outcomes are not values otherwise
+  physical key *k* stands for `Key(k)`. Outcomes are not values otherwise
   (there is no event type), so this is not a coercion.
 - In a behavior, `self` is an expression of type `InputSource`: the
   activation's own input source (Rule 4.3). A behavior that a resident
@@ -730,6 +736,8 @@ scopes is not promised.
 
 | check | verdict | scope | rule |
 |-------|---------|-------|------|
+| a syntax error | error | one module | 10.22 |
+| assigning a parameter, or a variable declared with `let` | error | one function or behavior | 6.5 |
 | a type error, or a type not determined by the body | error | one function or behavior | 6.6 |
 | a missing parameter or result type on an exported declaration | error | one declaration | 6.6 |
 | an argument that is not compile-time evaluable for a compile-time parameter; an exported declaration that needs an unmarked one | error | one call; one declaration | 6.10 |
@@ -805,7 +813,7 @@ A branch is **unreachable** in the cases below, each reported as a
 
 An output mapping is **ineffective** if, for every claim the program can
 make, every set of modifiers and every value of the shared state it
-reads, it returns `some(c)` for the claim `c` it receives (after the
+reads, it returns `Some(c)` for the claim `c` it receives (after the
 mappings declared before it). It is reported as a **warning**
 (`ineffective_mapping`). The claims the program can make are the values
 of its *claim operands*: the operand of each `tap` of an output item or
@@ -915,13 +923,14 @@ build report (TV 6.36).
 
 Every warning has a name (Rule 6.20). An **expect annotation** on a
 declaration, a keymap entry or an expression names one or more warnings,
-optionally with a reason (illustrative: `@expect(stuck_state, reason:
-"…")`). Warnings of those names whose finding lies within the annotated
+for example `@expect(stuck_state)`; a reason, if any, is written as a
+comment beside it. Warnings of those names whose finding lies within the annotated
 construct are not reported. If no warning of a named kind arises there,
 the annotation is reported as a **warning** (`unfulfilled_expect`).
 
-A program's build settings (fields of `main`, Rule 9.11) may promote
-warnings to errors: all of them, or the ones named. Warnings that arise
+A program may promote warnings to errors by annotations of `main`
+(Rules 9.11, 10.9): all of them (`@promote(all)`), or the ones named
+(`@promote(unused_effect)`). Warnings that arise
 inside modules of other packages the program depends on are not
 reported to it, except those reported at a use (Rule 6.20).
 
@@ -1009,9 +1018,9 @@ report may give the amounts used (Rule 6.24).
 
 ## Examples
 
-All syntax is illustrative. `type` declares an enumeration or a record,
-`const` a constant or a compile-time parameter, `pub` an exported
-declaration, `@expect` an expect annotation.
+`type` declares an enumeration or a record, `const` a constant or a
+compile-time parameter, `export` an exported declaration, `@expect` an
+expect annotation.
 
 **A counter that cannot overflow or fail.** A tap dance counts taps in
 an `Int`; saturation means it can never wrap, and the counter stays
@@ -1019,13 +1028,13 @@ local to the activation.
 
 ```
 behavior count_dance(once a: Behavior, twice b: Behavior, more c: Behavior, window w: Duration) {
-  let n = 1
+  var n = 1;
   loop {
     match await {
-      press(self)       => n := n + 1
-      after(w)          => match n { 1 => become a; 2 => become b; _ => become c }
-    }
-  }
+      press(self) => n := n + 1;
+      after(w)    => match n { 1 => become a; 2 => become b; _ => become c; };
+    };
+  };
 }
 ```
 
@@ -1039,67 +1048,73 @@ press (Rule 4.10). Any number of steps is written without lists.
 ```
 behavior dance(once a: Behavior, again next: Behavior, window w: Duration) {
   match await {
-    press(self) => become next
-    after(w)    => become a
-  }
+    press(self) => become next;
+    after(w)    => become a;
+  };
 }
 
-keymap {
-  K0 => dance(once: Escape, again: dance(once: CapsLock, again: F12, window: 200ms), window: 200ms)
+keymap keys {
+  K0 => dance(once: Escape, again: dance(once: CapsLock, again: F12, window: 200ms), window: 200ms);
 }
 ```
 
 **Cycling through modes with a compile-time divisor.**
 
 ```
-type Os = win | mac | linux
-const OS_COUNT = 3
-state os: Os = win
+type Os = Win | Mac | Linux;
+const OsCount = 3;
+state os: Os = Win;
 
-fn os_index(o: Os) -> Int = match o { win => 0; mac => 1; linux => 2 }
-fn os_of(i: Int) -> Os = match i { 0 => win; 1 => mac; _ => linux }
-behavior next_os() { os := os_of((os_index(os) + 1) % OS_COUNT) }
+fn os_index(o: Os) -> Int { match o { Win => 0; Mac => 1; Linux => 2; }; }
+fn os_of(i: Int) -> Os { match i { 0 => Win; 1 => Mac; _ => Linux; }; }
+behavior next_os() { os := os_of((os_index(os) + 1) % OsCount); }
 ```
 
 **Which hand presses a key, as a function.**
 
 ```
-type Hand = left | right
-fn hand(k: PhysicalKey) -> Hand = match k {
-  L00 | L01 | L02 | L10 | L11 | L12 => left
-  R00 | R01 | R02 | R10 | R11 | R12 => right
+type Hand = LeftHand | RightHand;
+fn hand(k: PhysicalKey) -> Hand {
+  match k {
+    L00 | L01 | L02 | L10 | L11 | L12 => LeftHand;
+    R00 | R01 | R02 | R10 | R11 | R12 => RightHand;
+  };
 }
 
-keymap {
-  L11 => chordal_tap_hold(tap: S, hold: LAlt, term: 200ms, hand_of: hand)
+keymap keys {
+  L11 => chordal_tap_hold(tap: S, hold: LAlt, term: 200ms, hand_of: hand);
+  …
 }
 ```
 
-On a split keyboard whose halves are declared as `L` and `R`, the same
-function can be written from the wiring:
-`fn hand(k: PhysicalKey) -> Hand = match half(k) { L => left; R => right }`.
+On a split keyboard whose halves are declared as `LeftHalf` and `RightHalf`, the
+same function can be written from the wiring:
+`fn hand(k: PhysicalKey) -> Hand { match half(k) { LeftHalf => LeftHand; RightHalf => RightHand; }; }`.
 
 **Output mappings in the revised form.** A key override, Caps Word and an
 OS-dependent modifier swap.
 
 ```
-mapping bspc_del(c, mods) =
-  if c == kb(Backspace) and (LShift in mods or RShift in mods)
-  then some(intent(Delete, suppress: {LShift, RShift}))
-  else some(c)
+mapping bspc_del(c, mods) {
+  if c == Kb(Backspace) && (LShift in mods || RShift in mods) {
+    Some(intent(Delete, suppress: #{LShift, RShift}));
+  } else {
+    Some(c);
+  };
+}
 
-state caps_word: bool = false
-mapping caps(c, mods) = if caps_word then some(shift_letter(c)) else some(c)
+state caps_word: Bool = false;
+mapping caps(c, mods) { if caps_word { Some(shift_letter(c)); } else { Some(c); }; }
 
-mapping swap(c, mods) = if os == mac and c == kb(LCtrl) then some(LGui) else some(c)
+mapping swap(c, mods) { if os == Mac && c == Kb(LCtrl) { Some(LGui); } else { Some(c); }; }
 ```
 
 **An intended stuck state.**
 
 ```
-@expect(stuck_state, reason: "power-cycle to unlock")
-state locked: bool = false
-behavior lock_keyboard() { locked := true }
+@expect(stuck_state)                    // power-cycle to unlock
+state locked: Bool = false;
+behavior lock_keyboard() { locked := true; }
 ```
 
 ## Negative examples
@@ -1125,7 +1140,7 @@ verdicts.
 - A consumer control with a modifier (TV 6.41); comparing behaviors
   (TV 6.42).
 - Branches of different types where no type is required (TV 6.43); an
-  indicator binding that is not a `bool` (TV 6.45); a function with a
+  indicator binding that is not a `Bool` (TV 6.45); a function with a
   compile-time parameter used as a value (TV 6.51).
 - A feature the implementation leaves out (TV 6.55).
 - Warnings: an unreachable branch (TVs 6.25, 6.29), an ineffective
@@ -1140,17 +1155,17 @@ Notation as in ch. 4 and ch. 5: `kb{…}` is a keyboard report change,
 `—` means no output, times are in milliseconds. A keymap shown in a
 static vector lists only the entries that matter. `tap_or_hold` is as
 in ch. 5's Examples, and so are `momentary` and `toggle`. `Layer` is
-`base | nav | sym` unless a vector declares it. Unless a setup says
+`Base | Nav | Sym` unless a vector declares it. Unless a setup says
 otherwise, a vector's program is in one module and nothing in it is
 exported.
 
 ### TV 6.1 — Any output item as tap or hold *(static)*
 
 ```
-keymap {
-  K0 => tap_or_hold(tap: VolumeUp, hold: RGui, term: 200ms)
-  K1 => tap_or_hold(tap: KeypadEqual, hold: LCtrl + LShift, term: 200ms)
-  K2 => tap_or_hold(tap: LShift + N1, hold: RAlt, term: 200ms)
+keymap keys {
+  K0 => tap_or_hold(tap: VolumeUp, hold: RGui, term: 200ms);
+  K1 => tap_or_hold(tap: KeypadEqual, hold: LCtrl + LShift, term: 200ms);
+  K2 => tap_or_hold(tap: LShift + N1, hold: RAlt, term: 200ms);
 }
 ```
 
@@ -1161,9 +1176,9 @@ Follows from: Rules 6.3, 6.7, 2.11.
 ### TV 6.2 — Any layer anywhere *(static)*
 
 ```
-type Layer = l0 | l1 | l2 | … | l39      // forty variants
-state layer: Layer = l0
-keymap { K0 => tap_or_hold(tap: A, hold: momentary(l39), term: 200ms) }
+type Layer = Layer0 | Layer1 | Layer2 | … | Layer39;    // forty variants
+state layer: Layer = Layer0;
+keymap keys { K0 => tap_or_hold(tap: A, hold: momentary(Layer39), term: 200ms); }
 ```
 
 Expected: **accepted** — an enumeration has no limit on its variants,
@@ -1172,7 +1187,7 @@ and a variant is a value like any other. Follows from: Rules 6.2, 6.7.
 ### TV 6.3 — A parameter the body never uses *(static)*
 
 ```
-fn pick(a, b) = a
+fn pick(a, b) { a; }
 ```
 
 Expected: **error** — nothing determines the type of `b` (nor of `a`,
@@ -1182,31 +1197,31 @@ Follows from: Rule 6.6.
 ### TV 6.4 — A field two records share *(static)*
 
 ```
-type TapState = { count: Int, last: Option<KeyIntent> }
-type ComboState = { count: Int, window: Duration }
-fn bump(s) = s.count + 1
+type TapState = { count: Int, last: Option<KeyIntent> };
+type ComboState = { count: Int, window: Duration };
+fn bump(s) { s.count + 1; }
 ```
 
 Expected: **error** — both `TapState` and `ComboState` satisfy the body,
-so the type of `s` is not determined. `fn bump(s: TapState) = s.count +
-1` is accepted. Follows from: Rule 6.6.
+so the type of `s` is not determined.
+`fn bump(s: TapState) { s.count + 1; }` is accepted. Follows from: Rule 6.6.
 
 ### TV 6.5 — An exported function without a signature *(static)*
 
 ```
-pub fn shifted(k) = LShift + k
+export fn shifted(k) { LShift + k; }
 ```
 
 Expected: **error** — an exported function writes its parameter and
-result types and its effect list. `pub fn shifted(k: HostKey) ->
-KeyIntent = LShift + k` is accepted (its effect list is empty, written
+result types and its effect list.
+`export fn shifted(k: HostKey) -> KeyIntent { LShift + k; }` is accepted (its effect list is empty, written
 by writing none). Follows from: Rules 6.6, 6.14.
 
 ### TV 6.6 — Inference inside a module *(static)*
 
 ```
-fn shifted(k: HostKey) -> KeyIntent = LShift + k
-fn pair(x) = { let y = shifted(x); y }
+fn shifted(k: HostKey) -> KeyIntent { LShift + k; }
+fn pair(x) { let y = shifted(x); y; }
 ```
 
 Expected: **accepted** — `x` is `HostKey` (the parameter of `shifted`),
@@ -1216,14 +1231,14 @@ Follows from: Rules 6.6, 6.14.
 ### TV 6.7 — A copy is not an alias *(test block)*
 
 ```
-type Counter = { n: Int }
-fn changed_copy() -> Int = {
-  let r = Counter { n: 0 }
-  let s = r
-  s.n := 1
-  r.n
+type Counter = { n: Int };
+fn changed_copy() -> Int {
+  let r = Counter { n: 0 };
+  var s = r;
+  s.n := 1;
+  r.n;
 }
-test "copies" { assert changed_copy() == 0 }
+test copies { assert changed_copy() == 0; }
 ```
 
 Expected: the test passes — changing `s` does not change `r`. Follows
@@ -1232,41 +1247,41 @@ from: Rule 6.5.
 ### TV 6.8 — Coercions at sites *(static)*
 
 ```
-fn tap_of(k: HostKey) -> Behavior = k
-const x = LShift + A
-keymap {
-  K0 => tap_of(B)
-  K1 => tap_or_hold(tap: x, hold: Mute, term: 200ms)
+fn tap_of(k: HostKey) -> Behavior { k; }
+const X = LShift + A;
+keymap keys {
+  K0 => tap_of(B);
+  K1 => tap_or_hold(tap: X, hold: Mute, term: 200ms);
 }
 ```
 
 Expected: **accepted** — `k` is returned where `Behavior` is required;
-`x` (a `KeyIntent`) and `Mute` (a `ConsumerControl`) are arguments
+`X` (a `KeyIntent`) and `Mute` (a `ConsumerControl`) are arguments
 where `Behavior` is required. Follows from: Rule 6.7.
 
 ### TV 6.9 — No coercion inside a type *(static)*
 
 ```
-fn first_or_esc(o: Option<Output>) -> Output = match o { some(x) => x; none => Escape }
-const maybe_a = some(A)
-const x = first_or_esc(maybe_a)
+fn first_or_esc(o: Option<Output>) -> Output { match o { Some(x) => x; None => Escape; }; }
+const MaybeA = Some(A);
+const X = first_or_esc(MaybeA);
 ```
 
-Expected: **error** — `maybe_a` is an `Option<HostKey>`, and an option
+Expected: **error** — `MaybeA` is an `Option<HostKey>`, and an option
 of one type is never coerced to an option of another.
-(`first_or_esc(some(A))` is accepted: the component of a construction
+(`first_or_esc(Some(A))` is accepted: the component of a construction
 written at the argument is itself a coercion site.) Follows from: Rules
 6.7, 6.1 (no subtyping).
 
 ### TV 6.10 — Saturating arithmetic *(test block)*
 
 ```
-fn inc(x: Int) -> Int = x + 1
-fn sum3(a: Int, b: Int, c: Int) -> Int = a + b + c
-test "saturation" {
-  assert inc(Int.MAX) == Int.MAX
-  assert sum3(Int.MAX, 1, -1) == Int.MAX - 1
-  assert sum3(Int.MAX, 0, 0) == Int.MAX
+fn inc(x: Int) -> Int { x + 1; }
+fn sum3(a: Int, b: Int, c: Int) -> Int { a + b + c; }
+test saturation {
+  assert inc(Int.MAX) == Int.MAX;
+  assert sum3(Int.MAX, 1, -1) == Int.MAX - 1;
+  assert sum3(Int.MAX, 0, 0) == Int.MAX;
 }
 ```
 
@@ -1279,13 +1294,13 @@ Follows from: Rules 6.8, 6.10.
 ### TV 6.11 — Division by a constant *(test block)*
 
 ```
-const MODES = 3
-fn next(i: Int) -> Int = (i + 1) % MODES
-fn half_of(i: Int) -> Int = i / 2
-test "division" {
-  assert next(2) == 0
-  assert next(-5) == -1
-  assert half_of(-7) == -3
+const MODES = 3;
+fn next(i: Int) -> Int { (i + 1) % MODES; }
+fn half_of(i: Int) -> Int { i / 2; }
+test division {
+  assert next(2) == 0;
+  assert next(-5) == -1;
+  assert half_of(-7) == -3;
 }
 ```
 
@@ -1295,8 +1310,8 @@ Expected: the test passes — `%` takes the sign of its left operand,
 ### TV 6.12 — Division by a run-time value *(static)*
 
 ```
-state level: Int = 0
-behavior cycle() { level := (level + 1) % level }
+state level: Int = 0;
+behavior cycle() { level := (level + 1) % level; }
 ```
 
 Expected: **error** — the divisor `level` is not compile-time
@@ -1305,11 +1320,11 @@ evaluable. Follows from: Rules 6.8, 6.10.
 ### TV 6.13 — Compile-time parameters *(static)*
 
 ```
-fn wrap(i: Int, n: Int) -> Int = i % n
-pub fn wrap_pub(i: Int, n: Int) -> Int = i % n
-pub fn wrap_ok(i: Int, const n: Int) -> Int = i % n
-const Z = 0
-const x = wrap(5, Z)
+fn wrap(i: Int, n: Int) -> Int { i % n; }
+export fn wrap_pub(i: Int, n: Int) -> Int { i % n; }
+export fn wrap_ok(i: Int, const n: Int) -> Int { i % n; }
+const Z = 0;
+const X = wrap(5, Z);
 ```
 
 Expected: **error** (two findings) — `wrap_pub` is exported and
@@ -1319,7 +1334,7 @@ needs `n` as a divisor at compile time, so `n` must be marked; the call
 
 ### TV 6.14 — Long durations do not wrap *(dynamic)*
 
-Setup: `behavior slow() { match await { release(self) => tap A; after(5000s) => tap B } }`;
+Setup: `behavior slow() { match await { release(self) => tap A; after(5000s) => tap B; }; }`;
 `K0 => slow()`.
 
 | t (ms)  | input      | expected output   |
@@ -1334,12 +1349,12 @@ Expected: the timeout expires after 5000 s (more than 2³² µs, about
 ### TV 6.15 — A negative duration is zero *(test block)*
 
 ```
-fn shorten(d: Duration, by: Duration) -> Duration = d - by
-fn scaled(d: Duration, k: Int) -> Duration = d * k
-test "clamping" {
-  assert shorten(100ms, 200ms) == 0us
-  assert scaled(200ms, -1) == 0us
-  assert scaled(Duration.MAX, 2) == Duration.MAX
+fn shorten(d: Duration, by: Duration) -> Duration { d - by; }
+fn scaled(d: Duration, k: Int) -> Duration { d * k; }
+test clamping {
+  assert shorten(100ms, 200ms) == 0us;
+  assert scaled(200ms, -1) == 0us;
+  assert scaled(Duration.MAX, 2) == Duration.MAX;
 }
 ```
 
@@ -1348,8 +1363,8 @@ Expected: the test passes. Follows from: Rule 6.9.
 ### TV 6.16 — Saturation in a constant *(static)*
 
 ```
-const BIG = 2_000_000_000 * 2
-const SHORT = 100ms - 200ms
+const BIG = 2_000_000_000 * 2;
+const SHORT = 100ms - 200ms;
 ```
 
 Expected: **warning** `constant_saturation` (twice) — `BIG` is
@@ -1358,8 +1373,8 @@ Expected: **warning** `constant_saturation` (twice) — `BIG` is
 ### TV 6.17 — Sets of enumerable types only *(static)*
 
 ```
-state held_layers: Set<Layer> = {}
-state seen_counts: Set<Int> = {}
+state held_layers: Set<Layer> = #{};
+state seen_counts: Set<Int> = #{};
 ```
 
 Expected: **error** — `Int` is not an enumerable type. `Set<Layer>` is
@@ -1368,16 +1383,16 @@ accepted. Follows from: Rule 6.11.
 ### TV 6.18 — A function passed to a behavior *(static)*
 
 ```
-state caps: bool = false
-fn is_letter(k: HostKey) -> bool = …
-fn letter_when_caps(k: HostKey) -> bool = caps and is_letter(k)
+state caps: Bool = false;
+fn is_letter(k: HostKey) -> Bool { … }
+fn letter_when_caps(k: HostKey) -> Bool { caps && is_letter(k); }
 
-pub behavior when_key(test p: (HostKey) -> bool, key k: HostKey, then t: Behavior) ! claim, p, t {
-  if p(k) then become t else tap k
+export behavior when_key(test p: (HostKey) -> Bool, key k: HostKey, then t: Behavior) involves claim, p, t {
+  if p(k) { become t; } else { tap k; };
 }
-keymap {
-  K0 => when_key(test: is_letter, key: A, then: B)
-  K1 => when_key(test: letter_when_caps, key: A, then: B)
+keymap keys {
+  K0 => when_key(test: is_letter, key: A, then: B);
+  K1 => when_key(test: letter_when_caps, key: A, then: B);
 }
 ```
 
@@ -1388,7 +1403,7 @@ for the effects of each argument. Follows from: Rules 6.13, 5.2, 5.3.
 ### TV 6.19 — An inferred effect list draws no warning *(static)*
 
 ```
-fn show(k: HostKey) = { tap k }
+fn show(k: HostKey) { tap k; }
 ```
 
 Expected: **accepted**, with no warning — the inferred effect list is
@@ -1397,8 +1412,8 @@ Expected: **accepted**, with no warning — the inferred effect list is
 ### TV 6.20 — An exported function's effects are fixed *(static)*
 
 ```
-state caps: bool = false
-pub fn current(k: HostKey) -> KeyIntent = if caps then LShift + k else k
+state caps: Bool = false;
+export fn current(k: HostKey) -> KeyIntent { if caps { LShift + k; } else { k; }; }
 ```
 
 Expected: **error** — the written effect list is empty, but the body
@@ -1407,10 +1422,10 @@ reads `caps`. Follows from: Rules 6.14, 5.4.
 ### TV 6.21 — Closures and function values in state *(static)*
 
 ```
-fn is_letter(k: HostKey) -> bool = …
-fn equals(k: HostKey) -> (HostKey) -> bool = fn(x) = x == k
-state check: (HostKey) -> bool = is_letter
-keymap { K0 => when_key(test: fn(x) = x == A, key: A, then: B) }
+fn is_letter(k: HostKey) -> Bool { … }
+fn equals(k: HostKey) -> (HostKey) -> Bool { fn(x) { x == k; }; }
+state check: (HostKey) -> Bool = is_letter;
+keymap keys { K0 => when_key(test: fn(x) { x == A; }, key: A, then: B); }
 ```
 
 Expected: **error** (two findings) — the anonymous function in `equals`
@@ -1421,10 +1436,10 @@ and is accepted. Follows from: Rules 6.13, 6.18.
 ### TV 6.22 — A loop without a bound *(static)*
 
 ```
-fn count_to(n: Int) -> Int = {
-  let i = 0
-  while i < n { i := i + 1 }
-  i
+fn count_to(n: Int) -> Int {
+  var i = 0;
+  while i < n { i := i + 1; };
+  i;
 }
 ```
 
@@ -1435,8 +1450,8 @@ accepted. Follows from: Rule 6.16.
 ### TV 6.23 — Recursion through two functions *(static)*
 
 ```
-fn even(n: Int) -> bool = if n == 0 then true else odd(n - 1)
-fn odd(n: Int) -> bool = if n == 0 then false else even(n - 1)
+fn even(n: Int) -> Bool { if n == 0 { true; } else { odd(n - 1); }; }
+fn odd(n: Int) -> Bool { if n == 0 { false; } else { even(n - 1); }; }
 ```
 
 Expected: **error** — the call graph has a cycle. Follows from: Rule
@@ -1445,20 +1460,20 @@ Expected: **error** — the call graph has a cycle. Follows from: Rule
 ### TV 6.24 — A non-exhaustive match *(static)*
 
 ```
-type Layer = base | nav | sym
-fn color(l: Layer) -> Int = match l { base => 0; nav => 1 }
+type Layer = Base | Nav | Sym;
+fn color(l: Layer) -> Int { match l { Base => 0; Nav => 1; }; }
 ```
 
-Expected: **error** — `sym` matches no branch. Follows from: Rule 6.15.
+Expected: **error** — `Sym` matches no branch. Follows from: Rule 6.15.
 
 ### TV 6.25 — Waits and unreachable branches *(static)*
 
 ```
-behavior hold_b() { match await { release(self) => tap A; after(200ms) => become B } }
-fn f(l: Layer) -> Int = match l { _ => 0; nav => 1 }
+behavior hold_b() { match await { release(self) => tap A; after(200ms) => become B; }; }
+fn f(l: Layer) -> Int { match l { _ => 0; Nav => 1; }; }
 ```
 
-Expected: **warning** `unreachable` — in `f`, the branch `nav` is
+Expected: **warning** `unreachable` — in `f`, the branch `Nav` is
 covered by `_`. `hold_b`'s wait lists only two outcomes and is
 accepted: a `match await` need not cover every event. Follows from:
 Rule 6.15.
@@ -1466,32 +1481,34 @@ Rule 6.15.
 ### TV 6.26 — Shadowing *(static)*
 
 ```
-fn f(x: Int) -> Int = { let y = x + 1; y }   // accepted
-fn g(x: Int) -> Int = { let x = 2; x }       // a new declaration of x
-fn h(x: Int) -> Int = { x := 2; x }          // assigning a parameter
+fn f(x: Int) -> Int { let y = x + 1; y; }      // accepted
+fn g(x: Int) -> Int { let x = 2; x; }          // a new declaration of x
+fn h(x: Int) -> Int { x := 2; x; }             // assigning a parameter
+fn k(x: Int) -> Int { let y = x; y := 2; y; }  // assigning a let variable
 ```
 
-Expected: **error** (two findings) — in `g`, a local variable is
+Expected: **error** (three findings) — in `g`, a local variable is
 declared with the name of a parameter in scope; in `h`, a parameter is
-assigned. Follows from: Rules 6.17, 6.5.
+assigned; in `k`, a variable declared with `let` is assigned (declared
+with `var`, it is accepted). Follows from: Rules 6.17, 6.5.
 
 ### TV 6.27 — An ambiguous variant name *(static)*
 
 ```
-type Layer = base | nav
-type Mode = base | game
-state layer: Layer = base
+type Layer = Base | Nav;
+type Mode = Base | Game;
+state layer: Layer = Base;
 ```
 
-Expected: **error** — `base` is a variant of both `Layer` and `Mode`;
-`Layer.base` is accepted. Follows from: Rule 6.17.
+Expected: **error** — `Base` is a variant of both `Layer` and `Mode`;
+`Layer.Base` is accepted. Follows from: Rule 6.17.
 
 ### TV 6.28 — A key declared twice *(static)*
 
 ```
-keymap {
-  K0 => A
-  K0 => B
+keymap keys {
+  K0 => A;
+  K0 => B;
 }
 ```
 
@@ -1501,13 +1518,13 @@ Follows from: Rule 6.17.
 ### TV 6.29 — A branch unreachable for one use *(static)*
 
 ```
-pub behavior th(tap t: Behavior, hold h: Behavior, quick q: bool) ! await, t, h {
+export behavior th(tap t: Behavior, hold h: Behavior, quick q: Bool) involves await, t, h {
   match await {
-    release(self) => tap t
-    after(200ms)  => if q then tap t else become h
-  }
+    release(self) => tap t;
+    after(200ms)  => if q { tap t; } else { become h; };
+  };
 }
-keymap { K0 => th(tap: A, hold: LCtrl, quick: false) }
+keymap keys { K0 => th(tap: A, hold: LCtrl, quick: false); }
 ```
 
 Expected: **warning** `unreachable`, reported at the keymap entry for
@@ -1517,9 +1534,9 @@ run. Follows from: Rules 6.20, 6.21.
 ### TV 6.30 — A mapping that never takes effect *(static)*
 
 ```
-mapping first(c, mods) = if c == kb(Backspace) then some(Delete) else some(c)
-mapping second(c, mods) = if c == kb(Backspace) then some(Escape) else some(c)
-keymap { K0 => Backspace }
+mapping first(c, mods) { if c == Kb(Backspace) { Some(Delete); } else { Some(c); }; }
+mapping second(c, mods) { if c == Kb(Backspace) { Some(Escape); } else { Some(c); }; }
+keymap keys { K0 => Backspace; }
 ```
 
 Expected: **warning** `ineffective_mapping` for `second` — every claim
@@ -1529,26 +1546,26 @@ Follows from: Rule 6.21.
 ### TV 6.31 — A layer with no way back *(static)*
 
 ```
-type Layer = base | game
-state layer: Layer = base
-keymap {
-  K0 => match layer { base => toggle_to(game); game => A }
+type Layer = Base | Game;
+state layer: Layer = Base;
+keymap keys {
+  K0 => match layer { Base => toggle_to(Game); Game => A; };
 }
-behavior toggle_to(l: Layer) { layer := l }
+behavior toggle_to(l: Layer) { layer := l; }
 ```
 
 Expected: **warning** `stuck_state`, at the declaration of `layer` —
-`game` is reachable from `base`,
-and no behavior the keymap selects with `layer` = `game` writes
-`base`. Follows from: Rule 6.22.
+`Game` is reachable from `Base`,
+and no behavior the keymap selects with `layer` = `Game` writes
+`Base`. Follows from: Rule 6.22.
 
 ### TV 6.32 — An intended lock *(static)*
 
 ```
-@expect(stuck_state, reason: "power-cycle to unlock")
-state locked: bool = false
-behavior lock_keyboard() { locked := true }
-keymap { K0 => lock_keyboard() }
+@expect(stuck_state)                    // power-cycle to unlock
+state locked: Bool = false;
+behavior lock_keyboard() { locked := true; }
+keymap keys { K0 => lock_keyboard(); }
 ```
 
 Expected: **accepted**, with no warning. Follows from: Rules 6.22, 6.25.
@@ -1556,7 +1573,7 @@ Expected: **accepted**, with no warning. Follows from: Rules 6.22, 6.25.
 ### TV 6.33 — A recursive type *(static)*
 
 ```
-type Node = { key: HostKey, next: Option<Node> }
+type Node = { key: HostKey, next: Option<Node> };
 ```
 
 Expected: **error** — `Node` contains itself through `Option`. Follows
@@ -1569,9 +1586,9 @@ Setup: the build report gives *R* = 1000 report changes per second.
 ```
 behavior spam(k: HostKey) {
   loop {
-    tap k
-    match await { release(self) => return; after(1ms) => () }
-  }
+    tap k;
+    match await { release(self) => return; after(1ms) => (); };
+  };
 }
 ```
 
@@ -1585,9 +1602,9 @@ from: Rule 6.23.
 Setup: as TV 6.34.
 
 ```
-behavior word() { tap H; tap E; tap L; tap L; tap O }
+behavior word() { tap H; tap E; tap L; tap L; tap O; }
 behavior repeat(k: HostKey) {
-  loop { tap k; match await { release(self) => return; after(10ms) => () } }
+  loop { tap k; match await { release(self) => return; after(10ms) => (); }; };
 }
 ```
 
@@ -1609,7 +1626,7 @@ information whose precision is the implementation's. Follows from: Rule 6.24.
 
 ```
 @expect(unreachable)
-fn f(l: Layer) -> Int = match l { base => 0; _ => 1 }
+fn f(l: Layer) -> Int { match l { Base => 0; _ => 1; }; }
 ```
 
 Expected: **warning** `unfulfilled_expect` — no `unreachable` finding
@@ -1617,7 +1634,7 @@ arises in `f`. Follows from: Rule 6.25.
 
 ### TV 6.38 — A mapping removes a claim *(dynamic)*
 
-Setup: `mapping no_caps(c, mods) = if c == kb(CapsLock) then none else some(c)`;
+Setup: `mapping no_caps(c, mods) { if c == Kb(CapsLock) { None; } else { Some(c); }; }`;
 `K0 => CapsLock`, `K1 => A`.
 
 | t (ms) | input      | expected output |
@@ -1635,8 +1652,8 @@ reaches a report. Follows from: Rules 6.19, 4.16.
 Setup: a keyboard that is not split.
 
 ```
-type Hand = left | right
-fn hand(k: PhysicalKey) -> Hand = match half(k) { _ => left }
+type Hand = LeftHand | RightHand;
+fn hand(k: PhysicalKey) -> Hand { match half(k) { _ => LeftHand; }; }
 ```
 
 Expected: **error** — `half` exists only on a split keyboard. On a split
@@ -1647,8 +1664,8 @@ keyboard it is accepted. Follows from: Rule 6.4.
 Setup: the hardware declares `L0`, `L1`, `R0`, `R1`.
 
 ```
-type Hand = left | right
-fn hand(k: PhysicalKey) -> Hand = match k { L0 | L1 => left; R0 => right }
+type Hand = LeftHand | RightHand;
+fn hand(k: PhysicalKey) -> Hand { match k { L0 | L1 => LeftHand; R0 => RightHand; }; }
 ```
 
 Expected: **error** — `R1` matches no branch. Follows from: Rules 6.4,
@@ -1657,7 +1674,7 @@ Expected: **error** — `R1` matches no branch. Follows from: Rules 6.4,
 ### TV 6.41 — A consumer control with a modifier *(static)*
 
 ```
-keymap { K0 => LShift + VolumeUp }
+keymap keys { K0 => LShift + VolumeUp; }
 ```
 
 Expected: **error** — `+` takes a key intent on its right, and
@@ -1667,7 +1684,7 @@ Expected: **error** — `+` takes a key intent on its right, and
 ### TV 6.42 — Comparing behaviors *(static)*
 
 ```
-behavior pick(x b: Behavior) { if b == A then tap B else tap b }
+behavior pick(x b: Behavior) { if b == A { tap B; } else { tap b; }; }
 ```
 
 Expected: **error** — `==` is not defined on `Behavior`. Follows from:
@@ -1676,11 +1693,11 @@ Rule 6.12.
 ### TV 6.43 — Branches at a coercion site *(static)*
 
 ```
-fn pick(shifted: bool) -> KeyIntent = if shifted then LShift + A else A
-const k = if true then A else LShift
+fn pick(shifted: Bool) -> KeyIntent { if shifted { LShift + A; } else { A; }; }
+const K = if true { A; } else { LShift; };
 ```
 
-Expected: **error** — `k`'s declaration is not a coercion site, so its
+Expected: **error** — `K`'s declaration is not a coercion site, so its
 branches must have one type, and `A` (`HostKey`) and `LShift`
 (`Modifier`) do not. `pick` is accepted: its result is a coercion site
 of type `KeyIntent`, so each branch is coerced. Follows from: Rule 6.7.
@@ -1688,38 +1705,38 @@ of type `KeyIntent`, so each branch is coerced. Follows from: Rule 6.7.
 ### TV 6.44 — A key intent formed at run time *(test block)*
 
 ```
-fn plus_shift(x: KeyIntent) -> KeyIntent = LShift + x
-const no_shift = intent(Delete, suppress: {LShift})
-test "addition wins" {
-  assert plus_shift(no_shift) == LShift + Delete
+fn plus_shift(x: KeyIntent) -> KeyIntent { LShift + x; }
+const NoShift = intent(Delete, suppress: #{LShift});
+test addition_wins {
+  assert plus_shift(NoShift) == LShift + Delete;
 }
 ```
 
 Expected: the test passes — formed at run time, adding `LShift` removes
-it from *suppress*. `const bad = LShift + intent(Delete, suppress:
-{LShift})` is an **error**, since it is formed in a compile-time
+it from *suppress*. `const Bad = LShift + intent(Delete, suppress:
+#{LShift});` is an **error**, since it is formed in a compile-time
 context. Follows from: Rules 6.3, 6.10, 2.12.
 
 ### TV 6.45 — An indicator binding of the wrong type *(static)*
 
 ```
-state level: Int = 0
-bind StatusInd = level
+state level: Int = 0;
+bind StatusInd = level;
 ```
 
-Expected: **error** — a binding has type `bool`. `bind StatusInd = level
+Expected: **error** — a binding has type `Bool`. `bind StatusInd = level
 > 0` is accepted. Follows from: Rule 6.19.
 
 ### TV 6.46 — A warning promoted to an error *(static)*
 
-Setup: the build settings promote `unused_effect` to an error.
+Setup: `main` is annotated `@promote(unused_effect)`.
 
 ```
-fn pick(x: bool) -> HostKey ! reads = if x then A else B
+fn pick(x: Bool) -> HostKey involves reads { if x { A; } else { B; }; }
 ```
 
 Expected: **error** — the unused `reads` is a warning promoted by the
-settings. Without the setting, it is a **warning**. Follows from: Rules
+annotation. Without it, it is a **warning**. Follows from: Rules
 6.25, 5.6.
 
 ### TV 6.47 — Deferring without a timeout *(static)*
@@ -1727,10 +1744,10 @@ settings. Without the setting, it is a **warning**. Follows from: Rules
 ```
 behavior wait_other() {
   match await deferring {
-    press(other)  => become A
-    release(self) => tap B
-    full          => tap B
-  }
+    press(other)  => become A;
+    release(self) => tap B;
+    full          => tap B;
+  };
 }
 ```
 
@@ -1740,11 +1757,11 @@ Expected: **warning** `defer_without_timeout` — the deferring wait has no
 ### TV 6.48 — Structural equality *(test block)*
 
 ```
-type Tap = { count: Int, last: Option<HostKey> }
-test "equality" {
-  assert Tap { count: 1, last: some(A) } == Tap { count: 1, last: some(A) }
-  assert {LShift, LCtrl} == {LCtrl, LShift}
-  assert LShift + A != A
+type Tap = { count: Int, last: Option<HostKey> };
+test equality {
+  assert Tap { count: 1, last: Some(A) } == Tap { count: 1, last: Some(A) };
+  assert #{LShift, LCtrl} == #{LCtrl, LShift};
+  assert LShift + A != A;
 }
 ```
 
@@ -1752,7 +1769,7 @@ Expected: the test passes. Follows from: Rule 6.12.
 
 ### TV 6.49 — A zero timeout *(dynamic)*
 
-Setup: `behavior zero() { match await { release(self) => tap A; after(0us) => tap B } }`;
+Setup: `behavior zero() { match await { release(self) => tap A; after(0us) => tap B; }; }`;
 `K0 => zero()`.
 
 | t (ms) | input      | expected output   |
@@ -1766,7 +1783,7 @@ press has been processed. Follows from: Rules 6.9, 4.4.
 ### TV 6.50 — Saturation in a keymap entry *(static)*
 
 ```
-keymap { K0 => tap_or_hold(tap: A, hold: LCtrl, term: 1000000s * 2_000_000_000) }
+keymap keys { K0 => tap_or_hold(tap: A, hold: LCtrl, term: 1000000s * 2_000_000_000); }
 ```
 
 Expected: **warning** `constant_saturation` — the duration is
@@ -1777,8 +1794,8 @@ Rules 6.9, 6.10.
 ### TV 6.51 — A function with a compile-time parameter as a value *(static)*
 
 ```
-fn wrap(i: Int, const n: Int) -> Int = i % n
-const f = wrap
+fn wrap(i: Int, const n: Int) -> Int { i % n; }
+const F = wrap;
 ```
 
 Expected: **error** — a function with a compile-time parameter cannot be
@@ -1787,40 +1804,40 @@ used as a value. Follows from: Rule 6.13.
 ### TV 6.52 — Equality does not coerce *(static)*
 
 ```
-mapping wrong(c, mods) = if c == Backspace then some(Delete) else some(c)
-mapping right(c, mods) = if c == kb(Backspace) then some(Delete) else some(c)
+mapping wrong(c, mods) { if c == Backspace { Some(Delete); } else { Some(c); }; }
+mapping right(c, mods) { if c == Kb(Backspace) { Some(Delete); } else { Some(c); }; }
 ```
 
 Expected: **error** for `wrong` — `c` is an `Output` and `Backspace` a
 `HostKey`, and the operands of `==` are not coerced. `right` is
-accepted: the argument of `kb` is a coercion site of type `KeyIntent`.
+accepted: the argument of `Kb` is a coercion site of type `KeyIntent`.
 Follows from: Rules 6.7, 6.12.
 
 ### TV 6.53 — A physical key in a wait *(static)*
 
 ```
 behavior after_k1() {
-  match await { press(K1) => tap A; release(self) => tap B }
+  match await { press(K1) => tap A; release(self) => tap B; };
 }
-fn is_k1(s: InputSource) -> bool = s == K1
+fn is_k1(s: InputSource) -> Bool { s == K1; }
 ```
 
 Expected: **error** for `is_k1` — `K1` is a `PhysicalKey`, not an
-`InputSource`; `s == key(K1)` is accepted. `after_k1` is accepted: an
+`InputSource`; `s == Key(K1)` is accepted. `after_k1` is accepted: an
 outcome names its input source by a physical key directly. Follows
 from: Rules 6.4, 6.12, 6.19.
 
 ### TV 6.54 — A closure is not resolved to an outer name *(static)*
 
 ```
-const k = Escape
-fn equals(k: HostKey) -> (HostKey) -> bool = fn(x) = x == k
+state k: HostKey = Escape;
+fn equals(k: HostKey) -> (HostKey) -> Bool { fn(x) { x == k; }; }
 ```
 
 Expected: **error** — inside the anonymous function, `k` refers to the
 parameter of `equals`, its nearest enclosing declaration, so the
 anonymous function is a closure. It is not accepted with `k` read as
-the constant `Escape`. Follows from: Rules 6.13, 6.17.
+the shared state variable `k`. Follows from: Rules 6.13, 6.17.
 
 ### TV 6.55 — A feature the implementation leaves out *(static)*
 
@@ -1828,7 +1845,7 @@ Setup: an implementation whose documentation states that it leaves out
 resident behaviors.
 
 ```
-resident typing = track_typing(idle: 150ms)
+resident typing = track_typing(idle: 150ms);
 ```
 
 Expected: **error** in that implementation — the program uses a
@@ -1894,32 +1911,32 @@ accepted. Follows from: Rules 6.26, 2.10, 8.8.
   the table can later be read as built-in trait implementations. After
   the draft, the owner asked whether dropping coercions altogether would
   be simpler. Without them every keymap entry needs wrappers
-  (`key(kb(A))`); binding-site sugar in ch. 7 alone leaves arguments
+  (`Key(Kb(A))`); binding-site sugar in ch. 7 alone leaves arguments
   such as `tap_or_hold(tap: …)` wrapped, merging the key types loses
   type errors such as a modifier added to a consumer control, and
   Go-style untyped constants need a table and context rules of their
   own. The owner kept the table but removed two things around it: `==`
-  no longer coerces its operands (mappings write `c == kb(Backspace)`),
+  no longer coerces its operands (mappings write `c == Kb(Backspace)`),
   and `PhysicalKey` no longer coerces to `InputSource` (waits accept a
   physical key directly, Rule 6.19).
-- **Spelling of compile-time parameters**: illustrated as `const`, which
-  in Jobo means only "known at compile time"; the keyword is ch. 10's.
+- **Spelling of compile-time parameters**: `const`, which in Jobo means
+  only "known at compile time" (ch. 10).
 
 *Claude's calls:*
 
-- Primitive types are only `bool`, `Int`, `Duration` and `()`; there is
+- Primitive types are only `Bool`, `Int`, `Duration` and `()`; there is
   no type for output items as such (claims are `Output`), no event type
   (events exist only in `match await`), and no string or character type
   (Rule 2.12). `KeyIntent` is a built-in record checked at construction.
   `Layer` is not built in (ch. 7).
-- `InputSource`, with a variant `key(k)` for each physical key, so that
+- `InputSource`, with a variant `Key(k)` for each physical key, so that
   waits can name input sources while key functions cover physical keys
   only (Rule 6.4).
 - The consumer control list: widely supported media and application
   controls; it can grow.
 - Host keys are the Keyboard/Keypad page of HID Usage Tables 1.7, minus
-  error and modifier usages; names follow usage names, final spellings
-  in ch. 10.
+  error and modifier usages; names follow usage names, listed in
+  ch. 10's appendix.
 - A type that contains itself is an error, which keeps every value
   finite and bounded.
 - No shadowing; ambiguous variant names must be qualified; built-in
@@ -1982,7 +1999,7 @@ accepted. Follows from: Rules 6.26, 2.10, 8.8.
 - *Revised with ch. 8:* Rule 6.19 makes `self` an expression of type
   `InputSource` (an error in a behavior a resident can run) and lets a
   wait outcome match another input source with a pattern such as
-  `key(k)`; Rule 6.20 gains the rows for `self` in residents and for
+  `Key(k)`; Rule 6.20 gains the rows for `self` in residents and for
   guards of waits that do more than read, and the row of Rule 4.14
   covers behaviors the keymap can start; Rule 6.3 has no short
   aliases. No expected output or verdict of a test vector of this
@@ -2019,8 +2036,9 @@ accepted. Follows from: Rules 6.26, 2.10, 8.8.
   settings (warning promotion, deferral capacity) are written, and
   versioning for incompatible changes: settled in ch. 9 (Rules 9.4,
   9.5, 9.11, 9.16).
-- Spellings: type names, `const`, `@expect`, literals (digit separators,
-  hexadecimal), the names of host keys (ch. 10).
+- Spellings: type names, `const`, `@expect`, literals and the names of
+  host keys: settled in ch. 10 (Rules 10.6, 10.9, 10.10 and the
+  appendix); hexadecimal literals are left open there.
 - Writing a function over keys as a grid in the shape of a layout:
   settled in ch. 7 (Rule 7.3).
 - Generics, traits, lists with a capacity, wrapping operators, `inout`

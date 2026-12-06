@@ -1,7 +1,6 @@
 # 7. Keymaps and layers
 
-> Status: draft. Syntax in this chapter is illustrative until ch. 10 is
-> approved.
+> Status: draft.
 
 ## Overview
 
@@ -24,7 +23,7 @@ The design in a few sentences:
 - **Priority is a chain, written once.** A *layer chain* lists the
   layers from highest to lowest priority, each with the map it uses,
   over a base map. A press is looked up in the first active layer whose
-  map gives a behavior for that key; a map that gives `none` for a key
+  map gives a behavior for that key; a map that gives `None` for a key
   is *transparent* there, and the lookup goes on down the chain. Which
   layer wins depends on which layers are active, never on the order in
   which their keys were pressed.
@@ -63,7 +62,7 @@ exhaustive `match`, …) are used as defined there.
   a behavior, written as a `match` (Rule 7.5).
 - **Layer block** — a declaration of a function from an input source to
   an optional behavior, written as a `match` (Rule 7.6).
-- **Transparent** — said of a layer block's entry whose value is `none`:
+- **Transparent** — said of a layer block's entry whose value is `None`:
   the layer gives no behavior for that input source, and the lookup goes
   on to the next entry of the chain (Rule 7.7).
 - **Layer set** — a shared state variable of type `Set<T>` that a layer
@@ -78,7 +77,7 @@ exhaustive `match`, …) are used as defined there.
   the entry: in this revision, that the entry's layer is in the layer
   set (Rule 7.7).
 - **Active layer** — an element of the current value of the layer set.
-- **Scoped add** — `scoped x += s`: it adds the elements of the set *s*
+- **Scoped add** — `scoped x |= s`: it adds the elements of the set *s*
   to the set-typed shared state variable *x* for as long as the behavior
   that made it lives (Rule 7.8).
 - **Momentary layer, toggle, layer-tap, tri-layer** — the usual layer
@@ -91,11 +90,11 @@ exhaustive `match`, …) are used as defined there.
 
 ### Rule 7.1: Keymap declarations
 
-A keymap declaration has one of these forms (illustrative: `keys` is
-its name, Rule 9.12):
+A keymap declaration has one of these forms (`keys` is its name,
+Rule 9.12):
 
-1. `keymap keys { b₁ … bₙ }`, which means `keymap keys(src) = match src { b₁ … bₙ }`;
-2. `keymap keys(src) = e`, where *src* names the input source, of type
+1. `keymap keys { b₁; … bₙ; }`, which means `keymap keys(src) = match src { b₁; … bₙ; };`;
+2. `keymap keys(src) = e;`, where *src* names the input source, of type
    `InputSource` (or a keyset's `K.InputSource`, Rule 9.12), and *e* is
    a coercion site of type `Behavior`.
 
@@ -117,11 +116,11 @@ the keymap and in a base block, `Option<Behavior>` in a layer block
 *Reading:* a keymap is a function body. It is written either as a list
 of entries, or as an expression, typically a layer chain (Rule 7.7).
 
-*Consequences:* the `keymap { K0 => A … }` of earlier chapters is the
-first form, and ch. 2's `keymap(src) = …` the second. In the examples
-and test vectors of this specification, a program written with one
-unnamed keymap and no `main` stands for an entry module whose `main`
-names that keymap and the vector's hardware (Rule 9.11). A keymap that forgets an input source is a non-exhaustive
+*Consequences:* `keymap keys { K0 => A; … }` is the first form, and
+`keymap keys(src) = …;` the second. In the examples and test vectors
+of this specification, a program written with one keymap and no `main`
+stands for an entry module whose `main` names that keymap and the
+vector's hardware (Rule 9.11). A keymap that forgets an input source is a non-exhaustive
 `match` (Rule 6.15), which is ch. 2's coverage error (TV 2.27). A
 keymap declared twice under one name is reported (TV 7.47). Since
 the keymap reads state only as arguments, state reaches a base or layer
@@ -130,7 +129,7 @@ block only if the keymap passes it: blocks are pure functions (TV 7.21).
 ### Rule 7.2: Physical keys as patterns
 
 In a `match` on a value of type `InputSource`, a pattern that is the
-name of a physical key *k* stands for `key(k)` (Rule 6.4). Encoder
+name of a physical key *k* stands for `Key(k)` (Rule 6.4). Encoder
 directions (`e.cw`, `e.ccw`) are variants of `InputSource` and are
 written as they are. The same holds for a keyset's `K.InputSource` and
 `K.PhysicalKey`, with *K*'s keys and encoders, and for the program's
@@ -149,7 +148,7 @@ key `K0`".
 *Consequences:* keymap entries are written as earlier chapters wrote
 them (TV 7.1). As in Rule 6.19's wait outcomes, this is a reading of a
 pattern, not a coercion: no value changes type. A misspelled key name
-(`K99 => none`) would otherwise be a variable matching every input
+(`K99 => None`) would otherwise be a variable matching every input
 source and hide the keys the branch was meant to leave out; it is
 reported instead (TV 7.43).
 
@@ -162,12 +161,12 @@ where the grid stands. *L* names a layout of that keyset (Rule 3.8),
 and may be left out if the keyset has exactly one. The grid has as many rows as *L*; each of its rows has as
 many cells as the row of *L* in the same place; each cell is one
 expression or a gap (`_`), and it is a gap exactly where *L* has a gap.
-How cells are delimited, and which expressions need parentheses to be
-one cell, is ch. 10's.
+Cells are separated by whitespace, and an operator expression is one
+cell only in parentheses (Rule 10.17).
 
 A grid stands for one branch for each cell that is not a gap: if *L*
 names the physical key *k* at that position, the branch is `k => c`
-(for `InputSource`, `key(k) => c`, Rule 7.2), where *c* is the cell.
+(for `InputSource`, `Key(k) => c`, Rule 7.2), where *c* is the cell.
 The branches take the place of the grid among the `match`'s branches,
 row by row, each row from left to right. These branches have no guards.
 
@@ -200,22 +199,22 @@ Rule 6.7's table gains one row, for every type *T*:
 
 | from | to | meaning | source |
 |------|----|---------|--------|
-| *T* | `Option<T>` | `some(x)` | Rule 7.4 |
+| *T* | `Option<T>` | `Some(x)` | Rule 7.4 |
 
 It applies, like the other rows, only where the type of the expression
 differs from the site's, and never inside a value already built: an
 `Option<HostKey>` is not converted to an `Option<Behavior>`.
 
 *Reading:* where an optional value is expected, you can write the value
-itself; `none` still means "no value".
+itself; `None` still means "no value".
 
 *Consequences:*
 
-- In a layer block, `K0 => A` gives `some(A)`: the coercions lead from
+- In a layer block, `K0 => A` gives `Some(A)`: the coercions lead from
   `HostKey` through `KeyIntent`, `Output` and `Behavior` to
   `Option<Behavior>`, and no other path reaches that type (TV 7.7).
-- An output mapping can return `kb(B)` instead of `some(kb(B))`, and its
-  argument `c` instead of `some(c)` (TV 7.20).
+- An output mapping can return `Kb(B)` instead of `Some(Kb(B))`, and its
+  argument `c` instead of `Some(c)` (TV 7.20).
 - A function returning `Option<HostKey>` cannot be used for a layer
   entry: its value is already built (TV 7.8). A function returning an
   option can return the value itself (TV 7.48).
@@ -229,9 +228,9 @@ A **base block** `base f { b₁ … bₙ }` declares the function
 active, written as a list of entries or grids.
 
 *Consequences:* a base block is an ordinary, pure function: the keymap
-calls it (`keymap(src) = main_keys(src)`), a layer chain uses it as its
+calls it (`keymap keys(src) = main_keys(src);`), a layer chain uses it as its
 fallback, and its `match` is exhaustive, so it gives a behavior for
-every input source. A branch giving `none` is a type error, since
+every input source. A branch giving `None` is a type error, since
 `Option<Behavior>` is not `Behavior` (TV 7.9).
 
 ### Rule 7.6: Layer blocks
@@ -239,17 +238,17 @@ every input source. A branch giving `none` is a type error, since
 A **layer block** `layer f { b₁ … bₙ }` declares the function
 `fn f(src: InputSource) -> Option<Behavior> = match src { b₁ … bₙ }`.
 
-A branch whose value is `none` makes the layer **transparent** for the
+A branch whose value is `None` makes the layer **transparent** for the
 input sources it covers. By Rule 7.4, a branch whose value is a behavior,
 or anything that coerces to one, gives `some` of it.
 
 *Reading:* a layer block lists, for every key, what the layer does with
-it, or `none` to leave the key to the layers below. `_ => none` leaves
+it, or `None` to leave the key to the layers below. `_ => None` leaves
 every key not listed above it.
 
 *Consequences:* the `match` is exhaustive (Rule 6.15), so a layer that
 forgets a key and has no `_` branch is an error (TV 7.10). A layer that
-changes a few keys ends with `_ => none`; a layer that should block the
+changes a few keys ends with `_ => None`; a layer that should block the
 keys it does not use ends with `_ => noop` or another behavior that does
 nothing (`noop`, Rule 8.2). Layer blocks are ordinary functions, so a
 keymap written by hand can call them (Examples, TV 7.19).
@@ -260,9 +259,9 @@ A **layer chain**
 
 ```
 chain S {
-  v₁ => e₁
+  v₁ => e₁;
   …
-  vₙ => eₙ
+  vₙ => eₙ;
 } over b
 ```
 
@@ -277,11 +276,11 @@ qualification, Rule 6.17); each *eᵢ* is a coercion site of type
 The chain means *R*₁, where
 
 - *R*ₙ₊₁ = *b*, and
-- *R*ᵢ = `match (if vᵢ in S then eᵢ else none) { some(x) => x; none => R`ᵢ₊₁` }`.
+- *R*ᵢ = `match (if vᵢ in S { eᵢ; } else { None; }) { Some(x) => x; None => R`ᵢ₊₁`; }`.
 
 *Reading:* try the entries from the top. Skip an entry whose layer is
 not active. Take the behavior of the first active layer that gives one;
-a layer that gives `none` for this key passes it on. If no entry gives a
+a layer that gives `None` for this key passes it on. If no entry gives a
 behavior, take the base behavior.
 
 *Consequences:*
@@ -310,7 +309,7 @@ behavior, take the base behavior.
 
 ### Rule 7.8: Scoped adds
 
-A **scoped add** `scoped x += s` is a statement of a behavior or of a
+A **scoped add** `scoped x |= s` is a statement of a behavior or of a
 function it calls. *x* is a shared state variable of type `Set<T>` and
 *s* an expression of type `Set<T>`. It is a write of kind `writes`
 (Rule 5.1).
@@ -333,13 +332,13 @@ that refers to writes (Rule 5.7).
 
 *Reading:* a scoped add puts layers into the set while its owner lives
 and takes them out when it ends, without touching what anyone else put
-there. Unlike `+=` on a number, a second scoped add by the same behavior
+there. Unlike `|=` without `scoped`, a second scoped add by the same behavior
 does not accumulate: it replaces the first, as a second scoped write
 does (TV 7.41). To hold two layers, add both in one set.
 
 *Consequences:*
 
-- A momentary layer is `scoped layers += {l}` and a wait for the release
+- A momentary layer is `scoped layers |= #{l}` and a wait for the release
   (Examples). Two keys holding one layer each keep it until both are
   released (TV 7.27); releasing a held layer that is also toggled on
   leaves it on (TV 7.28); a toggle or `to` written while a layer is
@@ -444,7 +443,7 @@ The value of an expression is evaluated, for *e*, to **in**, **out** or
 - union, intersection and difference, and adding or removing an
   element: element by element from the values of the operands, **either**
   where an operand's **either** decides the result;
-- `if c then p else q`, where *c* is decided at the node (it is
+- `if c { p; } else { q; }`, where *c* is decided at the node (it is
   `e in base_value(x)`, or `e in x` where `x` evaluates to **in** or
   **out**, or their negation, or compile-time evaluable): the value of
   the branch *c* selects; otherwise **either**, unless both branches
@@ -493,87 +492,86 @@ once it is on, whether some key can still turn it off.
 
 ## Examples
 
-All syntax is illustrative. The keyboard declares one layout:
+The keyboard declares one layout:
 
 ```
 layout ansi {
-  K00 K01 K02 K03 K04 K05
-  K10 K11 K12 K13 K14 K15
-  _   _   T0  T1  _   _
-}
+  K00 K01 K02 K03 K04 K05;
+  K10 K11 K12 K13 K14 K15;
+  _   _   T0  T1  _   _;
+};
 ```
 
 and an encoder `E0`.
 
-**Layers, from declaration to keymap.** `game` sits below `nav` in the
-chain, so `nav` still works while `game` is on. `K05` toggles `game`,
-and `game` is transparent there, so the same key turns it off. `toggle`
+**Layers, from declaration to keymap.** `Game` sits below `Nav` in the
+chain, so `Nav` still works while `Game` is on. `K05` toggles `Game`,
+and `Game` is transparent there, so the same key turns it off. `toggle`
 decides by the value of `layers`, so pressed while its layer is held it
 does nothing lasting; it writes from the base value, so it never turns
 a layer held by another key into a toggled one. `lock` decides by the
-base value, so pressed while its layer is held it keeps the layer. Set
-operators are spelled `∪` and `∖` here; their spelling is ch. 10's.
+base value, so pressed while its layer is held it keeps the layer.
 
 ```
-type Layer = nav | sym | game
-state layers: Set<Layer> = {}
+type Layer = Nav | Sym | Game;
+state layers: Set<Layer> = #{};
 
-behavior momentary(l: Layer) ! await, writes {
-  scoped layers += {l}
-  match await { release(self) => () }
+behavior momentary(l: Layer) involves await, writes {
+  scoped layers |= #{l};
+  match await { release(self) => (); };
 }                                         // the scoped add ends here
 
-behavior toggle(l: Layer) ! reads, writes {
-  layers := if l in layers then base_value(layers) ∖ {l}
-            else base_value(layers) ∪ {l}
+behavior toggle(l: Layer) involves reads, writes {
+  layers := if l in layers { base_value(layers) - #{l}; }
+            else { base_value(layers) | #{l}; };
 }
 
-behavior to(l: Layer) ! writes { layers := {l} }
+behavior to(l: Layer) involves writes { layers := #{l}; }
 
-behavior lock(l: Layer) ! reads, writes {
-  layers := if l in base_value(layers) then base_value(layers) ∖ {l}
-            else base_value(layers) ∪ {l}
+behavior lock(l: Layer) involves reads, writes {
+  layers := if l in base_value(layers) { base_value(layers) - #{l}; }
+            else { base_value(layers) | #{l}; };
 }
 
 base main_keys {
   grid ansi {
-    Q  W  E  R  T  toggle(game)
-    A  S  D  F  G  H
-    _  _  tap_or_hold(tap: Space, hold: momentary(nav), term: 200ms)  momentary(sym)  _  _
-  }
-  E0.cw  => VolumeUp
-  E0.ccw => VolumeDown
+    Q  W  E  R  T  toggle(Game);
+    A  S  D  F  G  H;
+    _  _  tap_or_hold(tap: Space, hold: momentary(Nav), term: 200ms)  momentary(Sym)  _  _;
+  };
+  E0.cw  => VolumeUp;
+  E0.ccw => VolumeDown;
 }
 
 layer nav_keys {
   grid ansi {
-    none  none  Up    none   none  none
-    none  Left  Down  Right  none  none
-    _     _     none  none   _     _
-  }
-  E0.cw  => PageDown
-  E0.ccw => PageUp
+    None  None  Up    None   None  None;
+    None  Left  Down  Right  None  None;
+    _     _     None  None   _     _;
+  };
+  E0.cw  => PageDown;
+  E0.ccw => PageUp;
 }
 
 layer sym_keys {
   grid ansi {
-    N1    N2    N3    N4    N5    none
-    none  none  none  none  none  none
-    _     _     none  none  _     _
-  }
-  _ => none                               // the encoder keeps its base behavior
+    N1    N2    N3    N4    N5    None;
+    None  None  None  None  None  None;
+    _     _     None  None  _     _;
+  };
+  _ => None;                              // the encoder keeps its base behavior
 }
 
 layer game_keys {
-  T0 => Space                             // no tap-hold while gaming
-  _  => none
+  T0 => Space;                            // no tap-hold while gaming
+  _  => None;
 }
 
-keymap(src) = chain layers {
-  sym  => sym_keys(src)
-  nav  => nav_keys(src)
-  game => game_keys(src)
-} over main_keys(src)
+keymap keys(src) = chain layers {
+  Sym  => sym_keys(src);
+  Nav  => nav_keys(src);
+  Game => game_keys(src);
+} over main_keys(src);
 ```
 
 `tap_or_hold` is ch. 5's; layer-tap is `tap_or_hold` with a momentary
@@ -582,33 +580,36 @@ layer as its hold. The library needs to know nothing about `Layer`.
 **A function over keys, as a grid.**
 
 ```
-type Hand = left | right
-fn hand(k: PhysicalKey) -> Hand = match k {
-  grid ansi {
-    left  left  left  right  right  right
-    left  left  left  right  right  right
-    _     _     left  right  _      _
-  }
+type Hand = LeftHand | RightHand;
+fn hand(k: PhysicalKey) -> Hand {
+  match k {
+    grid ansi {
+      LeftHand  LeftHand  LeftHand  RightHand  RightHand  RightHand;
+      LeftHand  LeftHand  LeftHand  RightHand  RightHand  RightHand;
+      _         _         LeftHand  RightHand  _          _;
+    };
+  };
 }
 ```
 
-**A tri-layer, written by hand.** `adjust_keys` is used while `nav` and
-`sym` are both active, whichever was pressed first. The chain is an
+**A tri-layer, written by hand.** `adjust_keys` is used while `Nav` and
+`Sym` are both active, whichever was pressed first. The chain is an
 expression, so it is the fallback here.
 
 ```
-layer adjust_keys { K00 => bootloader(); _ => none }
+layer adjust_keys { K00 => bootloader(); _ => None; }
 
-fn pick(top: Option<Behavior>, rest: Behavior) -> Behavior =
-  match top { some(b) => b; none => rest }
+fn pick(top: Option<Behavior>, rest: Behavior) -> Behavior {
+  match top { Some(b) => b; None => rest; };
+}
 
-keymap(src) = pick(
-  if nav in layers && sym in layers then adjust_keys(src) else none,
+keymap keys(src) = pick(
+  if Nav in layers && Sym in layers { adjust_keys(src); } else { None; },
   chain layers {
-    sym  => sym_keys(src)
-    nav  => nav_keys(src)
-    game => game_keys(src)
-  } over main_keys(src))
+    Sym  => sym_keys(src);
+    Nav  => nav_keys(src);
+    Game => game_keys(src);
+  } over main_keys(src));
 ```
 
 **Switching the base layout with a state of one's own.** The fallback of
@@ -616,15 +617,15 @@ a chain is any behavior, so it can depend on state the program declares.
 `qwerty_keys` and `colemak_keys` are base blocks like `main_keys`.
 
 ```
-type Alpha = qwerty | colemak
-state alpha: Alpha = qwerty
-behavior use_alpha(a: Alpha) ! writes { alpha := a }
+type Alpha = Qwerty | Colemak;
+state alpha: Alpha = Qwerty;
+behavior use_alpha(a: Alpha) involves writes { alpha := a; }
 
-keymap(src) = chain layers {
-  sym  => sym_keys(src)
-  nav  => nav_keys(src)
-  game => game_keys(src)
-} over match alpha { qwerty => qwerty_keys(src); colemak => colemak_keys(src) }
+keymap keys(src) = chain layers {
+  Sym  => sym_keys(src);
+  Nav  => nav_keys(src);
+  Game => game_keys(src);
+} over match alpha { Qwerty => qwerty_keys(src); Colemak => colemak_keys(src); };
 ```
 
 ## Negative examples
@@ -634,7 +635,7 @@ keymap(src) = chain layers {
 - A key given twice in one block, once in a grid and once as an entry
   (TV 7.5).
 - A layer block that forgets a key and has no `_` branch (TV 7.10).
-- A base block with a `none` branch (TV 7.9).
+- A base block with a `None` branch (TV 7.9).
 - A chain whose entry names a layer of another type, a chain that names
   one layer twice, a chain over a state that is not a set (TVs 7.11,
   7.12, 7.13).
@@ -660,51 +661,51 @@ and an encoder `E0`, and one layout listing the keys in order.
 The dynamic vectors use this program unless they say otherwise:
 
 ```
-type Layer = nav | sym | num
-state layers: Set<Layer> = {}
+type Layer = Nav | Sym | Num;
+state layers: Set<Layer> = #{};
 
 base main_keys {
-  K0 => momentary(nav)
-  K1 => momentary(sym)
-  K2 => A
-  K3 => B
-  K4 => toggle(num)
-  K5 => momentary(nav)
-  K6 => toggle(nav)
-  K7 => to(nav)
-  K8 => tap_or_hold(tap: Space, hold: momentary(nav), term: 200ms)
-  K9 => lock(nav)
-  E0.cw  => VolumeUp
-  E0.ccw => VolumeDown
+  K0 => momentary(Nav);
+  K1 => momentary(Sym);
+  K2 => A;
+  K3 => B;
+  K4 => toggle(Num);
+  K5 => momentary(Nav);
+  K6 => toggle(Nav);
+  K7 => to(Nav);
+  K8 => tap_or_hold(tap: Space, hold: momentary(Nav), term: 200ms);
+  K9 => lock(Nav);
+  E0.cw  => VolumeUp;
+  E0.ccw => VolumeDown;
 }
-layer nav_keys { K2 => Left; E0.cw => PageDown; _ => none }
-layer sym_keys { K2 => N1; K3 => N2; _ => none }
-layer num_keys { K2 => N7; K3 => N8; _ => none }
+layer nav_keys { K2 => Left; E0.cw => PageDown; _ => None; }
+layer sym_keys { K2 => N1; K3 => N2; _ => None; }
+layer num_keys { K2 => N7; K3 => N8; _ => None; }
 
-keymap(src) = chain layers {
-  sym => sym_keys(src)
-  nav => nav_keys(src)
-  num => num_keys(src)
-} over main_keys(src)
+keymap keys(src) = chain layers {
+  Sym => sym_keys(src);
+  Nav => nav_keys(src);
+  Num => num_keys(src);
+} over main_keys(src);
 ```
 
-So `K2` shows the highest active layer (`N1` for `sym`, `Left` for
-`nav`, `N7` for `num`, `A` for none), and `K3` is transparent in `nav`.
+So `K2` shows the highest active layer (`N1` for `Sym`, `Left` for
+`Nav`, `N7` for `Num`, `A` for none), and `K3` is transparent in `Nav`.
 
 ### TV 7.1 — Entries name keys *(static)*
 
 ```
-keymap {
-  K0 => A
-  K1 => LShift + N1
-  K2 => tap_or_hold(tap: Escape, hold: LCtrl, term: 200ms)
-  K3 => B; K4 => C; K5 => D; K6 => E; K7 => F; K8 => G; K9 => H
-  E0.cw  => VolumeUp
-  E0.ccw => VolumeDown
+keymap keys {
+  K0 => A;
+  K1 => LShift + N1;
+  K2 => tap_or_hold(tap: Escape, hold: LCtrl, term: 200ms);
+  K3 => B; K4 => C; K5 => D; K6 => E; K7 => F; K8 => G; K9 => H;
+  E0.cw  => VolumeUp;
+  E0.ccw => VolumeDown;
 }
 ```
 
-Expected: **accepted** — `K0` stands for `key(K0)`, and every input
+Expected: **accepted** — `K0` stands for `Key(K0)`, and every input
 source has an entry. Follows from: Rules 7.1, 7.2, 6.7.
 
 ### TV 7.2 — A function over keys as a grid *(static)*
@@ -722,11 +723,11 @@ The layout of the Examples, and:
 ```
 base main_keys {
   grid ansi {
-    Q  W  E  R  T  Y
-    A  S  D  F  G
-    _  _  Space  Enter  _  _
-  }
-  E0.cw => VolumeUp; E0.ccw => VolumeDown
+    Q  W  E  R  T  Y;
+    A  S  D  F  G;
+    _  _  Space  Enter  _  _;
+  };
+  E0.cw => VolumeUp; E0.ccw => VolumeDown;
 }
 ```
 
@@ -752,9 +753,11 @@ grid's cell `D` and `Escape`. Follows from: Rules 7.3, 6.17.
 ### TV 7.6 — A grid and a later branch in a function *(static)*
 
 ```
-fn hand2(k: PhysicalKey) -> Hand = match k {
-  grid ansi { … }                       // as `hand` in the Examples
-  K00 => right
+fn hand2(k: PhysicalKey) -> Hand {
+  match k {
+    grid ansi { … };                    // as `hand` in the Examples
+    K00 => RightHand;
+  };
 }
 ```
 
@@ -764,28 +767,28 @@ Expected: **warning** `unreachable` — the grid already has a branch for
 ### TV 7.7 — An entry coerces to an option *(static)*
 
 ```
-layer nav_keys { K2 => Left; K3 => LCtrl + C; K4 => momentary(sym); _ => none }
+layer nav_keys { K2 => Left; K3 => LCtrl + C; K4 => momentary(Sym); _ => None; }
 ```
 
 Expected: **accepted** — `Left` and `LCtrl + C` coerce through `Output`
 and `Behavior` to `Option<Behavior>`, and so does the behavior value
-`momentary(sym)`. Follows from: Rules 7.4, 7.6, 6.7.
+`momentary(Sym)`. Follows from: Rules 7.4, 7.6, 6.7.
 
 ### TV 7.8 — An option already built is not converted *(static)*
 
 ```
-fn maybe_left() -> Option<HostKey> = some(Left)
-layer nav_keys { K2 => maybe_left(); _ => none }
+fn maybe_left() -> Option<HostKey> { Some(Left); }
+layer nav_keys { K2 => maybe_left(); _ => None; }
 ```
 
 Expected: **error** — the entry has type `Option<HostKey>`, which is not
 `Option<Behavior>`, and no coercion applies inside a value already
 built. Follows from: Rules 7.4, 6.7.
 
-### TV 7.9 — A base block with `none` *(static)*
+### TV 7.9 — A base block with `None` *(static)*
 
 ```
-base main_keys { K0 => none; _ => A }
+base main_keys { K0 => None; _ => A; }
 ```
 
 Expected: **error** — the branch has type `Option<…>`, but a base block
@@ -794,9 +797,9 @@ gives a `Behavior`. Follows from: Rule 7.5.
 ### TV 7.10 — A layer block that forgets a key *(static)*
 
 ```
-layer nav_keys { K0 => none; K1 => none; K2 => Left; K3 => none; K4 => none
-                 K5 => none; K6 => none; K7 => none; K8 => none
-                 E0.cw => PageDown; E0.ccw => none }
+layer nav_keys { K0 => None; K1 => None; K2 => Left; K3 => None; K4 => None;
+                 K5 => None; K6 => None; K7 => None; K8 => None;
+                 E0.cw => PageDown; E0.ccw => None; }
 ```
 
 Expected: **error** — the `match` does not cover `K9`. Follows from:
@@ -805,34 +808,34 @@ Rules 7.6, 6.15.
 ### TV 7.11 — A chain entry of another type *(static)*
 
 ```
-type Layer = nav | sym
-type Mode = mac | win
-state layers: Set<Layer> = {}
-keymap(src) = chain layers { nav => nav_keys(src); mac => mac_keys(src) } over main_keys(src)
+type Layer = Nav | Sym;
+type Mode = Mac | Win;
+state layers: Set<Layer> = #{};
+keymap keys(src) = chain layers { Nav => nav_keys(src); Mac => mac_keys(src); } over main_keys(src);
 ```
 
-Expected: **error** — `mac` is not a variant of `Layer`. Follows from:
+Expected: **error** — `Mac` is not a variant of `Layer`. Follows from:
 Rules 7.10, 6.6.
 
 ### TV 7.12 — A layer listed twice *(static)*
 
 ```
-keymap(src) = chain layers {
-  nav => nav_keys(src)
-  sym => sym_keys(src)
-  nav => num_keys(src)
-} over main_keys(src)
+keymap keys(src) = chain layers {
+  Nav => nav_keys(src);
+  Sym => sym_keys(src);
+  Nav => num_keys(src);
+} over main_keys(src);
 ```
 
-Expected: **error** — `nav` is the layer of two entries. Follows from:
+Expected: **error** — `Nav` is the layer of two entries. Follows from:
 Rule 7.10.
 
 ### TV 7.13 — A chain over a state that is not a set *(static)*
 
 ```
-type Layer = nav | sym
-state current: Layer = nav
-keymap(src) = chain current { nav => nav_keys(src) } over main_keys(src)
+type Layer = Nav | Sym;
+state current: Layer = Nav;
+keymap keys(src) = chain current { Nav => nav_keys(src); } over main_keys(src);
 ```
 
 Expected: **error** — `current` is not of a `Set` type. Follows from:
@@ -841,24 +844,24 @@ Rule 7.10.
 ### TV 7.14 — A layer the keymap never looks at *(static)*
 
 ```
-type Layer = nav | sym | num
-state layers: Set<Layer> = {}
-layer draft_keys { K2 => Home; _ => none }
-keymap(src) = chain layers { sym => sym_keys(src); nav => nav_keys(src) } over main_keys(src)
+type Layer = Nav | Sym | Num;
+state layers: Set<Layer> = #{};
+layer draft_keys { K2 => Home; _ => None; }
+keymap keys(src) = chain layers { Sym => sym_keys(src); Nav => nav_keys(src); } over main_keys(src);
 ```
 
-Expected: **warning** `unused_layer`, twice — at the chain, for `num`,
+Expected: **warning** `unused_layer`, twice — at the chain, for `Num`,
 which no entry names, and at `draft_keys`, which nothing uses. Follows
 from: Rule 7.10.
 
 ### TV 7.15 — A marker layer, intended *(static)*
 
 ```
-type Layer = nav | sym | caps
-state layers: Set<Layer> = {}
-bind CapsInd = caps in layers           // K9 => toggle(caps) in main_keys
-@expect(unused_layer, reason: "caps only lights the indicator")
-keymap(src) = chain layers { sym => sym_keys(src); nav => nav_keys(src) } over main_keys(src)
+type Layer = Nav | Sym | Caps;
+state layers: Set<Layer> = #{};
+bind CapsInd = Caps in layers;          // K9 => toggle(Caps) in main_keys
+@expect(unused_layer)                   // Caps only lights the indicator
+keymap keys(src) = chain layers { Sym => sym_keys(src); Nav => nav_keys(src); } over main_keys(src);
 ```
 
 Expected: **accepted**, with no warning. Follows from: Rules 7.10, 6.25.
@@ -867,7 +870,7 @@ Expected: **accepted**, with no warning. Follows from: Rules 7.10, 6.25.
 
 ```
 base main_keys { … }                    // complete
-keymap(src) = main_keys(src)
+keymap keys(src) = main_keys(src);
 ```
 
 Expected: **accepted** — a keymap needs no layer set or chain. Follows
@@ -876,9 +879,9 @@ from: Rules 7.1, 7.5.
 ### TV 7.17 — A scoped add to a variable that is not a set *(static)*
 
 ```
-type Mode = mac | win
-state mode: Mode = mac
-behavior hold_win() ! await, writes { scoped mode += {win}; match await { release(self) => () } }
+type Mode = Mac | Win;
+state mode: Mode = Mac;
+behavior hold_win() involves await, writes { scoped mode |= #{Win}; match await { release(self) => (); }; }
 ```
 
 Expected: **error** — `mode` is of type `Mode`, not of a `Set` type. Follows from:
@@ -887,16 +890,16 @@ Rule 7.8.
 ### TV 7.18 — Forty layers *(static)*
 
 ```
-type Layer = l0 | l1 | … | l39
-state layers: Set<Layer> = {}
+type Layer = Layer0 | Layer1 | … | Layer39;
+state layers: Set<Layer> = #{};
 // layer blocks k0 … k39, each transparent except for K2
-keymap(src) = chain layers { l0 => k0(src); …; l39 => k39(src) } over main_keys(src)
-// main_keys: K0 => toggle(l39); K1 => momentary(l0); …
+keymap keys(src) = chain layers { Layer0 => k0(src); …; Layer39 => k39(src); } over main_keys(src);
+// main_keys: K0 => toggle(Layer39); K1 => momentary(Layer0); …
 ```
 
 Expected: **accepted**, with no warning. There is no limit on layers,
 and Rule 7.11 checks each of the forty elements alone (eighty nodes),
-not the 2⁴⁰ values of the set: `l39` can be turned off by `K0`, which
+not the 2⁴⁰ values of the set: `Layer39` can be turned off by `K0`, which
 every layer leaves transparent, and the other layers are only held.
 Follows from: Rules 7.7, 7.11, 6.2.
 
@@ -905,27 +908,28 @@ Follows from: Rules 7.7, 7.11, 6.2.
 The tri-layer of the Examples.
 
 Expected: **accepted** — `pick` and the layer blocks are pure functions,
-`else none` is a coercion site of type `Option<Behavior>`, and the chain
+`else None` is a coercion site of type `Option<Behavior>`, and the chain
 is an expression of type `Behavior`. Follows from: Rules 7.1, 7.6, 7.7,
 6.7, 5.5.
 
 ### TV 7.20 — A mapping returns its result without `some` *(static)*
 
 ```
-mapping shift_bspc(c, mods) =
-  if c == kb(Backspace) && LShift in mods then kb(Delete) else c
+mapping shift_bspc(c, mods) {
+  if c == Kb(Backspace) && LShift in mods { Kb(Delete); } else { c; };
+}
 ```
 
 Expected: **accepted** — the result type is `Option<Output>`, and both
-branches coerce: `kb(Delete)` to `some(kb(Delete))`, `c` to `some(c)`.
+branches coerce: `Kb(Delete)` to `Some(Kb(Delete))`, `c` to `Some(c)`.
 Follows from: Rules 7.4, 6.19.
 
 ### TV 7.21 — A block that reads state *(static)*
 
 ```
-state mac: bool = false
-base main_keys { K0 => if mac then LGui else LCtrl; _ => A }
-keymap(src) = main_keys(src)
+state mac: Bool = false;
+base main_keys { K0 => if mac { LGui; } else { LCtrl; }; _ => A; }
+keymap keys(src) = main_keys(src);
 ```
 
 Expected: **error** — `main_keys` reads `mac`, so it has the effect
@@ -950,7 +954,7 @@ Expected: **accepted** — `alpha` is read in the keymap itself, and
 | 40     | release K3 | kb{}            |
 | 50     | release K0 | —               |
 
-`nav` gives `none` for `K3`, and no other layer is active. Follows from:
+`Nav` gives `None` for `K3`, and no other layer is active. Follows from:
 Rules 7.6, 7.7.
 
 ### TV 7.24 — Transparent to the next active layer *(dynamic)*
@@ -966,8 +970,8 @@ Rules 7.6, 7.7.
 | 60     | release K2 | kb{}            |
 | 70     | release K0 | —               |
 
-`num` is toggled on, `nav` held. For `K3`, `nav` is transparent and the
-lookup goes on to `num`, which is below it in the chain. Follows from:
+`Num` is toggled on, `Nav` held. For `K3`, `Nav` is transparent and the
+lookup goes on to `Num`, which is below it in the chain. Follows from:
 Rules 7.7, 7.8.
 
 ### TV 7.25 — Priority does not depend on press order *(dynamic)*
@@ -987,7 +991,7 @@ Rules 7.7, 7.8.
 | 100    | release K0 | —               |
 | 110    | release K1 | —               |
 
-`sym` is above `nav` in the chain, whichever was pressed first. Follows
+`Sym` is above `Nav` in the chain, whichever was pressed first. Follows
 from: Rule 7.7.
 
 ### TV 7.26 — Two layer keys at the same timestamp *(dynamic)*
@@ -999,7 +1003,7 @@ from: Rule 7.7.
 | 30     | release K2         | kb{}            |
 
 Whatever order Rule 3.14 gives the two presses, both layers are active
-at 20 and `sym` wins. Follows from: Rules 7.7, 3.14.
+at 20 and `Sym` wins. Follows from: Rules 7.7, 3.14.
 
 ### TV 7.27 — Two keys hold one layer *(dynamic)*
 
@@ -1014,7 +1018,7 @@ at 20 and `sym` wins. Follows from: Rules 7.7, 3.14.
 | 60     | press K2   | kb{A}           |
 | 70     | release K2 | kb{}            |
 
-At 20, `K0`'s scoped add ends, but `K5`'s still holds `nav`. Follows
+At 20, `K0`'s scoped add ends, but `K5`'s still holds `Nav`. Follows
 from: Rule 7.8.
 
 ### TV 7.28 — Releasing a held layer that is also toggled on *(dynamic)*
@@ -1028,8 +1032,8 @@ from: Rule 7.8.
 | 40     | press K2   | kb{Left}        |
 | 50     | release K2 | kb{}            |
 
-At 0, `toggle(nav)` puts `nav` in the base value. `K0`'s scoped add of
-`nav` ends at 30; `nav` is still in the base value. Follows from:
+At 0, `toggle(Nav)` puts `Nav` in the base value. `K0`'s scoped add of
+`Nav` ends at 30; `Nav` is still in the base value. Follows from:
 Rule 7.8.
 
 ### TV 7.29 — `to` while a layer is held *(dynamic)*
@@ -1047,9 +1051,9 @@ Rule 7.8.
 | 80     | press K3   | kb{B}           |
 | 90     | release K3 | kb{}            |
 
-At 30, `to(nav)` sets the base value to `{nav}`, removing `num`; `K1`'s
-scoped add of `sym` is untouched, so at 50 the layers are `{nav, sym}`.
-At 80 only `nav` is active, which is transparent for `K3`, and `num` is
+At 30, `to(Nav)` sets the base value to `#{Nav}`, removing `Num`; `K1`'s
+scoped add of `Sym` is untouched, so at 50 the layers are `#{Nav, Sym}`.
+At 80 only `Nav` is active, which is transparent for `K3`, and `Num` is
 gone. Follows from: Rules 7.7, 7.8.
 
 ### TV 7.30 — A key held while its layer goes away *(dynamic)*
@@ -1074,7 +1078,7 @@ claim; `A` is never involved. Follows from: Rules 7.9, 2.9.
 | 260    | release K2 | kb{}            |
 | 300    | release K8 | —               |
 
-At 200, `K8` becomes `momentary(nav)`, which adds `nav`; only then does
+At 200, `K8` becomes `momentary(Nav)`, which adds `Nav`; only then does
 the deferred press of `K2` go on and reach the keymap. Follows from:
 Rules 7.9, 7.8, 4.7, 4.10.
 
@@ -1095,15 +1099,15 @@ looked up with no layer active. Follows from: Rules 7.9, 4.4, 4.7,
 ### TV 7.33 — A quick layer-tap leaves no layer *(dynamic)*
 
 Setup: a layer-tap that holds its layer from the start, as ch. 5's
-`layer_tap` does, and `K8 => layer_tap(nav, tap: Space, term: 200ms)`.
+`layer_tap` does, and `K8 => layer_tap(Nav, tap: Space, term: 200ms)`.
 
 ```
-behavior layer_tap(l: Layer, tap t: Behavior, term d: Duration) ! await, writes, t {
-  scoped layers += {l}
+behavior layer_tap(l: Layer, tap t: Behavior, term d: Duration) involves await, writes, t {
+  scoped layers |= #{l};
   match await {
-    release(self) => tap t
-    after(d)      => match await { release(self) => () }
-  }
+    release(self) => tap t;
+    after(d)      => match await { release(self) => (); };
+  };
 }
 ```
 
@@ -1116,7 +1120,7 @@ behavior layer_tap(l: Layer, tap t: Behavior, term d: Duration) ! await, writes,
 | 150    | press K2   | kb{A}               |
 | 160    | release K2 | kb{}                |
 
-At 50, `nav` is active. At 100, `tap Space` replaces `layer_tap`'s
+At 50, `Nav` is active. At 100, `tap Space` replaces `layer_tap`'s
 behavior, which ends its scoped add before `Space` is tapped. Follows
 from: Rules 7.8, 4.11.
 
@@ -1142,43 +1146,43 @@ The release comes first (Rule 3.14), so `K0`'s scoped add ends before
 | 40     | press K2   | kb{Left}        |
 | 50     | release K2 | kb{}            |
 
-At 10, `lock(nav)` reads the base value, `{}`, and adds `nav` to it.
-`toggle(nav)` would have seen `nav` in the value of `layers` and written
+At 10, `lock(Nav)` reads the base value, `#{}`, and adds `Nav` to it.
+`toggle(Nav)` would have seen `Nav` in the value of `layers` and written
 the base value without it, which changes nothing. Follows
 from: Rule 7.8.
 
 ### TV 7.36 — A layer with no way out *(static)*
 
 ```
-type Layer = nav | game
-state layers: Set<Layer> = {}
-base main_keys { K0 => momentary(nav); K1 => toggle(game); _ => A }
-layer nav_keys { K2 => Left; _ => none }
-layer game_keys { K1 => Space; _ => none }
-keymap(src) = chain layers { game => game_keys(src); nav => nav_keys(src) } over main_keys(src)
+type Layer = Nav | Game;
+state layers: Set<Layer> = #{};
+base main_keys { K0 => momentary(Nav); K1 => toggle(Game); _ => A; }
+layer nav_keys { K2 => Left; _ => None; }
+layer game_keys { K1 => Space; _ => None; }
+keymap keys(src) = chain layers { Game => game_keys(src); Nav => nav_keys(src); } over main_keys(src);
 ```
 
-Expected: **warning** `stuck_state`, at `layers`, naming `game`. At
-"out", `toggle(game)` can be selected and may put `game` in. At "in",
-`game`'s entry is tried first, and it gives `Space` for `K1`, so
-`toggle(game)` cannot be selected, and no other behavior removes
-`game`. (`nav` is not stuck: its only write is a scoped add.) Follows
+Expected: **warning** `stuck_state`, at `layers`, naming `Game`. At
+"out", `toggle(Game)` can be selected and may put `Game` in. At "in",
+`Game`'s entry is tried first, and it gives `Space` for `K1`, so
+`toggle(Game)` cannot be selected, and no other behavior removes
+`Game`. (`Nav` is not stuck: its only write is a scoped add.) Follows
 from: Rule 7.11.
 
 ### TV 7.37 — A way out from a layer above *(static)*
 
-As TV 7.36, with the chain `{ nav => nav_keys(src); game => game_keys(src) }`
-and `nav_keys` given `K1 => toggle(game)`.
+As TV 7.36, with the chain `{ Nav => nav_keys(src); Game => game_keys(src) }`
+and `nav_keys` given `K1 => toggle(Game)`.
 
-Expected: **accepted**, with no warning. At "in", `nav`'s guard may be
-true and its entry is above `game`'s, so `toggle(game)` can be selected
+Expected: **accepted**, with no warning. At "in", `Nav`'s guard may be
+true and its entry is above `Game`'s, so `toggle(Game)` can be selected
 there, and its write, evaluated at "in", is **out**. Follows from:
 Rule 7.11.
 
 ### TV 7.38 — No input *(dynamic)*
 
 With the dynamic vectors' program and no input events, there is no
-output, and `layers` stays `{}`. Follows from: Rules 7.1, 7.8.
+output, and `layers` stays `#{}`. Follows from: Rules 7.1, 7.8.
 
 ### TV 7.39 — An encoder under a layer *(dynamic)*
 
@@ -1189,7 +1193,7 @@ output, and `layers` stays `{}`. Follows from: Rules 7.1, 7.8.
 | 20     | step(E0, ccw) | cc{VolumeDown} then cc{} |
 | 30     | release K0    | —                        |
 
-Encoder directions are input sources like keys: `nav` gives `PageDown`
+Encoder directions are input sources like keys: `Nav` gives `PageDown`
 for `E0.cw` and is transparent for `E0.ccw`. Follows from: Rules 7.2,
 7.7, 2.9.
 
@@ -1204,8 +1208,8 @@ for `E0.cw` and is transparent for `E0.ccw`. Follows from: Rules 7.2,
 | 40     | press K2   | kb{N7}          |
 | 50     | release K2 | kb{}            |
 
-At 10, `toggle(num)` writes the base value with `num` added, `{num}`;
-`sym`, held by `K1`, is not written into it. At 40 only `num` is active.
+At 10, `toggle(Num)` writes the base value with `Num` added, `#{Num}`;
+`Sym`, held by `K1`, is not written into it. At 40 only `Num` is active.
 Follows from: Rule 7.8.
 
 ### TV 7.41 — A second scoped add replaces the first *(dynamic)*
@@ -1213,12 +1217,12 @@ Follows from: Rule 7.8.
 Setup:
 
 ```
-behavior shift_layer() ! await, writes {
-  scoped layers += {nav}
+behavior shift_layer() involves await, writes {
+  scoped layers |= #{Nav};
   match await {
-    release(self) => ()
-    after(100ms)  => { scoped layers += {num}; match await { release(self) => () } }
-  }
+    release(self) => ();
+    after(100ms)  => { scoped layers |= #{Num}; match await { release(self) => (); }; };
+  };
 }
 ```
 
@@ -1233,12 +1237,12 @@ behavior shift_layer() ! await, writes {
 | 160    | release K2 | kb{}            |
 | 200    | release K9 | —               |
 
-At 100 the second scoped add ends the first, so `nav` is no longer
-active and `num` is. Follows from: Rule 7.8.
+At 100 the second scoped add ends the first, so `Nav` is no longer
+active and `Num` is. Follows from: Rule 7.8.
 
 ### TV 7.42 — An entry that is never transparent *(dynamic)*
 
-Setup: the chain's first entry is `sym => main_keys(src)`.
+Setup: the chain's first entry is `Sym => main_keys(src)`.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1247,13 +1251,13 @@ Setup: the chain's first entry is `sym => main_keys(src)`.
 | 20     | press K2   | kb{A}           |
 | 30     | release K2 | kb{}            |
 
-`main_keys(src)` is a `Behavior`, made `some` of it, so `sym` gives a
-behavior for every key and hides `nav`. Follows from: Rules 7.7, 7.4.
+`main_keys(src)` is a `Behavior`, made `some` of it, so `Sym` gives a
+behavior for every key and hides `Nav`. Follows from: Rules 7.7, 7.4.
 
 ### TV 7.43 — An unknown key name *(static)*
 
 ```
-base main_keys { K2 => A; K99 => B; _ => C }
+base main_keys { K2 => A; K99 => B; _ => C; }
 ```
 
 Expected: **error** — `K99` is not a physical key, and its branch does
@@ -1261,10 +1265,10 @@ not use it as a variable. Follows from: Rule 7.2.
 
 ### TV 7.44 — A toggle key the layer leaves transparent *(static)*
 
-As TV 7.36, with `layer game_keys { K2 => Space; _ => none }`.
+As TV 7.36, with `layer game_keys { K2 => Space; _ => None }`.
 
-Expected: **accepted**, with no warning. At "in", `game`'s entry is
-transparent for `K1`, `nav`'s may be skipped, and `toggle(game)` in
+Expected: **accepted**, with no warning. At "in", `Game`'s entry is
+transparent for `K1`, `Nav`'s may be skipped, and `toggle(Game)` in
 `main_keys` can be selected; its write, evaluated at "in", is **out**.
 Follows from: Rule 7.11.
 
@@ -1280,7 +1284,7 @@ Follows from: Rule 7.11.
 | 50     | release K5         | —               |
 
 Presses at one timestamp are taken in the order the keys are declared
-(Rule 3.14): `K0` before `K2`, so `nav` is active when `K2` is looked
+(Rule 3.14): `K0` before `K2`, so `Nav` is active when `K2` is looked
 up; `K2` before `K5`, so it is not. Follows from: Rules 7.9, 3.14.
 
 ### TV 7.46 — A key pressed exactly at a layer-tap's term *(dynamic)*
@@ -1294,14 +1298,14 @@ up; `K2` before `K5`, so it is not. Follows from: Rules 7.9, 3.14.
 
 At 200 the press comes before the timer (Rule 4.4), and `K8`'s
 deferring wait defers it; then the timer makes `K8` become
-`momentary(nav)`, and the press is looked up with `nav` active. Follows
+`momentary(Nav)`, and the press is looked up with `Nav` active. Follows
 from: Rules 7.9, 4.4, 4.7, 4.10.
 
 ### TV 7.47 — Two keymap declarations of one name *(static)*
 
 ```
 keymap keys { … }                       // complete
-keymap keys(src) = main_keys(src)
+keymap keys(src) = main_keys(src);
 ```
 
 Expected: **error** — the name `keys` is declared twice in one module.
@@ -1312,10 +1316,10 @@ Follows from: Rules 7.1, 6.17, 9.12.
 ### TV 7.48 — A value where an option is expected *(static)*
 
 ```
-fn home_key() -> Option<HostKey> = Home
+fn home_key() -> Option<HostKey> { Home; }
 ```
 
-Expected: **accepted** — `Home` coerces to `some(Home)`. Follows from:
+Expected: **accepted** — `Home` coerces to `Some(Home)`. Follows from:
 Rule 7.4.
 
 ## Decisions and Claude's calls
@@ -1324,7 +1328,7 @@ Rule 7.4.
 
 - **Layers are a set, with priority by position** (Rules 7.7, 7.8).
   Considered: one layer variable whose newest scoped write wins (the
-  examples of ch. 5); a set with fixed priority; one `bool` per layer;
+  examples of ch. 5); a set with fixed priority; one `Bool` per layer;
   a stack with a set view. The set was chosen because the same keys
   held give the same layer whatever the order or timing of their
   presses, which is what a keymap as a function of state means; the
@@ -1334,10 +1338,10 @@ Rule 7.4.
   an enumeration's variants.
 - **Layer blocks are ordinary exhaustive `match`es** (Rule 7.6). The
   owner preferred not to give layers a special, partial `match`, since
-  writing every key is not a burden. Transparency is `none`, through a
+  writing every key is not a burden. Transparency is `None`, through a
   new coercion row *T* → `Option<T>` (Rule 7.4), chosen for the
   simplicity of the language over a dedicated type with a clearer name.
-  `none` means transparent, which is the opposite of what a "none" key
+  `None` means transparent, which is the opposite of what a "none" key
   means in some existing firmware; the behavior that does nothing gets
   another name (`noop`, ch. 8). Transparency falls to the next active layer.
 - **The base is fixed** (Rule 7.7). There is no default-layer notion and
@@ -1396,7 +1400,7 @@ Rule 7.4.
 - Grid details (Rule 7.3): gaps written in the grid where the layout has
   them; a grid gives only branches, mixed freely with others; the layout
   named, optional when there is one.
-- Scoped adds take a set (`+= {l}`), live as scoped writes do, and one
+- Scoped adds take a set (`|= #{l}`), live as scoped writes do, and one
   per behavior and variable (Rule 7.8).
 - Base and layer blocks are spelled `base` and `layer`, as functions
   with fixed signatures (Rules 7.5, 7.6).
@@ -1422,7 +1426,7 @@ Rule 7.4.
 - Revisions to earlier chapters: Rule 5.7 refers to scoped adds; Rule
   6.7 gains the row of Rule 7.4; Rule 6.15 refers to Rules 7.2 and 7.3;
   Rule 6.20 gains the new checks; Rule 6.22 refers to Rule 7.11. Ch. 2's
-  tri-layer with one `bool` per layer remains valid code and is left as
+  tri-layer with one `Bool` per layer remains valid code and is left as
   it is; ch. 5's and ch. 6's examples with one layer variable remain
   valid as examples of scoped writes.
 
@@ -1430,8 +1434,8 @@ Rule 7.4.
 
 - Conditions on layers (for example `layer adjust when nav in layers &&
   sym in layers`), extending the guard (Rule 7.7). If the condition is
-  introduced with a keyword such as `when`, ch. 10 should reserve it now
-  or make it contextual, so that adding it breaks no program.
+  introduced with a keyword such as `when`, it can be a contextual
+  keyword (Rule 10.5), so that adding it breaks no program.
 - Combo declarations, translated into nested behaviors (ch. 4), and
   whether they can be limited to some layers.
 - Compile-time lists, and a chain redefined as sugar over a library
@@ -1442,8 +1446,9 @@ Rule 7.4.
 - Whether the standard library offers a one-shot layer, and the name of
   the behavior that does nothing: settled in ch. 8 (an example, not a
   library behavior; `noop`).
-- Spellings: `grid`, `base`, `layer`, `chain … over`, `scoped +=`, set
-  operators, the gap marker (ch. 10).
+- Spellings: `grid`, `base`, `layer`, `chain … over`, `scoped |=`, set
+  operators, the gap marker: settled in ch. 10 (Rules 10.14, 10.17,
+  10.18).
 - Choosing among several layouts in a grid when a keyboard has more than
   one: settled in ch. 9 (each grid names its layout, Rule 7.3; a key
   must appear in at least one layout, Rule 3.8).

@@ -574,15 +574,22 @@ them:
     vectors), needing simulated time and replaceable output. Settled in
     ch. 5 (Rule 5.12): test blocks, not in the MVP.
   - *Format:* the grammar should admit one canonical layout and keep
-    comments attached to syntax nodes (ch. 10).
+    comments attached to syntax nodes (ch. 10). Settled in ch. 10
+    (Rules 10.3, 10.7 and the formatting guide): comments attach to
+    tokens and declarations by rule, line breaks mean nothing, and the
+    canonical layout is a guide, not a language rule.
   - *LSP:* the module system must let tools resolve every name without
     build-time generation (ch. 9; settled in Rules 9.1–9.5: a file is a
     module, every import is written in the module that uses it, and the
     package description holds no settings); the grammar should allow
-    error recovery for editing (ch. 10).
-- **Grammar formalism (ch. 10):** EBNF, PEG, or another method, weighed
+    error recovery for editing (ch. 10; settled in Rule 10.22: every
+    item ends with `;` and every group is closed by a bracket).
+- ~~**Grammar formalism (ch. 10):** EBNF, PEG, or another method, weighed
   against ambiguity, readability for the owner, and fit with parser and
-  editor tooling.
+  editor tooling.~~ Settled in `docs/spec/10-concrete-syntax.md` (W3C-style
+  EBNF with a reading per group of productions; braces and semicolons,
+  no meaning in line breaks; case distinguishes values from variables;
+  `#{…}` sets; `involves` effect lists).
 - ~~**Modules (ch. 9):** how keyboards, keymaps and shared libraries are
   organized.~~ Settled in `docs/spec/09-program-structure.md` (a file is
   a module; explicit imports and exports, no glob imports, no cycles; an

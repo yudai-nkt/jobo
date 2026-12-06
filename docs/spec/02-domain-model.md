@@ -1,7 +1,6 @@
 # 2. Domain model
 
-> Status: draft. Syntax in this chapter is illustrative until ch. 10 is
-> approved.
+> Status: draft.
 
 ## Overview
 
@@ -91,8 +90,8 @@ which is an output concept.
 *Behaviors and state*
 
 - **Shared state** — named variables declared by the program, each with a
-  type that has finitely many values (such as `bool` or an enumeration)
-  and an initial value, e.g. `state lower: bool = false`.
+  type that has finitely many values (such as `Bool` or an enumeration)
+  and an initial value, e.g. `state lower: Bool = false;`.
 - **Behavior** — a reactive piece of code: it waits for input events and
   time and performs effects (below), possibly in a loop. Behaviors are
   small and composable — `tap_or_hold(tap: A, hold: LShift)` is a
@@ -357,8 +356,8 @@ its key is held reads the state itself.
 ### Rule 2.10: Resident behaviors
 
 A program may declare a fixed number of resident behaviors at the top
-level of any of its modules (Rule 9.13), either with a body of its own or as a behavior value (illustrative:
-`resident typing = track_typing(idle: 150ms)`). At the start of a run,
+level of any of its modules (Rule 9.13), either with a body of its own or as a behavior value (for example,
+`resident typing = track_typing(idle: 150ms);`). At the start of a run,
 before any input event is processed, each is activated once, at timestamp 0: in declaration order within a module,
 and across modules in module order (Rule 9.13). A resident activation is
 an ordinary activation in every respect except how it starts: it can wait
@@ -406,7 +405,7 @@ disjoint. Key intents are formed as follows:
   written with the built-in constructor `intent(k, add: a, suppress: s)`,
   where *k* is an `Option<HostKey>` and *a* and *s* are sets of
   modifiers; `add:` and `suppress:` may each be left out, meaning ∅
-  (illustrative: `intent(Delete, suppress: {LShift, RShift})`).
+  (for example, `intent(Delete, suppress: #{LShift, RShift})`).
 
 A key intent whose *add* and *suppress* sets would share a modifier is a
 static error when it is formed in a compile-time context (Rule 6.10),
@@ -529,38 +528,46 @@ claims `VolumeUp` still raises the volume.
 
 ## Examples
 
-The examples use illustrative syntax. `momentary` is explained in the
-test-vector vocabulary below.
+The examples are fragments of programs (Rule 9.11): the hardware
+declaration, `main` and the imports are left out.
 
 **Same physical key, different outputs, chosen by state.**
 
 ```
-state lower: bool = false
+state lower: Bool = false;
 
-keymap(src) = match (src, lower) {
-  (K0, false) => A
-  (K0, true)  => LeftBracket
-  (K1, _)     => momentary(lower)
-  (E0.cw, _)  => VolumeUp
-  (E0.ccw, _) => VolumeDown
-  ...
+behavior hold_lower() involves await, writes {
+  scoped lower := true;                 // until K1 is released
+  match await { release(self) => (); };
 }
+
+keymap keys(src) = match src {
+  K0     => if lower { LeftBracket; } else { A; };
+  K1     => hold_lower();
+  E0.cw  => VolumeUp;
+  E0.ccw => VolumeDown;
+  …
+};
 ```
 
 **Tri-layer and a game mode without special features.**
 
 ```
-state lower:  bool = false
-state raise:  bool = false
-state gaming: bool = false
+state lower:  Bool = false;
+state raise:  Bool = false;
+state gaming: Bool = false;
 
-keymap(src) = match (gaming, lower, raise) {
-  (true,  _,     _    ) => gaming_map(src)   // plain keys, no tap-hold
-  (false, true,  true ) => adjust_map(src)
-  (false, true,  false) => lower_map(src)
-  (false, false, true ) => raise_map(src)
-  (false, false, false) => base_map(src)
-}
+keymap keys(src) = if gaming {
+  gaming_map(src);                      // plain keys, no tap-hold
+} else if lower && raise {
+  adjust_map(src);
+} else if lower {
+  lower_map(src);
+} else if raise {
+  raise_map(src);
+} else {
+  base_map(src);
+};
 ```
 
 **Characters through host-layout constants.** `us.Plus` and `jis.Plus`
@@ -572,22 +579,22 @@ key" is written as a behavior that, after a tap, waits for whichever
 comes first: another press of its key, or 150 ms passing (ch. 4).
 
 **Behavior that belongs to no key.** A resident behavior keeps a
-`typing: bool` state: on every press of any input source it sets
-`typing = true`, and when 150 ms pass without a press it sets it back to
-`false`. A tap-hold behavior can read `typing` to avoid becoming a hold
-in the middle of fast typing. (`loop`, `await`, `first_of` and
-`any_press` are ch. 4 vocabulary.)
+`typing: Bool` state: on every press of any input source it sets
+`typing` to true, and when 150 ms pass without a press it sets it back
+to false. A tap-hold behavior can read `typing` to avoid becoming a hold
+in the middle of fast typing. (`loop` and `match await` are ch. 4
+vocabulary.)
 
 ```
-state typing: bool = false
+state typing: Bool = false;
 
-resident behavior track_typing() {
+resident track_typing {
   loop {
-    match await first_of(any_press(), after(150ms)) {
-      any_press => typing = true
-      timeout   => typing = false
-    }
-  }
+    match await {
+      press(other _) => typing := true;
+      after(150ms)   => typing := false;
+    };
+  };
 }
 ```
 
@@ -596,7 +603,7 @@ resident behavior track_typing() {
 Each is a static error; see TV 2.22–2.28, TV 2.30 and TV 2.31.
 
 - A physical key used as an output: `K0 => K1`.
-- A bare number used as a duration: `after(200)`.
+- A bare number used as a duration: `const Term: Duration = 200;`.
 - A key intent that adds and suppresses the same modifier, directly or
   by adding a modifier to a key intent that suppresses it.
 - A keymap that does not cover a combination of state values, or an
@@ -618,23 +625,23 @@ Times are in milliseconds (1 ms = 1000 µs of semantic time); "start" is
 the start of the run. Timeout boundaries are not part of this chapter;
 they are covered in ch. 4.
 
-Vocabulary used in setups (illustrative; defined in later chapters):
+Vocabulary used in setups (defined in later chapters):
 
 - `tap_or_hold(tap: x, hold: y, term: d)` — a standard-library tap-hold
   behavior (ch. 8). Here only one case is used: if its key is released
   before *d* has passed, it taps *x* at the release.
-- `momentary(s)` — sets the `bool` state *s* to true when activated and
+- `momentary(s)` — sets the `Bool` state *s* to true when activated and
   back to false when its key is released, then finishes.
 - `intent(key, add: …, suppress: …)` — the key intent constructor of
   Rule 2.12.
-- `after(d)` — waits for duration *d* (ch. 4).
+- `after(d)` — the outcome of a wait when duration *d* has passed (ch. 4).
 - "A behavior that …" / "a resident behavior that …" — a behavior
   written by hand (ch. 4, Rule 2.10) that does exactly what is
   described.
 
 ### TV 2.1 — One physical key, two outputs by state *(dynamic)*
 
-Setup (illustrative syntax): the first example above.
+Setup: the first example above.
 
 | t (ms) | input      | expected output     |
 |-------:|------------|---------------------|
@@ -650,7 +657,7 @@ Follows from: Rules 2.1, 2.6 (initial value `false`), 2.7, 2.8, 2.9,
 
 ### TV 2.2 — Any key intent can be a tap *(dynamic)*
 
-Setup (illustrative syntax):
+Setup:
 `K0 => tap_or_hold(tap: us.Plus, hold: LCtrl, term: 200ms)`.
 
 | t (ms) | input      | expected output                    |
@@ -663,9 +670,10 @@ outputs `+` on a US host; no part of the tapped key intent is lost.)
 
 ### TV 2.3 — Any state value can be used anywhere *(dynamic)*
 
-Setup (illustrative syntax): `state layer: L0 | L1 | … | L17 = L0`. K0 is
-a behavior that claims `RAlt` and sets `layer = L17` when activated, and
-when its key is released sets `layer = L0` and finishes. K1 is `A` when
+Setup: `type Layer = L0 | L1 | … | L17;` and
+`state layer: Layer = L0;`. K0 is a behavior that claims `RAlt` and sets
+`layer` to `L17` when activated, and when its key is released sets it to
+`L0` and finishes. K1 is `A` when
 `layer` is `L0` and `B` when it is `L17`.
 
 | t (ms) | input      | expected output     |
@@ -680,7 +688,7 @@ Follows from: Rules 2.6, 2.7, 2.8, 2.9, 2.13, 2.14, 2.15. (`L17` stays
 
 ### TV 2.4 — Two claims of one modifier *(dynamic)*
 
-Setup (illustrative syntax): `K0 => LShift`, `K1 => LShift`, `K2 => A`.
+Setup: `K0 => LShift`, `K1 => LShift`, `K2 => A`.
 
 | t (ms) | input      | expected output       |
 |-------:|------------|-----------------------|
@@ -696,7 +704,7 @@ reported again).
 
 ### TV 2.5 — Claiming a host key that is already reported *(dynamic)*
 
-Setup (illustrative syntax): `K0 => A`, `K1 => A`.
+Setup: `K0 => A`, `K1 => A`.
 
 | t (ms) | input      | expected output       |
 |-------:|------------|-----------------------|
@@ -710,7 +718,7 @@ Follows from: Rules 2.7, 2.9, 2.12 (a host key alone is a key intent),
 
 ### TV 2.6 — Key intents add modifiers *(dynamic)*
 
-Setup (illustrative syntax): `K0 => LCtrl`, `K1 => LShift + Equal`.
+Setup: `K0 => LCtrl`, `K1 => LShift + Equal`.
 
 | t (ms) | input      | expected output               |
 |-------:|------------|-------------------------------|
@@ -723,8 +731,8 @@ Follows from: Rules 2.7, 2.9, 2.12, 2.13, 2.14, 2.15.
 
 ### TV 2.7 — Key intents suppress modifiers *(dynamic)*
 
-Setup (illustrative syntax): `K0 => LShift`,
-`K1 => intent(Delete, suppress: {LShift, RShift})`.
+Setup: `K0 => LShift`,
+`K1 => intent(Delete, suppress: #{LShift, RShift})`.
 
 | t (ms) | input      | expected output        |
 |-------:|------------|------------------------|
@@ -738,8 +746,8 @@ Follows from: Rules 2.7, 2.9, 2.12, 2.13, 2.14, 2.15. (The host sees
 
 ### TV 2.8 — The newest claim decides a modifier *(dynamic)*
 
-Setup (illustrative syntax): `K0 => LShift + Equal`,
-`K1 => intent(Semicolon, suppress: {LShift, RShift})`.
+Setup: `K0 => LShift + Equal`,
+`K1 => intent(Semicolon, suppress: #{LShift, RShift})`.
 
 | t (ms) | input      | expected output                    |
 |-------:|------------|------------------------------------|
@@ -757,7 +765,7 @@ new for it.)
 
 ### TV 2.9 — Release reaches the activation of the press *(dynamic)*
 
-Setup (illustrative syntax): the first example above (K1 is
+Setup: the first example above (K1 is
 `momentary(lower)`).
 
 | t (ms) | input      | expected output     |
@@ -773,7 +781,7 @@ claimed.)
 
 ### TV 2.10 — Encoder steps to a consumer control *(dynamic)*
 
-Setup (illustrative syntax): `E0.cw => VolumeUp`, `E0.ccw => VolumeDown`.
+Setup: `E0.cw => VolumeUp`, `E0.ccw => VolumeDown`.
 
 | t (ms) | input           | expected output                 |
 |-------:|-----------------|---------------------------------|
@@ -786,7 +794,7 @@ release), 2.11, 2.13, 2.14, 2.15.
 
 ### TV 2.11 — Claiming a consumer control that is already reported *(dynamic)*
 
-Setup (illustrative syntax): `K0 => VolumeUp`, `E0.cw => VolumeUp`.
+Setup: `K0 => VolumeUp`, `E0.cw => VolumeUp`.
 
 | t (ms) | input           | expected output             |
 |-------:|-----------------|-----------------------------|
@@ -800,7 +808,7 @@ so that ending outputs nothing.)
 
 ### TV 2.12 — Host events produce no output by themselves *(dynamic)*
 
-Setup (illustrative syntax): `K0 => A`; no behavior waits for host
+Setup: `K0 => A`; no behavior waits for host
 events.
 
 | t (ms) | input                  | expected output |
@@ -814,7 +822,7 @@ host types `A` or `a` is up to the host.)
 
 ### TV 2.13 — Tap at a single timestamp *(dynamic)*
 
-Setup (illustrative syntax): K0 is a behavior that taps `A` when
+Setup: K0 is a behavior that taps `A` when
 activated and then finishes.
 
 | t (ms) | input      | expected output     |
@@ -827,7 +835,7 @@ Follows from: Rules 2.9 (the release reaches a finished activation),
 
 ### TV 2.14 — No input *(dynamic)*
 
-Setup (illustrative syntax): any program without resident behaviors.
+Setup: any program without resident behaviors.
 
 | t (ms) | input | expected output |
 |-------:|-------|-----------------|
@@ -838,9 +846,9 @@ no claim changes and no output.)
 
 ### TV 2.15 — Two claims begun at one timestamp *(dynamic)*
 
-Setup (illustrative syntax): K0 is a behavior that, when activated,
+Setup: K0 is a behavior that, when activated,
 first claims `LShift` and then, at the same timestamp, claims
-`intent(Equal, suppress: {LShift})`; it finishes when its key is
+`intent(Equal, suppress: #{LShift})`; it finishes when its key is
 released.
 
 | t (ms) | input      | expected output            |
@@ -853,7 +861,7 @@ ends both claims in one change), 2.14, 2.15.
 
 ### TV 2.16 — A finishing activation ends several claims at once *(dynamic)*
 
-Setup (illustrative syntax): K0 is a behavior that claims `A` and then
+Setup: K0 is a behavior that claims `A` and then
 `VolumeUp` when activated, and finishes when its key is released.
 
 | t (ms) | input      | expected output          |
@@ -865,7 +873,7 @@ Follows from: Rules 2.9, 2.13, 2.14, 2.15 (keyboard report first).
 
 ### TV 2.17 — Reported again together with a modifier change *(dynamic)*
 
-Setup (illustrative syntax): `K0 => A`, `K1 => LShift + A`.
+Setup: `K0 => A`, `K1 => LShift + A`.
 
 | t (ms) | input      | expected output               |
 |-------:|------------|-------------------------------|
@@ -878,7 +886,7 @@ Follows from: Rules 2.7, 2.9, 2.12, 2.13, 2.14, 2.15, 2.16.
 
 ### TV 2.18 — A keyless key intent *(dynamic)*
 
-Setup (illustrative syntax): `K0 => LCtrl + LShift`, `K1 => Escape`.
+Setup: `K0 => LCtrl + LShift`, `K1 => Escape`.
 
 | t (ms) | input      | expected output                  |
 |-------:|------------|----------------------------------|
@@ -891,7 +899,7 @@ Follows from: Rules 2.7, 2.9, 2.12, 2.13, 2.14, 2.15.
 
 ### TV 2.19 — A resident behavior reacts to a host event *(dynamic)*
 
-Setup (illustrative syntax): `K0 => A`; a resident behavior that taps
+Setup: `K0 => A`; a resident behavior that taps
 `CapsLock` whenever `led(CapsLock, on)` arrives (so Caps Lock can never
 stay on).
 
@@ -906,7 +914,7 @@ Follows from: Rules 2.4, 2.5, 2.7, 2.9, 2.10, 2.13, 2.14, 2.15 (tap).
 
 ### TV 2.20 — A resident behavior outputs without input *(dynamic)*
 
-Setup (illustrative syntax): a resident behavior that taps `F13` when
+Setup: a resident behavior that taps `F13` when
 activated and then finishes.
 
 | t (ms) | input | expected output        |
@@ -918,9 +926,9 @@ Follows from: Rules 2.10 (activated at timestamp 0 before any input),
 
 ### TV 2.21 — Two resident behaviors start in order *(dynamic)*
 
-Setup (illustrative syntax): in one module, resident behavior R1 claims
+Setup: in one module, resident behavior R1 claims
 `LShift`; R2, declared after it, claims
-`intent(Equal, suppress: {LShift})`. Neither finishes.
+`intent(Equal, suppress: #{LShift})`. Neither finishes.
 
 | t (ms) | input | expected output             |
 |-------:|-------|-----------------------------|
@@ -931,7 +939,7 @@ Follows from: Rules 2.10 (declaration order), 2.12, 2.13, 2.14, 2.15.
 ### TV 2.22 — Physical key used as output *(static)*
 
 ```
-keymap(src) = match src { K0 => K1, ... }
+keymap keys { K0 => K1; … }
 ```
 
 Expected: **error** — `K1` is a physical key; a behavior or output item
@@ -940,7 +948,7 @@ is expected. Follows from: Rule 2.1.
 ### TV 2.23 — Bare number as duration *(static)*
 
 ```
-after(200)
+const Term: Duration = 200;
 ```
 
 Expected: **error** — `200` has no unit. Follows from: Rule 2.3.
@@ -948,7 +956,7 @@ Expected: **error** — `200` has no unit. Follows from: Rule 2.3.
 ### TV 2.24 — Key intent that adds and suppresses one modifier *(static)*
 
 ```
-intent(Equal, add: {LShift}, suppress: {LShift})
+const Bad = intent(Equal, add: #{LShift}, suppress: #{LShift});
 ```
 
 Expected: **error** — `LShift` is both added and suppressed. Follows
@@ -957,7 +965,7 @@ from: Rule 2.12.
 ### TV 2.25 — Adding a suppressed modifier *(static)*
 
 ```
-LShift + intent(Delete, suppress: {LShift, RShift})
+const Bad = LShift + intent(Delete, suppress: #{LShift, RShift});
 ```
 
 Expected: **error** — `+` adds `LShift` to a key intent that suppresses
@@ -967,14 +975,14 @@ Rule 2.12.
 ### TV 2.26 — Keymap missing a state combination *(static)*
 
 ```
-keymap(src) = match (lower, raise) {
-  (true,  false) => lower_map(src)
-  (false, true)  => raise_map(src)
-  (false, false) => base_map(src)
-}
+keymap keys(src) = match lower {
+  true  => match raise { false => lower_map(src); };
+  false => match raise { true => raise_map(src); false => base_map(src); };
+};
 ```
 
-Expected: **error** — no behavior for `(true, true)`. Follows from: Rule
+Expected: **error** — no behavior when `lower` and `raise` are both
+true. Follows from: Rule
 2.8.
 
 ### TV 2.27 — Keymap missing an input source *(static)*
@@ -982,9 +990,9 @@ Expected: **error** — no behavior for `(true, true)`. Follows from: Rule
 Hardware layer declares physical key K0 and encoder E0.
 
 ```
-keymap(src) = match src {
-  K0    => A
-  E0.cw => VolumeUp
+keymap keys {
+  K0    => A;
+  E0.cw => VolumeUp;
 }
 ```
 
@@ -994,21 +1002,21 @@ Expected: **error** — no behavior for `E0.ccw`. Follows from: Rule 2.8.
 
 ```
 behavior b() {
-  let e = await any_press()
-  let t = e.time
+  let s = match await { press(other k) => k; };
+  let t = s.time;
 }
 ```
 
 Expected: **error** — input events received by a behavior have no
-readable timestamp. Follows from: Rule 2.2.
+readable timestamp: the input source `s` has no field `time`. Follows from: Rule 2.2.
 
 ### TV 2.29 — Duration arithmetic *(static)*
 
 ```
-after(200ms * 2)
-after(2 * 200ms)
-after(1s + 500ms)
-after(1s - 200ms)
+const D1 = 200ms * 2;
+const D2 = 2 * 200ms;
+const D3 = 1s + 500ms;
+const D4 = 1s - 200ms;
 ```
 
 Expected: **accepted**. Follows from: Rule 2.3.
@@ -1016,8 +1024,8 @@ Expected: **accepted**. Follows from: Rule 2.3.
 ### TV 2.30 — Wrong duration arithmetic *(static)*
 
 ```
-after(200ms + 5)
-after(200ms * 200ms)
+const D5 = 200ms + 5;
+const D6 = 200ms * 200ms;
 ```
 
 Expected: **error** (each line) — a number added to a duration; two
@@ -1026,7 +1034,7 @@ durations multiplied. Follows from: Rule 2.3.
 ### TV 2.31 — Consumer control with a modifier *(static)*
 
 ```
-K0 => LShift + VolumeUp
+K0 => LShift + VolumeUp;
 ```
 
 Expected: **error** — consumer controls take no modifiers. Follows from:
@@ -1035,8 +1043,8 @@ Rule 2.12.
 ### TV 2.32 — Any output item is accepted anywhere *(static)*
 
 ```
-K0 => tap_or_hold(tap: us.Plus, hold: RCtrl, term: 200ms)
-K1 => tap_or_hold(tap: VolumeUp, hold: momentary(gaming), term: 200ms)
+K0 => tap_or_hold(tap: us.Plus, hold: RCtrl, term: 200ms);
+K1 => tap_or_hold(tap: VolumeUp, hold: momentary(gaming), term: 200ms);
 ```
 
 Expected: **accepted**. Follows from: Rules 2.1, 2.7, 2.11, 2.12.
@@ -1145,7 +1153,7 @@ Decided with the owner:
 - The concepts are sorted into three tiers: values, types and
   declarations; mechanisms; devices of the specification. Claims are a
   mechanism: a behavior makes and ends them but cannot inspect them.
-- The illustrative constructor for key intents is `intent(…)`.
+- The constructor for key intents is `intent(…)`.
 - Concepts and rules are ordered along the path of an event through a
   program — setting, time, inputs, behaviors and state, outputs — so
   that each refers only to earlier ones. The remaining forward
