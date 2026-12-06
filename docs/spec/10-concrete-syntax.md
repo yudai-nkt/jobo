@@ -532,6 +532,12 @@ Applying an operator to operands of other types is a type error
 (Rule 6.6); in particular `|` and `&` on `Bool`, and `||` and `&&` on
 sets, are errors, which a compiler reports with the other operator as a
 hint. "Not in" is written `!(x in s)`; `!x in s` means `(!x) in s`.
+
+The table is closed: a program cannot define new operators or give an
+operator a meaning for its own types. An operator's meaning is the row
+of the table that matches the types of its operands, which are always
+known when the operator is checked (Rule 6.6), so choosing the row needs
+no inference.
 The size of a set `s` is `size(s)`, a built-in function.
 
 A list literal `[…]` is allowed only in a hardware, keyset, board or
@@ -1365,6 +1371,17 @@ Decided with the owner:
   only on exported declarations, so the length matters little.
 - **`&&`, `||`, `!`**, once `!` was no longer used for effects; "not
   in" is `!(x in s)`, with no `!in`.
+- **A closed operator table.** A program cannot define or overload
+  operators: the types a program declares (enumerations and records)
+  have no arithmetic the domain needs, and a reader can tell what `a + b`
+  does from the table and the types alone. The built-in uses of one
+  symbol for several types (`+` and `-` on `Int` and `Duration`, `-` on
+  sets) stay: operand types are always known, so they cost the type
+  checker a table lookup, and separate symbols (OCaml's `+.`) would buy
+  nothing in a language without floating-point numbers. If traits are
+  added, the table can be read as their built-in implementations, so
+  existing programs keep their meaning; a separate mechanism for
+  overloading now would have to be withdrawn or kept beside traits.
 - **Function bodies are blocks**, compared from the point of view of
   parsers and tools: one shape for every callable, braces delimit every
   body, and a one-line body grows without being rewritten.
@@ -1481,6 +1498,9 @@ Revisions to earlier chapters:
   record and import side effects of ch. 9.
 - **Numeric literals beyond decimal** (hexadecimal), if hardware
   declarations need them.
+- **User-defined operators**, to be reconsidered together with traits
+  (ch. 6): the closed table of Rule 10.14 would become the built-in
+  implementations, with no change to existing programs.
 
 ## Appendix: host key names
 

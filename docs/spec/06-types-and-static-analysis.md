@@ -2043,7 +2043,9 @@ accepted. Follows from: Rules 6.26, 2.10, 8.8.
   settled in ch. 7 (Rule 7.3).
 - Generics, traits, lists with a capacity, wrapping operators, `inout`
   parameters, dividing durations, closures over compile-time values:
-  each can be added later without changing existing programs.
+  each can be added later without changing existing programs. The
+  operator table is closed until then (Rule 10.14); with traits, it
+  would be read as their built-in implementations.
 - Values whose size is decided at run time, and running out of memory as
   an effect (a later revision, if ever).
 - Pointer reports, which would convert integers to report fields
