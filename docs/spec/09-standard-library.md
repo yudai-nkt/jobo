@@ -1514,7 +1514,13 @@ Decided with the owner:
 - A timeout that counts from the key's own press rather than from the
   reaction that reached the wait (for example `after(30ms, from:
   press)`), which would make combos of three or more keys exact and let
-  `tap_or_hold` be written as a loop instead of with guards.
+  `tap_or_hold` be written as a loop instead of with guards. A more
+  general form considered after the consistency review is a deadline
+  value, made once and waited for by any later wait (`let d =
+  deadline(w);` … `at(d) => …`). It reads no clock, so Rule 6.8 holds,
+  and it also gives a limit on a whole input sequence, such as a
+  leader key's one second. A combo table and a leader table would
+  further need lists (ch. 7, Open questions).
 - Whether a behavior should be able to read the modifiers currently
   reported, which a key override fixed at the key's press would need.
 - How a library starts a configured resident behavior of its own (with
