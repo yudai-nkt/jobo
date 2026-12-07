@@ -2190,7 +2190,9 @@ accepted. Follows from: Rules 7.17, 10.5.
   chapters. Lists of the kind in the Open questions would: a tap dance
   as a list of steps, a leader key or a set of combos as a table passed
   to one library behavior, a sequence of taps as one behavior. The owner
-  uses none of these today, so they are left for a later revision.
+  does not use combos or leader keys and does not want string macros
+  yet, and a tap dance is already written by nesting steps (Examples)
+  or with `linger` (ch. 9), so lists are left for a later revision.
   Parametric polymorphism and traits help library authors more than
   keymap authors, and every place they would fill has a fixed rule
   written so it can be read as their special case later (Rules 7.1,
