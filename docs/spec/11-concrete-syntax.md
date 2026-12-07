@@ -503,7 +503,7 @@ Stmt       ::= LetStmt | AssignStmt | ScopedStmt | TapStmt | BecomeStmt
              | ClaimStmt | EndStmt | "take" | ReturnStmt | Expr
 LetStmt    ::= ("let" | "var") LowerName (":" Type)? "=" Expr
 AssignStmt ::= Place AssignOp Expr
-Place      ::= LowerName ("." (LowerName | Label))*
+Place      ::= LowerName ("." Label)*
 AssignOp   ::= ":=" | "+=" | "-=" | "|=" | "&="
 ScopedStmt ::= "scoped" Place (":=" | "|=") Expr
 TapStmt    ::= "tap" Expr
@@ -1499,8 +1499,10 @@ Claude's calls:
   control already has.
 - **Host-layout constant names** (Rule 9.3) follow the host keys that
   type the characters (`us.Comma`, `us.Plus`, `jis.Yen`); since several
-  coincide with host keys, Rule 7.17 exempts the two modules from its
-  ban on reusing built-in names and requires them to be used qualified.
+  coincide with host keys, Rule 7.17 exempted the two modules from its
+  ban on reusing built-in names and required them to be used qualified
+  (revised in the consistency review: they now shadow the built-in
+  constants, as any module may, Rule 7.17).
   Unicode character names (`us.FullStop`, `us.Solidus`) were the
   alternative: precise, but unfamiliar to keyboard users, and two of
   them (`Comma`, `Semicolon`) would clash anyway.

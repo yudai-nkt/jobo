@@ -190,8 +190,8 @@ Each host key is named after its usage name in UpperCamelCase (`A`,
 `Backspace`, `KeypadEnter`); the exact names are listed in ch. 11's
 appendix. There are no
 short aliases such as `Bspc`: a program that wants one declares a
-constant (ch. 9). The names of host keys, modifiers and
-consumer controls are built-in constants, not literals.
+constant (ch. 9). The names of host keys, modifiers,
+consumer controls and host LEDs are built-in constants, not literals.
 
 *Reading:* the output items are exactly the standard keyboard keys, the
 eight modifiers and a list of widely supported media and application
@@ -438,7 +438,7 @@ revision.
 ### Rule 7.10: Compile-time evaluation and compile-time parameters
 
 An expression is **compile-time evaluable** if it is built only from:
-literals; built-in constants; constants (`const N = …;`, whose right-hand
+literals; built-in constants; constants (`const Size = …;`, whose right-hand
 side must itself be compile-time evaluable); compile-time parameters of
 the enclosing function; parameters of the enclosing function or behavior
 whose argument, at a given use, is compile-time evaluable; operators;
@@ -678,8 +678,12 @@ built-in constant stays usable qualified by its type (`HostKey.Comma`,
 `Modifier.LShift`, `ConsumerControl.Mute`). Shadowing is reported as a
 **warning** (`shadowed_builtin`) at the declaration. Other modules use
 such a declaration qualified (`us.Comma`); importing it by name (form 2
-of Rule 10.3) is a static error, so a name brought in by an import
-never hides a built-in. Built-in types and the vocabulary of chapters
+of Rule 10.3) is a static error. The same holds for the key, encoder
+and indicator names of a keyset declared in another module: when such a
+keyset is in scope (Rule 10.5), a name of it equal to a built-in
+constant's is not usable unqualified; the unqualified name means the
+built-in, and the key is written qualified by its keyset (`Pad.Z`). So
+only a module's own declarations hide a built-in. Built-in types and the vocabulary of chapters
 3–8 cannot be shadowed (Rule 10.14).
 
 A variant name may be written without its type when exactly one type in
@@ -692,7 +696,8 @@ name is fine until it becomes ambiguous.
 
 *Consequences:* reading a function, a name never silently refers to
 something other than what its nearest declaration says (TVs 7.26, 7.27).
-Shadowing can be allowed later without changing existing programs. A
+Shadowing of local names can be allowed later without changing
+existing programs. A
 key declared twice in one keymap is rejected (TV 7.28).
 
 ### Rule 7.18: What shared state and local data can hold
@@ -803,7 +808,7 @@ scopes is not promised.
 | output mappings that rewrite the same claim | resolved by rule | — | 5.16 |
 | an unused effect in a written list | warning `unused_effect` | one declaration | 6.6 |
 | a declaration that shadows a built-in constant | warning `shadowed_builtin` | one module | 7.17 |
-| a local variable never read | warning `unused_variable` | one function or behavior | 7.21 |
+| a local variable never read | warning `unused_variable` | one declaration | 7.21 |
 | saturation in compile-time evaluation | warning `constant_saturation` | one evaluation | 7.10 |
 | an unreachable branch | warning `unreachable` | one use of a function or behavior | 7.15, 7.21 |
 | a mapping that never changes anything | warning `ineffective_mapping` | one mapping | 7.21 |
@@ -1111,7 +1116,7 @@ behavior next_os() { os := os_of((os_index(os) + 1) % OsCount); }
 ```
 
 **Which hand presses a key, as a function.** `Hand` and `chordal` are
-the standard library's (Rule 9.6).
+the standard library's (Rule 9.5).
 
 ```
 fn hand(k: PhysicalKey) -> Hand {
@@ -1932,6 +1937,9 @@ or `_`, no warning.) Follows from: Rules 7.21, 11.16.
 
 ### TV 7.59 — Positional and named arguments *(static)*
 
+Setup: `tap_or_hold` and `by_term` are the standard library's (Rules
+9.5, 9.6), imported for this vector.
+
 ```
 keymap keys {
   K0 => tap_or_hold(A, LCtrl, decide: by_term, term: 200ms);
@@ -1956,6 +1964,21 @@ keymap keys { K0 => Esc; K1 => Plain; }
 Expected: **accepted** — the initializer of `Esc` has a written type, so
 `Escape` is coerced to `Behavior`; `Plain` is a `HostKey`, coerced at the
 keymap entry. Follows from: Rule 7.7.
+
+### TV 7.61 — A keyset key named like a host key, used from another module *(static)*
+
+Setup: module `p.keysets` declares `export keyset Pad { keys { K0 K1 Z; }; }`
+(and draws `shadowed_builtin` there); the module below imports it.
+
+```
+import p.keysets.{Pad};
+keymap keys { K0 => A; Z => B; Pad.Z => C; }
+```
+
+Expected: **error** — in this module the unqualified `Z` is the host key
+`Z`, not an input source, so the entry `Z => B` does not type-check
+(Rule 8.2). `Pad.Z => C` maps the key, and the import itself is
+accepted. Follows from: Rules 7.17, 10.5.
 
 ## Decisions and Claude's calls
 
@@ -2043,8 +2066,9 @@ keymap entry. Follows from: Rule 7.7.
   ch. 11's appendix.
 - A type that contains itself is an error, which keeps every value
   finite and bounded.
-- No shadowing; ambiguous variant names must be qualified; built-in
-  names cannot be redeclared.
+- No shadowing of local names; ambiguous variant names must be
+  qualified; built-in types and vocabulary cannot be redeclared (the
+  built-in constants became shadowable in the consistency review).
 - `for` over sets and compile-time ranges are the only bounded loops.
 - `match await` is not subject to exhaustiveness; the plan's "non-
   exhaustive match on awaited events" is covered by Rule 5.13's `full`
@@ -2139,7 +2163,9 @@ keymap entry. Follows from: Rule 7.7.
     `shadowed_builtin`; a shadowed constant stays reachable as
     `HostKey.X`, and a shadowing declaration cannot be imported by name,
     so the standard library's host-layout constants need no privilege
-    (Rule 7.17; TVs 7.56, 7.57). A local variable never read draws
+    (Rule 7.17; TVs 7.56, 7.57). Likewise a key, encoder or indicator
+    of a keyset declared in another module never hides a built-in: it
+    is written qualified, as `Pad.Z` (Rules 7.17, 10.5; TV 7.61). A local variable never read draws
     `unused_variable` unless its name begins with `_`, which catches a
     key name written in lower case (Rule 7.21; TV 7.58). The list of
     coercion sites is part of Rule 7.7 and includes behavior arguments,

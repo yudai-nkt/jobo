@@ -331,8 +331,9 @@ keymap.
 
 ### Rule 4.10: Split halves
 
-In a split keyboard, every pin reference is qualified by its half
-(for example, `LeftHalf.D3`, `RightHalf.D3`), and Rules 4.2–4.9 apply per half.
+In a split keyboard, every pin reference, except those of host-half
+detection and handedness (below), is qualified by its half (for example,
+`LeftHalf.D3`, `RightHalf.D3`), and Rules 4.2–4.9 apply per half.
 The hardware layer declares the link and which half is the host half:
 either one fixed half, or detected when the keyboard is powered, in which
 case it declares how (for example, by sensing USB power on a pin). The
@@ -1144,7 +1145,7 @@ This vector pins down why releases come before presses at one timestamp:
 a fast roll from one key to the next often falls within one scan, and the
 typist means "tap, then the next key". Were the press first, K1 would be
 pressed while K0 is held, and this tap-or-hold behavior would choose
-hold, giving `kb{LShift}, kb{LShift, B}` instead. The setup declares K1 first to show that declaration order
+hold, giving Shift+B instead. The setup declares K1 first to show that declaration order
 does not override this.
 
 ### TV 4.21 — Same-timestamp order *(dynamic)*
@@ -1320,9 +1321,9 @@ report of its state, not the key.)
 ### TV 4.32 — Indicator for a layer, with no flicker *(dynamic)*
 
 Setup: `state lower: Bool = false;`, `bind LowerInd = lower;`. When
-activated, K1 is a behavior that sets `lower` to true; K2 one that sets
-`lower` to false and then to true at once; K3 one that sets `lower` to
-false. Each then finishes.
+activated, K1's behavior sets `lower` to true; K2's sets `lower` to
+false and then to true at once; K3's sets `lower` to false. Each then
+finishes.
 
 | t (ms) | input | expected output |
 |-------:|-------|-----------------|

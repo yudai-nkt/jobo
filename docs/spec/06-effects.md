@@ -246,9 +246,9 @@ The keymap can never change state by being applied (TVs 6.6–6.8).
 
 ### Rule 6.6: Unused effects
 
-An effect kind or behavior parameter in a written effect list that the
-code never performs on any path (Rule 6.2, with behavior parameters
-written by name) is reported as a **warning**.
+An effect kind, behavior parameter or parameter of function type in a
+written effect list that the code never performs on any path (Rule 6.2,
+with those parameters written by name) is reported as a **warning**.
 
 *Reading:* an effect list that promises more than the code does is not
 wrong, but it may be stale.

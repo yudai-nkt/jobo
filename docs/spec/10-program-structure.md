@@ -217,8 +217,9 @@ being part of a program (Rule 10.13), not by being named.
 
 The names in scope in a module are: its own declarations; the names its
 imports make usable (Rule 10.3); the built-in names of the language
-(Rule 10.14); and the names of keys, encoders, indicators and layouts of
-the keysets in scope, under Rules 7.17, 8.2 and 10.8. A name made usable
+(Rule 10.14); and the names of keys, encoders and indicators of the
+keysets in scope, under Rules 7.17, 8.2 and 10.8 (layout names are used
+only after `grid`, Rule 8.3). A name made usable
 by an import that is also declared in the module, and a name made
 usable unqualified by two imports, are **errors**, reported at the
 import whether or not the name is used. A qualified name `m.x` refers
@@ -243,7 +244,8 @@ its names (for example, `keysets.Ortho.L0`, the pattern
 
 The key, encoder and indicator names of a keyset in scope are usable
 unqualified, as patterns where Rules 8.2 and 10.8 allow key names and as
-expressions. A name shared by keysets in scope that are related by
+expressions, except a name equal to a built-in constant's in a keyset
+declared in another module, which is written qualified (Rule 7.17). A name shared by keysets in scope that are related by
 extension is one key, encoder or indicator; used as an expression, it
 has the type of the keyset the expected type names, if any, and
 otherwise of the most extended of them. When two keysets in scope that
@@ -1211,12 +1213,12 @@ Follows from: Rule 10.8.
 export hardware Bad implements Ortho {
   board: SomeBoard;
   keys { L0 = direct(D2, active: Low);  L1 = direct(D3, active: Low);
-         R0 = direct(D4, active: Low);  Z  = direct(D5, active: Low); };
+         R0 = direct(D4, active: Low);  XL = direct(D5, active: Low); };
 }
 ```
 
 Expected: **error** (two findings) — `R1` of `Ortho` is not wired, and
-`Z` is not a key of `Ortho`.
+`XL` is not a key of `Ortho`.
 
 Follows from: Rule 10.9.
 

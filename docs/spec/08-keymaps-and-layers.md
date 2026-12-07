@@ -139,8 +139,9 @@ written as they are. The same holds for a keyset's `K.InputSource` and
 types only where the program's keyset is known (Rule 10.8).
 
 Whether a name in a pattern is a key or a variable is decided by its
-case (Rule 11.16): an upper name is a physical key, constant or variant,
-and naming none of them is a static error, an unknown key name; a lower
+case (Rule 11.16): an upper name is a physical key, encoder direction,
+constant, variant or narrowing pattern, and naming none of them is a
+static error, an unknown key name; a lower
 name is a variable, which matches every input source and is reported if
 its branch does not use it (`unused_variable`, Rule 7.21).
 
@@ -668,7 +669,7 @@ and an encoder `E0`, and one layout listing the keys in order.
 The dynamic vectors use this program unless they say otherwise:
 
 ```
-type Layer = Nav | Sym | Num;
+type Layer = Nav | Sym | Numpad;
 state layers: Set<Layer> = #{};
 
 base main_keys {
@@ -676,7 +677,7 @@ base main_keys {
   K1 => momentary(Sym);
   K2 => A;
   K3 => B;
-  K4 => toggle(Num);
+  K4 => toggle(Numpad);
   K5 => momentary(Nav);
   K6 => toggle(Nav);
   K7 => to(Nav);
@@ -692,12 +693,12 @@ layer num_keys { K2 => N7; K3 => N8; _ => None; }
 keymap keys(src) = chain layers {
   Sym => sym_keys(src);
   Nav => nav_keys(src);
-  Num => num_keys(src);
+  Numpad => num_keys(src);
 } over main_keys(src);
 ```
 
 So `K2` shows the highest active layer (`N1` for `Sym`, `Left` for
-`Nav`, `N7` for `Num`, `A` for none), and `K3` is transparent in `Nav`.
+`Nav`, `N7` for `Numpad`, `A` for none), and `K3` is transparent in `Nav`.
 
 ### TV 8.1 — Entries name keys *(static)*
 
@@ -851,23 +852,23 @@ Rule 8.10.
 ### TV 8.14 — A layer the keymap never looks at *(static)*
 
 ```
-type Layer = Nav | Sym | Num;
+type Layer = Nav | Sym | Numpad;
 state layers: Set<Layer> = #{};
 layer draft_keys { K2 => Home; _ => None; }
 keymap keys(src) = chain layers { Sym => sym_keys(src); Nav => nav_keys(src); } over main_keys(src);
 ```
 
-Expected: **warning** `unused_layer`, twice — at the chain, for `Num`,
+Expected: **warning** `unused_layer`, twice — at the chain, for `Numpad`,
 which no entry names, and at `draft_keys`, which nothing uses. Follows
 from: Rule 8.10.
 
 ### TV 8.15 — A marker layer, intended *(static)*
 
 ```
-type Layer = Nav | Sym | Caps;
+type Layer = Nav | Sym | CapsMark;
 state layers: Set<Layer> = #{};
-bind CapsInd = Caps in layers;          // K9 => toggle(Caps) in main_keys
-@expect(unused_layer)                   // Caps only lights the indicator
+bind CapsInd = CapsMark in layers;          // K9 => toggle(CapsMark) in main_keys
+@expect(unused_layer)                   // CapsMark only lights the indicator
 keymap keys(src) = chain layers { Sym => sym_keys(src); Nav => nav_keys(src); } over main_keys(src);
 ```
 
@@ -977,8 +978,8 @@ Rules 8.6, 8.7.
 | 60     | release K2 | kb{}            |
 | 70     | release K0 | —               |
 
-`Num` is toggled on, `Nav` held. For `K3`, `Nav` is transparent and the
-lookup goes on to `Num`, which is below it in the chain. Follows from:
+`Numpad` is toggled on, `Nav` held. For `K3`, `Nav` is transparent and the
+lookup goes on to `Numpad`, which is below it in the chain. Follows from:
 Rules 8.7, 8.8.
 
 ### TV 8.25 — Priority does not depend on press order *(dynamic)*
@@ -1059,9 +1060,9 @@ Rule 8.8.
 | 80     | press K3   | kb{B}           |
 | 90     | release K3 | kb{}            |
 
-At 30, `to(Nav)` sets the base value to `#{Nav}`, removing `Num`; `K1`'s
+At 30, `to(Nav)` sets the base value to `#{Nav}`, removing `Numpad`; `K1`'s
 scoped add of `Sym` is untouched, so at 50 the layers are `#{Nav, Sym}`.
-At 80 only `Nav` is active, which is transparent for `K3`, and `Num` is
+At 80 only `Nav` is active, which is transparent for `K3`, and `Numpad` is
 gone. Follows from: Rules 8.7, 8.8.
 
 ### TV 8.30 — A key held while its layer goes away *(dynamic)*
@@ -1217,8 +1218,8 @@ for `E0.cw` and is transparent for `E0.ccw`. Follows from: Rules 8.2,
 | 40     | press K2   | kb{N7}          |
 | 50     | release K2 | kb{}            |
 
-At 10, `toggle(Num)` writes the base value with `Num` added, `#{Num}`;
-`Sym`, held by `K1`, is not written into it. At 40 only `Num` is active.
+At 10, `toggle(Numpad)` writes the base value with `Numpad` added, `#{Numpad}`;
+`Sym`, held by `K1`, is not written into it. At 40 only `Numpad` is active.
 Follows from: Rule 8.8.
 
 ### TV 8.41 — A second scoped add replaces the first *(dynamic)*
@@ -1230,7 +1231,7 @@ behavior shift_layer() involves await, writes {
   scoped layers |= #{Nav};
   match await {
     release(self) => ();
-    after(100ms)  => { scoped layers |= #{Num}; match await { release(self) => (); }; };
+    after(100ms)  => { scoped layers |= #{Numpad}; match await { release(self) => (); }; };
   };
 }
 ```
@@ -1247,7 +1248,7 @@ behavior shift_layer() involves await, writes {
 | 200    | release K9 | —               |
 
 At 100 the second scoped add ends the first, so `Nav` is no longer
-active and `Num` is. Follows from: Rule 8.8.
+active and `Numpad` is. Follows from: Rule 8.8.
 
 ### TV 8.42 — An entry that is never transparent *(dynamic)*
 
