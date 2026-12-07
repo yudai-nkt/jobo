@@ -355,6 +355,46 @@ Which declarations may be marked `export` is Rule 9.4's.
 *Reading:* a declaration is one of the kinds listed, each with its own
 rule below; annotations such as `@expect(unreachable)` stand before it.
 
+A value that is only the result of an expression is named with `const`
+at the top level (or `let` in a block), whatever its type: `const HomeA
+= hrm(A, LGui);` names a `Behavior`. The other kinds exist because each
+does something naming a value cannot:
+
+1. **It makes a type:** `type`, `keyset`.
+2. **It holds mutable storage:** `state`.
+3. **Its body means something other than a value computed now:** a `fn`
+   body is evaluated when called; a `behavior` body runs as a process
+   after a press, and only there can `self`, waits, `tap` and `become`
+   be written; a `keymap` receives the shared state from the language
+   and stays pure; `base` and `layer` are functions written as grids.
+4. **It acts by existing, without being named:** nothing refers to a
+   `resident`, a `bind` or a `mapping`, so the language collects them
+   from every module of the program, checks how many there are and puts
+   them in order; `main` is the one entry point the language looks for.
+5. **It describes hardware and has no run-time value:** `hardware`,
+   `board`, `connector`.
+
+| declaration | kind | normative rules |
+|---|---|---|
+| `type` | 1 | 6.2 |
+| `keyset` | 1 | 9.6, 9.8 |
+| `state` | 2 | 2.6, 6.18 |
+| `const` | value | 6.10 |
+| `fn` | 3 | 6.13, 6.14 |
+| `behavior` | 3 | 2.7, 4.1–4.12 |
+| `keymap` | 3 | 2.8, 7.1, 9.12 |
+| `base`, `layer` | 3 | 7.5, 7.6 |
+| `resident` | 4 | 2.10, 9.13 |
+| `bind` | 4 | 3.25, 6.19 |
+| `mapping` | 4 | 4.16, 6.19, 9.13 |
+| `main` | 4 | 9.11 |
+| `hardware` | 5 | 3.1, 9.9 |
+| `board`, `connector` | 5 | 3.2, 9.10 |
+
+Listing residents and mappings in `main` instead would need lists, which
+Jobo does not have outside hardware declarations, and would stop an
+imported library module from contributing a resident (Rule 2.10).
+
 *Consequences:* warnings are named only inside annotations, so warning
 names never clash with names in the program.
 
