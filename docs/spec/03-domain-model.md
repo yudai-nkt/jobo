@@ -1,7 +1,5 @@
 # 3. Domain model
 
-> Status: draft.
-
 ## Overview
 
 This chapter fixes the vocabulary of Jobo before any syntax: how time is

@@ -1,7 +1,5 @@
 # 6. Effects
 
-> Status: draft.
-
 ## Overview
 
 Ch. 5 said what behaviors do: wait, claim, read and write shared state.

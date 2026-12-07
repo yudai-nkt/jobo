@@ -1,7 +1,5 @@
 # 5. Behavior semantics
 
-> Status: draft.
-
 ## Overview
 
 Ch. 3 introduced behaviors, activations and claims; ch. 4 fixed what

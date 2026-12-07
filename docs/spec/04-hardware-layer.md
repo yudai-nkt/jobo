@@ -1,7 +1,5 @@
 # 4. Hardware layer
 
-> Status: draft.
-
 ## Overview
 
 The hardware layer of a Jobo program says what the keyboard is made of:
