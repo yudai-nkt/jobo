@@ -2165,9 +2165,9 @@ accepted. Follows from: Rules 7.17, 10.5.
     so the standard library's host-layout constants need no privilege
     (Rule 7.17; TVs 7.56, 7.57). Likewise a key, encoder or indicator
     of a keyset declared in another module never hides a built-in: it
-    is written qualified, as `Pad.Z` (Rules 7.17, 10.5; TV 7.61). A
-    local variable never read draws `unused_variable` unless its name
-    begins with `_`, which catches a key name written in lower case (Rule 7.21; TV 7.58). The list of
+    is written qualified, as `Pad.Z` (Rules 7.17, 10.5; TV 7.61). A local variable never read draws
+    `unused_variable` unless its name begins with `_`, which catches a
+    key name written in lower case (Rule 7.21; TV 7.58). The list of
     coercion sites is part of Rule 7.7 and includes behavior arguments,
     `return`, chain entries and typed initializers (TV 7.60).
     `bootloader(…)` and `reset()` have no type (Rules 6.9, 7.7).
