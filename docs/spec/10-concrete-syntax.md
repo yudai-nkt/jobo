@@ -322,8 +322,8 @@ ImportName ::= Name
 ```
 
 *Reading:* a file starts with its imports, `import std.us;` or
-`import std.tap_hold.{Hand, tap_or_hold};`, and then has its
-declarations.
+`import std.tap_hold.{Hand, tap_or_hold};`, and then has its top-level
+items: declarations and test blocks (`TopItem`, Rule 10.9).
 
 *Consequences:* the forms are those of Rule 9.3. Since imports come
 first by the grammar, an import after a declaration is a syntax error
