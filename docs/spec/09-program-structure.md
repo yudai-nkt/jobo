@@ -910,8 +910,8 @@ layout `L0 L1 R0 R1`, and the keyset `Ext`, which extends `Ortho` with
 the key `X` and a layout `wide { L0 L1 X R0 R1; }`. The module `p.hw`
 exports the hardware declarations `hwO`, implementing `Ortho` with a
 matrix, and `hwE`, implementing `Ext`, both with fixed boards. Where a
-vector gives a keyset an indicator, its hardware wires it. Dynamic
-vectors use the notation of ch. 2.
+vector gives a keyset an indicator, its hardware wires it. Vectors are
+read as the [Notation guide](01-introduction.md#test-vectors-1) says.
 
 ### TV 9.1 — Two keyboards share one keymap module *(static)*
 
@@ -1354,7 +1354,7 @@ queue.
 
 | t (ms) | input      | expected output              |
 |-------:|------------|------------------------------|
-| 0      | press L0   | kb{A}, then ind(Ind, on)     |
+| 0      | press L0   | kb{A}, ind(Ind, on)     |
 | 30     | release L0 | kb{}                         |
 
 With the two imports of `p.e` swapped, the module order is `p.s`, `p.b`,

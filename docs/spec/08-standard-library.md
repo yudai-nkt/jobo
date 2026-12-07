@@ -793,9 +793,7 @@ Each is rejected statically; the test vectors give the verdicts.
 
 ## Test vectors
 
-Notation as in ch. 4: `kb{…}` and `cc{…}` are report changes, `—` means
-no output, several outputs in a row are output in the order listed,
-times are in milliseconds. Unless a setup says otherwise, every key not
+Vectors are read as the [Notation guide](01-introduction.md#test-vectors-1) says. Unless a setup says otherwise, every key not
 mentioned is bound to a plain host key (`K1 => B`, `K2 => C`, …), keys
 are declared in the order `K0`, `K1`, …, `hand` gives `LeftHand` for `K0`
 and `K1` and `RightHand` for every other key, and the deferral capacity is
@@ -895,7 +893,7 @@ Setup: `K0 => th(by_term)`.
 | t (ms) | input      | expected output   |
 |-------:|------------|-------------------|
 | 0      | press K0   | —                 |
-| 100    | release K0 | kb{A} then kb{}   |
+| 100    | release K0 | kb{A}, kb{}   |
 
 Follows from: Rules 8.5, 8.6, 4.11.
 
@@ -1037,7 +1035,7 @@ Setup: `K0 => th(by_term)`.
 | t (ms) | input      | expected output   |
 |-------:|------------|-------------------|
 | 0      | press K0   | —                 |
-| 200    | release K0 | kb{A} then kb{}   |
+| 200    | release K0 | kb{A}, kb{}   |
 
 Follows from: Rules 8.6, 4.4.
 
@@ -1089,7 +1087,7 @@ Setup: the owner's Backspace of the Examples on `K0`.
 | t (ms) | input      | expected output          |
 |-------:|------------|--------------------------|
 | 0      | press K0   | —                        |
-| 100    | release K0 | kb{Backspace} then kb{}  |
+| 100    | release K0 | kb{Backspace}, kb{}  |
 | 180    | press K0   | kb{Backspace}            |
 | 900    | release K0 | kb{}                     |
 
@@ -1098,7 +1096,7 @@ Then, separately:
 | t (ms) | input      | expected output          |
 |-------:|------------|--------------------------|
 | 0      | press K0   | —                        |
-| 100    | release K0 | kb{Backspace} then kb{}  |
+| 100    | release K0 | kb{Backspace}, kb{}  |
 | 250    | (timer)    | —                        |
 | 400    | press K0   | —                        |
 | 600    | (timer)    | kb{LCtrl}                |
@@ -1117,7 +1115,7 @@ window: 200ms)`.
 |-------:|------------|---------------------|
 | 0      | press K0   | —                   |
 | 80     | release K0 | —                   |
-| 280    | (timer)    | kb{Escape} then kb{}   |
+| 280    | (timer)    | kb{Escape}, kb{}   |
 
 Then, separately:
 
@@ -1364,7 +1362,7 @@ Setup: the owner's Backspace of the Examples on `K0`.
 | t (ms) | input      | expected output                   |
 |-------:|------------|-----------------------------------|
 | 0      | press K0   | —                                 |
-| 100    | release K0 | kb{Backspace} then kb{}           |
+| 100    | release K0 | kb{Backspace}, kb{}           |
 | 120    | press K1   | kb{B}                             |
 | 140    | press K0   | —                                 |
 | 160    | release K1 | —                                 |

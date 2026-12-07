@@ -649,10 +649,7 @@ keymap keys(src) = chain layers {
 
 ## Test vectors
 
-Notation as in earlier chapters: `kb{…}` is a keyboard report change,
-`cc{…}` a consumer report change, `—` means no output, outputs in one
-cell joined by "then" are output in that order, times are in
-milliseconds. A static vector shows only the declarations that matter;
+Vectors are read as the [Notation guide](01-introduction.md#test-vectors-1) says. A static vector shows only the declarations that matter;
 blocks it shows are complete unless they end with `…`. `tap_or_hold` is
 ch. 5's; `momentary`, `toggle`, `to` and `lock` are as in the Examples.
 Unless a vector says otherwise, the keyboard has the keys `K0`–`K9`
@@ -1088,7 +1085,7 @@ Rules 7.9, 7.8, 4.7, 4.10.
 |-------:|------------|---------------------------------|
 | 0      | press K8   | —                               |
 | 50     | press K2   | —                               |
-| 200    | release K8 | kb{Space} then kb{} then kb{A}  |
+| 200    | release K8 | kb{Space}, kb{}, kb{A}  |
 | 210    | release K2 | kb{}                            |
 
 The release at exactly 200 comes before the timer (Rule 4.4), so `K8`
@@ -1116,7 +1113,7 @@ behavior layer_tap(l: Layer, tap t: Behavior, term d: Duration) involves await, 
 | 0      | press K8   | —                   |
 | 50     | press K2   | kb{Left}            |
 | 60     | release K2 | kb{}                |
-| 100    | release K8 | kb{Space} then kb{} |
+| 100    | release K8 | kb{Space}, kb{} |
 | 150    | press K2   | kb{A}               |
 | 160    | release K2 | kb{}                |
 
@@ -1189,8 +1186,8 @@ output, and `layers` stays `#{}`. Follows from: Rules 7.1, 7.8.
 | t (ms) | input         | expected output          |
 |-------:|---------------|--------------------------|
 | 0      | press K0      | —                        |
-| 10     | step(E0, cw)  | kb{PageDown} then kb{}   |
-| 20     | step(E0, ccw) | cc{VolumeDown} then cc{} |
+| 10     | step(E0, cw)  | kb{PageDown}, kb{}   |
+| 20     | step(E0, ccw) | cc{VolumeDown}, cc{} |
 | 30     | release K0    | —                        |
 
 Encoder directions are input sources like keys: `Nav` gives `PageDown`

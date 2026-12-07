@@ -836,9 +836,8 @@ verdict. Unless stated, the board is `SomeBoard`, whose MCU has pins
 `P0`–`P29`, reserves `P24` and `P25` for USB, and whose printed names
 `D0`–`D20` map to `P0`–`P20`; the board wires an on-board LED to `P21`.
 
-**Dynamic vectors** use the notation of ch. 2 (`kb{…}`, `cc{…}`, times in
-ms, `—` for no output). Indicator changes are written `ind(I, on)` and
-`ind(I, off)`. Vectors about the contract add columns:
+**Dynamic vectors** are read as the [Notation guide](01-introduction.md#test-vectors-1) says. Vectors about the
+contract add columns:
 
 - *physical* — what happened at the switch, at physical time;
 - *boundary* — the input event delivered to the behavior layer, with its
@@ -1057,7 +1056,7 @@ vocabulary: released before *term*, it taps).
 | physical | boundary | expected output |
 |---------:|----------|-----------------|
 | 0: K0 closes | press K0 (0) (at 5) | — |
-| 198: K0 opens | release K0 (198) | kb{A} then kb{} at 198 |
+| 198: K0 opens | release K0 (198) | kb{A}, kb{} at 198 |
 
 Follows from: Rules 3.11, 3.12, 3.13. (The release arrived at 198, before
 the timer due at 200 could be processed; by the semantics the key was
@@ -1088,7 +1087,7 @@ Physically, K1 closes 0.3 ms before K0 opens, within one scan period.
 | physical | boundary | expected output |
 |---------:|----------|-----------------|
 | 0: K0 closes | press K0 (0) | — |
-| 120.3 K1 closes, 120.6 K0 opens | release K0 (121), then press K1 (121) | kb{A} then kb{} then kb{B} |
+| 120.3 K1 closes, 120.6 K0 opens | release K0 (121), press K1 (121) | kb{A}, kb{}, kb{B} |
 | 180: K1 opens | release K1 (180) | kb{} |
 
 Follows from: Rules 3.12, 3.14 (releases first, regardless of declaration
@@ -1113,7 +1112,7 @@ after `K0` was pressed at 0; the host sends `led(CapsLock, on)` at 10 ms.
 | 0      | press K0                   | kb{A}           |
 | 10     | led(CapsLock, on)          | —               |
 | 10     | release K0                 | kb{}            |
-| 10     | step(E0, cw)               | cc{VolumeUp} then cc{} |
+| 10     | step(E0, cw)               | cc{VolumeUp}, cc{} |
 | 10     | press K1                   | kb{B}           |
 
 Follows from: Rules 2.9, 3.14. (Host event, releases, steps, presses.)
@@ -1125,8 +1124,8 @@ between two scans.
 
 | t (ms) | input | expected output |
 |-------:|-------|-----------------|
-| 20     | step(E0, cw) | cc{VolumeUp} then cc{} |
-| 20     | step(E0, cw) | cc{VolumeUp} then cc{} |
+| 20     | step(E0, cw) | cc{VolumeUp}, cc{} |
+| 20     | step(E0, cw) | cc{VolumeUp}, cc{} |
 
 Follows from: Rules 3.14, 3.15.
 
@@ -1138,7 +1137,7 @@ two positions, so the direction cannot be told.
 
 | physical | boundary | expected output |
 |---------:|----------|-----------------|
-| 0–9: one detent clockwise, fully read | step(E0, cw) (at the detent) | cc{VolumeUp} then cc{} |
+| 0–9: one detent clockwise, fully read | step(E0, cw) (at the detent) | cc{VolumeUp}, cc{} |
 | 10–12: phases jump two positions | — | — |
 
 Follows from: Rule 3.15. (A step may be lost; no `VolumeDown` appears.)
@@ -1199,7 +1198,7 @@ interval of 10 ms between delivered reports. Assume *L_out* = 1 ms.
 
 | t (ms) | input | committed output | delivered |
 |-------:|-------|------------------|-----------|
-| 0      | step(E0, cw) | cc{VolumeUp} then cc{} | cc{VolumeUp} at *d* (0 ≤ *d* ≤ 1), then cc{} between *d* + 10 and *d* + 11 |
+| 0      | step(E0, cw) | cc{VolumeUp}, cc{} | cc{VolumeUp} at *d* (0 ≤ *d* ≤ 1), cc{} between *d* + 10 and *d* + 11 |
 
 Follows from: Rule 3.20. (Two reports, in order; only delivery is
 delayed.)
@@ -1213,7 +1212,7 @@ Setup: `K0 => A`, `K1 => LShift`. The host is not connected until 100 ms.
 | 0      | press K0   | kb{A}          | —                |
 | 50     | release K0 | kb{}           | —                |
 | 60     | press K1   | kb{LShift}     | —                |
-| 100    | (host connects) | —         | kb{LShift}, then cc{} |
+| 100    | (host connects) | —         | kb{LShift}, cc{} |
 | 150    | release K1 | kb{}           | kb{}             |
 
 Follows from: Rule 3.21. (`A` is never typed; the host learns that Shift
@@ -1245,7 +1244,7 @@ held.
 
 | t (ms) | input | committed output |
 |-------:|-------|------------------|
-| 0      | press K0   | kb{A} then kb{}, and the same every 0.5 ms |
+| 0      | press K0   | kb{A}, kb{}, and the same every 0.5 ms |
 | 40.2   | release K0 | — (the last committed report is kb{}) |
 
 Expected (properties of the delivered reports, since how often the queue
@@ -1412,7 +1411,7 @@ Setup: `K0 => LShift`; no remote wakeup.
 | 0      | press K0   | kb{LShift} | kb{LShift} |
 | 10     | suspend    | —          | —          |
 | 20     | release K0 | kb{}       | —          |
-| 50     | resume     | —          | kb{}, then cc{} |
+| 50     | resume     | —          | kb{}, cc{} |
 
 Follows from: Rules 3.21, 3.24. (The release committed while the host was
 suspended is not delivered, but the reports delivered on resume tell the

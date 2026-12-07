@@ -848,8 +848,8 @@ test tap_quickly {
 
 *Consequences:* a test vector's table can be copied into a test block
 line by line: a row with an input becomes a line with that input; a
-`(timer)` or `—` row becomes a line with no input; outputs joined by
-"then" become the list after `expect`, in order.
+`(timer)` or `—` row becomes a line with no input; the row's outputs,
+already separated by commas, become the list after `expect`.
 
 ### Rule 10.22: Syntax errors
 
@@ -1388,7 +1388,7 @@ Decided with the owner:
   considered then.
 - **`import` / `export`, `.` in paths, `import P.M.{x}`**, over `use`
   and `pub`, `::` and `from … import`.
-- **Case distinguishes values from variables (②)**, over name
+- **Case distinguishes values from variables**, over name
   resolution as in Rust (a misspelled variant becomes a variable),
   Swift's `.variant`, and resolution plus `let` for new variables. The
   owner did not find the Swift form hard to read; the reasons were

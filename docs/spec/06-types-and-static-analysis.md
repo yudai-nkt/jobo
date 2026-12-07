@@ -1151,8 +1151,7 @@ verdicts.
 
 ## Test vectors
 
-Notation as in ch. 4 and ch. 5: `kb{…}` is a keyboard report change,
-`—` means no output, times are in milliseconds. A keymap shown in a
+Vectors are read as the [Notation guide](01-introduction.md#test-vectors-1) says. A keymap shown in a
 static vector lists only the entries that matter. `tap_or_hold` is as
 in ch. 5's Examples, and so are `momentary` and `toggle`. `Layer` is
 `Base | Nav | Sym` unless a vector declares it. Unless a setup says
@@ -1340,7 +1339,7 @@ Setup: `behavior slow() { match await { release(self) => tap A; after(5000s) => 
 | t (ms)  | input      | expected output   |
 |--------:|------------|-------------------|
 | 0       | press K0   | —                 |
-| 5000000 | —          | kb{B} then kb{}   |
+| 5000000 | —          | kb{B}, kb{}   |
 | 5000010 | release K0 | —                 |
 
 Expected: the timeout expires after 5000 s (more than 2³² µs, about
@@ -1774,7 +1773,7 @@ Setup: `behavior zero() { match await { release(self) => tap A; after(0us) => ta
 
 | t (ms) | input      | expected output   |
 |-------:|------------|-------------------|
-| 0      | press K0   | kb{B} then kb{}   |
+| 0      | press K0   | kb{B}, kb{}   |
 | 10     | release K0 | —                 |
 
 Expected: the timeout expires at the event time of the wait, 0, once the

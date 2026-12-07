@@ -615,15 +615,12 @@ Each is a static error; see TV 2.22–2.28, TV 2.30 and TV 2.31.
 
 ## Test vectors
 
-Notation for outputs: `kb{…}` is a keyboard report change (the new
-report's modifiers and host keys), `cc{…}` a consumer report change;
-`kb{}` is an empty keyboard report. When a row lists several outputs,
+Vectors are read as the [Notation guide](01-introduction.md#test-vectors-1) says. When a row lists several outputs,
 they all have that row's timestamp but are still output one after
-another, in the order listed (`kb{} then kb{A}`): the observable output
-is a sequence, ordered even within one timestamp. `—` means no output.
-Times are in milliseconds (1 ms = 1000 µs of semantic time); "start" is
-the start of the run. Timeout boundaries are not part of this chapter;
-they are covered in ch. 4.
+another, in the order listed (`kb{}, kb{A}`): the observable output is
+a sequence, ordered even within one timestamp. "start" in the time
+column is the start of the run. Timeout boundaries are not part of this
+chapter; they are covered in ch. 4.
 
 Vocabulary used in setups (defined in later chapters):
 
@@ -663,7 +660,7 @@ Setup:
 | t (ms) | input      | expected output                    |
 |-------:|------------|------------------------------------|
 | 0      | press K0   | —                                  |
-| 120    | release K0 | kb{LShift, Equal} then kb{}        |
+| 120    | release K0 | kb{LShift, Equal}, kb{}        |
 
 Follows from: Rules 2.7, 2.9, 2.12, 2.13, 2.14, 2.15 (tap). (Tapping
 outputs `+` on a US host; no part of the tapped key intent is lost.)
@@ -709,7 +706,7 @@ Setup: `K0 => A`, `K1 => A`.
 | t (ms) | input      | expected output       |
 |-------:|------------|-----------------------|
 | 0      | press K0   | kb{A}                 |
-| 50     | press K1   | kb{} then kb{A}       |
+| 50     | press K1   | kb{}, kb{A}       |
 | 80     | release K1 | —                     |
 | 120    | release K0 | kb{}                  |
 
@@ -785,9 +782,9 @@ Setup: `E0.cw => VolumeUp`, `E0.ccw => VolumeDown`.
 
 | t (ms) | input           | expected output                 |
 |-------:|-----------------|---------------------------------|
-| 0      | step(E0, cw)    | cc{VolumeUp} then cc{}          |
-| 30     | step(E0, cw)    | cc{VolumeUp} then cc{}          |
-| 60     | step(E0, ccw)   | cc{VolumeDown} then cc{}        |
+| 0      | step(E0, cw)    | cc{VolumeUp}, cc{}          |
+| 30     | step(E0, cw)    | cc{VolumeUp}, cc{}          |
+| 60     | step(E0, ccw)   | cc{VolumeDown}, cc{}        |
 
 Follows from: Rules 2.4, 2.7, 2.8, 2.9 (a step is a press and a
 release), 2.11, 2.13, 2.14, 2.15.
@@ -799,7 +796,7 @@ Setup: `K0 => VolumeUp`, `E0.cw => VolumeUp`.
 | t (ms) | input           | expected output             |
 |-------:|-----------------|-----------------------------|
 | 0      | press K0        | cc{VolumeUp}                |
-| 50     | step(E0, cw)    | cc{} then cc{VolumeUp}      |
+| 50     | step(E0, cw)    | cc{}, cc{VolumeUp}      |
 | 100    | release K0      | cc{}                        |
 
 Follows from: Rules 2.4, 2.7, 2.9, 2.13, 2.14, 2.15, 2.16. (At 50 ms the
@@ -827,7 +824,7 @@ activated and then finishes.
 
 | t (ms) | input      | expected output     |
 |-------:|------------|---------------------|
-| 0      | press K0   | kb{A} then kb{}     |
+| 0      | press K0   | kb{A}, kb{}     |
 | 50     | release K0 | —                   |
 
 Follows from: Rules 2.9 (the release reaches a finished activation),
@@ -853,7 +850,7 @@ released.
 
 | t (ms) | input      | expected output            |
 |-------:|------------|----------------------------|
-| 0      | press K0   | kb{LShift} then kb{Equal}  |
+| 0      | press K0   | kb{LShift}, kb{Equal}  |
 | 50     | release K0 | kb{}                       |
 
 Follows from: Rules 2.9, 2.12, 2.13 (order, not timestamp; finishing
@@ -866,8 +863,8 @@ Setup: K0 is a behavior that claims `A` and then
 
 | t (ms) | input      | expected output          |
 |-------:|------------|--------------------------|
-| 0      | press K0   | kb{A} then cc{VolumeUp}  |
-| 50     | release K0 | kb{} then cc{}           |
+| 0      | press K0   | kb{A}, cc{VolumeUp}  |
+| 50     | release K0 | kb{}, cc{}           |
 
 Follows from: Rules 2.9, 2.13, 2.14, 2.15 (keyboard report first).
 
@@ -878,7 +875,7 @@ Setup: `K0 => A`, `K1 => LShift + A`.
 | t (ms) | input      | expected output               |
 |-------:|------------|-------------------------------|
 | 0      | press K0   | kb{A}                         |
-| 50     | press K1   | kb{} then kb{LShift, A}       |
+| 50     | press K1   | kb{}, kb{LShift, A}       |
 | 100    | release K1 | kb{A}                         |
 | 150    | release K0 | kb{}                          |
 
@@ -905,7 +902,7 @@ stay on).
 
 | t (ms) | input                  | expected output          |
 |-------:|------------------------|--------------------------|
-| 0      | led(CapsLock, on)      | kb{CapsLock} then kb{}   |
+| 0      | led(CapsLock, on)      | kb{CapsLock}, kb{}   |
 | 10     | led(CapsLock, off)     | —                        |
 | 50     | press K0               | kb{A}                    |
 | 100    | release K0             | kb{}                     |
@@ -919,7 +916,7 @@ activated and then finishes.
 
 | t (ms) | input | expected output        |
 |-------:|-------|------------------------|
-| start  | —     | kb{F13} then kb{}      |
+| start  | —     | kb{F13}, kb{}      |
 
 Follows from: Rules 2.10 (activated at timestamp 0 before any input),
 2.13, 2.14, 2.15 (tap).
@@ -932,7 +929,7 @@ Setup: in one module, resident behavior R1 claims
 
 | t (ms) | input | expected output             |
 |-------:|-------|-----------------------------|
-| start  | —     | kb{LShift} then kb{Equal}   |
+| start  | —     | kb{LShift}, kb{Equal}   |
 
 Follows from: Rules 2.10 (declaration order), 2.12, 2.13, 2.14, 2.15.
 

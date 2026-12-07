@@ -591,10 +591,7 @@ Each is rejected statically; the test vectors give the verdicts.
 
 ## Test vectors
 
-Notation as in ch. 4: `kb{…}` is a keyboard report change, `—` means no
-output, outputs in one cell joined by "then" are output in that order,
-times are in milliseconds. `bootloader`, `bootloader(h)` and `reset` are
-the output events of Rules 5.9 and 5.10. Unless a setup says otherwise,
+Vectors are read as the [Notation guide](01-introduction.md#test-vectors-1) says. Unless a setup says otherwise,
 every key not mentioned is bound to a plain output item, the behaviors
 and declarations of the Examples are used, and the keymap entry for `K2`
 is
@@ -607,8 +604,7 @@ so that the key a press of `K2` outputs shows the layer at that press. A
 keymap shown in a static vector lists only the entries that matter; the
 others are as just said.
 
-Test-block vectors (TVs 5.36–5.39) give a test block and whether the
-test passes; they are a third kind besides static and dynamic.
+TVs 5.36–5.39 are test-block vectors.
 
 ### TV 5.1 — An effect kind that does not exist *(static)*
 
@@ -887,7 +883,7 @@ Setup: `K0 => layer_tap(Nav, tap: Space, term: 200ms)`.
 | 0      | press K0   | —                   |
 | 50     | press K2   | kb{B}               |
 | 60     | release K2 | kb{}                |
-| 100    | release K0 | kb{Space} then kb{} |
+| 100    | release K0 | kb{Space}, kb{} |
 | 150    | press K2   | kb{A}               |
 | 160    | release K2 | kb{}                |
 
@@ -953,7 +949,7 @@ behavior preview(l: Layer, tap t: Behavior) involves await, writes, t {
 |-------:|------------|-------------------------------|
 | 0      | press K0   | —                             |
 | 50     | press K2   | —                             |
-| 100    | release K0 | kb{Space} then kb{} then kb{A} |
+| 100    | release K0 | kb{Space}, kb{}, kb{A} |
 | 120    | release K2 | kb{}                          |
 
 At 50, `preview` defers K2's press. At 100 it taps `Space`: its scoped
@@ -1043,11 +1039,11 @@ Setup: `K0 => hold_levels(short: A, medium: B, long: C)`.
 | t (ms) | input      | expected output   |
 |-------:|------------|-------------------|
 | 0      | press K0   | —                 |
-| 200    | release K0 | kb{A} then kb{}   |
+| 200    | release K0 | kb{A}, kb{}   |
 | 1000   | press K0   | —                 |
-| 1350   | release K0 | kb{B} then kb{}   |
+| 1350   | release K0 | kb{B}, kb{}   |
 | 2000   | press K0   | —                 |
-| 2500   | release K0 | kb{B} then kb{}   |
+| 2500   | release K0 | kb{B}, kb{}   |
 | 3000   | press K0   | —                 |
 | 3500   | —          | kb{C}             |
 | 3600   | release K0 | kb{}              |
@@ -1071,7 +1067,7 @@ behavior tap_then_boot() involves claim, system { tap A; bootloader(); }
 | t (ms) | input      | expected output                          |
 |-------:|------------|------------------------------------------|
 | 0      | press K1   | kb{B}                                    |
-| 10     | press K0   | kb{B, A} then kb{B} then bootloader      |
+| 10     | press K0   | kb{B, A}, kb{B}, bootloader      |
 | 20     | release K1 | —                                        |
 
 The report changes of `tap A` were output before `bootloader()` and

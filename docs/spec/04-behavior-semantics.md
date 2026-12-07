@@ -872,9 +872,7 @@ Each is rejected statically; the test vectors give the verdicts.
 
 ## Test vectors
 
-Notation as in ch. 2: `kb{…}` is a keyboard report change, `—` means no
-output, several outputs in a row are output in the order listed, times
-are in milliseconds. Unless a setup says otherwise, `A`, `B`, `S`, … in
+Vectors are read as the [Notation guide](01-introduction.md#test-vectors-1) says. Unless a setup says otherwise, `A`, `B`, `S`, … in
 outputs are host keys, every key not mentioned in the setup is bound to a
 plain output item, keys are declared in the order `K0`, `K1`, `K2`, …,
 the behaviors of the Examples are used, and the deferral capacity is
@@ -896,7 +894,7 @@ Setup: `K0 => A`, `K1 => B`.
 
 | t (ms) | input                 | expected output        |
 |-------:|-----------------------|------------------------|
-| 10     | press K1, press K0    | kb{A} then kb{A, B}    |
+| 10     | press K1, press K0    | kb{A}, kb{A, B}    |
 | 50     | release K0            | kb{B}                  |
 | 60     | release K1            | kb{}                   |
 
@@ -911,7 +909,7 @@ Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`.
 | t (ms) | input      | expected output       |
 |-------:|------------|-----------------------|
 | 0      | press K0   | —                     |
-| 200    | release K0 | kb{A} then kb{}       |
+| 200    | release K0 | kb{A}, kb{}       |
 
 Then, separately:
 
@@ -933,8 +931,8 @@ Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`,
 |-------:|------------|---------------------------------|
 | 0      | press K0   | —                               |
 | 50     | press K1   | — (deferred by K0)              |
-| 80     | release K0 | kb{A} then kb{}                 |
-| 130    | release K1 | kb{S} then kb{}                 |
+| 80     | release K0 | kb{A}, kb{}                 |
+| 130    | release K1 | kb{S}, kb{}                 |
 
 At 80, K0 taps and finishes; the deferred press of K1 is let through, reaches
 the end of the queue and starts K1's tap-hold, with event time 50, so its
@@ -1076,7 +1074,7 @@ hold: tap_or_hold(tap: B, hold: C, term: 500ms))`.
 | t (ms) | input      | expected output   |
 |-------:|------------|-------------------|
 | 0      | press K0   | —                 |
-| 350    | release K0 | kb{B} then kb{}   |
+| 350    | release K0 | kb{B}, kb{}   |
 
 Then, separately:
 
@@ -1096,7 +1094,7 @@ Setup: `K0 => bspc_ctrl()`.
 | t (ms) | input      | expected output          |
 |-------:|------------|--------------------------|
 | 0      | press K0   | —                        |
-| 100    | release K0 | kb{Backspace} then kb{}  |
+| 100    | release K0 | kb{Backspace}, kb{}  |
 | 180    | press K0   | kb{Backspace}            |
 | 900    | release K0 | kb{}                     |
 
@@ -1106,7 +1104,7 @@ activation:
 | t (ms) | input      | expected output          |
 |-------:|------------|--------------------------|
 | 0      | press K0   | —                        |
-| 100    | release K0 | kb{Backspace} then kb{}  |
+| 100    | release K0 | kb{Backspace}, kb{}  |
 | 250    | (timer)    | —                        |
 | 400    | press K0   | —                        |
 | 600    | (timer)    | kb{LCtrl}                |
@@ -1158,7 +1156,7 @@ Setup: `K0 => bspc_shift()`, `K1 => B`.
 | t (ms) | input      | expected output                |
 |-------:|------------|--------------------------------|
 | 0      | press K0   | —                              |
-| 100    | release K0 | kb{Backspace} then kb{}        |
+| 100    | release K0 | kb{Backspace}, kb{}        |
 | 300    | press K0   | —                              |
 | 350    | press K1   | kb{LShift}, kb{LShift, B}      |
 | 380    | release K1 | kb{LShift}                     |
@@ -1191,7 +1189,7 @@ the claim at its release; `K1 =>` the same with `B` and 50 ms.
 |-------:|------------|-----------------------|
 | 0      | press K0   | —                     |
 | 50     | press K1   | —                     |
-| 100    | (timers)   | kb{A} then kb{A, B}   |
+| 100    | (timers)   | kb{A}, kb{A, B}   |
 | 150    | release K0 | kb{B}                 |
 | 160    | release K1 | kb{}                  |
 
@@ -1506,8 +1504,8 @@ behavior echo() {
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
 | 0      | press K0   | —               |
-| 10     | press K1   | kb{A} then kb{A, B} |
-| 20     | release K1 | kb{B} then kb{}     |
+| 10     | press K1   | kb{A}, kb{A, B} |
+| 20     | release K1 | kb{B}, kb{}     |
 | 30     | release K0 | —               |
 
 Expected: **accepted**, with the output shown. Every path through the
@@ -1535,7 +1533,7 @@ behavior twice() {
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
-| 0      | press K0   | kb{A} then kb{} then kb{A} |
+| 0      | press K0   | kb{A}, kb{}, kb{A} |
 | 10     | press K1   | —               |
 | 20     | release K0 | kb{}            |
 
