@@ -1,7 +1,6 @@
 # 8. Standard library
 
-> Status: draft. Syntax in this chapter is illustrative until ch. 10 is
-> approved.
+> Status: draft.
 
 ## Overview
 
@@ -45,7 +44,7 @@ library declarations in this revision. The Examples write each of them
 in Jobo, which is the check of expressiveness Principle 1.1 asks for;
 a user can copy them.
 
-```
+```text
                      ┌──────────────── tap_or_hold ────────────────┐
  press ─▶ flow_tap? ─┤ waits deferring; each observation ─▶ decide │─▶ tapped: tap t ─▶ (t may be linger)
           (before)   │ (other press / release / term / own release)│─▶ held:   become h
@@ -66,13 +65,13 @@ as defined there.
   the key deferred released, the term ended, or the key itself released
   (Rule 8.5). It describes an event; it is not an event (there is no
   event type, Rule 6.19).
-- **Verdict** — `tapped`, `held` or `undecided`: what a decision
+- **Verdict** — `Tapped`, `Held` or `Undecided`: what a decision
   function answers (Rule 8.5).
 - **Decision function** — a function from the tap-hold key's own input
   source and an observation to a verdict, which may read shared state
   and does nothing else (Rule 8.5).
 - **Term** — the duration after which a tap-hold key that is still
-  undecided is asked once more, with the observation `term_ended`
+  undecided is asked once more, with the observation `TermEnded`
   (Rule 8.6).
 - **Lingering** — staying after one's key is released, to decide what
   the key's next press means (Rule 4.14's reading); `linger` is the
@@ -81,7 +80,7 @@ as defined there.
   next press (Rule 8.7).
 - **Host-layout constant** — a key intent that produces a given
   character on a given host keyboard layout (ch. 2; Rule 8.3).
-- **Hand** — `left` or `right`: the library type that a program's
+- **Hand** — `LeftHand` or `RightHand`: the library type that a program's
   function over keys returns to say which hand presses each key
   (Rule 8.5).
 
@@ -124,12 +123,12 @@ and defers nothing. Its key's release then reaches no activation and
 has no effect (Rule 2.9).
 
 *Reading:* a key bound to `noop` does nothing when pressed. In a layer
-block it is not transparent: `none` lets the lookup go on down the chain
+block it is not transparent: `None` lets the lookup go on down the chain
 (Rule 7.7), `noop` stops it there and does nothing.
 
 *Consequences:* a layer can block a key of the layers below it by
-giving it `noop` (TV 8.2). Writing `noop` or `noop()` is ch. 10's
-choice; this chapter writes `noop`.
+giving it `noop()` (TV 8.2). A behavior without parameters is written
+with empty parentheses, like any other behavior value.
 
 ### Rule 8.3: Host-layout constants
 
@@ -142,11 +141,11 @@ constant is
 
 - `LShift + k`, if the layout types the character with Shift and the
   host key *k*;
-- `intent(k, suppress: {LShift, RShift})`, if the layout types it with
+- `intent(k, suppress: #{LShift, RShift})`, if the layout types it with
   the host key *k* alone.
 
-The host keys are those of the tables below, which use illustrative
-host key names (the names are ch. 10's; Rule 6.3).
+The host keys are those of the tables below (their names are listed in
+ch. 10's appendix; Rule 6.3).
 
 US host layout:
 
@@ -192,9 +191,10 @@ JIS host layout (`International1` is usage 0x87, `International3` 0x89,
 | `>` | `Period` | yes | | `/` | `Slash` | no |
 | `?` | `Slash` | yes | | | | |
 
-The names of the constants are ch. 10's, and must not reuse the names
-of built-in constants (Rule 6.17); this chapter writes them as `us.Plus`,
-`jis.Colon`, `jis.At` and so on.
+The names of the constants are listed in ch. 10's appendix (`us.Plus`,
+`jis.Colon`, `jis.At`, …). Several of them are also names of host keys
+(`us.Comma` and `Comma`), so these two modules are used qualified
+(Rule 6.17).
 
 *Reading:* `us.Plus` is "whatever makes a US-layout host type `+`",
 and `jis.Colon` the same for a JIS host. A character typed without Shift
@@ -228,14 +228,14 @@ The library declares:
 
 ```
 export type Observation =
-    other_pressed(InputSource)    // another input source was pressed
-  | other_released(InputSource)   // an input source whose press the key deferred was released
-  | term_ended                    // the term ran out
-  | self_released                 // the key itself was released
+  | OtherPressed(InputSource)     // another input source was pressed
+  | OtherReleased(InputSource)    // an input source whose press the key deferred was released
+  | TermEnded                     // the term ran out
+  | SelfReleased;                 // the key itself was released
 
-export type Verdict = tapped | held | undecided
+export type Verdict = Tapped | Held | Undecided;
 
-export type Hand = left | right
+export type Hand = LeftHand | RightHand;
 ```
 
 A **decision function** is a function of type
@@ -249,39 +249,44 @@ library provides these decision functions and helpers:
 
 ```
 // Decide by the term alone: a tap if released before it, otherwise a hold.
-export fn by_term(me: InputSource, o: Observation) -> Verdict =
-  match o { self_released => tapped, term_ended => held, _ => undecided }
+export fn by_term(me: InputSource, o: Observation) -> Verdict {
+  match o { SelfReleased => Tapped; TermEnded => Held; _ => Undecided; };
+}
 
 // A hold as soon as another input source is pressed.
-export fn hold_on_other_press(me: InputSource, o: Observation) -> Verdict =
+export fn hold_on_other_press(me: InputSource, o: Observation) -> Verdict {
   match o {
-    other_pressed(_) | term_ended => held
-    self_released                 => tapped
-    _                             => undecided
-  }
+    OtherPressed(_) | TermEnded => Held;
+    SelfReleased                => Tapped;
+    _                           => Undecided;
+  };
+}
 
 // A hold when another key is pressed and released while the key is down.
-export fn permissive(me: InputSource, o: Observation) -> Verdict =
+export fn permissive(me: InputSource, o: Observation) -> Verdict {
   match o {
-    other_released(_) | term_ended => held
-    self_released                  => tapped
-    _                              => undecided
-  }
+    OtherReleased(_) | TermEnded => Held;
+    SelfReleased                 => Tapped;
+    _                            => Undecided;
+  };
+}
 
 // A tap when another key of the same hand is pressed; otherwise undecided.
 export fn chordal(hand: (PhysicalKey) -> Hand, me: InputSource,
-                  o: Observation) -> Verdict ! hand =
+                  o: Observation) -> Verdict involves hand {
   match o {
-    other_pressed(key(k)) => match me {
-      key(j) if hand(j) == hand(k) => tapped
-      _                            => undecided
-    }
-    _ => undecided
-  }
+    OtherPressed(Key(k)) => match me {
+      Key(j) if hand(j) == hand(k) => Tapped;
+      _                            => Undecided;
+    };
+    _ => Undecided;
+  };
+}
 
 // The first verdict unless it is undecided.
-export fn first_decided(a: Verdict, b: Verdict) -> Verdict =
-  if a == undecided then b else a
+export fn first_decided(a: Verdict, b: Verdict) -> Verdict {
+  if a == Undecided { b; } else { a; };
+}
 ```
 
 *Reading:* a decision function is a small table from "what just
@@ -294,8 +299,9 @@ case; `first_decided` puts one partial decision in front of another.
 order of the cases is their priority (Principle 1.7; Examples):
 
 ```
-fn home_row(me: InputSource, o: Observation) -> Verdict =
-  first_decided(chordal(hand, me, o), permissive(me, o))
+fn home_row(me: InputSource, o: Observation) -> Verdict {
+  first_decided(chordal(hand, me, o), permissive(me, o));
+}
 ```
 
 A decision function sees one observation at a time; it does not see
@@ -309,18 +315,18 @@ they are not keys.
 
 ```
 export behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration,
-    decide f: (InputSource, Observation) -> Verdict) ! await, t, h, f {
+    decide f: (InputSource, Observation) -> Verdict) involves await, t, h, f {
   match await deferring {
-    release(self)                                         => if f(self, self_released) == held
-                                                             then become h else tap t
-    press(other s)      if f(self, other_pressed(s)) == tapped  => tap t
-    press(other s)      if f(self, other_pressed(s)) == held    => become h
-    release(deferred s) if f(self, other_released(s)) == tapped => tap t
-    release(deferred s) if f(self, other_released(s)) == held   => become h
-    after(d)                                              => if f(self, term_ended) == tapped
-                                                             then tap t else become h
-    full                                                  => become h
-  }
+    release(self) =>
+      if f(self, SelfReleased) == Held { become h; } else { tap t; };
+    press(other s)      if f(self, OtherPressed(s)) == Tapped  => tap t;
+    press(other s)      if f(self, OtherPressed(s)) == Held    => become h;
+    release(deferred s) if f(self, OtherReleased(s)) == Tapped => tap t;
+    release(deferred s) if f(self, OtherReleased(s)) == Held   => become h;
+    after(d) =>
+      if f(self, TermEnded) == Tapped { tap t; } else { become h; };
+    full => become h;
+  };
 }
 ```
 
@@ -330,12 +336,12 @@ deferred (claim-change events pass, Rule 4.15):
 
 - A press of another input source, or the release of an input source
   whose press the key deferred, is offered to *f*. If *f* answers
-  `undecided`, every guard of that outcome is false, so the event is
+  `Undecided`, every guard of that outcome is false, so the event is
   one the activation is not waiting for: it is deferred and the wait,
   with its timer, goes on (Rules 4.3, 4.5).
-- The key's own release is always decided: `held` becomes the hold,
-  and `tapped` or `undecided` taps.
-- At the end of the term, `tapped` taps, and `held` or `undecided`
+- The key's own release is always decided: `Held` becomes the hold,
+  and `Tapped` or `Undecided` taps.
+- At the end of the term, `Tapped` taps, and `Held` or `Undecided`
   becomes the hold.
 - `full` becomes the hold, without asking *f* (Rule 4.13).
 
@@ -349,7 +355,7 @@ happens. Answering "undecided" costs nothing: the term keeps running
 from the press.
 
 *Consequences:* the term counts from the press however many times *f*
-answers `undecided` (TV 8.13). `t` and `h` can be any behaviors
+answers `Undecided` (TV 8.13). `t` and `h` can be any behaviors
 (Principle 1.2): a consumer control as the tap and a key intent with two
 modifiers as the hold (TV 8.18), a layer behavior as the hold (ch. 7),
 or `linger` as the tap (Rule 8.7). A hold decided at the key's own
@@ -364,19 +370,19 @@ is not provided: written as a behavior of its own it draws the warning
 
 ```
 export behavior linger(now x: Option<Output>, retap r: Behavior,
-                       otherwise o: Behavior, window w: Duration) ! await, claim, r, o {
+                       otherwise o: Behavior, window w: Duration) involves await, claim, r, o {
   match await {
-    release(self)  => ()
-    press(other _) => { tap_some(x); tap o }        // interrupted while still held
-  }
-  tap_some(x)
+    release(self)  => ();
+    press(other _) => { tap_some(x); tap o; };      // interrupted while still held
+  };
+  tap_some(x);
   match await {
-    press(self)               => { take; become r }
-    press(other _) | after(w) => tap o
-  }
+    press(self)               => { take; become r; };
+    press(other _) | after(w) => tap o;
+  };
 }
 
-fn tap_some(x: Option<Output>) ! claim = match x { some(y) => tap y, none => () }
+fn tap_some(x: Option<Output>) involves claim { match x { Some(y) => tap y; None => (); }; }
 ```
 
 When its key is released (at once, if `linger` is tapped, Rule 4.11),
@@ -400,8 +406,8 @@ and *otherwise* is output if no second press comes.
 that outputs its first tap at once (Examples):
 
 ```
-linger(now: Backspace, retap: Backspace, otherwise: noop, window: 150ms) // quick tap
-linger(now: none, retap: CapsLock, otherwise: Esc, window: 200ms)        // tap dance
+K0 => linger(now: Backspace, retap: Backspace, otherwise: noop(), window: 150ms); // quick tap
+K1 => linger(now: None, retap: CapsLock, otherwise: Escape, window: 200ms);      // tap dance
 ```
 
 As the tap of `tap_or_hold`, a step of a tap dance has a hold; on its own
@@ -415,30 +421,30 @@ intent, not a behavior (Rule 4.11; TV 8.27).
 ### Rule 8.8: Flow tap
 
 ```
-state typing_recent: bool = false
+state typing_recent: Bool = false;
 
-export behavior track_typing(idle d: Duration) ! await, writes {
-  let hot = false
+export behavior track_typing(idle d: Duration) involves await, writes {
+  var hot = false;
   loop {
     if hot {
       match await {
-        press(other _) => typing_recent := true
-        after(d)       => hot := false
-      }
+        press(other _) => typing_recent := true;
+        after(d)       => hot := false;
+      };
     } else {
-      match await { press(other _) => { typing_recent := false; hot := true } }
-    }
-  }
+      match await { press(other _) => { typing_recent := false; hot := true; }; };
+    };
+  };
 }
 
-export behavior flow_tap(tap t: Behavior, otherwise o: Behavior) ! reads, t, o {
-  if typing_recent then become t else become o
+export behavior flow_tap(tap t: Behavior, otherwise o: Behavior) involves reads, t, o {
+  if typing_recent { become t; } else { become o; };
 }
 ```
 
 `track_typing` is meant to be started as a resident behavior by the
-program (Rule 2.10; illustrative: `resident typing = track_typing(idle:
-150ms)`). As a resident it is at the front of the queue, so it sees each
+program (Rule 2.10; for example, `resident typing = track_typing(idle:
+150ms);`). As a resident it is at the front of the queue, so it sees each
 press when it arrives, before the activation that the press starts; it
 then sets `typing_recent` to whether the previous press came at most *d*
 earlier. `flow_tap` reads `typing_recent` when it starts and becomes *t*
@@ -464,49 +470,50 @@ the program's (Open questions).
 ### Rule 8.9: Key overrides
 
 ```
-export type Mod = ctrl | shift | alt | gui
+export type Mod = Ctrl | Shift | Alt | Gui;
 
-export fn sides(m: Mod) -> Set<Modifier> =
+export fn sides(m: Mod) -> Set<Modifier> {
   match m {
-    ctrl => {LCtrl, RCtrl}, shift => {LShift, RShift},
-    alt  => {LAlt, RAlt},   gui   => {LGui, RGui}
-  }
+    Ctrl => #{LCtrl, RCtrl};  Shift => #{LShift, RShift};
+    Alt  => #{LAlt, RAlt};    Gui   => #{LGui, RGui};
+  };
+}
 
 export fn override(c: Output, mods: Set<Modifier>, key k: HostKey,
                    when w: Set<Mod>, to x: KeyIntent) -> Option<Output> {
-  if c != kb(k) { return c }
-  let off: Set<Modifier> = {}
+  if c != Kb(k) { return c; };
+  var off: Set<Modifier> = #{};
   for m in w {
-    if sides(m) ∩ mods == {} { return c }
-    off := off ∪ sides(m)
-  }
-  kb(intent(x.key, add: x.add, suppress: x.suppress ∪ (off ∖ x.add)))
+    if sides(m) & mods == #{} { return c; };
+    off := off | sides(m);
+  };
+  Kb(intent(x.key, add: x.add, suppress: x.suppress | (off - x.add)));
 }
 ```
 
 `override` is meant to be called from an output mapping (Rule 4.16):
-`mapping shift_bspc(c, mods) = override(c, mods, key: Backspace, when:
-{shift}, to: Delete)`. It replaces a claim of the host key *k* by *x*
+`mapping shift_bspc(c, mods) { override(c, mods, key: Backspace, when:
+#{Shift}, to: Delete); }`. It replaces a claim of the host key *k* by *x*
 when, for every element of *w*, a modifier of that kind (left or right)
 is in *mods*; the replacement suppresses both sides of every kind in *w*,
 except the modifiers *x* adds. Any other claim is left as it is.
 
 *Reading:* "Shift + Backspace gives Delete, without the Shift." Either
-Shift counts; Ctrl and Shift together are `when: {ctrl, shift}`.
+Shift counts; Ctrl and Shift together are `when: #{Ctrl, Shift}`.
 
 *Consequences:* the override applies whenever the modifiers and the key
 are reported together, in either order and however many modifier keys
 are held, and stops when either is released (Rule 4.16; TVs 8.31–8.33,
 8.37). Keeping the modifier, telling left
-from right, or limiting the override to a layer (`nav in layers`) is a
+from right, or limiting the override to a layer (`Nav in layers`) is a
 mapping written by hand with one `if`. A claim of *k* with modifiers of
-its own (such as `LCtrl + Backspace`) is not a claim of `kb(k)` and is
+its own (such as `LCtrl + Backspace`) is not a claim of `Kb(k)` and is
 left alone.
 
 ## Examples
 
-All syntax is illustrative. The keyboard has keys `K0`, `K1`, … and,
-where a grid is used, the layout `ansi` of ch. 7.
+The keyboard has keys `K0`, `K1`, … and, where a grid is used, the
+layout `ansi` of ch. 7.
 
 ### Using the library
 
@@ -514,26 +521,32 @@ where a grid is used, the layout `ansi` of ch. 7.
 program's own function over keys, written as a grid (Rule 7.3).
 
 ```
-fn hand(k: PhysicalKey) -> Hand = grid ansi {
-  left  left  left  right right right
-  left  left  left  right right right
-  _     _     left  right _     _
+fn hand(k: PhysicalKey) -> Hand {
+  match k {
+    grid ansi {
+      LeftHand  LeftHand  LeftHand  RightHand  RightHand  RightHand;
+      LeftHand  LeftHand  LeftHand  RightHand  RightHand  RightHand;
+      _         _         LeftHand  RightHand  _          _;
+    };
+  };
 }
 
-fn home_row(me: InputSource, o: Observation) -> Verdict =
-  first_decided(chordal(hand, me, o), permissive(me, o))
+fn home_row(me: InputSource, o: Observation) -> Verdict {
+  first_decided(chordal(hand, me, o), permissive(me, o));
+}
 
-const home_term = 200ms
+const HomeTerm = 200ms;
 
-fn hrm(t: HostKey, h: Modifier) -> Behavior =
-  flow_tap(tap: t, otherwise: tap_or_hold(tap: t, hold: h, term: home_term,
-                                          decide: home_row))
+fn hrm(t: HostKey, h: Modifier) -> Behavior {
+  flow_tap(tap: t, otherwise: tap_or_hold(tap: t, hold: h, term: HomeTerm,
+                                          decide: home_row));
+}
 
-resident typing = track_typing(idle: 150ms)
+resident typing = track_typing(idle: 150ms);
 
 base main_keys {
-  K10 => hrm(A, LGui)
-  K11 => hrm(S, LAlt)
+  K10 => hrm(A, LGui);
+  K11 => hrm(S, LAlt);
   …
 }
 ```
@@ -545,10 +558,14 @@ rule, then the term. Dropping the same-hand rule is deleting
 **A term per key.** The little fingers get a longer term.
 
 ```
-fn term_of(k: PhysicalKey) -> Duration = grid ansi {
-  250ms 200ms 200ms 200ms 200ms 250ms
-  250ms 200ms 200ms 200ms 200ms 250ms
-  _     _     200ms 200ms _     _
+fn term_of(k: PhysicalKey) -> Duration {
+  match k {
+    grid ansi {
+      250ms 200ms 200ms 200ms 200ms 250ms;
+      250ms 200ms 200ms 200ms 200ms 250ms;
+      _     _     200ms 200ms _     _;
+    };
+  };
 }
 ```
 
@@ -560,8 +577,8 @@ Ctrl, and press again soon after a tap to keep Backspace down:
 
 ```
 K0 => tap_or_hold(tap: linger(now: Backspace, retap: Backspace,
-                              otherwise: noop, window: 150ms),
-                  hold: LCtrl, term: 200ms, decide: by_term)
+                              otherwise: noop(), window: 150ms),
+                  hold: LCtrl, term: 200ms, decide: by_term);
 ```
 
 It differs from ch. 4's `bspc_ctrl` in one case: a press of another key
@@ -569,18 +586,18 @@ during the window ends the window, so "Backspace, B, Backspace" types
 three keys rather than repeating the second Backspace (TV 8.38;
 ch. 4's TV 4.14 lets the other key pass and keeps the window).
 
-**A tap dance.** One tap for `Esc`, two for `CapsLock`, three for a
+**A tap dance.** One tap for `Escape`, two for `CapsLock`, three for a
 layer toggle; holding on the first tap gives `LCtrl`, and holding on the
 second gives `LGui`:
 
 ```
 K0 => tap_or_hold(
-        tap: linger(now: none, otherwise: Esc, window: 200ms,
+        tap: linger(now: None, otherwise: Escape, window: 200ms,
                     retap: tap_or_hold(
-                      tap: linger(now: none, otherwise: CapsLock, window: 200ms,
-                                  retap: toggle(nav)),
+                      tap: linger(now: None, otherwise: CapsLock, window: 200ms,
+                                  retap: toggle(Nav)),
                       hold: LGui, term: 200ms, decide: by_term)),
-        hold: LCtrl, term: 200ms, decide: by_term)
+        hold: LCtrl, term: 200ms, decide: by_term);
 ```
 
 Each step's hold is decided by the same decision functions as any
@@ -592,15 +609,20 @@ without waiting for the window; a second tap deletes the word before it
 as well (`LCtrl + Backspace` on most hosts):
 
 ```
-K0 => linger(now: Backspace, retap: LCtrl + Backspace, otherwise: noop,
-             window: 200ms)
+K0 => linger(now: Backspace, retap: LCtrl + Backspace, otherwise: noop(),
+             window: 200ms);
 ```
 
-**A key override.** `mapping shift_bspc(c, mods) = override(c, mods,
-key: Backspace, when: {shift}, to: Delete)`, and, by hand, one that
-keeps the Shift and applies only on the `nav` layer:
-`mapping nav_ins(c, mods) = if nav in layers and c == kb(Backspace) and
-LShift in mods then kb(Insert) else c`.
+**A key override**, and, by hand, one that keeps the Shift and applies
+only on the `Nav` layer:
+
+```
+mapping shift_bspc(c, mods) { override(c, mods, key: Backspace, when: #{Shift}, to: Delete); }
+
+mapping nav_ins(c, mods) {
+  if Nav in layers && c == Kb(Backspace) && LShift in mods { Kb(Insert); } else { c; };
+}
+```
 
 **Characters on a JIS host.** `K0 => jis.Colon`, `K1 => jis.At`,
 `K2 => tap_or_hold(tap: jis.Plus, hold: LCtrl, term: 200ms, decide:
@@ -621,36 +643,36 @@ when any member is released (the owner's choice).
 
 ```
 behavior combo(keys ks: Set<PhysicalKey>, result x: Output, window w: Duration,
-               otherwise o: Behavior) ! await, claim, o {
-  let rest = match self { key(k) => ks ∖ {k}, _ => ks }
+               otherwise o: Behavior) involves await, claim, o {
+  var rest = match self { Key(k) => ks - #{k}; _ => ks; };
   loop {
     match await deferring {
-      press(other key(k)) if k in rest => {
-        rest := rest ∖ {k}
-        if rest == {} { become absorb(ks, x) }
-      }
-      press(other _) | release(self) | release(deferred _) | after(w) | full => become o
-    }
-  }
+      press(other Key(k)) if k in rest => {
+        rest := rest - #{k};
+        if rest == #{} { become absorb(ks, x); };
+      };
+      press(other _) | release(self) | release(deferred _) | after(w) | full => become o;
+    };
+  };
 }
 
-behavior absorb(keys ks: Set<PhysicalKey>, result x: Output) ! await, claim {
-  let rest = match self { key(k) => ks ∖ {k}, _ => ks }
-  while rest != {} {
-    match await { press(other key(k)) if k in rest => { take; rest := rest ∖ {k} } }
-  }
-  claim x
+behavior absorb(keys ks: Set<PhysicalKey>, result x: Output) involves await, claim {
+  var rest = match self { Key(k) => ks - #{k}; _ => ks; };
+  while rest != #{} {
+    match await { press(other Key(k)) if k in rest => { take; rest := rest - #{k}; }; };
+  };
+  claim x;
   match await {
-    release(self)                          => ()
-    release(other key(k)) if k in ks       => ()
-  }
+    release(self)                    => ();
+    release(other Key(k)) if k in ks => ();
+  };
 }
 ```
 
 `absorb` receives the deferred presses one at a time (Rule 4.10), takes
 each, and the releases of those presses come to it (Rule 4.5). A key
 that is in two combos nests them through *o*, the larger first:
-`combo({A, S, D}, Tab, 30ms, otherwise: combo({A, S}, Esc, 30ms,
+`combo(#{A, S, D}, Tab, 30ms, otherwise: combo(#{A, S}, Escape, 30ms,
 otherwise: a_own))`. A combo only on some layers is one written only in
 those layers' blocks.
 
@@ -664,27 +686,27 @@ difference (Open questions).
 **Caps Word.** As in ch. 4, plus the key that turns it on:
 
 ```
-state caps_word: bool = false
-mapping caps(c, mods) = if caps_word then shift_letter(c) else c
+state caps_word: Bool = false;
+mapping caps(c, mods) { if caps_word { shift_letter(c); } else { c; }; }
 resident end_caps_word {
-  loop { match await { began(x) if caps_word and not word_key(x) => caps_word := false } }
+  loop { match await { began(x) if caps_word && !word_key(x) => caps_word := false; }; };
 }
-behavior caps_word_on() ! writes { caps_word := true }
+behavior caps_word_on() involves writes { caps_word := true; }
 ```
 
 **Repeat Key.** A resident records the last output that began; the key
 claims it again while held.
 
 ```
-state last: Option<Output> = none
+state last: Option<Output> = None;
 resident record_last {
-  loop { match await { began(x) if not is_modifier(x) => last := some(x) } }
+  loop { match await { began(x) if !is_modifier(x) => last := Some(x); }; };
 }
-behavior repeat() ! await, claim, reads {
+behavior repeat() involves await, claim, reads {
   match last {
-    some(x) => { claim x; match await { release(self) => () } }
-    none    => ()
-  }
+    Some(x) => { claim x; match await { release(self) => (); }; };
+    None    => ();
+  };
 }
 ```
 
@@ -695,16 +717,16 @@ the next key is released; the next key's press passes this activation
 and is looked up with the layer on (Rule 7.9).
 
 ```
-behavior one_shot_layer(l: Layer) ! await, writes {
-  scoped layers += {l}
-  match await { release(self) => () }
+behavior one_shot_layer(l: Layer) involves await, writes {
+  scoped layers |= #{l};
+  match await { release(self) => (); };
   match await {
-    press(self)    => take                      // pressed again: cancel
+    press(self)    => take;                     // pressed again: cancel
     press(other s) => match await {
-      release(s)  => ()
-      press(self) => take
-    }
-  }
+      release(other r) if r == s => ();
+      press(self)                => take;
+    };
+  };
 }
 ```
 
@@ -713,21 +735,21 @@ matched against sequences; a pause of one second, or pressing the
 leader again, cancels.
 
 ```
-behavior leader() ! await, claim {
-  match await { release(self) => () }
+behavior leader() involves await, claim {
+  match await { release(self) => (); };
   match await {
-    press(self)          => take
-    press(other key(K3)) => { take; tap LGui + F }
-    press(other key(K4)) => {
-      take
+    press(self)          => take;
+    press(other Key(K3)) => { take; tap LGui + F; };
+    press(other Key(K4)) => {
+      take;
       match await {
-        press(self)          => take
-        press(other key(K4)) => { take; tap LCtrl + LShift + D }
-        press(other _) | after(1s) => ()
-      }
-    }
-    press(other _) | after(1s) => ()
-  }
+        press(self)                => take;
+        press(other Key(K4))       => { take; tap LCtrl + LShift + D; };
+        press(other _) | after(1s) => ();
+      };
+    };
+    press(other _) | after(1s) => ();
+  };
 }
 ```
 
@@ -740,12 +762,12 @@ modifier with a mouse click needs no wait; if the key turns out to be a
 tap, the modifier is withdrawn just before the tap.
 
 ```
-behavior speculative(tap t: Behavior, hold m: Modifier, term d: Duration) ! await, claim, t {
-  claim m
+behavior speculative(tap t: Behavior, hold m: Modifier, term d: Duration) involves await, claim, t {
+  claim m;
   match await deferring {
-    release(self)   => { end m; tap t }
-    after(d) | full => match await { release(self) => () }   // keep m; deferred events go on
-  }
+    release(self)   => { end m; tap t; };
+    after(d) | full => match await { release(self) => (); };  // keep m; deferred events go on
+  };
 }
 ```
 
@@ -775,14 +797,14 @@ Notation as in ch. 4: `kb{…}` and `cc{…}` are report changes, `—` means
 no output, several outputs in a row are output in the order listed,
 times are in milliseconds. Unless a setup says otherwise, every key not
 mentioned is bound to a plain host key (`K1 => B`, `K2 => C`, …), keys
-are declared in the order `K0`, `K1`, …, `hand` gives `left` for `K0`
-and `K1` and `right` for every other key, and the deferral capacity is
+are declared in the order `K0`, `K1`, …, `hand` gives `LeftHand` for `K0`
+and `K1` and `RightHand` for every other key, and the deferral capacity is
 large enough not to be reached. `th(f)` stands for `tap_or_hold(tap: A,
 hold: LShift, term: 200ms, decide: f)`.
 
 ### TV 8.1 — A key that does nothing *(dynamic)*
 
-Setup: `K0 => noop`.
+Setup: `K0 => noop()`.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -791,13 +813,13 @@ Setup: `K0 => noop`.
 
 Follows from: Rules 8.2, 4.12, 2.9.
 
-### TV 8.2 — `noop` blocks, `none` is transparent *(dynamic)*
+### TV 8.2 — `noop` blocks, `None` is transparent *(dynamic)*
 
-Setup: the layers of ch. 7 (`type Layer = nav`, `state layers:
-Set<Layer> = {}`, `momentary`); the keymap is `chain layers { nav =>
-nav_map } over base_map`; `base_map` gives `K0 => momentary(nav)`,
-`K1 => B` and `K2 => C`; `nav_map` gives `K0 => none`, `K1 => noop`
-and `K2 => none`.
+Setup: the layers of ch. 7 (`type Layer = Nav`, `state layers:
+Set<Layer> = #{}`, `momentary`); the keymap is
+`chain layers { Nav => nav_map(src); } over base_map(src)`; `base_map`
+gives `K0 => momentary(Nav)`, `K1 => B` and `K2 => C`; `nav_map` gives
+`K0 => None`, `K1 => noop()` and `K2 => None`.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -843,7 +865,7 @@ from: Rules 8.3, 2.14.
 ### TV 8.5 — Shift added to an unshifted character *(static)*
 
 ```
-base main_keys { K0 => LShift + jis.Colon  … }
+base main_keys { K0 => LShift + jis.Colon; … }
 ```
 
 Expected: **error** — the key intent would add and suppress `LShift`,
@@ -888,7 +910,7 @@ Setup: `K0 => th(by_term)`.
 | 80     | release K1 | —                            |
 | 120    | release K0 | kb{A}, kb{}, kb{B}, kb{}     |
 
-`by_term` answers `undecided` to K1's press and release, so both are
+`by_term` answers `Undecided` to K1's press and release, so both are
 deferred and replayed after the tap. Follows from: Rules 8.5, 8.6, 4.7.
 
 ### TV 8.9 — Decided by the term: a hold with another key *(dynamic)*
@@ -960,7 +982,7 @@ Setup: `K0 => th(permissive)`.
 | 270    | release K2 | kb{LShift}                          |
 | 300    | release K0 | kb{}                                |
 
-`permissive` answers `undecided` at 150 and 190; neither ends the wait,
+`permissive` answers `Undecided` at 150 and 190; neither ends the wait,
 so the timer set at the press expires at 200. Follows from: Rules 8.6,
 4.3, 4.5.
 
@@ -975,7 +997,7 @@ Setup: `K0 => th(home_row)`, with `home_row` as in Rule 8.5.
 | 90     | release K1 | kb{}                   |
 | 120    | release K0 | —                      |
 
-`chordal` answers `tapped` (K0 and K1 are both left-hand keys), so
+`chordal` answers `Tapped` (K0 and K1 are both left-hand keys), so
 `first_decided` does too. K0 taps `A`; K1's press continues and starts
 K1's activation. Follows from: Rules 8.5, 8.6, 4.11.
 
@@ -1037,12 +1059,12 @@ Follows from: Rules 8.6, 2.11, Principle 1.2.
 ### TV 8.19 — A decision function that writes *(static)*
 
 ```
-state seen: bool = false
-fn noting(me: InputSource, o: Observation) -> Verdict ! writes {
-  seen := true
-  by_term(me, o)
+state seen: Bool = false;
+fn noting(me: InputSource, o: Observation) -> Verdict involves writes {
+  seen := true;
+  by_term(me, o);
 }
-base main_keys { K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms, decide: noting)  … }
+base main_keys { K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms, decide: noting); … }
 ```
 
 Expected: **error** at the keymap entry — a decision function may only
@@ -1053,11 +1075,11 @@ the argument, so it is reported at the use. Follows from: Rules 8.5,
 ### TV 8.20 — A decision function of the wrong type *(static)*
 
 ```
-fn yes(me: InputSource, o: Observation) -> bool = true
-base main_keys { K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms, decide: yes)  … }
+fn yes(me: InputSource, o: Observation) -> Bool { true; }
+base main_keys { K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms, decide: yes); … }
 ```
 
-Expected: **error** — `(InputSource, Observation) -> bool` is not the
+Expected: **error** — `(InputSource, Observation) -> Bool` is not the
 type of the parameter. Follows from: Rules 8.5, 6.6.
 
 ### TV 8.21 — Quick tap: press again to hold Backspace *(dynamic)*
@@ -1088,14 +1110,14 @@ Rules 8.6, 8.7, 4.11, 4.14.
 
 ### TV 8.22 — Tap dance: one tap and two taps *(dynamic)*
 
-Setup: `K0 => linger(now: none, retap: CapsLock, otherwise: Esc,
+Setup: `K0 => linger(now: None, retap: CapsLock, otherwise: Escape,
 window: 200ms)`.
 
 | t (ms) | input      | expected output     |
 |-------:|------------|---------------------|
 | 0      | press K0   | —                   |
 | 80     | release K0 | —                   |
-| 280    | (timer)    | kb{Esc} then kb{}   |
+| 280    | (timer)    | kb{Escape} then kb{}   |
 
 Then, separately:
 
@@ -1116,7 +1138,7 @@ Setup: as TV 8.22.
 |-------:|------------|--------------------------|
 | 0      | press K0   | —                        |
 | 80     | release K0 | —                        |
-| 120    | press K1   | kb{Esc}, kb{}, kb{B}     |
+| 120    | press K1   | kb{Escape}, kb{}, kb{B}     |
 | 160    | release K1 | kb{}                     |
 
 Follows from: Rules 8.7, 4.11, 4.5.
@@ -1128,12 +1150,12 @@ Setup: as TV 8.22.
 | t (ms) | input      | expected output          |
 |-------:|------------|--------------------------|
 | 0      | press K0   | —                        |
-| 50     | press K1   | kb{Esc}, kb{}, kb{B}     |
+| 50     | press K1   | kb{Escape}, kb{}, kb{B}     |
 | 90     | release K1 | kb{}                     |
 | 120    | release K0 | —                        |
 
 `linger` does not defer: at 50, while K0 is still down, K1's press
-interrupts it, `Esc` is tapped and K1's press passes on at once. K0's
+interrupts it, `Escape` is tapped and K1's press passes on at once. K0's
 release then reaches no activation. Follows from: Rules 8.7, 4.12.
 
 ### TV 8.25 — Second press exactly at the end of the window *(dynamic)*
@@ -1152,8 +1174,8 @@ The press at 280 comes before the timer at 280. Follows from: Rules 8.7,
 
 ### TV 8.26 — A tap dance step with a hold *(dynamic)*
 
-Setup: `K0 => tap_or_hold(tap: linger(now: none, retap: CapsLock,
-otherwise: Esc, window: 200ms), hold: LCtrl, term: 200ms, decide:
+Setup: `K0 => tap_or_hold(tap: linger(now: None, retap: CapsLock,
+otherwise: Escape, window: 200ms), hold: LCtrl, term: 200ms, decide:
 by_term)`.
 
 | t (ms) | input      | expected output |
@@ -1177,7 +1199,7 @@ and takes the press at 150. Follows from: Rules 8.6, 8.7, 4.11.
 ### TV 8.27 — A behavior as `now` *(static)*
 
 ```
-base main_keys { K0 => linger(now: toggle(nav), retap: B, otherwise: noop, window: 200ms)  … }
+base main_keys { K0 => linger(now: toggle(Nav), retap: B, otherwise: noop(), window: 200ms); … }
 ```
 
 Expected: **error** — `now` has type `Option<Output>`, and no coercion
@@ -1230,8 +1252,8 @@ from: Rules 8.8, 4.4.
 
 ### TV 8.31 — A key override, modifier first *(dynamic)*
 
-Setup: `mapping shift_bspc(c, mods) = override(c, mods, key: Backspace,
-when: {shift}, to: Delete)`; `K0 => LShift`, `K1 => Backspace`,
+Setup: `mapping shift_bspc(c, mods) { override(c, mods, key: Backspace,
+when: #{Shift}, to: Delete); }`; `K0 => LShift`, `K1 => Backspace`,
 `K2 => RShift`.
 
 | t (ms) | input      | expected output |
@@ -1261,8 +1283,8 @@ Shift is not reported. Follows from: Rules 8.9, 4.16, 2.14.
 
 ### TV 8.33 — An override that needs two modifiers *(dynamic)*
 
-Setup: `mapping m(c, mods) = override(c, mods, key: K, when: {ctrl,
-shift}, to: X)`; `K0 => LShift`, `K1 => LCtrl`, `K2 => K`.
+Setup: `mapping m(c, mods) { override(c, mods, key: K, when: #{Ctrl,
+Shift}, to: X); }`; `K0 => LShift`, `K1 => LCtrl`, `K2 => K`.
 
 | t (ms) | input      | expected output     |
 |-------:|------------|---------------------|
@@ -1277,18 +1299,18 @@ Follows from: Rules 8.9, 4.16.
 
 ### TV 8.34 — A combo of two keys ends at either release *(dynamic)*
 
-Setup: the combo of the Examples; `K0 => combo({K0, K1}, Esc, 30ms,
-otherwise: A)`, `K1 => combo({K0, K1}, Esc, 30ms, otherwise: B)`.
+Setup: the combo of the Examples; `K0 => combo(#{K0, K1}, Escape, 30ms,
+otherwise: A)`, `K1 => combo(#{K0, K1}, Escape, 30ms, otherwise: B)`.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
 | 0      | press K0   | —               |
-| 20     | press K1   | kb{Esc}         |
+| 20     | press K1   | kb{Escape}         |
 | 90     | release K1 | kb{}            |
 | 100    | release K0 | —               |
 
 At 20 K0's combo becomes `absorb`, which takes K1's press and claims
-`Esc`; K1's release ends it. Follows from: Rules 4.10, 4.5, 2.13.
+`Escape`; K1's release ends it. Follows from: Rules 4.10, 4.5, 2.13.
 
 ### TV 8.35 — A combo whose window runs out *(dynamic)*
 
@@ -1308,7 +1330,7 @@ window ends at 70. Follows from: Rules 4.3, 4.10.
 
 ### TV 8.36 — No input *(dynamic)*
 
-Setup: `K0 => th(by_term)`, `K1 => linger(now: none, retap: B,
+Setup: `K0 => th(by_term)`, `K1 => linger(now: None, retap: B,
 otherwise: A, window: 200ms)`.
 
 | t (ms) | input | expected output |
@@ -1397,7 +1419,7 @@ Decided with the owner:
   one-shot keys, leader sequences, auto shift and speculative hold are
   written in the Examples only.
 - **Small items:** the behavior that does nothing is `noop`, far from
-  `none` (which means transparent, ch. 7); the default deferral capacity
+  `None` (which means transparent, ch. 7); the default deferral capacity
   is 16; a tapped key intent is not kept claimed until the next press
   (Rule 2.15 is unchanged); the library has US and JIS host-layout
   constants; one name per host key, with no short aliases (a program
@@ -1428,13 +1450,13 @@ Decided with the owner:
   and that it may only read, with a general row in Rule 6.20, so the
   restriction is not special to the library (Rule 8.1).
 - `tap_or_hold` asks the decision function inside guards (Rule 8.6), so an
-  `undecided` answer defers the event without ending the wait, and the
+  `Undecided` answer defers the event without ending the wait, and the
   term keeps counting from the press. Without this, each answer would
   restart the timer, since a wait's timeout counts from the reaction
   that reached it (Rule 4.3) and elapsed time is not a value (Rule 5.8).
-- `undecided` at the key's own release taps; `undecided` at the end of
+- `Undecided` at the key's own release taps; `Undecided` at the end of
   the term holds; `full` holds without asking. An earlier plan let
-  `undecided` at the end of the term go on waiting without a timer; it
+  `Undecided` at the end of the term go on waiting without a timer; it
   was dropped because whether the warning `defer_without_timeout` then
   arises at a use would depend on how far the compiler analyzes the
   decision function.

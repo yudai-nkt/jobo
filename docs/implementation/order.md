@@ -49,6 +49,7 @@ first target.
 | 6 | 6.1–6.12, 6.13 (function declarations only), 6.14–6.20, 6.26, 6.27 |
 | 7 | 7.1–7.5 |
 | 8 | 8.1, 8.2 |
+| 10 | 10.1–10.22, for the constructs of this step |
 
 Notes:
 
@@ -65,45 +66,50 @@ Notes:
   (Rule 7.5) are functions. Function types and function values come
   with tap-hold.
 - Until layers come, indicators (Rule 3.25) can show only host state.
+- The grammar (ch. 10) is needed from the start, but only for the
+  constructs a step has: a construct of a later step can be parsed and
+  rejected as left out (Rule 6.26), or not parsed yet.
 - Until host-layout constants come, a program types a character with
   its host key and, where needed, Shift (`LShift + Semicolon` for `:` on
   a US host).
 
 The program below uses only this step. Running it on the first target
-and seeing this timeline shows that the step works end to end. Syntax is
-illustrative, as in the specification.
+and seeing this timeline shows that the step works end to end. It is
+written in the syntax of ch. 10 of the specification.
 
 ```
-hardware {
-  board: SomeBoard
+hardware pad {
+  board: SomeBoard;
   keys {
-    K0 = direct(D2, active: low)
-    K1 = direct(D3, active: low)
-    K2 = direct(D4, active: low)
-    K3 = direct(D5, active: low)
-    KE = direct(D8, active: low)      // the encoder's push switch
-  }
-  encoder E0 = encoder(a: D6, b: D7, resolution: 4)
-  indicator CapsInd = led(D9, lit: high)
+    K0 = direct(D2, active: Low);
+    K1 = direct(D3, active: Low);
+    K2 = direct(D4, active: Low);
+    K3 = direct(D5, active: Low);
+    KE = direct(D8, active: Low);       // the encoder's push switch
+  };
+  encoder E0 = encoder(a: D6, b: D7, resolution: 4);
+  indicator CapsInd = led(D9, lit: High);
   layout {
-    K0 K1 KE
-    K2 K3 _
-  }
-  debounce { press: eager(5ms), release: eager(5ms) }
-  host: usb()
+    K0 K1 KE;
+    K2 K3 _;
+  };
+  debounce: debounce(press: eager(5ms), release: eager(5ms));
+  host: usb();
 }
 
-bind CapsInd = host.caps_lock
+bind CapsInd = host.caps_lock;
 
-keymap {
-  K0     => A
-  K1     => LCtrl + C
-  K2     => CapsLock
-  K3     => bootloader()
-  KE     => Mute
-  E0.cw  => VolumeUp
-  E0.ccw => VolumeDown
+keymap keys {
+  K0     => A;
+  K1     => LCtrl + C;
+  K2     => CapsLock;
+  K3     => bootloader();
+  KE     => Mute;
+  E0.cw  => VolumeUp;
+  E0.ccw => VolumeDown;
 }
+
+main = Firmware { hardware: pad, keymap: keys };
 ```
 
 | t (ms) | input              | expected output                |

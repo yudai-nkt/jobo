@@ -1,7 +1,6 @@
 # 4. Behavior semantics
 
-> Status: draft. Syntax in this chapter is illustrative until ch. 10 is
-> approved.
+> Status: draft.
 
 ## Overview
 
@@ -94,7 +93,7 @@ is a tap-hold key that has not decided yet, so it defers what reaches it;
 the press of `K2` stops there and is replayed later, from just behind
 `K0`, once `K0` decides.
 
-```
+```text
  input event: press K2 (t = 120 ms)
       │
       ▼
@@ -111,7 +110,7 @@ the press of `K2` stops there and is replayed later, from just behind
 
 At each activation the event meets, one of four things happens:
 
-```
+```text
                      ┌─ not waiting for it ─────────────▶ passes on unchanged
  event reaches  ─────┤
  an activation       └─ waiting for it ─▶ reacts, then ─┬▶ takes it (presses only): no one behind sees it
@@ -378,7 +377,7 @@ it has no key whose release would end its deferring, and Rule 2.10
 forbids it to keep a release from the activation that received the
 press.
 
-*Reading:* deferring is a property of a wait. `await deferring { … }`
+*Reading:* deferring is a property of a wait. `match await deferring { … }`
 says: "until I decide, keep everything that comes my way".
 
 *Consequences:* events behind a pending activation keep their order. A
@@ -716,11 +715,12 @@ decide as they would have for a real release.
 
 ## Examples
 
-The behaviors below are used by the examples and test vectors. Their
-syntax is illustrative. Arms of a `match await` are its outcomes;
-`await deferring` is a deferring wait; `take` takes the press being reacted
-to; `release(deferred)` matches a release whose press this activation has deferred. Helper functions such as `word_key` or `replace` are illustrative
-too. The behaviors here are simpler illustrations than those of the
+The behaviors below are used by the examples and test vectors. Branches
+of a `match await` are its outcomes; `match await deferring` is a
+deferring wait; `take` takes the press being reacted to;
+`release(deferred)` matches a release whose press this activation has
+deferred. Helper functions such as `word_key` are assumed, not
+defined. The behaviors here are simpler illustrations than those of the
 standard library: the library's `tap_or_hold` also takes a decision
 function (Rule 8.6), and its combo is a check of expressiveness in
 ch. 8's Examples.
@@ -731,9 +731,9 @@ becomes its hold behavior.
 ```
 behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) {
   match await deferring {
-    release(self)    => tap t
-    after(d) | full  => become h
-  }
+    release(self)    => tap t;
+    after(d) | full  => become h;
+  };
 }
 ```
 
@@ -743,9 +743,9 @@ pressed and released while its key is down.
 ```
 behavior permissive(tap t: Behavior, hold h: Behavior, term d: Duration) {
   match await deferring {
-    release(self)                 => tap t
-    release(deferred) | after(d) | full => become h
-  }
+    release(self)                       => tap t;
+    release(deferred) | after(d) | full => become h;
+  };
 }
 ```
 
@@ -754,20 +754,21 @@ result if the second key is pressed within the window, otherwise
 becomes the first key's own behavior.
 
 ```
-behavior combo2(second s: Key, result r: Behavior, window w: Duration,
+behavior combo2(second s: PhysicalKey, result r: Behavior, window w: Duration,
                 otherwise o: Behavior) {
   match await deferring {
-    press(s)         => { take; become r }
-    after(w) | full  => become o
-  }
+    press(other Key(k)) if k == s => { take; become r; };
+    after(w) | full               => become o;
+  };
 }
 ```
 
-A keymap that puts `A` and `S` in a combo makes `A`'s binding
-`combo2(second: S, result: Esc, window: 30ms, otherwise: <A's behavior>)`,
-and `S`'s the mirror image (this revision has no combo declaration
-that writes these for the program; ch. 7). The combo
-sees `A`'s press before `A`'s tap-hold only because of this nesting.
+A keymap that puts the keys `K0` and `K1` in a combo makes `K0`'s
+binding `combo2(second: K1, result: Escape, window: 30ms, otherwise: …)`,
+where `…` is `K0`'s own behavior, and `K1`'s the mirror image (this
+revision has no combo declaration that writes these for the program;
+ch. 7). The combo sees `K0`'s press before `K0`'s tap-hold only because
+of this nesting.
 
 **The owner's Backspace key.** Tap for Backspace, hold for Ctrl, and a
 quick tap: pressing again soon after a tap keeps Backspace held, so the
@@ -777,14 +778,14 @@ host repeats it.
 behavior bspc_ctrl() {
   match await deferring {
     release(self) => {
-      tap Bspc
+      tap Backspace;
       match await {                         // not deferring: deferred events go on
-        press(self) => { take; become Bspc }
-        after(150ms) => ()                  // finish
-      }
-    }
-    after(200ms) | full => become LCtrl
-  }
+        press(self)  => { take; become Backspace; };
+        after(150ms) => ();                 // finish
+      };
+    };
+    after(200ms) | full => become LCtrl;
+  };
 }
 ```
 
@@ -795,23 +796,23 @@ than two outcomes, and change after output has been committed.
 ```
 behavior bspc_shift() {
   match await {
-    release(self) => tap Bspc
-    press(other)  => become LShift
+    release(self) => tap Backspace;
+    press(other)  => become LShift;
     after(200ms)  => {
-      claim Bspc                            // the host repeats it
+      claim Backspace;                      // the host repeats it
       match await {
-        press(other)  => { end Bspc; become LShift }
-        release(self) => end Bspc
-      }
-    }
-  }
+        press(other)  => { end Backspace; become LShift; };
+        release(self) => end Backspace;
+      };
+    };
+  };
 }
 ```
 
 **A walk through the queue.** `K0 => permissive(tap: A, hold: LShift,
 term: 200ms)`, `K1 => B`.
 
-```
+```text
 press K0 (0)    queue []                → end of queue: K0's activation starts
                 queue [K0]              → it waits deferring
 press K1 (50)   K0 defers it
@@ -827,20 +828,30 @@ release K0 (120) reaches K0 (now LShift): ends its claim         → kb{}
 resident behavior:
 
 ```
-state caps_word: bool = false
-mapping caps(c, mods) = if caps_word then some(shift_letter(c)) else some(c)
+state caps_word: Bool = false;
+mapping caps(c, mods) {
+  if caps_word { Some(shift_letter(c)); } else { Some(c); };
+}
 resident end_caps_word {
   loop {
     match await {
-      began(x) if caps_word and not word_key(x) => caps_word := false
-    }
-  }
+      began(x) if caps_word && !word_key(x) => caps_word := false;
+    };
+  };
 }
 ```
 
 A key override is a single output mapping:
-`mapping bspc_del(c, mods) = if c == kb(Backspace) and LShift in mods then
-some(intent(Delete, suppress: {LShift, RShift})) else some(c)`.
+
+```
+mapping bspc_del(c, mods) {
+  if c == Kb(Backspace) && LShift in mods {
+    Some(intent(Delete, suppress: #{LShift, RShift}));
+  } else {
+    Some(c);
+  };
+}
+```
 
 ## Negative examples
 
@@ -979,9 +990,10 @@ from: Rules 4.7, 4.8, 4.9, 4.10.
 
 ### TV 4.8 — A key pressed during a layer-tap's term uses the chosen layer *(dynamic)*
 
-Setup: `state nav: bool = false`;
-`K0 => tap_or_hold(tap: Space, hold: momentary(nav), term: 200ms)`;
-`K1 => if nav then Down else J`. (`momentary` as in ch. 2.)
+Setup: `type Layer = Nav;`, `state layers: Set<Layer> = #{};`,
+`K0 => tap_or_hold(tap: Space, hold: momentary(Nav), term: 200ms)`,
+`K1 => if Nav in layers { Down; } else { J; }`. (`momentary` as in
+ch. 7.)
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -991,24 +1003,24 @@ Setup: `state nav: bool = false`;
 | 260    | release K1 | kb{}            |
 | 300    | release K0 | —               |
 
-At 200, K0 becomes `momentary(nav)`, which sets `nav` on receiving the
-press; the deferred press of K1 is then let through and the keymap, applied
+At 200, K0 becomes `momentary(Nav)`, which adds `Nav` to `layers` on
+receiving the press; the deferred press of K1 is then let through and the keymap, applied
 now, gives `Down`. Follows from: Rules 2.9, 4.7, 4.10.
 
 ### TV 4.9 — Combo completed *(dynamic)*
 
-Setup: `K0 => combo2(second: K1, result: Esc, window: 30ms,
+Setup: `K0 => combo2(second: K1, result: Escape, window: 30ms,
 otherwise: tap_or_hold(tap: A, hold: LCtrl, term: 200ms))`;
-`K1 => combo2(second: K0, result: Esc, window: 30ms, otherwise: B)`.
+`K1 => combo2(second: K0, result: Escape, window: 30ms, otherwise: B)`.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
 | 0      | press K0   | —               |
-| 20     | press K1   | kb{Esc}         |
+| 20     | press K1   | kb{Escape}      |
 | 90     | release K1 | —               |
 | 100    | release K0 | kb{}            |
 
-K0's activation takes K1's press and becomes `Esc`, which claims `Esc`
+K0's activation takes K1's press and becomes `Escape`, which claims `Escape`
 and ends the claim at the release of its own key, K0. K1's release
 reaches K0's activation, which received K1's press, and passes. (This
 combo's result ends at its own key's release; the combo written in
@@ -1022,7 +1034,7 @@ Setup: as TV 4.9.
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
 | 0      | press K0   | —               |
-| 30     | press K1   | kb{Esc}         |
+| 30     | press K1   | kb{Escape}      |
 | 100    | release K0 | kb{}            |
 | 110    | release K1 | —               |
 
@@ -1084,8 +1096,8 @@ Setup: `K0 => bspc_ctrl()`.
 | t (ms) | input      | expected output          |
 |-------:|------------|--------------------------|
 | 0      | press K0   | —                        |
-| 100    | release K0 | kb{Bspc} then kb{}       |
-| 180    | press K0   | kb{Bspc}                 |
+| 100    | release K0 | kb{Backspace} then kb{}  |
+| 180    | press K0   | kb{Backspace}            |
 | 900    | release K0 | kb{}                     |
 
 Then, separately, a press after the quick-tap window starts a new
@@ -1094,7 +1106,7 @@ activation:
 | t (ms) | input      | expected output          |
 |-------:|------------|--------------------------|
 | 0      | press K0   | —                        |
-| 100    | release K0 | kb{Bspc} then kb{}       |
+| 100    | release K0 | kb{Backspace} then kb{}  |
 | 250    | (timer)    | —                        |
 | 400    | press K0   | —                        |
 | 600    | (timer)    | kb{LCtrl}                |
@@ -1111,10 +1123,10 @@ Setup: `K0 => bspc_ctrl()`, `K1 => B`.
 | t (ms) | input      | expected output    |
 |-------:|------------|--------------------|
 | 0      | press K0   | —                  |
-| 100    | release K0 | kb{Bspc}, kb{}     |
+| 100    | release K0 | kb{Backspace}, kb{} |
 | 120    | press K1   | kb{B}              |
-| 140    | press K0   | kb{B, Bspc}        |
-| 160    | release K1 | kb{Bspc}           |
+| 140    | press K0   | kb{B, Backspace}   |
+| 160    | release K1 | kb{Backspace}      |
 | 200    | release K0 | kb{}               |
 
 After its tap, K0's activation waits without deferring, so K1's events pass
@@ -1146,7 +1158,7 @@ Setup: `K0 => bspc_shift()`, `K1 => B`.
 | t (ms) | input      | expected output                |
 |-------:|------------|--------------------------------|
 | 0      | press K0   | —                              |
-| 100    | release K0 | kb{Bspc} then kb{}             |
+| 100    | release K0 | kb{Backspace} then kb{}        |
 | 300    | press K0   | —                              |
 | 350    | press K1   | kb{LShift}, kb{LShift, B}      |
 | 380    | release K1 | kb{LShift}                     |
@@ -1161,7 +1173,7 @@ Setup: as TV 4.16.
 | t (ms) | input      | expected output                          |
 |-------:|------------|------------------------------------------|
 | 0      | press K0   | —                                        |
-| 200    | (timer)    | kb{Bspc}                                 |
+| 200    | (timer)    | kb{Backspace}                            |
 | 500    | press K1   | kb{}, kb{LShift}, kb{LShift, B}          |
 | 550    | release K1 | kb{LShift}                               |
 | 600    | release K0 | kb{}                                     |
@@ -1188,7 +1200,7 @@ from: Rule 4.4.
 
 ### TV 4.19 — A resident activation sees presses first and takes them *(dynamic)*
 
-Setup: `state locked: bool = false`; a resident behavior that, for every
+Setup: `state locked: Bool = false;`; a resident behavior that, for every
 press: if it is a press of `K9`, flips `locked` and takes it; otherwise, if
 `locked`, takes it; otherwise lets it pass. `K0 => B`.
 
@@ -1311,17 +1323,17 @@ it is. Follows from: Rules 2.14, 4.16.
 
 ```
 behavior one_shot(m: Modifier) {
-  await { release(self) => () }
-  claim m
+  match await { release(self) => (); };
+  claim m;
   match await {
-    press(self)  => { take; end m }          // pressed again: cancel
+    press(self)  => { take; end m; };        // pressed again: cancel
     press(other) => {                        // the next key gets m
       match await {
-        release(other) => end m
-        press(self)    => { take; end m }
-      }
-    }
-  }
+        release(other) => end m;
+        press(self)    => { take; end m; };
+      };
+    };
+  };
 }
 ```
 
@@ -1333,7 +1345,7 @@ Follows from: Rule 4.14.
 ### TV 4.27 — A loop without a wait *(static)*
 
 ```
-behavior spin() { loop { tap A } }
+behavior spin() { loop { tap A; }; }
 ```
 
 Expected: **error** — the loop can go round without an `await`. Follows
@@ -1342,7 +1354,7 @@ from: Rule 4.17.
 ### TV 4.28 — A behavior that calls itself *(static)*
 
 ```
-behavior again(n: Count) { tap A; again(n) }
+behavior again(n: Int) { tap A; again(n); }
 ```
 
 Expected: **error** — a behavior may continue as another behavior only by
@@ -1352,7 +1364,7 @@ Expected: **error** — a behavior may continue as another behavior only by
 
 ```
 behavior th() {
-  match await deferring { release(self) => tap A; after(200ms) => become LCtrl }
+  match await deferring { release(self) => tap A; after(200ms) => become LCtrl; };
 }
 ```
 
@@ -1364,10 +1376,10 @@ from: Rule 4.13.
 ```
 behavior th2() {
   match await deferring {
-    release(self) => tap A
-    after(200ms)  => become LCtrl
-    full          => become th2()
-  }
+    release(self) => tap A;
+    after(200ms)  => become LCtrl;
+    full          => become th2();
+  };
 }
 ```
 
@@ -1379,8 +1391,8 @@ Expected: **error** — following `full` from `th2` leads back to `th2`.
 
 ```
 behavior late() {
-  await { release(self) => () }
-  match await { after(500ms) => tap A }
+  match await { release(self) => (); };
+  match await { after(500ms) => tap A; };
 }
 ```
 
@@ -1390,7 +1402,7 @@ Expected: **error** — after its key's release the behavior waits without
 ### TV 4.32 — Taking a release *(static)*
 
 ```
-behavior grab() { match await { release(other) => take } }
+behavior grab() { match await { release(other) => take; }; }
 ```
 
 Expected: **error** — only a press can be taken. Follows from: Rule 4.5.
@@ -1398,7 +1410,7 @@ Expected: **error** — only a press can be taken. Follows from: Rule 4.5.
 ### TV 4.33 — Claiming in reaction to a claim-change event *(static)*
 
 ```
-resident pair { loop { match await { began(LeftParen) => tap RightParen } } }
+resident pair { loop { match await { began(LeftParen) => tap RightParen; }; }; }
 ```
 
 Expected: **error** — a reaction to a claim-change event begins a claim
@@ -1408,7 +1420,7 @@ Expected: **error** — a reaction to a claim-change event begins a claim
 
 ```
 behavior twice() {
-  match await { release(self) => { tap tap_or_hold(tap: A, hold: B, term: 200ms); tap C } }
+  match await { release(self) => { tap tap_or_hold(tap: A, hold: B, term: 200ms); tap C; }; };
 }
 ```
 
@@ -1419,8 +1431,8 @@ tap C` with output items, is accepted.) Follows from: Rules 4.11, 4.17.
 ### TV 4.35 — An output mapping that writes state *(static)*
 
 ```
-state seen: bool = false
-mapping m(c, mods) = { seen := true; some(c) }
+state seen: Bool = false;
+mapping m(c, mods) { seen := true; Some(c); }
 ```
 
 Expected: **error** — an output mapping performs no effects. Follows from:
@@ -1449,7 +1461,7 @@ would have been shifted. Follows from: Rules 4.7, 4.15, 4.16.
 ### TV 4.37 — A resident behavior that defers *(static)*
 
 ```
-resident wait_all { match await deferring { after(1s) | full => () } }
+resident wait_all { match await deferring { after(1s) | full => (); }; }
 ```
 
 Expected: **error** — a resident activation cannot use a deferring wait.
@@ -1461,10 +1473,10 @@ Follows from: Rule 4.6.
 behavior pile() {
   loop {
     match await {
-      press(other)  => claim A
-      release(self) => become noop
-    }
-  }
+      press(other)  => claim A;
+      release(self) => become noop();
+    };
+  };
 }
 ```
 
@@ -1480,12 +1492,12 @@ behavior echo() {
   loop {
     match await {
       press(other) => {
-        claim A
-        match await { release(other) => end A; release(self) => { end A; become noop } }
-      }
-      release(self) => become noop
-    }
-  }
+        claim A;
+        match await { release(other) => end A; release(self) => { end A; become noop(); }; };
+      };
+      release(self) => become noop();
+    };
+  };
 }
 ```
 
@@ -1510,16 +1522,16 @@ first, which ends `A`, then K1's, which ends `B`. Follows from: Rules
 
 ```
 behavior twice() {
-  claim A
-  claim A
+  claim A;
+  claim A;
   match await {
-    press(other)  => { end A; match await { release(self) => () } }
-    release(self) => ()
-  }
+    press(other)  => { end A; match await { release(self) => (); }; };
+    release(self) => ();
+  };
 }
 ```
 
-`K0 => twice()`, `K1 => noop`.
+`K0 => twice()`, `K1 => noop()`.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1573,7 +1585,7 @@ Decided with the owner:
   (tap Backspace, hold Ctrl, quick tap) is TV 4.13.
 - **"Defer", not "hold" or "defer", for keeping events back** (owner's
   review of the pull request): *deferring wait*, *deferred events*,
-  *deferral capacity*, `await deferring`. "Hold" would be read as the
+  *deferral capacity*, `match await deferring`. "Hold" would be read as the
   hold of tap-hold or as a key held down, as ch. 2 noted when it chose
   *claim*; "hold" and "held" now mean only those. "Buffer" names a place
   that stores data, not what happens to an event. "Defer" is the term of

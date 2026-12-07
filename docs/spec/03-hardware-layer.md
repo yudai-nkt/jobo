@@ -1,7 +1,6 @@
 # 3. Hardware layer
 
-> Status: draft. Syntax in this chapter is illustrative until ch. 10 is
-> approved.
+> Status: draft.
 
 ## Overview
 
@@ -332,7 +331,7 @@ keymap.
 ### Rule 3.10: Split halves
 
 In a split keyboard, every pin reference is qualified by its half
-(illustrative: `left.D3`, `right.D3`), and Rules 3.2–3.9 apply per half.
+(for example, `LeftHalf.D3`, `RightHalf.D3`), and Rules 3.2–3.9 apply per half.
 The hardware layer declares the link and which half is the host half:
 either one fixed half, or detected when the keyboard is powered, in which
 case it declares how (for example, by sensing USB power on a pin). If the
@@ -657,7 +656,7 @@ responding.
 
 ### Rule 3.24: Host state
 
-Host state consists of one `bool` for each host LED (`host.caps_lock`,
+Host state consists of one `Bool` for each host LED (`host.caps_lock`,
 `host.num_lock`, `host.scroll_lock`, `host.compose`, `host.kana`) and
 `host.suspended`. All are false at the start of a run. Processing a host
 event (Rule 2.4) first updates host state — `led(l, on)` and `led(l, off)`
@@ -677,7 +676,7 @@ An indicator is declared by a name, which belongs to the keyboard's
 keyset (Rule 9.6), and is wired in the hardware layer by a pin and
 whether it is lit when the pin is driven low or high. In the behavior
 layer, each indicator has exactly one binding: an expression of type
-`bool` over shared state and host state that calls no behavior and
+`Bool` over shared state and host state that calls no behavior and
 performs no effect. Bindings are evaluated each time processing finishes
 a timestamp: when every input event and timer with that timestamp has
 been processed (at timestamp 0, also the activation of resident
@@ -710,36 +709,36 @@ delivered reports.
 
 ## Examples
 
-The examples use illustrative syntax. Board, connector and MCU names are
-placeholders, not products.
+Board, connector and MCU names in the examples are placeholders, not
+products.
 
 **A small macropad.** Four direct-pin keys on a controller board, an
 encoder with a push switch, and one indicator.
 
 ```
-hardware {
-  board: SomeBoard                    // from a board library (Rule 9.10)
+hardware pad {
+  board: SomeBoard;                     // from a board library (Rule 9.10)
 
   keys {
-    K0 = direct(D2, active: low)
-    K1 = direct(D3, active: low)
-    K2 = direct(D4, active: low)
-    K3 = direct(D5, active: low)
-    KE = direct(D8, active: low)      // the encoder's push switch
-  }
-  encoder E0 = encoder(a: D6, b: D7, resolution: 4)
-  indicator CapsInd = led(D9, lit: high)
+    K0 = direct(D2, active: Low);
+    K1 = direct(D3, active: Low);
+    K2 = direct(D4, active: Low);
+    K3 = direct(D5, active: Low);
+    KE = direct(D8, active: Low);       // the encoder's push switch
+  };
+  encoder E0 = encoder(a: D6, b: D7, resolution: 4);
+  indicator CapsInd = led(D9, lit: High);
 
   layout {
-    K0 K1 KE
-    K2 K3 _
-  }
+    K0 K1 KE;
+    K2 K3 _;
+  };
 
-  debounce { press: eager(5ms), release: eager(5ms) }
-  host: usb()
+  debounce: debounce(press: eager(5ms), release: eager(5ms));
+  host: usb();
 }
 
-bind CapsInd = host.caps_lock          // behavior layer (Rule 3.25)
+bind CapsInd = host.caps_lock;          // behavior layer (Rule 3.25)
 ```
 
 **A keyboard written against a connector.** The same declarations work
@@ -747,12 +746,12 @@ with any board that implements `FootprintX`; swapping a USB-only
 controller for a wireless one changes only the `board:` line.
 
 ```
-hardware {
-  board: AnyBoardWith(FootprintX)
+hardware pad_x {
+  board: AnyBoardWith(FootprintX);
   keys {
-    K0 = direct(FootprintX.p3, active: low)
-    ...
-  }
+    K0 = direct(FootprintX.p3, active: Low);
+    …
+  };
 }
 ```
 
@@ -762,14 +761,14 @@ as writing `K00 = M(R0, C0)`, `K01 = M(R0, C1)`, … for each key.
 
 ```
 // R0, R1, C0, C1, C2 stand for pin references
-matrix M = matrix(rows: [R0, R1], cols: [C0, C1, C2], diodes: col_to_row)
+matrix M = matrix(rows: [R0, R1], cols: [C0, C1, C2], diodes: ColToRow);
 keys {
   M {
-    K00 K01 K02
-    K10 K11 K12
-  }
-  Kx = direct(D9, active: low)
-}
+    K00 K01 K02;
+    K10 K11 K12;
+  };
+  Kx = direct(D9, active: Low);
+};
 ```
 
 **A split keyboard.** Pin names repeat across halves without conflict;
@@ -777,15 +776,15 @@ there are no offsets.
 
 ```
 halves {
-  left:  board SomeBoard
-  right: board SomeBoard
-  link: serial(left.D1, right.D1)
-  host_half: detected(by: usb_power(D0))
-}
+  LeftHalf:  SomeBoard;
+  RightHalf: SomeBoard;
+  link: serial(LeftHalf.D1, RightHalf.D1);
+  host_half: detected(by: usb_power(D0));
+};
 keys {
-  LA = direct(left.D2,  active: low)
-  RA = direct(right.D2, active: low)
-}
+  LA = direct(LeftHalf.D2,  active: Low);
+  RA = direct(RightHalf.D2, active: Low);
+};
 ```
 
 **A layer light with priority.** One LED shows Caps Lock when it is on,
@@ -793,17 +792,22 @@ and otherwise whether the `lower` layer is active (`lower` is shared
 state, ch. 2).
 
 ```
-bind StatusInd = host.caps_lock || lower
+bind StatusInd = host.caps_lock || lower;
 ```
 
 **A flash on an event.** A behavior sets `flash` for 100 ms when a combo
-fires; the indicator follows `flash`. (`after` is ch. 4 vocabulary; the
-standard library may provide this as a ready-made behavior, ch. 8.)
+fires; the indicator follows `flash`. (`match await` is ch. 4
+vocabulary; the standard library may provide this as a ready-made
+behavior, ch. 8.)
 
 ```
-state flash: bool = false
-behavior signal() { flash = true; await after(100ms); flash = false }
-bind ComboInd = flash
+state flash: Bool = false;
+behavior signal() {
+  flash := true;
+  match await { after(100ms) => (); };
+  flash := false;
+}
+bind ComboInd = flash;
 ```
 
 ## Negative examples
@@ -827,7 +831,7 @@ Each is rejected (or, for the on-board part, warned about); see TV
 
 ## Test vectors
 
-**Static vectors** give a hardware layer (illustrative syntax) and a
+**Static vectors** give a hardware layer, or the parts of one, and a
 verdict. Unless stated, the board is `SomeBoard`, whose MCU has pins
 `P0`–`P29`, reserves `P24` and `P25` for USB, and whose printed names
 `D0`–`D20` map to `P0`–`P20`; the board wires an on-board LED to `P21`.
@@ -857,8 +861,8 @@ Expected: **accepted**. Follows from: Rules 3.2, 3.3, 3.4, 3.5, 3.8,
 ### TV 3.2 — One pin, two uses *(static)*
 
 ```
-keys { K0 = direct(D2, active: low) }
-indicator I0 = led(D2, lit: high)
+keys { K0 = direct(D2, active: Low); };
+indicator I0 = led(D2, lit: High);
 ```
 
 Expected: **error** — pin `P2` is used by key `K0` and by indicator `I0`.
@@ -868,9 +872,9 @@ Follows from: Rule 3.3.
 
 ```
 keys {
-  K0 = direct(P31, active: low)
-  K1 = direct(P24, active: low)
-}
+  K0 = direct(P31, active: Low);
+  K1 = direct(P24, active: Low);
+};
 ```
 
 Expected: **error** (each key) — the MCU has no pin `P31`; `P24` is
@@ -884,9 +888,9 @@ name and a connector position are both pin references (Rule 3.2).
 
 ```
 keys {
-  K0 = direct(D3, active: low)
-  K1 = direct(FootprintX.p3, active: low)
-}
+  K0 = direct(D3, active: Low);
+  K1 = direct(FootprintX.p3, active: Low);
+};
 ```
 
 Expected: **error** — `D3` and `FootprintX.p3` both resolve to `P3`.
@@ -895,7 +899,7 @@ Follows from: Rules 3.2, 3.3.
 ### TV 3.5 — A connector the board does not implement *(static)*
 
 ```
-keys { K0 = direct(FootprintY.p3, active: low) }
+keys { K0 = direct(FootprintY.p3, active: Low); };
 ```
 
 Expected: **error** — `SomeBoard` does not implement `FootprintY`.
@@ -904,7 +908,7 @@ Follows from: Rule 3.2.
 ### TV 3.6 — A key on a pin wired to an on-board part *(static)*
 
 ```
-keys { K0 = direct(P21, active: low) }
+keys { K0 = direct(P21, active: Low); };
 ```
 
 Expected: **warning** — `P21` drives the board's on-board LED. Follows
@@ -914,12 +918,12 @@ warning.)
 ### TV 3.7 — Duplicate names and duplicate wiring *(static)*
 
 ```
-matrix M = matrix(rows: [D0, D1], cols: [D2, D3], diodes: col_to_row)
+matrix M = matrix(rows: [D0, D1], cols: [D2, D3], diodes: ColToRow);
 keys {
-  K0 = M(D0, D2)
-  K0 = M(D1, D3)
-  K1 = M(D0, D2)
-}
+  K0 = M(D0, D2);
+  K0 = M(D1, D3);
+  K1 = M(D0, D2);
+};
 ```
 
 Expected: **error** — `K0` is declared twice; the first `K0` and `K1`
@@ -928,8 +932,8 @@ have the same wiring. Follows from: Rule 3.4.
 ### TV 3.8 — A matrix key between two row pins *(static)*
 
 ```
-matrix M = matrix(rows: [D0, D1], cols: [D2, D3], diodes: col_to_row)
-keys { K0 = M(D0, D1) }
+matrix M = matrix(rows: [D0, D1], cols: [D2, D3], diodes: ColToRow);
+keys { K0 = M(D0, D1); };
 ```
 
 Expected: **error** — `D0` and `D1` are both row pins. Follows from:
@@ -938,27 +942,27 @@ Rule 3.6.
 ### TV 3.9 — Duplex matrix *(static)*
 
 ```
-matrix M = matrix(rows: [D0], cols: [D2], diodes: per_key)
+matrix M = matrix(rows: [D0], cols: [D2], diodes: PerKey);
 keys {
-  K0 = M(D0, D2, row_to_col)
-  K1 = M(D0, D2, col_to_row)
-}
+  K0 = M(D0, D2, RowToCol);
+  K1 = M(D0, D2, ColToRow);
+};
 ```
 
 Expected: **accepted** (two keys at one crossing, facing opposite ways).
-Changing `K1` to `row_to_col` gives an **error**: two keys at one
+Changing `K1` to `RowToCol` gives an **error**: two keys at one
 crossing facing the same way. Follows from: Rules 3.4, 3.6.
 
 ### TV 3.10 — Round-robin wiring *(static)*
 
 ```
-round_robin RR = round_robin(pins: [D0, D1, D2], interrupt: D3)
+round_robin RR = round_robin(pins: [D0, D1, D2], interrupt: D3);
 keys {
-  K0 = RR(D0 -> D1)
-  K1 = RR(D1 -> D0)
-  K2 = RR(D2 -> D2)
-  K3 = RR(D0 -> D3)
-}
+  K0 = RR(drive: D0, read: D1);
+  K1 = RR(drive: D1, read: D0);
+  K2 = RR(drive: D2, read: D2);
+  K3 = RR(drive: D0, read: D3);
+};
 ```
 
 Expected: `K0` and `K1` are **accepted** (opposite pairs are different
@@ -969,11 +973,11 @@ Follows from: Rules 3.3, 3.4, 3.7.
 ### TV 3.11 — The only layout misses a key *(static)*
 
 ```
-keys { K0 = … ; K1 = … ; K2 = … }
+keys { K0 = …; K1 = …; K2 = …; };
 layout {
-  K0 K1 _
-  K1 K9
-}
+  K0 K1 _;
+  K1 K9;
+};
 ```
 
 Expected: **error** — row 2 lists `K1` a second time and names `K9`,
@@ -983,7 +987,7 @@ layout. (Rows of different lengths are allowed.) Follows from: Rule 3.8.
 ### TV 3.12 — Encoder resolution *(static)*
 
 ```
-encoder E0 = encoder(a: D6, b: D7, resolution: 3)
+encoder E0 = encoder(a: D6, b: D7, resolution: 3);
 ```
 
 Expected: **error** — the resolution must be 1, 2 or 4. Follows from:
@@ -994,7 +998,7 @@ Rule 3.9.
 The compiler computes *L* = 6 ms for the declarations.
 
 ```
-latency: 2ms
+latency: 2ms;
 ```
 
 Expected: **error** — the declared *L* is smaller than 6 ms. Declaring
@@ -1004,25 +1008,25 @@ Expected: **error** — the declared *L* is smaller than 6 ms. Declaring
 
 ```
 halves {
-  left: board SomeBoard;  right: board SomeBoard
-  link: serial(left.D1, right.D1)
-  host_half: detected
-}
+  LeftHalf: SomeBoard;  RightHalf: SomeBoard;
+  link: serial(LeftHalf.D1, RightHalf.D1);
+  host_half: detected();
+};
 keys {
-  LA = direct(left.D2,  active: low)
-  RA = direct(right.D2, active: low)
-}
+  LA = direct(LeftHalf.D2,  active: Low);
+  RA = direct(RightHalf.D2, active: Low);
+};
 ```
 
 Expected: **error** — the host half is detected but no method is
-declared. With `host_half: detected(by: usb_power(D0))`, **accepted**:
-`left.D2` and `right.D2` are different pins. Follows from: Rules 3.3,
+declared. With `host_half: detected(by: usb_power(D0));`, **accepted**:
+`LeftHalf.D2` and `RightHalf.D2` are different pins. Follows from: Rules 3.3,
 3.10.
 
 ### TV 3.15 — Indicator binding reads undeclared state *(static)*
 
 ```
-bind I0 = raise
+bind I0 = raise;
 ```
 
 with no shared state `raise` declared.
@@ -1032,7 +1036,7 @@ Expected: **error** — `raise` is not declared. Follows from: Rule 3.25.
 ### TV 3.16 — Indicator binding calls a behavior *(static)*
 
 ```
-bind I0 = signal()
+bind I0 = signal();
 ```
 
 Expected: **error** — a binding calls no behavior and performs no
@@ -1269,9 +1273,9 @@ report of its state, not the key.)
 
 ### TV 3.32 — Indicator for a layer, with no flicker *(dynamic)*
 
-Setup: `state lower: bool = false`; `bind LowerInd = lower`;
+Setup: `state lower: Bool = false;`, `bind LowerInd = lower;`,
 `K1 => momentary(lower)`; K2 is a behavior that, when activated, sets
-`lower = false` and then `lower = true` at once, then finishes.
+`lower` to false and then to true at once, then finishes.
 
 | t (ms) | input | expected output |
 |-------:|-------|-----------------|
@@ -1299,7 +1303,7 @@ processing at timestamp 0.)
 
 ### TV 3.34 — No flicker across events at one timestamp *(dynamic)*
 
-Setup: `state lower: bool = false`; `bind LowerInd = lower`;
+Setup: `state lower: Bool = false;`, `bind LowerInd = lower;`,
 `K1 => momentary(lower)` and `K3 => momentary(lower)`. At 100 ms one scan
 sees K1 released and K3 pressed.
 
@@ -1327,7 +1331,7 @@ Rule 3.25.
 `FootprintX` declares position `vcc` as power.
 
 ```
-keys { K0 = direct(FootprintX.vcc, active: low) }
+keys { K0 = direct(FootprintX.vcc, active: Low); };
 ```
 
 Expected: **error** — `vcc` is not a general-purpose position. Follows
@@ -1417,14 +1421,14 @@ host that Shift is no longer held.)
 ### TV 3.42 — Layout names *(static)*
 
 ```
-keys { K0 = … ; K1 = … }
-layout { K0 K1 }
-layout split { K0 _ K1 }
+keys { K0 = …; K1 = …; };
+layout { K0 K1; };
+layout split { K0 _ K1; };
 ```
 
 Expected: **error** — the first layout has no name, but the keyboard
-declares two layouts. With the first written `layout wide { K0 K1 }`,
-the keyboard is accepted; with it written `layout split { K0 K1 }`, it
+declares two layouts. With the first written `layout wide { K0 K1; }`,
+the keyboard is accepted; with it written `layout split { K0 K1; }`, it
 is an error, since two layouts are named `split`. With the second
 layout removed, the unnamed first one is accepted. Follows from: Rule
 3.8.
@@ -1574,14 +1578,9 @@ Decided with the owner:
   (Rule 9.10).
 - Reusing the declarations of one half for the other (for reversible
   circuit boards); left open by ch. 9 as well.
-- The grid shorthand for matrix wiring and inline board declarations are
-  illustrative; their syntax is ch. 10.
-- How a duplex key states its diode direction (ch. 10). The direction
-  could be an explicit argument, as in the examples, or follow from the
-  order of the two pins, since membership already tells rows from
-  columns. Claude prefers the explicit argument: a pin order written the
-  wrong way round would be accepted silently as a key facing the other
-  way.
+- The syntax of the grid shorthand for matrix wiring, and of a duplex
+  key's diode direction (an explicit argument, `M(R0, C1, RowToCol)`):
+  settled in ch. 10 (Rule 10.20).
 - Which key attributes exist and how behaviors read them: settled in
   ch. 6 (Rule 6.4: there are no attributes; facts about keys are
   functions over `PhysicalKey`); writing them as a grid: settled in
