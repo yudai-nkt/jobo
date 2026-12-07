@@ -1,17 +1,17 @@
-# 4. Behavior semantics
+# 5. Behavior semantics
 
 > Status: draft.
 
 ## Overview
 
-Ch. 2 introduced behaviors, activations and claims; ch. 3 fixed what
+Ch. 3 introduced behaviors, activations and claims; ch. 4 fixed what
 arrives at the layer boundary and when. This chapter says how a program
 reacts: how an activation waits for events and time, and, above all,
 what happens when several activations are undecided at once. A
 tap-hold key, a combo and a tap dance all defer events while they
 decide; this chapter gives the one set of rules by which they compose
 (Principle 1.6). Tap-hold, combos and the rest are not mentioned in the
-rules: they are behaviors written on top of them (ch. 8).
+rules: they are behaviors written on top of them (ch. 9).
 
 The whole model fits in a few sentences:
 
@@ -120,7 +120,7 @@ At each activation the event meets, one of four things happens:
 
 ## Concepts
 
-Terms from ch. 2 and ch. 3 (activation, claim, input event, semantic
+Terms from ch. 3 and ch. 4 (activation, claim, input event, semantic
 time, …) are used as defined there.
 
 *Waiting and reacting*
@@ -172,7 +172,7 @@ time, …) are used as defined there.
   recent press itself.
 - **Tap** (a behavior) — giving a behavior a press and a release of the
   activation's own input source at one instant, as a step of an encoder
-  is (Rule 2.9).
+  is (Rule 3.9).
 - **Finish** — an activation finishes when its code ends; it then leaves
   the queue.
 
@@ -187,7 +187,7 @@ time, …) are used as defined there.
   an input event: it arises inside the behavior layer.
 - **Output mapping** — a declaration that rewrites the list of current
   claims, as a pure function of that list and of shared state, before
-  reports are computed from it (Rule 2.14).
+  reports are computed from it (Rule 3.14).
 
 ## How to read the rules
 
@@ -204,9 +204,9 @@ contains:
 - the input events not yet processed.
 
 Reading a rule means asking: *given a configuration like this, what is
-the next one?* Rule 4.4 picks the next item; Rules 4.5–4.11 say what
+the next one?* Rule 5.4 picks the next item; Rules 5.5–5.11 say what
 delivering an event, deferring, replaying and becoming do to the
-configuration; Rules 4.12–4.16 cover finishing, bounds and outputs. The
+configuration; Rules 5.12–5.16 cover finishing, bounds and outputs. The
 rules are written as numbered procedures rather than inference rules: a
 procedure step "deliver *e* to the next activation" is a transition from
 one configuration to the next, and the order of the procedure steps is
@@ -216,29 +216,29 @@ and nothing happens in parallel: every result is determined (Principle
 
 ## Rules
 
-### Rule 4.1: Behaviors react in instants
+### Rule 5.1: Behaviors react in instants
 
 A behavior's code runs only in reactions. A reaction starts when a wait
 of its activation ends, or when the activation starts, and runs until
 the code reaches its next wait or its end. A reaction takes no semantic
 time: every claim change and every write of shared state it makes
-carries the step time (Rule 4.4). A reaction ends after a bounded amount
-of work (Rule 4.17).
+carries the step time (Rule 5.4). A reaction ends after a bounded amount
+of work (Rule 5.17).
 
 *Reading:* code between two `await`s runs all at once. Time passes only
 while an activation waits.
 
 *Consequences:* there is no "busy" behavior that delays others. Whether
 a reaction is fast or slow on real hardware changes latency only, within
-the layer-boundary contract (ch. 3).
+the layer-boundary contract (ch. 4).
 
-### Rule 4.2: The activation queue
+### Rule 5.2: The activation queue
 
 The running activations form one queue, ordered by when they started.
-Resident activations start at the start of a run (Rule 2.10), so they are
+Resident activations start at the start of a run (Rule 3.10), so they are
 at the front, in the order they started. An activation started by a press
-(Rule 4.5) joins the queue at the back. An activation leaves the queue
-when it finishes (Rule 4.12); becoming another behavior (Rule 4.10) does
+(Rule 5.5) joins the queue at the back. An activation leaves the queue
+when it finishes (Rule 5.12); becoming another behavior (Rule 5.10) does
 not change its place.
 
 *Consequences:* "who sees an event first" is answered by when each
@@ -247,30 +247,30 @@ feature has a fixed place: a combo sees a press before a tap-hold only
 because the keymap made the combo the behavior that the first key's
 press starts (Examples).
 
-### Rule 4.3: Waits
+### Rule 5.3: Waits
 
 An `await` lists the events and the timeout the activation waits for;
 each entry is an **outcome**, and may have a condition (a guard). The
 wait ends with the first outcome that occurs, according to the order in
-which the items and events are processed (Rules 4.4, 4.5). An event that
+which the items and events are processed (Rules 5.4, 5.5). An event that
 matches no outcome, or matches only outcomes whose condition is false,
 is an event the activation is not waiting for, and does not end the
 wait. A guard is evaluated when the event is offered to the activation
-(Rule 4.5), with the shared state as it is then; it may read shared
+(Rule 5.5), with the shared state as it is then; it may read shared
 state and must perform no other effect (checked statically, also
 through the functions it calls). A timeout `after(d)` set when the wait begins has the deadline
-*event time* + *d* (Rule 4.9); it is the activation's only timer, and it
+*event time* + *d* (Rule 5.9); it is the activation's only timer, and it
 is discarded when the wait ends in any way, or when the activation
 becomes another behavior or finishes. A wait may be a deferring wait
-(Rule 4.6).
+(Rule 5.6).
 
 The events a wait can list are: a press or release of the activation's
 own input source, of a given input source, or of any input source other
 than its own (for a resident activation, which has no input source of
 its own, any input source); a release whose press this activation has
 deferred; host events
-(Rule 2.5); claim-change events (Rule 4.15); and `full`, for a deferring
-wait (Rule 4.13).
+(Rule 3.5); claim-change events (Rule 5.15); and `full`, for a deferring
+wait (Rule 5.13).
 
 *Reading:* `await` is like waiting on several futures and taking the first
 to complete. Which completes first is fixed by the order of events, not
@@ -280,29 +280,29 @@ by scheduling.
 key's release and a timeout. A behavior waiting only for its own release
 lets every other key's events pass untouched.
 
-### Rule 4.4: Steps and their order
+### Rule 5.4: Steps and their order
 
 A run is a sequence of steps. At the start of a run the resident
-activations start, at timestamp 0, before any step (Rule 2.10). Each
+activations start, at timestamp 0, before any step (Rule 3.10). Each
 step processes one item: the next input event from the layer boundary,
-or the expiry of a timer that is due (Rule 4.8). The next item is the
+or the expiry of a timer that is due (Rule 5.8). The next item is the
 one with the earliest timestamp, and among items with the same
 timestamp:
 
 1. input events come before timers, in the order the layer-boundary
-   contract gives them (Rule 3.14);
+   contract gives them (Rule 4.14);
 2. timers are ordered by the queue position of their activations, front
-   first (an activation has at most one timer, Rule 4.3).
+   first (an activation has at most one timer, Rule 5.3).
 
 The step time is the item's timestamp. An input event is delivered to
-the queue (Rule 4.5); a timer ends the wait it belongs to, and the
-activation reacts. Claim-change events are delivered as Rule 4.15 says.
+the queue (Rule 5.5); a timer ends the wait it belongs to, and the
+activation reacts. Claim-change events are delivered as Rule 5.15 says.
 The next step begins only when every activation is waiting or has
 finished.
 
-A timer that is not due (Rule 4.8) is not processed at its deadline: it
+A timer that is not due (Rule 5.8) is not processed at its deadline: it
 expires in the later step that makes it due. For the purposes of Rules
-3.13, 3.21 and 3.25, it counts as processed in that step, not at its
+4.13, 4.21 and 4.25, it counts as processed in that step, not at its
 deadline.
 
 *Reading:* events and timeouts are handled strictly in time order. When
@@ -312,11 +312,11 @@ it. Each event is dealt with completely before the next.
 
 *Consequences:* "within *d*" is inclusive everywhere: a key released at
 exactly the end of a tap-hold term is a tap, and a second key pressed at
-exactly the end of a combo's window joins the combo (TV 4.3, TV 4.10).
-Semantic time has microsecond resolution (Rule 2.2), so exact ties are
+exactly the end of a combo's window joins the combo (TV 5.3, TV 5.10).
+Semantic time has microsecond resolution (Rule 3.2), so exact ties are
 rare in practice, but they have one defined result.
 
-### Rule 4.5: Delivering an event along the queue
+### Rule 5.5: Delivering an event along the queue
 
 To deliver an event *e* starting at a position in the queue (the front,
 for a new input event), for each activation *A* from that position to the
@@ -324,19 +324,19 @@ back, in order:
 
 1. If *A* is waiting for *e*, *A* reacts to it. If *A* took *e*,
    delivery stops.
-2. If *A* is now in a deferring wait (Rule 4.6), whether it was already or
+2. If *A* is now in a deferring wait (Rule 5.6), whether it was already or
    has just reached one, *e* joins *A*'s deferred events, and delivery stops,
-   unless the deferral capacity is reached (Rule 4.13).
+   unless the deferral capacity is reached (Rule 5.13).
 3. Otherwise *e* passes *A*. If *A* stopped deferring in its reaction, its
-   deferred events have been let through first (Rule 4.7), and *e* follows
-   them; if *A* became another behavior, Rule 4.10 says how that behavior
+   deferred events have been let through first (Rule 5.7), and *e* follows
+   them; if *A* became another behavior, Rule 5.10 says how that behavior
    receives *e*.
 
 A claim-change event is never deferred: in step 2 it passes *A* instead
-(Rule 4.15).
+(Rule 5.15).
 
 If *e* passes the last activation and is a press, the keymap is applied
-(Rule 2.9), the resulting behavior is started as a new activation at the
+(Rule 3.9), the resulting behavior is started as a new activation at the
 back of the queue, and that activation reacts to the press as its first
 event. Any other event that passes the last activation has no further
 effect.
@@ -345,7 +345,7 @@ Only a press can be taken. A release or a host event can be deferred
 but never taken.
 
 The release that matches a press reaches the activation that received the
-press (Rule 2.9): that activation is ahead of everything started after the
+press (Rule 3.9): that activation is ahead of everything started after the
 press, so the release reaches it unless an activation ahead of it defers
 the release, in which case the release reaches it when it is let through.
 It then passes on to activations behind, like any event.
@@ -356,24 +356,24 @@ keeps it for later. A press nobody took becomes a new activation.
 
 *Consequences:* a second tap of a tap dance is a press that reaches the
 tap dance's own activation first, which takes it, so no new activation
-starts (TV 4.14). A resident activation can take presses, for example to
-lock the keyboard (TV 4.19). A release can be delayed but is never lost,
+starts (TV 5.14). A resident activation can take presses, for example to
+lock the keyboard (TV 5.19). A release can be delayed but is never lost,
 so an activation can always end what its press began. Activations behind
 the owner of a key may also react to that key's release, for example to
 undo an override when an earlier modifier key is let go.
 
-### Rule 4.6: Deferring
+### Rule 5.6: Deferring
 
 While an activation is in a deferring wait, it defers every event that
-reaches it (Rule 4.5): both the events it is waiting for, after reacting
+reaches it (Rule 5.5): both the events it is waiting for, after reacting
 to them, and those it is not. It keeps deferring through reactions that
 lead to another deferring wait. It stops deferring, and lets its deferred events
-through (Rule 4.7), when its code reaches a wait that is not deferring,
-finishes (Rule 4.12), becomes another behavior (Rule 4.10), or taps a
-behavior (Rule 4.11).
+through (Rule 5.7), when its code reaches a wait that is not deferring,
+finishes (Rule 5.12), becomes another behavior (Rule 5.10), or taps a
+behavior (Rule 5.11).
 
 A resident activation cannot use a deferring wait (checked statically):
-it has no key whose release would end its deferring, and Rule 2.10
+it has no key whose release would end its deferring, and Rule 3.10
 forbids it to keep a release from the activation that received the
 press.
 
@@ -383,19 +383,19 @@ says: "until I decide, keep everything that comes my way".
 *Consequences:* events behind a pending activation keep their order. A
 tap-hold that must see whether another key is pressed *and released*
 before deciding defers both events, and its decision comes before either
-reaches the other key's activation (TV 4.6). A behavior that never
+reaches the other key's activation (TV 5.6). A behavior that never
 defers never delays anyone.
 
-### Rule 4.7: Letting deferred events through
+### Rule 5.7: Letting deferred events through
 
 When an activation *A* stops deferring, its deferred events are delivered, in
 the order they were deferred, starting from the position just behind *A*
-(Rule 4.5), each with its original timestamp, and before anything else
+(Rule 5.5), each with its original timestamp, and before anything else
 in the current step. If *A* is becoming another behavior, they are first
-delivered to that behavior (Rule 4.10). Timers that become due while
-they are replayed fire among them (Rule 4.8). A deferred event may be deferred
+delivered to that behavior (Rule 5.10). Timers that become due while
+they are replayed fire among them (Rule 5.8). A deferred event may be deferred
 again by an activation further back; it then stays there. From the moment
-*A* lets them through, they no longer count as deferred (Rule 4.13) until an
+*A* lets them through, they no longer count as deferred (Rule 5.13) until an
 activation defers them again.
 
 *Reading:* the deferred events continue exactly where they stopped, as if
@@ -405,24 +405,24 @@ they had just arrived, with their original times. Activations ahead of
 *Consequences:* a press that was deferred starts its activation after the
 decision that deferred it: the keymap is applied to the shared state as the
 decision left it, so a key pressed during a layer-tap's undecided time
-is looked up in the layer the layer-tap chose (TV 4.8). How long the
+is looked up in the layer the layer-tap chose (TV 5.8). How long the
 deferring activation took to decide changes when outputs appear, never
 which outputs appear.
 
-### Rule 4.8: Timers behind a pending activation
+### Rule 5.8: Timers behind a pending activation
 
 A timer of activation *X* with deadline *d* is **due** when the step time
 has reached *d* and no activation ahead of *X* defers an event with a
 timestamp at or before *d*. A timer that is not due does not expire, even
 if *d* has passed.
 
-When deferred events are replayed (Rule 4.7, Rule 4.10) in a step with
+When deferred events are replayed (Rule 5.7, Rule 5.10) in a step with
 step time *T*, every timer that is due and has a deadline before *T*,
 including timers set during the replay, fires during the replay: before
 the first replayed event whose timestamp is later than its deadline, or
 at the end of the replay if there is no such event. Timers that fire at
-the same point are ordered as in Rule 4.4. A timer whose deadline is *T*
-or later is an ordinary item (Rule 4.4).
+the same point are ordered as in Rule 5.4. A timer whose deadline is *T*
+or later is an ordinary item (Rule 5.4).
 
 *Reading:* an activation stuck behind a pending one does not see time
 move past events it has not received yet. When those events arrive, it
@@ -430,17 +430,17 @@ catches up in the right order: events and timeouts are interleaved as
 they would have been had nothing been deferred.
 
 *Consequences:* the decisions of the activations behind a pending one do
-not depend on how long it took to decide (TV 4.7). A replayed tap-hold
+not depend on how long it took to decide (TV 5.7). A replayed tap-hold
 whose term ended during the wait becomes a hold during the replay,
 because the finger really was down for longer than the term. This does
-not conflict with the delivery bound of Rule 3.13: the contract bounds
+not conflict with the delivery bound of Rule 4.13: the contract bounds
 when input events reach the behavior layer, and a pending activation
 that defers them is part of the program's meaning. A pending activation
 without a timeout can keep the timers behind it waiting for as long as
-its key is held; ch. 6 warns about deferring without a timeout (Rule
-6.20).
+its key is held; ch. 7 warns about deferring without a timeout (Rule
+7.20).
 
-### Rule 4.9: Event time and step time
+### Rule 5.9: Event time and step time
 
 When an activation reacts to an event, the event time is that event's
 timestamp; when it reacts to a timer, the event time is the timer's
@@ -448,7 +448,7 @@ deadline; when it reacts to `full`, it is the timestamp of the event
 that would have been deferred; when it starts at the start of a run, it is
 0. A timeout set by
 a wait counts from the event time of the reaction that reached the wait.
-Claim changes, the report changes they cause (Rule 2.15) and writes of
+Claim changes, the report changes they cause (Rule 3.15) and writes of
 shared state carry the step time.
 
 *Reading:* a behavior measures durations from when things happened. It
@@ -456,14 +456,14 @@ acts at the current time, because the past cannot be changed.
 
 *Consequences:* outside replay the two times are equal. During a replay
 they differ: a replayed press still starts its timeout from the moment
-the finger went down (ch. 3), while what the replayed activation outputs
+the finger went down (ch. 4), while what the replayed activation outputs
 appears now, after the outputs of the decision that deferred it.
 
-### Rule 4.10: Becoming another behavior
+### Rule 5.10: Becoming another behavior
 
 When an activation *A*'s code executes `become` *Y*:
 
-1. *A*'s remaining claims end, as one claim change (Rule 2.13).
+1. *A*'s remaining claims end, as one claim change (Rule 3.13).
 2. *Y* takes over *A*, keeping its place in the queue. *Y* receives
    *A*'s most recent press of its own input source, with its original
    timestamp, as its first event. A resident activation has no such
@@ -471,9 +471,9 @@ When an activation *A*'s code executes `become` *Y*:
 3. *Y* then receives, one at a time, in order and with their original
    timestamps, the events *A* has deferred and then the event *A* was reacting
    to, if any, unless *A* took it or it is that press. Each of them is
-   handled at *A*'s position as in Rule 4.5 (so if *Y* lets it pass, it
+   handled at *A*'s position as in Rule 5.5 (so if *Y* lets it pass, it
    continues behind *A* before *Y* receives the next one), and *Y*'s
-   timer fires among them as in Rule 4.8.
+   timer fires among them as in Rule 5.8.
 
 `become` ends *A*'s current behavior: no code of it runs afterwards.
 
@@ -485,27 +485,27 @@ times. It acts now.
 *Consequences:* a combo that is not completed becomes the key's own
 behavior, and that behavior measures its term from the finger going down,
 not from when the combo gave up, so putting a key in a combo does not
-change its tap-hold timing (TV 4.11). Nested tap-holds measure every term
-from the same press (TV 4.12). For a tap dance, the most recent press is
+change its tap-hold timing (TV 5.11). Nested tap-holds measure every term
+from the same press (TV 5.12). For a tap dance, the most recent press is
 the latest tap, so a hold after two taps starts from the second press.
 `become` is how an undecided behavior is "canceled": it is replaced, and
 the events it deferred are handed to its replacement.
 
-### Rule 4.11: Tapping
+### Rule 5.11: Tapping
 
 `tap` *x* where *x* has the type of an output item or key intent is the
-tap of Rule 2.15. It may appear anywhere in a behavior's code. Whether
+tap of Rule 3.15. It may appear anywhere in a behavior's code. Whether
 this paragraph or the next applies is decided by the type of the operand
-(Rule 6.1), not by its value: a parameter of type `Behavior` that happens
+(Rule 7.1), not by its value: a parameter of type `Behavior` that happens
 to be bound to an output item is tapped as a behavior.
 
-`tap` *b* for any other behavior *b* is a become (Rule 4.10) with one
+`tap` *b* for any other behavior *b* is a become (Rule 5.10) with one
 difference: instead of the most recent press, *b* first receives a press
 and then a release of *A*'s own input source, both at the event time of
 the current reaction, with nothing in between (as for an encoder step,
-Rule 2.9). The event *A* was reacting to is not given to *b* if it is the
+Rule 3.9). The event *A* was reacting to is not given to *b* if it is the
 release of *A*'s own input source, which the made-up release stands for.
-`tap` *b* must be the last thing *A*'s code does on its path (Rule 4.17
+`tap` *b* must be the last thing *A*'s code does on its path (Rule 5.17
 checks this), and a resident activation, having no input source of its
 own, cannot use it.
 
@@ -518,39 +518,39 @@ behavior starts waiting for the next key.
 1.2), and what that means follows from the behavior itself; nothing is
 special-cased.
 
-### Rule 4.12: Finishing
+### Rule 5.12: Finishing
 
 When an activation's code ends, the activation finishes: its remaining
-claims end as one claim change (Rule 2.13), it lets its deferred events
-through (Rule 4.7), and it leaves the queue. A release that reaches no
+claims end as one claim change (Rule 3.13), it lets its deferred events
+through (Rule 5.7), and it leaves the queue. A release that reaches no
 activation because the one that received the press has finished has no
-effect (Rule 2.9).
+effect (Rule 3.9).
 
 *Consequences:* a finished activation leaves nothing claimed and nothing
 deferred.
 
-### Rule 4.13: Deferral capacity
+### Rule 5.13: Deferral capacity
 
 A program has one deferral capacity *N*, a positive integer: the
 largest number of events all activations together may defer. If the
 program does not declare it, the standard library's default of 16
-applies (Rule 8.4). A program declares it in `main` (Rule 9.11).
+applies (Rule 9.4). A program declares it in `main` (Rule 10.11).
 
 When an event *e* is about to join an activation *A*'s deferred events
-(Rule 4.5, step 2) while *N* events are already deferred, *A* receives `full`
+(Rule 5.5, step 2) while *N* events are already deferred, *A* receives `full`
 instead, as the outcome of its deferring wait, after any reaction it has
 already had to *e*. *A*'s reaction to `full` must leave the deferring wait:
 by reaching a wait that is not deferring, finishing, becoming another
-behavior or tapping one. Its deferred events are then let through (Rule 4.7)
-and *e* continues as in Rule 4.5, step 3; if *A* became a behavior *Y*
-and had not reacted to *e*, *Y* receives *e* (Rule 4.10).
+behavior or tapping one. Its deferred events are then let through (Rule 5.7)
+and *e* continues as in Rule 5.5, step 3; if *A* became a behavior *Y*
+and had not reacted to *e*, *Y* receives *e* (Rule 5.10).
 
 Every deferring wait must have a `full` outcome. The reaction to `full`
 must not reach a deferring wait of the same behavior; if it becomes or taps
 another behavior, that behavior may defer, but following `full` outcomes
 from behavior to behavior must never lead back to one already passed.
 These checks are made on the whole program, once the behaviors passed as
-arguments are known (Rule 6.20).
+arguments are known (Rule 7.20).
 
 *Reading:* when the shared space for deferred events is full, the activation
 that would have to defer one more is told so, and must decide on the spot,
@@ -561,14 +561,14 @@ is dropped, reordered or reset.
 
 *Consequences:* memory for deferred events is fixed at compile time
 (Principle 1.11), and overflow is an ordinary event with the outcome
-the behavior's author wrote (TV 4.15). Standard-library policies
+the behavior's author wrote (TV 5.15). Standard-library policies
 handle `full`, so declarative programs never mention it. Whether a given
 capacity can be reached at all, given the debounce of each key, is
-shown in the build report (Rule 6.24). Deferring without any timeout is
-allowed; ch. 6 warns about it (Rule 6.20), because it can delay other
+shown in the build report (Rule 7.24). Deferring without any timeout is
+allowed; ch. 7 warns about it (Rule 7.20), because it can delay other
 keys for as long as a key is held.
 
-### Rule 4.14: At most one activation per input source
+### Rule 5.14: At most one activation per input source
 
 Consider an activation started by a press of input source *s*. Whenever
 *s* is released as far as that activation knows (the release of the most
@@ -592,7 +592,7 @@ known at compile time (Principle 1.11). Two overlapping runs of one key's
 behavior cannot happen; a behavior that wants a second press to queue up
 more work counts it in its own data, up to a bound it states.
 
-### Rule 4.15: Claim-change events
+### Rule 5.15: Claim-change events
 
 Each claim change produces claim-change events: `began(x)` for the claim
 it begins, or `ended(x)` for each claim it ends, where *x* is the claimed
@@ -600,10 +600,10 @@ output item or key intent. They carry the step time. They are collected
 in the order of the claim changes. Whenever the delivery of one event
 completes (an input event, a replayed event, or a claim-change event
 itself), or a timer's reaction completes, the collected claim-change
-events are delivered one by one from the front of the queue (Rule 4.5)
+events are delivered one by one from the front of the queue (Rule 5.5)
 before anything else happens; claim changes made by the resident
 activations at the start of a run are delivered once all of them have
-started. A claim-change event is never deferred (Rule 4.5): a pending
+started. A claim-change event is never deferred (Rule 5.5): a pending
 activation reacts to it if it waits for it and otherwise lets it pass.
 
 A reaction to a claim-change event must not begin a claim, also through
@@ -616,36 +616,36 @@ behavior outputs it. Watching cannot output anything new, so the chain
 
 *Consequences:* Caps Word can end when a non-letter is typed, one-shot
 modifiers can end at the next output whatever produced it, and a Repeat
-Key can record the last key output (TV 4.24). Because they are delivered
+Key can record the last key output (TV 5.24). Because they are delivered
 right after the event that caused them, also during a replay, a deferred
-"Space then H" gives the same output as one that is not deferred (TV 4.36). Since
+"Space then H" gives the same output as one that is not deferred (TV 5.36). Since
 they are never deferred, they do not use the deferral capacity, and an
 activation behind a pending one may see one before older events that are
 still deferred. Since reactions to these events never begin claims, each
 claim change causes boundedly many further claim changes (only ends),
 and every step terminates.
 
-### Rule 4.16: Output mappings
+### Rule 5.16: Output mappings
 
 A program may declare output mappings. An output mapping rewrites each
 claim in the list of current claims (each an output item or key intent,
 in the order the claims began): it is a pure function that, given one
-claim, the modifiers of the keyboard report that Rule 2.14 derives from
+claim, the modifiers of the keyboard report that Rule 3.14 derives from
 the list it receives, and the values of shared state, gives either
 nothing, which removes the claim, or one output item or key intent,
 which replaces it (possibly the claim itself); its type is given in
-Rule 6.19. A replacement that is the claim itself keeps the claim's
+Rule 7.19. A replacement that is the claim itself keeps the claim's
 place. After each mapping is applied, the replacements it gave that
 differ from their claims are moved to the end of the list, keeping
 their order among themselves; the next mapping receives the list so
 ordered. A mapping performs no effects and does not read host state. The program's output mappings are applied in declaration
-order (across modules, in module order, Rule 9.13), and Rules 2.14 and
-2.16 apply to the resulting list instead of the claims themselves; for
-Rule 2.16, a claim change that begins a claim begins the item that
+order (across modules, in module order, Rule 10.13), and Rules 3.14 and
+3.16 apply to the resulting list instead of the claims themselves; for
+Rule 3.16, a claim change that begins a claim begins the item that
 replaces it, if any, and a replacement that starts or changes without
 its claim beginning begins nothing.
 
-The reports are recomputed, and report changes output as in Rule 2.15,
+The reports are recomputed, and report changes output as in Rule 3.15,
 after every claim change and after every write of a shared state
 variable that an output mapping reads.
 
@@ -657,37 +657,37 @@ every claim, so the modifiers it adds or suppresses win over the claims
 that made it apply.
 
 *Consequences:* key overrides, US-on-JIS character fixes and swapping
-Ctrl and Gui by an OS mode are output mappings (TV 4.25). A key
+Ctrl and Gui by an OS mode are output mappings (TV 5.25). A key
 override works whichever of the modifier and the key is pressed first,
 and however many modifier keys are held: pressing Shift while Backspace
-is held gives Delete, not Shift + Delete (TVs 8.32, 8.37). The reports
+is held gives Delete, not Shift + Delete (TVs 9.32, 9.37). The reports
 remain a function of the claims, their order and shared state (Rule
-2.14). The keymap,
+3.14). The keymap,
 indicator bindings and output mappings are the three declarations of the
 behavior layer that are not behaviors (Principle 1.5). Since mappings are
 pure and their inputs are finite, conflicts between them can be found
-statically (Rules 6.20, 6.21). Rule 2.14 stays as it is for programs without output
+statically (Rules 7.20, 7.21). Rule 3.14 stays as it is for programs without output
 mappings.
 
-### Rule 4.17: Finite-state behaviors
+### Rule 5.17: Finite-state behaviors
 
 A behavior must satisfy these restrictions, checked statically:
 
 - every loop either passes through an `await` on every iteration or
   has a number of iterations bounded at compile time (for example, one
-  per element of a set, Rule 6.16);
+  per element of a set, Rule 7.16);
 - a behavior does not call itself or another behavior except by `become`
-  or `tap` (Rules 4.10, 4.11), which end it;
+  or `tap` (Rules 5.10, 5.11), which end it;
 - `tap` of a behavior that is not an output item or key intent, and
   `become`, are the last thing on their path;
 - its local data has types with finitely many values (every type has,
-  Rule 6.2);
+  Rule 7.2);
 - a loop whose number of iterations is not bounded at compile time
   carries no claim from one iteration into the next: on every path
   through its body back to its start, including the paths through the
-  functions it calls (Rule 5.5), every claim begun on that path has
+  functions it calls (Rule 6.5), every claim begun on that path has
   been ended on it, by the tap that began it or by ending the item
-  (Rule 2.13). The check is conservative: ending an item counts as
+  (Rule 3.13). The check is conservative: ending an item counts as
   ending a claim begun on the path only when both name the same
   compile-time value, or the same local variable not assigned in
   between.
@@ -698,15 +698,15 @@ machine whose states are the places it can wait.
 
 *Consequences:* every behavior lowers to a finite-state machine
 (Principle 1.11), so the memory of a program is known at compile time
-and every reaction ends. Together with Rules 4.13 and 4.14, every step of
+and every reaction ends. Together with Rules 5.13 and 5.14, every step of
 a run does a bounded amount of work.
 
-### Rule 4.18: Runs and the queue
+### Rule 5.18: Runs and the queue
 
 At the start of a run the queue contains only the resident activations. The
-made-up releases of ch. 3 (Rule 3.19, when the link between halves is
+made-up releases of ch. 4 (Rule 4.19, when the link between halves is
 lost) are delivered like any release. Deep sleep ends the run (Rule
-3.18) between two steps, and the queue, deferred events, timers and claims
+4.18) between two steps, and the queue, deferred events, timers and claims
 with it; no report change is output for the claims that end.
 
 *Consequences:* losing the other half of a split keyboard releases its
@@ -722,8 +722,8 @@ deferring wait; `take` takes the press being reacted to;
 deferred. Helper functions such as `word_key` are assumed, not
 defined. The behaviors here are simpler illustrations than those of the
 standard library: the library's `tap_or_hold` also takes a decision
-function (Rule 8.6), and its combo is a check of expressiveness in
-ch. 8's Examples.
+function (Rule 9.6), and its combo is a check of expressiveness in
+ch. 9's Examples.
 
 **A simple tap-hold.** Taps when released within the term, otherwise
 becomes its hold behavior.
@@ -767,7 +767,7 @@ A keymap that puts the keys `K0` and `K1` in a combo makes `K0`'s
 binding `combo2(second: K1, result: Escape, window: 30ms, otherwise: …)`,
 where `…` is `K0`'s own behavior, and `K1`'s the mirror image (this
 revision has no combo declaration that writes these for the program;
-ch. 7). The combo sees `K0`'s press before `K0`'s tap-hold only because
+ch. 8). The combo sees `K0`'s press before `K0`'s tap-hold only because
 of this nesting.
 
 **The owner's Backspace key.** Tap for Backspace, hold for Ctrl, and a
@@ -857,61 +857,60 @@ mapping bspc_del(c, mods) {
 
 Each is rejected statically; the test vectors give the verdicts.
 
-- A loop that can go round without an `await` (TV 4.27).
-- A behavior that calls itself other than by `become` (TV 4.28).
-- A deferring wait without a `full` outcome (TV 4.29), or a reaction to
-  `full` that defers again (TV 4.30).
+- A loop that can go round without an `await` (TV 5.27).
+- A behavior that calls itself other than by `become` (TV 5.28).
+- A deferring wait without a `full` outcome (TV 5.29), or a reaction to
+  `full` that defers again (TV 5.30).
 - A behavior that lingers after its key's release without waiting for the
-  key's next press (TV 4.31).
-- Taking a release (TV 4.32).
-- Beginning a claim in reaction to a claim-change event (TV 4.33).
-- `tap` of a behavior followed by more code (TV 4.34).
-- An output mapping that writes state (TV 4.35).
-- A resident behavior that defers (TV 4.37).
-- A loop that begins a claim on each press without ending it (TV 4.38).
+  key's next press (TV 5.31).
+- Taking a release (TV 5.32).
+- Beginning a claim in reaction to a claim-change event (TV 5.33).
+- `tap` of a behavior followed by more code (TV 5.34).
+- An output mapping that writes state (TV 5.35).
+- A resident behavior that defers (TV 5.37).
+- A loop that begins a claim on each press without ending it (TV 5.38).
 
 ## Test vectors
 
-Notation as in ch. 2: `kb{…}` is a keyboard report change, `—` means no
-output, several outputs in a row are output in the order listed, times
-are in milliseconds. Unless a setup says otherwise, `A`, `B`, `S`, … in
+Vectors are read as the [Notation guide](02-notation.md#test-vectors) says. Unless a setup says otherwise, `A`, `B`, `S`, … in
 outputs are host keys, every key not mentioned in the setup is bound to a
 plain output item, keys are declared in the order `K0`, `K1`, `K2`, …,
 the behaviors of the Examples are used, and the deferral capacity is
 large enough not to be reached.
 
-### TV 4.1 — No input at all *(dynamic)*
+### TV 5.1 — No input at all *(dynamic)*
 
 Setup: `K0 => A`.
 
 | t (ms) | input | expected output |
 |-------:|-------|-----------------|
-| —      | none  | —               |
+| —      | —     | —               |
 
-Follows from: Rules 4.2, 4.4, 2.15 (no claim change, no report change).
+Follows from: Rules 5.2, 5.4, 3.15 (no claim change, no report change).
 
-### TV 4.2 — Two keys pressed at the same timestamp *(dynamic)*
+### TV 5.2 — Two keys pressed at the same timestamp *(dynamic)*
 
 Setup: `K0 => A`, `K1 => B`.
 
 | t (ms) | input                 | expected output        |
 |-------:|-----------------------|------------------------|
-| 10     | press K1, press K0    | kb{A} then kb{A, B}    |
+| 10     | press K0              | kb{A}                  |
+| 10     | press K1              | kb{A, B}               |
 | 50     | release K0            | kb{B}                  |
 | 60     | release K1            | kb{}                   |
 
 The boundary delivers both presses at 10 in declaration order (Rule
-3.14), so K0's press is processed first whatever the physical order.
-Follows from: Rules 3.14, 4.4, 4.5.
+4.14), so K0's press is processed first whatever the physical order.
+Follows from: Rules 4.14, 5.4, 5.5.
 
-### TV 4.3 — Release exactly at the end of the term *(dynamic)*
+### TV 5.3 — Release exactly at the end of the term *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`.
 
 | t (ms) | input      | expected output       |
 |-------:|------------|-----------------------|
 | 0      | press K0   | —                     |
-| 200    | release K0 | kb{A} then kb{}       |
+| 200    | release K0 | kb{A}, kb{}       |
 
 Then, separately:
 
@@ -921,10 +920,10 @@ Then, separately:
 | 200    | (timer)    | kb{LCtrl}       |
 | 201    | release K0 | kb{}            |
 
-Follows from: Rules 4.3, 4.4 (the release comes before the timer at 200),
-4.10, 4.11.
+Follows from: Rules 5.3, 5.4 (the release comes before the timer at 200),
+5.10, 5.11.
 
-### TV 4.4 — Two tap-hold keys rolled *(dynamic)*
+### TV 5.4 — Two tap-hold keys rolled *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`,
 `K1 => tap_or_hold(tap: S, hold: LAlt, term: 200ms)`.
@@ -933,16 +932,16 @@ Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`,
 |-------:|------------|---------------------------------|
 | 0      | press K0   | —                               |
 | 50     | press K1   | — (deferred by K0)              |
-| 80     | release K0 | kb{A} then kb{}                 |
-| 130    | release K1 | kb{S} then kb{}                 |
+| 80     | release K0 | kb{A}, kb{}                 |
+| 130    | release K1 | kb{S}, kb{}                 |
 
 At 80, K0 taps and finishes; the deferred press of K1 is let through, reaches
 the end of the queue and starts K1's tap-hold, with event time 50, so its
 term ends at 250. K0's release then follows and is deferred by K1, which lets
-it through at 130, to no effect. Follows from: Rules 4.5, 4.6, 4.7, 4.9,
-4.11, 4.12.
+it through at 130, to no effect. Follows from: Rules 5.5, 5.6, 5.7, 5.9,
+5.11, 5.12.
 
-### TV 4.5 — A plain key pressed during a tap-hold's term *(dynamic)*
+### TV 5.5 — A plain key pressed during a tap-hold's term *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
@@ -953,9 +952,9 @@ Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 | 120    | release K0 | kb{A}, kb{}, kb{B}                 |
 | 150    | release K1 | kb{}                               |
 
-Follows from: Rules 4.6, 4.7, 4.11, 4.12.
+Follows from: Rules 5.6, 5.7, 5.11, 5.12.
 
-### TV 4.6 — Permissive hold: another key pressed and released *(dynamic)*
+### TV 5.6 — Permissive hold: another key pressed and released *(dynamic)*
 
 Setup: `K0 => permissive(tap: A, hold: LShift, term: 200ms)`, `K1 => B`.
 
@@ -966,10 +965,10 @@ Setup: `K0 => permissive(tap: A, hold: LShift, term: 200ms)`, `K1 => B`.
 | 70     | release K1 | kb{LShift}, kb{LShift, B}, kb{LShift}    |
 | 120    | release K0 | kb{}                                     |
 
-Follows from: Rules 4.5, 4.6, 4.7, 4.10. (The walk-through in Examples
+Follows from: Rules 5.5, 5.6, 5.7, 5.10. (The walk-through in Examples
 traces this vector.)
 
-### TV 4.7 — A replayed tap-hold whose term ended while it was held *(dynamic)*
+### TV 5.7 — A replayed tap-hold whose term ended while it was held *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms)`,
 `K1 => tap_or_hold(tap: S, hold: LCtrl, term: 100ms)`.
@@ -986,14 +985,14 @@ At 180, K0 taps and finishes. The press of K1 is replayed with event time
 it fires during the replay and K1 becomes `LCtrl`, claimed at 180. Had K1
 been replayed with the time of the decision instead, it would have
 become a tap at 250, although the finger was down for 200 ms. Follows
-from: Rules 4.7, 4.8, 4.9, 4.10.
+from: Rules 5.7, 5.8, 5.9, 5.10.
 
-### TV 4.8 — A key pressed during a layer-tap's term uses the chosen layer *(dynamic)*
+### TV 5.8 — A key pressed during a layer-tap's term uses the chosen layer *(dynamic)*
 
 Setup: `type Layer = Nav;`, `state layers: Set<Layer> = #{};`,
 `K0 => tap_or_hold(tap: Space, hold: momentary(Nav), term: 200ms)`,
 `K1 => if Nav in layers { Down; } else { J; }`. (`momentary` as in
-ch. 7.)
+ch. 8.)
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1005,9 +1004,9 @@ ch. 7.)
 
 At 200, K0 becomes `momentary(Nav)`, which adds `Nav` to `layers` on
 receiving the press; the deferred press of K1 is then let through and the keymap, applied
-now, gives `Down`. Follows from: Rules 2.9, 4.7, 4.10.
+now, gives `Down`. Follows from: Rules 3.9, 5.7, 5.10.
 
-### TV 4.9 — Combo completed *(dynamic)*
+### TV 5.9 — Combo completed *(dynamic)*
 
 Setup: `K0 => combo2(second: K1, result: Escape, window: 30ms,
 otherwise: tap_or_hold(tap: A, hold: LCtrl, term: 200ms))`;
@@ -1024,12 +1023,12 @@ K0's activation takes K1's press and becomes `Escape`, which claims `Escape`
 and ends the claim at the release of its own key, K0. K1's release
 reaches K0's activation, which received K1's press, and passes. (This
 combo's result ends at its own key's release; the combo written in
-ch. 8's Examples ends it at either key's release.) Follows
-from: Rules 4.5, 4.10, 2.7.
+ch. 9's Examples ends it at either key's release.) Follows
+from: Rules 5.5, 5.10, 3.7.
 
-### TV 4.10 — Second key exactly at the end of the combo window *(dynamic)*
+### TV 5.10 — Second key exactly at the end of the combo window *(dynamic)*
 
-Setup: as TV 4.9.
+Setup: as TV 5.9.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1038,11 +1037,11 @@ Setup: as TV 4.9.
 | 100    | release K0 | kb{}            |
 | 110    | release K1 | —               |
 
-Follows from: Rule 4.4 (the press comes before the timer at 30).
+Follows from: Rule 5.4 (the press comes before the timer at 30).
 
-### TV 4.11 — Combo not completed; the term still counts from the press *(dynamic)*
+### TV 5.11 — Combo not completed; the term still counts from the press *(dynamic)*
 
-Setup: as TV 4.9.
+Setup: as TV 5.9.
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
@@ -1066,9 +1065,9 @@ the second table, K1's press and release are held by the tap-hold and
 replayed after its tap: K1's press starts K1's combo, whose window ends at
 90, before the replayed release at 100, so it becomes `B` during the
 replay.
-Follows from: Rules 4.6, 4.7, 4.10.
+Follows from: Rules 5.6, 5.7, 5.10.
 
-### TV 4.12 — Nested tap-holds measure from the same press *(dynamic)*
+### TV 5.12 — Nested tap-holds measure from the same press *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, term: 200ms,
 hold: tap_or_hold(tap: B, hold: C, term: 500ms))`.
@@ -1076,7 +1075,7 @@ hold: tap_or_hold(tap: B, hold: C, term: 500ms))`.
 | t (ms) | input      | expected output   |
 |-------:|------------|-------------------|
 | 0      | press K0   | —                 |
-| 350    | release K0 | kb{B} then kb{}   |
+| 350    | release K0 | kb{B}, kb{}   |
 
 Then, separately:
 
@@ -1087,16 +1086,16 @@ Then, separately:
 | 600    | release K0 | kb{}            |
 
 At 200 the outer tap-hold becomes the inner one, which receives the press
-at 0; its term ends at 500. Follows from: Rules 4.8, 4.10.
+at 0; its term ends at 500. Follows from: Rules 5.8, 5.10.
 
-### TV 4.13 — The owner's Backspace key *(dynamic)*
+### TV 5.13 — The owner's Backspace key *(dynamic)*
 
 Setup: `K0 => bspc_ctrl()`.
 
 | t (ms) | input      | expected output          |
 |-------:|------------|--------------------------|
 | 0      | press K0   | —                        |
-| 100    | release K0 | kb{Backspace} then kb{}  |
+| 100    | release K0 | kb{Backspace}, kb{}  |
 | 180    | press K0   | kb{Backspace}            |
 | 900    | release K0 | kb{}                     |
 
@@ -1106,7 +1105,7 @@ activation:
 | t (ms) | input      | expected output          |
 |-------:|------------|--------------------------|
 | 0      | press K0   | —                        |
-| 100    | release K0 | kb{Backspace} then kb{}  |
+| 100    | release K0 | kb{Backspace}, kb{}  |
 | 250    | (timer)    | —                        |
 | 400    | press K0   | —                        |
 | 600    | (timer)    | kb{LCtrl}                |
@@ -1114,9 +1113,9 @@ activation:
 
 At 250 the quick-tap window ends and the first activation finishes. The
 press at 400 starts a new one, whose term ends at 600. Follows from:
-Rules 4.5, 4.10, 4.11, 4.12, 4.14.
+Rules 5.5, 5.10, 5.11, 5.12, 5.14.
 
-### TV 4.14 — A lingering activation takes its key's next press *(dynamic)*
+### TV 5.14 — A lingering activation takes its key's next press *(dynamic)*
 
 Setup: `K0 => bspc_ctrl()`, `K1 => B`.
 
@@ -1131,9 +1130,9 @@ Setup: `K0 => bspc_ctrl()`, `K1 => B`.
 
 After its tap, K0's activation waits without deferring, so K1's events pass
 it. At 140 it takes K0's press: no second activation of K0 starts.
-Follows from: Rules 4.5, 4.6, 4.14.
+Follows from: Rules 5.5, 5.6, 5.14.
 
-### TV 4.15 — The deferral capacity is reached *(dynamic)*
+### TV 5.15 — The deferral capacity is reached *(dynamic)*
 
 Setup: deferral capacity 2;
 `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`; `K1 => B`,
@@ -1149,26 +1148,26 @@ Setup: deferral capacity 2;
 
 At 30 K0 defers 2 events and K3's press would be a third, so K0 receives
 `full` and becomes `LCtrl`; the deferred presses are let through, then K3's
-press passes. Follows from: Rules 4.10, 4.13.
+press passes. Follows from: Rules 5.10, 5.13.
 
-### TV 4.16 — The reference Backspace behavior: tap and hold *(dynamic)*
+### TV 5.16 — The reference Backspace behavior: tap and hold *(dynamic)*
 
 Setup: `K0 => bspc_shift()`, `K1 => B`.
 
 | t (ms) | input      | expected output                |
 |-------:|------------|--------------------------------|
 | 0      | press K0   | —                              |
-| 100    | release K0 | kb{Backspace} then kb{}        |
+| 100    | release K0 | kb{Backspace}, kb{}        |
 | 300    | press K0   | —                              |
 | 350    | press K1   | kb{LShift}, kb{LShift, B}      |
 | 380    | release K1 | kb{LShift}                     |
 | 400    | release K0 | kb{}                           |
 
-Follows from: Rules 4.3, 4.5, 4.10, 4.11.
+Follows from: Rules 5.3, 5.5, 5.10, 5.11.
 
-### TV 4.17 — The reference Backspace behavior: held, then another key *(dynamic)*
+### TV 5.17 — The reference Backspace behavior: held, then another key *(dynamic)*
 
-Setup: as TV 4.16.
+Setup: as TV 5.16.
 
 | t (ms) | input      | expected output                          |
 |-------:|------------|------------------------------------------|
@@ -1179,10 +1178,10 @@ Setup: as TV 4.16.
 | 600    | release K0 | kb{}                                     |
 
 From 200 to 500 the host repeats Backspace (not part of the program's
-meaning, Rule 2.5). At 500 the activation ends its claim, becomes
-`LShift`, and K1's press passes it. Follows from: Rules 4.1, 4.3, 4.10.
+meaning, Rule 3.5). At 500 the activation ends its claim, becomes
+`LShift`, and K1's press passes it. Follows from: Rules 5.1, 5.3, 5.10.
 
-### TV 4.18 — Timers with the same deadline *(dynamic)*
+### TV 5.18 — Timers with the same deadline *(dynamic)*
 
 Setup: `K0 =>` a behavior that claims `A` 100 ms after its press and ends
 the claim at its release; `K1 =>` the same with `B` and 50 ms.
@@ -1191,14 +1190,14 @@ the claim at its release; `K1 =>` the same with `B` and 50 ms.
 |-------:|------------|-----------------------|
 | 0      | press K0   | —                     |
 | 50     | press K1   | —                     |
-| 100    | (timers)   | kb{A} then kb{A, B}   |
+| 100    | (timer)    | kb{A}, kb{A, B}   |
 | 150    | release K0 | kb{B}                 |
 | 160    | release K1 | kb{}                  |
 
 Both timers are due at 100; K0's activation is ahead of K1's. Follows
-from: Rule 4.4.
+from: Rule 5.4.
 
-### TV 4.19 — A resident activation sees presses first and takes them *(dynamic)*
+### TV 5.19 — A resident activation sees presses first and takes them *(dynamic)*
 
 Setup: `state locked: Bool = false;`; a resident behavior that, for every
 press: if it is a press of `K9`, flips `locked` and takes it; otherwise, if
@@ -1217,9 +1216,9 @@ press: if it is a press of `K9`, flips `locked` and takes it; otherwise, if
 
 The resident activation is at the front of the queue. Releases of taken
 presses reach it and pass; they reach no other activation. Follows from:
-Rules 2.10, 4.2, 4.5.
+Rules 3.10, 5.2, 5.5.
 
-### TV 4.20 — A release reaches its activation ahead of a pending one *(dynamic)*
+### TV 5.20 — A release reaches its activation ahead of a pending one *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
@@ -1235,9 +1234,9 @@ K1's activation started before K0's, so it is ahead in the queue: K1's
 release reaches it and ends its claim at once, although K0 is pending.
 The release then passes on to K0, which defers it; when K0 becomes `LCtrl`
 at 210 it is let through and has no further effect. Follows from: Rules
-4.2, 4.5, 4.6, 4.7.
+5.2, 5.5, 5.6, 5.7.
 
-### TV 4.21 — A deferred release reaches its activation late *(dynamic)*
+### TV 5.21 — A deferred release reaches its activation late *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
@@ -1251,13 +1250,13 @@ Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
 K1's press and release are deferred together and replayed in order: its
 activation starts and then receives its release, both at step time 200.
-Follows from: Rules 4.5, 4.6, 4.7.
+Follows from: Rules 5.5, 5.6, 5.7.
 
-### TV 4.22 — Link loss releases go through the queue *(dynamic)*
+### TV 5.22 — Link loss releases go through the queue *(dynamic)*
 
 Setup: a split keyboard; `K0` (left) `=> tap_or_hold(tap: A, hold:
 LCtrl, term: 200ms)`, `K1` (right) `=> B`. The link is lost at 100 with
-both keys held, and the right half's keys are released (Rule 3.19).
+both keys held, and the right half's keys are released (Rule 4.19).
 
 | t (ms) | input                 | expected output        |
 |-------:|-----------------------|------------------------|
@@ -1266,12 +1265,12 @@ both keys held, and the right half's keys are released (Rule 3.19).
 | 100    | release K1 (made up)  | —                      |
 | 200    | (timer)               | kb{LCtrl}, kb{LCtrl, B}, kb{LCtrl} |
 
-Follows from: Rules 3.19, 4.18, 4.6, 4.7.
+Follows from: Rules 4.19, 5.18, 5.6, 5.7.
 
-### TV 4.23 — Deep sleep ends everything *(dynamic)*
+### TV 5.23 — Deep sleep ends everything *(dynamic)*
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`; deep sleep
-is declared and entered at 100 (Rule 3.18).
+is declared and entered at 100 (Rule 4.18).
 
 | t (ms) | input           | expected output |
 |-------:|-----------------|-----------------|
@@ -1279,9 +1278,9 @@ is declared and entered at 100 (Rule 3.18).
 | 100    | (deep sleep)    | —               |
 
 No tap or hold is ever output for this press, and no report change is
-output when the run ends. Follows from: Rules 3.18, 4.18.
+output when the run ends. Follows from: Rules 4.18, 5.18.
 
-### TV 4.24 — Caps Word ends at a non-letter *(dynamic)*
+### TV 5.24 — Caps Word ends at a non-letter *(dynamic)*
 
 Setup: the Caps Word example; `K9 =>` a behavior that sets `caps_word` to
 true and finishes; `K0 => H`, `K1 => Space`.
@@ -1299,9 +1298,9 @@ true and finishes; `K0 => H`, `K1 => Space`.
 
 At 200 the claim of `Space` produces `began(Space)`, delivered after the
 press's delivery; the resident sets `caps_word` to false, the mapping is
-recomputed and the report does not change. Follows from: Rules 4.15, 4.16.
+recomputed and the report does not change. Follows from: Rules 5.15, 5.16.
 
-### TV 4.25 — A key override follows the modifier *(dynamic)*
+### TV 5.25 — A key override follows the modifier *(dynamic)*
 
 Setup: the key override example; `K0 => LShift`, `K1 => Backspace`.
 
@@ -1315,11 +1314,11 @@ Setup: the key override example; `K0 => LShift`, `K1 => Backspace`.
 At 50 the report's modifiers include `LShift`, so the mapping replaces
 `Backspace`, and the mapped list is `LShift`, then `Delete` suppressing
 both Shifts;
-the newer claim decides `LShift` (Rule 2.14), so Shift is not reported.
+the newer claim decides `LShift` (Rule 3.14), so Shift is not reported.
 At 120 `LShift` is no longer claimed, so the mapping leaves `Backspace` as
-it is. Follows from: Rules 2.14, 4.16.
+it is. Follows from: Rules 3.14, 5.16.
 
-### TV 4.26 — A lingering behavior that waits for its key's press *(static)*
+### TV 5.26 — A lingering behavior that waits for its key's press *(static)*
 
 ```
 behavior one_shot(m: Modifier) {
@@ -1340,27 +1339,27 @@ behavior one_shot(m: Modifier) {
 Expected: **accepted** — after its key's release, every wait includes
 `press(self)`, and each reaction to it takes the press and finishes.
 Without the inner `press(self)` arm the verdict would be **error**.
-Follows from: Rule 4.14.
+Follows from: Rule 5.14.
 
-### TV 4.27 — A loop without a wait *(static)*
+### TV 5.27 — A loop without a wait *(static)*
 
 ```
 behavior spin() { loop { tap A; }; }
 ```
 
 Expected: **error** — the loop can go round without an `await`. Follows
-from: Rule 4.17.
+from: Rule 5.17.
 
-### TV 4.28 — A behavior that calls itself *(static)*
+### TV 5.28 — A behavior that calls itself *(static)*
 
 ```
 behavior again(n: Int) { tap A; again(n); }
 ```
 
 Expected: **error** — a behavior may continue as another behavior only by
-`become` or `tap`. Follows from: Rule 4.17.
+`become` or `tap`. Follows from: Rule 5.17.
 
-### TV 4.29 — A deferring wait without `full` *(static)*
+### TV 5.29 — A deferring wait without `full` *(static)*
 
 ```
 behavior th() {
@@ -1369,9 +1368,9 @@ behavior th() {
 ```
 
 Expected: **error** — the deferring wait has no `full` outcome. Follows
-from: Rule 4.13.
+from: Rule 5.13.
 
-### TV 4.30 — Deferring again after `full` *(static)*
+### TV 5.30 — Deferring again after `full` *(static)*
 
 ```
 behavior th2() {
@@ -1385,9 +1384,9 @@ behavior th2() {
 
 Expected: **error** — following `full` from `th2` leads back to `th2`.
 (`full => become tap_or_hold(…)` would be accepted: `tap_or_hold`'s own
-`full` leads to its hold behavior and stops.) Follows from: Rule 4.13.
+`full` leads to its hold behavior and stops.) Follows from: Rule 5.13.
 
-### TV 4.31 — Lingering without waiting for the key's press *(static)*
+### TV 5.31 — Lingering without waiting for the key's press *(static)*
 
 ```
 behavior late() {
@@ -1397,26 +1396,26 @@ behavior late() {
 ```
 
 Expected: **error** — after its key's release the behavior waits without
-`press(self)`. Follows from: Rule 4.14.
+`press(self)`. Follows from: Rule 5.14.
 
-### TV 4.32 — Taking a release *(static)*
+### TV 5.32 — Taking a release *(static)*
 
 ```
 behavior grab() { match await { release(other) => take; }; }
 ```
 
-Expected: **error** — only a press can be taken. Follows from: Rule 4.5.
+Expected: **error** — only a press can be taken. Follows from: Rule 5.5.
 
-### TV 4.33 — Claiming in reaction to a claim-change event *(static)*
+### TV 5.33 — Claiming in reaction to a claim-change event *(static)*
 
 ```
 resident pair { loop { match await { began(LeftParen) => tap RightParen; }; }; }
 ```
 
 Expected: **error** — a reaction to a claim-change event begins a claim
-(the tap begins one). Follows from: Rule 4.15.
+(the tap begins one). Follows from: Rule 5.15.
 
-### TV 4.34 — Code after tapping a behavior *(static)*
+### TV 5.34 — Code after tapping a behavior *(static)*
 
 ```
 behavior twice() {
@@ -1426,9 +1425,9 @@ behavior twice() {
 
 Expected: **error** — `tap` of a behavior that is not an output item or
 key intent must be the last thing on its path. (`tap C` alone, or `tap A;
-tap C` with output items, is accepted.) Follows from: Rules 4.11, 4.17.
+tap C` with output items, is accepted.) Follows from: Rules 5.11, 5.17.
 
-### TV 4.35 — An output mapping that writes state *(static)*
+### TV 5.35 — An output mapping that writes state *(static)*
 
 ```
 state seen: Bool = false;
@@ -1436,11 +1435,11 @@ mapping m(c, mods) { seen := true; Some(c); }
 ```
 
 Expected: **error** — an output mapping performs no effects. Follows from:
-Rule 4.16.
+Rule 5.16.
 
-### TV 4.36 — Claim-change events during a replay *(dynamic)*
+### TV 5.36 — Claim-change events during a replay *(dynamic)*
 
-Setup: as TV 4.24, and `K5 => tap_or_hold(tap: A, hold: LCtrl, term:
+Setup: as TV 5.24, and `K5 => tap_or_hold(tap: A, hold: LCtrl, term:
 200ms)`.
 
 | t (ms) | input      | expected output                               |
@@ -1454,20 +1453,20 @@ Setup: as TV 4.24, and `K5 => tap_or_hold(tap: A, hold: LCtrl, term:
 
 At 150, K5 taps and finishes, and K1's press is replayed: `Space` is
 claimed and `began(Space)` is delivered at once, so `caps_word` is false
-before K0's press is replayed, and `H` is not shifted, as in TV 4.24.
+before K0's press is replayed, and `H` is not shifted, as in TV 5.24.
 Had the claim-change events waited until the end of the replay, `H`
-would have been shifted. Follows from: Rules 4.7, 4.15, 4.16.
+would have been shifted. Follows from: Rules 5.7, 5.15, 5.16.
 
-### TV 4.37 — A resident behavior that defers *(static)*
+### TV 5.37 — A resident behavior that defers *(static)*
 
 ```
 resident wait_all { match await deferring { after(1s) | full => (); }; }
 ```
 
 Expected: **error** — a resident activation cannot use a deferring wait.
-Follows from: Rule 4.6.
+Follows from: Rule 5.6.
 
-### TV 4.38 — Claims piled up by a loop *(static)*
+### TV 5.38 — Claims piled up by a loop *(static)*
 
 ```
 behavior pile() {
@@ -1483,9 +1482,9 @@ behavior pile() {
 Expected: **error** — the path through the loop body that takes
 `press(other)` begins a claim of `A` and returns to the start of the
 loop without ending it, so the claims could grow with every press.
-Follows from: Rule 4.17.
+Follows from: Rule 5.17.
 
-### TV 4.39 — A claim begun and ended in one iteration *(dynamic)*
+### TV 5.39 — A claim begun and ended in one iteration *(dynamic)*
 
 ```
 behavior echo() {
@@ -1506,8 +1505,8 @@ behavior echo() {
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
 | 0      | press K0   | —               |
-| 10     | press K1   | kb{A} then kb{A, B} |
-| 20     | release K1 | kb{B} then kb{}     |
+| 10     | press K1   | kb{A}, kb{A, B} |
+| 20     | release K1 | kb{B}, kb{}     |
 | 30     | release K0 | —               |
 
 Expected: **accepted**, with the output shown. Every path through the
@@ -1516,9 +1515,9 @@ loop holds at most one claim of its own. At 10 the press of K1 reaches
 K0's activation first, which claims `A`, and then starts K1's
 activation, which claims `B`; at 20 the release reaches K0's activation
 first, which ends `A`, then K1's, which ends `B`. Follows from: Rules
-4.17, 2.13, 4.5, 2.15.
+5.17, 3.13, 5.5, 3.15.
 
-### TV 4.40 — Ending one of two claims of one item *(dynamic)*
+### TV 5.40 — Ending one of two claims of one item *(dynamic)*
 
 ```
 behavior twice() {
@@ -1535,15 +1534,15 @@ behavior twice() {
 
 | t (ms) | input      | expected output |
 |-------:|------------|-----------------|
-| 0      | press K0   | kb{A} then kb{} then kb{A} |
+| 0      | press K0   | kb{A}, kb{}, kb{A} |
 | 10     | press K1   | —               |
 | 20     | release K0 | kb{}            |
 
 At 0 the second claim of `A` begins while `A` is reported, so `A` is
-released and reported again (Rule 2.16), as for claims of two
+released and reported again (Rule 3.16), as for claims of two
 activations. At 10 `end A` ends the more recent of the two claims; the
 other keeps `A` reported until the activation finishes at 20. Follows
-from: Rules 2.13, 2.14, 2.15, 2.16, 4.12.
+from: Rules 3.13, 3.14, 3.15, 3.16, 5.12.
 
 ## Decisions and Claude's calls
 
@@ -1567,7 +1566,7 @@ Decided with the owner:
   deferred; they always reach the activation that received the press.
 - **Deferred events have one declared capacity.** When it is reached, the
   activation that would defer one more receives `full` and must decide.
-  Deferring without a timeout is allowed and warned about (Rule 6.20).
+  Deferring without a timeout is allowed and warned about (Rule 7.20).
 - **At most one activation per input source.** A lingering activation
   waits for its key's next press and takes it or finishes.
 - **Input events before timers at the same timestamp**, so "within *d*"
@@ -1578,137 +1577,137 @@ Decided with the owner:
   side by side inside an activation and nothing is canceled from
   outside. A became behavior starts as of the key's most recent press,
   so a combo or a nested tap-hold does not shift a term. Concurrent child
-  behaviors can be added later without breaking programs; ch. 8's
+  behaviors can be added later without breaking programs; ch. 9's
   library does not need them.
 - **The Backspace example of the design doc (§4.4)** is a check of
   expressiveness, not the owner's configuration; the owner's own key
-  (tap Backspace, hold Ctrl, quick tap) is TV 4.13.
+  (tap Backspace, hold Ctrl, quick tap) is TV 5.13.
 - **"Defer", not "hold" or "defer", for keeping events back** (owner's
   review of the pull request): *deferring wait*, *deferred events*,
   *deferral capacity*, `match await deferring`. "Hold" would be read as the
-  hold of tap-hold or as a key held down, as ch. 2 noted when it chose
+  hold of tap-hold or as a key held down, as ch. 3 noted when it chose
   *claim*; "hold" and "held" now mean only those. "Buffer" names a place
   that stores data, not what happens to an event. "Defer" is the term of
   UML state machines for the same idea: an event deferred in a state is
   kept and dispatched again once a state is reached that does not defer
   it (OMG, *Unified Modeling Language*, version 2.5.1, 2017, clause 14,
   state machines).
-  Ch. 1 (Principles 1.6, 1.10, 1.11) and ch. 2 (the *Effect* concept,
-  Rule 2.4) use "defer" in the same places.
+  Ch. 1 (Principles 1.6, 1.10, 1.11) and ch. 3 (the *Effect* concept,
+  Rule 3.4) use "defer" in the same places.
 
 *Claude's calls:*
 
 - Pending means deferring events (Concepts); undecided activations that
   defer nothing do not affect others.
-- Deferring is a property of a wait (Rule 4.6), not a separate effect: an
+- Deferring is a property of a wait (Rule 5.6), not a separate effect: an
   activation lets its deferred events through when it next waits without
   deferring, becomes, taps or finishes. No explicit "let through" operation
   is needed by any example.
 - An event that reaches a deferring activation joins its deferred events after
-  that activation reacts to it, if it is waiting for it (Rule 4.5).
+  that activation reacts to it, if it is waiting for it (Rule 5.5).
 - Timers of activations behind a pending activation wait until the
-  events ahead of them are let through (Rule 4.8), so their decisions do
+  events ahead of them are let through (Rule 5.8), so their decisions do
   not depend on the decision time of the activation ahead.
-- `become` ends the claims of the behavior it replaces (Rule 4.10), as
+- `become` ends the claims of the behavior it replaces (Rule 5.10), as
   finishing does. `tap` of a behavior is a become with a made-up press
   and release, and must come last; `tap` of an output item or key intent
   may come anywhere.
 - Claim-change events are delivered after the delivery that caused them,
   in order, from the front of the queue, within the same step (Rule
-  4.15). They can be deferred, never taken.
+  5.15). They can be deferred, never taken.
 - Output mappings rewrite the list of claims rather than produce reports,
-  so Rules 2.14 and 2.16 keep deciding modifiers and repeated items; they
-  read shared state but not host state, like the keymap (Rule 3.24).
+  so Rules 3.14 and 3.16 keep deciding modifiers and repeated items; they
+  read shared state but not host state, like the keymap (Rule 4.24).
   Reports are recomputed after writes of state that a mapping reads.
 - Loops must wait on every iteration; recursion only through `become`
-  (Rule 4.17).
+  (Rule 5.17).
 - The made-up releases of a lost link go through the queue like real ones;
-  deep sleep ends the queue with the run (Rule 4.18).
-- The deferral capacity has a standard-library default (Rule 4.13).
+  deep sleep ends the queue with the run (Rule 5.18).
+- The deferral capacity has a standard-library default (Rule 5.13).
 - *After a fresh-reader review:*
-  - Resident activations cannot defer (Rule 4.6). Earlier discussion said
+  - Resident activations cannot defer (Rule 5.6). Earlier discussion said
     they may, with a warning; but a resident has no key whose release
     ends its deferring, so it could keep a release from its activation
-    forever, against Rule 2.10. No example needs it: locking the keyboard
+    forever, against Rule 3.10. No example needs it: locking the keyboard
     takes presses rather than deferring them.
   - Claim-change events are delivered right after each event's delivery,
-    also during a replay, and are never deferred (Rules 4.5, 4.15), so deferring
-    keys does not change what Caps Word does to them (TV 4.36), and they
+    also during a replay, and are never deferred (Rules 5.5, 5.15), so deferring
+    keys does not change what Caps Word does to them (TV 5.36), and they
     do not use the deferral capacity.
   - `full` comes after any reaction to the event that would be deferred, so a
     tap-hold at capacity still taps when its own key is released. The
     reaction to `full` may hand over to another undecided behavior (a
     combo giving up in favor of a tap-hold); what is forbidden is a chain
     of `full` outcomes that comes back to itself. These checks, and those
-    of Rules 4.14 and 4.15, are made on the whole program once behavior
-    arguments are known (Rule 4.13).
-  - Rule 4.14's obligation applies whenever the key is released as far
+    of Rules 5.14 and 5.15, are made on the whole program once behavior
+    arguments are known (Rule 5.13).
+  - Rule 5.14's obligation applies whenever the key is released as far
     as the activation knows, and lapses after it takes a new press.
   - An activation has at most one timer, discarded when its wait ends
-    (Rule 4.3). Guards on outcomes are allowed; an event whose guard is
+    (Rule 5.3). Guards on outcomes are allowed; an event whose guard is
     false does not end the wait.
   - Becoming a behavior hands it the deferred events one at a time, each
-    continuing behind before the next (Rule 4.10).
+    continuing behind before the next (Rule 5.10).
   - Whether `tap` is the plain tap or a become depends on the operand's
-    type (Rule 4.11).
+    type (Rule 5.11).
   - Output mappings rewrite claim by claim, keeping each replacement at
-    the place of its claim (Rule 4.16), so Rules 2.14 and 2.16 stay
+    the place of its claim (Rule 5.16), so Rules 3.14 and 3.16 stay
     well-defined.
   - Loops may also have a number of iterations bounded at compile time
-    (Rule 4.17), as Principle 1.11 allows.
-  - A timer that is not due counts, for Rules 3.13, 3.21 and 3.25, as
-    processed in the step that lets it go (Rule 4.4). This reads ch. 3's
+    (Rule 5.17), as Principle 1.11 allows.
+  - A timer that is not due counts, for Rules 4.13, 4.21 and 4.25, as
+    processed in the step that lets it go (Rule 5.4). This reads ch. 4's
     "timers are processed by *t* + *L*" as applying to timers that are
-    due; ch. 3's text is unchanged.
-  - Deep sleep ends the run between steps and outputs nothing (Rule 4.18).
-- Ch. 2 is revised alongside this chapter: Rules 2.4, 2.14 and 2.15 now
-  mention claim-change events and output mappings, Rule 2.8's
+    due; ch. 4's text is unchanged.
+  - Deep sleep ends the run between steps and outputs nothing (Rule 5.18).
+- Ch. 3 is revised alongside this chapter: Rules 3.4, 3.14 and 3.15 now
+  mention claim-change events and output mappings, Rule 3.8's
   consequence counts three declarations that are not behaviors, and the
   open questions this chapter settles point here. Ch. 1's Principle 1.5
   consequence lists output mappings beside the keymap and indicator
   bindings.
-- *Revised with ch. 6:* an output mapping gives at most one replacement
+- *Revised with ch. 7:* an output mapping gives at most one replacement
   for a claim, and reads the modifiers of the keyboard report derived
-  from the claims it receives instead of the whole list (Rule 4.16,
-  Rule 6.19). No expected output of a test vector changes; the examples
-  and TV 4.35 use the new form.
-- *Revised with ch. 8:* a replacement made by an output mapping that
+  from the claims it receives instead of the whole list (Rule 5.16,
+  Rule 7.19). No expected output of a test vector changes; the examples
+  and TV 5.35 use the new form.
+- *Revised with ch. 9:* a replacement made by an output mapping that
   differs from its claim moves to the end of the list, rather than
-  keeping the age of the claim it replaces (Rule 4.16), so a key
+  keeping the age of the claim it replaces (Rule 5.16), so a key
   override does not depend on the order in which the modifier and the
-  key were pressed (TVs 8.32, 8.37). Guards of waits may only read and
-  are evaluated when an event is offered (Rule 4.3). For a resident,
-  "any input source other than its own" is any input source (Rule 4.3),
-  and Rule 4.14 applies to behaviors the keymap can start. No expected
+  key were pressed (TVs 9.32, 9.37). Guards of waits may only read and
+  are evaluated when an event is offered (Rule 5.3). For a resident,
+  "any input source other than its own" is any input source (Rule 5.3),
+  and Rule 5.14 applies to behaviors the keymap can start. No expected
   output of a test vector of this chapter changes.
-- *Revised with the memory bound (Rule 6.27):* the review of the rule
+- *Revised with the memory bound (Rule 7.27):* the review of the rule
   found that a looping behavior could pile up claims without
-  bound. The owner chose to bound them statically: Rule 4.17 forbids a
+  bound. The owner chose to bound them statically: Rule 5.17 forbids a
   loop that is not bounded at compile time from carrying a claim into
-  its next iteration (TVs 4.38, 4.39). *Claude's call:* ending an item
+  its next iteration (TVs 5.38, 5.39). *Claude's call:* ending an item
   ends the activation's most recently begun claim of it, and does
-  nothing if there is none (Rule 2.13; TV 4.40).
+  nothing if there is none (Rule 3.13; TV 5.40).
 
 ## Open questions left
 
 - The form of effects in types, including how a behavior obtains elapsed
-  durations such as how long its key was held: settled in ch. 5 (Rules
-  5.1–5.8; elapsed durations are not values).
+  durations such as how long its key was held: settled in ch. 6 (Rules
+  6.1–6.8; elapsed durations are not values).
 - Shared state written by a behavior that is replaced by `become` stays
   written. Scoped writes, undone when the behavior that made them ends,
-  would make stuck states impossible: settled in ch. 5 (Rule 5.7); how
-  layers use them: settled in ch. 7 (scoped adds, Rule 7.8).
-- Concurrent child behaviors with cancellation: ch. 8's library does
+  would make stuck states impossible: settled in ch. 6 (Rule 6.7); how
+  layers use them: settled in ch. 8 (scoped adds, Rule 8.8).
+- Concurrent child behaviors with cancellation: ch. 9's library does
   not need them; they can be added later.
-- The static checks of Rules 4.13, 4.14, 4.15 and 4.17, and the reports
-  of ch. 6: whether `full` is reachable for a given capacity, deferring
-  without a timeout, conflicting output mappings: settled in ch. 6
-  (Rules 6.20, 6.21, 6.24).
-- Where the deferral capacity is declared: settled in ch. 9 (in `main`,
-  Rule 9.11); its default is
-  settled in ch. 8 (Rule 8.4).
+- The static checks of Rules 5.13, 5.14, 5.15 and 5.17, and the reports
+  of ch. 7: whether `full` is reachable for a given capacity, deferring
+  without a timeout, conflicting output mappings: settled in ch. 7
+  (Rules 7.20, 7.21, 7.24).
+- Where the deferral capacity is declared: settled in ch. 10 (in `main`,
+  Rule 10.11); its default is
+  settled in ch. 9 (Rule 9.4).
 - How keymap declarations such as combos translate into nested behaviors:
-  ch. 7 has no combo declaration in this revision and leaves it open.
+  ch. 8 has no combo declaration in this revision and leaves it open.
 - Whether a behavior should keep a tapped key intent claimed until the
-  next key press: settled in ch. 8 (it does not).
+  next key press: settled in ch. 9 (it does not).
 - Receiving host state that HID LED reports do not carry (design doc §8).

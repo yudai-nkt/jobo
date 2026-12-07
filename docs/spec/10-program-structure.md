@@ -1,4 +1,4 @@
-# 9. Program structure and modules
+# 10. Program structure and modules
 
 > Status: draft.
 
@@ -9,7 +9,7 @@ one hardware declaration, one keymap, some shared state and behaviors.
 Real keyboards are organized differently. A person who owns two
 keyboards of the same shape wants one keymap for both; a keyboard is
 built from a controller board that can be swapped for another of the
-same footprint; library code, including the standard library of ch. 8,
+same footprint; library code, including the standard library of ch. 9,
 lives apart from the programs that use it. This chapter says how a
 program is split into modules, how the parts find each other, and how a
 firmware is assembled from them.
@@ -62,58 +62,58 @@ behavior, indicator binding, output mapping, test block, build setting,
 feature, …) are used as defined there.
 
 - **Module** — one source file: an ordered sequence of declarations,
-  imports and test blocks (Rule 9.1).
+  imports and test blocks (Rule 10.1).
 - **Package** — a directory whose source files are the package's
-  modules, with a package name (Rule 9.2).
+  modules, with a package name (Rule 10.2).
 - **Dependency** — a package whose modules another package imports
-  (Rule 9.2).
+  (Rule 10.2).
 - **Import** — a statement naming a module and, optionally, some of its
   exported names, making them usable in the importing module
-  (Rule 9.3).
+  (Rule 10.3).
 - **Exported** — said of a declaration marked `export`, which other
   modules can import; every other declaration is **private** to its
-  module (Rule 9.4).
+  module (Rule 10.4).
 - **Keyset** — the part of a keyboard the behavior layer sees: names of
   physical keys, encoders and indicators, the halves keys belong to, and
-  layouts, without wiring (Rule 9.6).
+  layouts, without wiring (Rule 10.6).
 - **Extension** — a keyset declared as another keyset, its **base**, plus
-  further keys, encoders, indicators and layouts (Rule 9.7).
+  further keys, encoders, indicators and layouts (Rule 10.7).
 - **Implements** — a hardware declaration implements a keyset when it
-  wires exactly that keyset's keys, encoders and indicators (Rule 9.9).
+  wires exactly that keyset's keys, encoders and indicators (Rule 10.9).
 - **Program's keyset** — the keyset that the hardware named by `main`
-  implements (Rule 9.8).
+  implements (Rule 10.8).
 - **Program's types** — the types `PhysicalKey`, `InputSource` and
   `Half`, written without a keyset: those of the program's keyset
-  (Rule 9.8).
+  (Rule 10.8).
 - **Widening** — the coercion of a keyset's key or input source to the
-  type of a keyset that extends it, or to the program's type (Rule 9.8).
+  type of a keyset that extends it, or to the program's type (Rule 10.8).
 - **Narrowing pattern** — a pattern `K(x)` that matches an input source
   or physical key belonging to keyset *K* and binds it as a value of
-  *K*'s type (Rule 9.8).
+  *K*'s type (Rule 10.8).
 - **Entry module** — the module that declares `main`; compiling it
-  builds one firmware (Rule 9.11).
+  builds one firmware (Rule 10.11).
 - **Program** — an entry module together with every module reachable
-  from it by imports (Rule 9.11); a scenario outside an entry module
-  runs a program of its own (Rule 9.15).
+  from it by imports (Rule 10.11); a scenario outside an entry module
+  runs a program of its own (Rule 10.15).
 - **Used declarations** — the declarations a program's `main`, residents,
   bindings and output mappings refer to, directly or through other
-  declarations (Rule 9.8).
+  declarations (Rule 10.8).
 - **Module order** — the order of a program's modules in which its
-  resident behaviors start and its output mappings apply (Rule 9.13).
+  resident behaviors start and its output mappings apply (Rule 10.13).
 
 ## Rules
 
-### Rule 9.1: Modules
+### Rule 10.1: Modules
 
 A module is the content of one source file. Its name is the name of its
 package followed by the path of the file within the package, without the
 file's extension, with directory separators read as dots (for example,
 the file `keymaps/shared.jobo` of the package `mine` is the module
 `mine.keymaps.shared`). Every segment of a module name must be a valid
-name (Rule 10.4). A module consists of imports, which come first, then
+name (Rule 11.4). A module consists of imports, which come first, then
 declarations and test blocks, in the order written; an import after a
 declaration or test block is an **error**. The order written is the
-**declaration order** of the module, to which Rules 2.10 and 4.16
+**declaration order** of the module, to which Rules 3.10 and 5.16
 refer.
 
 *Reading:* one file, one module, and the file's location is its name.
@@ -125,11 +125,11 @@ import of it must follow. A module cannot be split across files or two
 modules put in one; a large module is split into several modules, its
 shared parts exported from one of them.
 
-### Rule 9.2: Packages and dependencies
+### Rule 10.2: Packages and dependencies
 
 A package is a directory and the source files under it, with a package
 name. A program uses its own package, the standard library package
-`std` (Rule 9.14) and other packages, its **dependencies**. Which
+`std` (Rule 10.14) and other packages, its **dependencies**. Which
 package each name stands for, and which version of each dependency is
 used, is fixed before compilation, in a form this specification does not
 prescribe (for example, a package description and a lock file read by
@@ -148,9 +148,9 @@ meaning is entirely in its source files.
 always give the same program; no step generates source text during a
 build. A compiler and an editor tool that read the same package
 information resolve every name the same way. Build settings belong in
-`main` (Rule 9.11), where the type checker sees them.
+`main` (Rule 10.11), where the type checker sees them.
 
-### Rule 9.3: Imports
+### Rule 10.3: Imports
 
 An import has one of two forms:
 
@@ -166,7 +166,7 @@ name in an import is a package name. An import of a module that does
 not exist, or of a name that the module does not export, is an
 **error**. The imports form no cycle: a module that imports itself,
 directly or through other modules, is an **error**, reported at every
-import that is part of the cycle. An entry module (Rule 9.11) cannot be
+import that is part of the cycle. An entry module (Rule 10.11) cannot be
 imported; doing so is an **error**.
 
 *Reading:* either bring in a module and write `module.name`, or bring in
@@ -175,14 +175,14 @@ brings in every name of a module at once.
 
 *Consequences:* reading a module, each name used in it comes from its
 own declarations, a named import, a qualified module, or the built-in
-names (Rule 9.5); its origin is always visible in the file. A library
+names (Rule 10.5); its origin is always visible in the file. A library
 that adds an exported name never breaks a program, since no import
-brings in names it does not list (TV 9.4). Because the imports form no
+brings in names it does not list (TV 10.4). Because the imports form no
 cycle, the modules of a program can be ordered so that every module
-comes after the modules it imports (Rule 9.13), and each module can be
-type-checked after them (Rule 6.6).
+comes after the modules it imports (Rule 10.13), and each module can be
+type-checked after them (Rule 7.6).
 
-### Rule 9.4: Exports
+### Rule 10.4: Exports
 
 A declaration marked `export` is exported; every other declaration is
 private to its module. Types, constants, functions, behaviors, shared
@@ -194,36 +194,36 @@ exporting a keyset exports the names of its keys, encoders, indicators,
 halves and layouts.
 
 An exported declaration writes its types: a function or behavior its
-parameter and result types and its effect list (Rules 6.6, 6.14), a
+parameter and result types and its effect list (Rules 7.6, 7.14), a
 constant or shared state variable its type, a keymap declaration the
 types of its parameters. These written types must mention only types
 that are built in, exported, or generated from an exported keyset; a
 private type in them is an **error**. An export in an entry module is
 allowed but has no use, since nothing can import the module. An exported shared
 state variable can be read and written by the modules that import it,
-with the effects ch. 5 gives any read or write.
+with the effects ch. 6 gives any read or write.
 
 *Reading:* nothing leaves a module unless it says `export`, and what
 leaves it carries a signature that other modules can read without
 looking inside.
 
 *Consequences:* helpers such as the standard library's `tap_some` stay
-private (ch. 8). A caller can always name the types of an exported
-function's parameters and result (TV 9.9). A layer set declared in a
+private (ch. 9). A caller can always name the types of an exported
+function's parameters and result (TV 10.9). A layer set declared in a
 shared module is exported so that the behaviors of every program using
 the module can write it. Residents, bindings and mappings take effect by
-being part of a program (Rule 9.13), not by being named.
+being part of a program (Rule 10.13), not by being named.
 
-### Rule 9.5: Names across modules
+### Rule 10.5: Names across modules
 
 The names in scope in a module are: its own declarations; the names its
-imports make usable (Rule 9.3); the built-in names of the language
-(Rule 9.14); and the names of keys, encoders, indicators and layouts of
-the keysets in scope, under Rules 6.17, 7.2 and 9.8. A name made usable
+imports make usable (Rule 10.3); the built-in names of the language
+(Rule 10.14); and the names of keys, encoders, indicators and layouts of
+the keysets in scope, under Rules 7.17, 8.2 and 10.8. A name made usable
 by an import that is also declared in the module, and a name made
 usable unqualified by two imports, are **errors**, reported at the
 import whether or not the name is used. A qualified name `m.x` refers
-to the export *x* of the module imported as *m* (form 1 of Rule 9.3).
+to the export *x* of the module imported as *m* (form 1 of Rule 10.3).
 The qualifier *m* is itself a name in scope: two imports of form 1
 whose modules have the same last segment, and a qualifier that is also
 declared in the module or made usable by form 2, are **errors**. A name
@@ -231,16 +231,16 @@ made usable by an import that is also a key, encoder, indicator or
 layout name of a keyset in scope is an **error**.
 
 A keyset is in scope in a module if the module declares it or imports
-it by name (form 2 of Rule 9.3); in the entry module, the program's
-keyset (Rule 9.8) is also in scope, under its own name, whether or not
-it is imported. A hardware declaration that is also a keyset (Rule 9.9)
+it by name (form 2 of Rule 10.3); in the entry module, the program's
+keyset (Rule 10.8) is also in scope, under its own name, whether or not
+it is imported. A hardware declaration that is also a keyset (Rule 10.9)
 is one declaration with one name: importing it brings the keyset into
 scope. A keyset imported by form 1 is reached qualified, together with
 its names (for example, `keysets.Ortho.L0`, the pattern
 `keysets.Ortho(x)`).
 
 The key, encoder and indicator names of a keyset in scope are usable
-unqualified, as patterns where Rules 7.2 and 9.8 allow key names and as
+unqualified, as patterns where Rules 8.2 and 10.8 allow key names and as
 expressions. A name shared by keysets in scope that are related by
 extension is one key, encoder or indicator; used as an expression, it
 has the type of the keyset the expected type names, if any, and
@@ -255,12 +255,12 @@ where it happens to be used.
 
 *Consequences:* a program never changes meaning because an import was
 added: an import either adds names that clash, which is reported, or
-names that do not. Qualified access never clashes (TV 9.4). A module
+names that do not. Qualified access never clashes (TV 10.4). A module
 that writes key names without importing the keyset that declares them
-has an unknown key name (Rule 7.2; TV 9.5). An extension and its base
+has an unknown key name (Rule 8.2; TV 10.5). An extension and its base
 share their common keys, so both can be in scope without a clash.
 
-### Rule 9.6: Keysets
+### Rule 10.6: Keysets
 
 A keyset declares, by name:
 
@@ -270,30 +270,30 @@ A keyset declares, by name:
 - optionally, halves, and for each half the keys and encoders that
   belong to it; if halves are declared, every key and encoder belongs to
   exactly one;
-- layouts (Rule 3.8).
+- layouts (Rule 4.8).
 
 Keys, encoders and indicators of a keyset share one set of names
-(Rule 3.4). A keyset declares no pins, scan methods or other wiring.
+(Rule 4.4). A keyset declares no pins, scan methods or other wiring.
 
 Each keyset *K* defines the enumerations `K.PhysicalKey`,
-`K.InputSource` and `K.Half` of Rule 6.4 from its keys, encoders and
+`K.InputSource` and `K.Half` of Rule 7.4 from its keys, encoders and
 halves, with variants in the order the keyset declares them (which
-matters for Rule 6.11's iteration). If *K* declares halves, `half`
-(Rule 6.4) is defined on `K.PhysicalKey`. Its indicators are the ones
-a program with this keyset binds (Rule 3.25).
+matters for Rule 7.11's iteration). If *K* declares halves, `half`
+(Rule 7.4) is defined on `K.PhysicalKey`. Its indicators are the ones
+a program with this keyset binds (Rule 4.25).
 
 *Reading:* a keyset is the list of what the behavior layer can see and
 name — keys, encoder directions, indicators, which side a key is on, and
 pictures of the keyboard — with everything electrical left out.
 
 *Consequences:* a keymap, a function over keys (which hand presses each
-key, Rule 6.4), an indicator binding and a test (Rule 9.15) can be
+key, Rule 7.4), an indicator binding and a test (Rule 10.15) can be
 written against a keyset without any wiring, and they stay valid for
-every keyboard that implements it (Rule 9.9). Two keyboards of the same
+every keyboard that implements it (Rule 10.9). Two keyboards of the same
 shape share one keyset; a keyboard with its own shape declares its keyset
-inside its hardware declaration (Rule 9.9).
+inside its hardware declaration (Rule 10.9).
 
-### Rule 9.7: Keyset extensions
+### Rule 10.7: Keyset extensions
 
 A keyset may be declared as an extension of exactly one other keyset,
 its base. The extension has every key, encoder, indicator, half and
@@ -308,11 +308,11 @@ Its types list the base's variants first, in the base's order, then its
 own. A keyset extends its base and every keyset its base extends.
 A cycle of extensions is an **error**.
 
-The indicators of an extension are declared, for Rule 3.25, in the
+The indicators of an extension are declared, for Rule 4.25, in the
 order of its base's indicators followed by its own. An inherited layout
 without a name is named after the keyset that declares it (for example, the unnamed layout of `Ortho3x10_6` is
 `Ortho3x10_6` in every extension). If a keyset has layouts, every key
-of it appears in at least one of them (Rule 3.8).
+of it appears in at least one of them (Rule 4.8).
 
 *Reading:* "the same as that keyset, plus these keys". An extension can
 add a layout showing its extra keys; the base's pictures stay available
@@ -320,42 +320,42 @@ to it under the base's name.
 
 *Consequences:* a keyboard with two keys more than a common shape
 declares its keyset as an extension of that shape and uses a keymap for
-the shape, adding entries for the two keys (Rule 9.8; Examples). An
+the shape, adding entries for the two keys (Rule 10.8; Examples). An
 extension's extra keys do not appear in its base's layouts, so the
-extension adds a layout that contains them (TV 9.18). Extending from
+extension adds a layout that contains them (TV 10.18). Extending from
 several keysets is not possible in this revision; a keyset with the
 keys two others have in common is declared once, and both extend it.
 
-### Rule 9.8: The program's keyset and its types
+### Rule 10.8: The program's keyset and its types
 
 The **program's keyset** is the keyset that the hardware named by
-`main` implements (Rules 9.9, 9.11). In every module of a program, the
+`main` implements (Rules 10.9, 10.11). In every module of a program, the
 unqualified type names `PhysicalKey`, `InputSource` and `Half` denote
 the program's types, generated from the program's keyset. In the entry
 module, where the program's keyset *K* is known, they are the types
 `K.PhysicalKey`, `K.InputSource` and `K.Half`. In every other module
 they are distinct from every keyset's types, and only part of them is
 known there: `InputSource` has the variant `Key(k)` for each `k` of type
-`PhysicalKey`, as Rule 6.4 says, but which keys, encoder directions and
+`PhysicalKey`, as Rule 7.4 says, but which keys, encoder directions and
 halves exist is not known, so no key name or encoder direction is a
 pattern on them, and a `match` on them is exhaustive only with a branch
 that matches any value.
 
 For keysets *K* and *K′*, where *K′* extends *K*:
 
-- **Widening.** Rule 6.7's table gains the rows
+- **Widening.** Rule 7.7's table gains the rows
 
   | from | to | meaning | source |
   |------|----|---------|--------|
-  | `K.PhysicalKey` | `K′.PhysicalKey`, `PhysicalKey` | the same key | Rule 9.8 |
-  | `K.InputSource` | `K′.InputSource`, `InputSource` | the same input source | Rule 9.8 |
-  | `K.Half` | `K′.Half`, `Half` | the same half | Rule 9.8 |
+  | `K.PhysicalKey` | `K′.PhysicalKey`, `PhysicalKey` | the same key | Rule 10.8 |
+  | `K.InputSource` | `K′.InputSource`, `InputSource` | the same input source | Rule 10.8 |
+  | `K.Half` | `K′.Half`, `Half` | the same half | Rule 10.8 |
 
 - **Narrowing.** In a `match` on a value of type `K′.PhysicalKey`,
   `K′.InputSource`, `PhysicalKey` or `InputSource`, a pattern `K(x)`
   matches a value that is a key or input source of *K* and binds *x* to
   it as a value of type `K.PhysicalKey` or `K.InputSource`. For
-  exhaustiveness (Rule 6.15), `K(x)` covers every key or input source
+  exhaustiveness (Rule 7.15), `K(x)` covers every key or input source
   of *K*; on the program's types in the entry module, the other
   branches must cover the rest of the program's keyset.
 
@@ -378,40 +378,40 @@ values wherever the program's are expected.
 *Consequences:*
 
 - The standard library's `tap_or_hold` and decision functions
-  (ch. 8) see every input source of the program, including keys that a
+  (ch. 9) see every input source of the program, including keys that a
   shared module's keyset does not have, so deferring and decisions work
   the same on every keyboard.
 - In a program whose keyset extends *K*, the keymap gives entries for
   the extra input sources and hands the others to a keymap written for
   *K* with one branch `K(s) => …`; leaving out an extra key is a
-  non-exhaustive `match` (TVs 9.12, 9.13).
+  non-exhaustive `match` (TVs 10.12, 10.13).
 - A function over `K.PhysicalKey`, such as which hand presses each key
   of a shared shape, cannot be passed where a function over the
-  program's `PhysicalKey` is expected (TV 9.14): a program with extra
+  program's `PhysicalKey` is expected (TV 10.14): a program with extra
   keys must say what they are. The entry module writes a function over
   its own keys that answers for the extra keys and narrows the rest to
   the shared one (Examples).
 - A shared keymap cannot be used by a keyboard of another shape: a
   program that hands its input sources to a keymap for a keyset its own
-  keyset neither is nor extends is rejected (TV 9.15). Keysets of other
+  keyset neither is nor extends is rejected (TV 10.15). Keysets of other
   shapes may sit in the same modules, unused, as they do in a package of
   keyboard descriptions.
 - The standard library matches `Key(k)` and passes `k` on, as
-  `chordal` does (ch. 8), in every program.
+  `chordal` does (ch. 9), in every program.
 
-### Rule 9.9: Hardware declarations implement keysets
+### Rule 10.9: Hardware declarations implement keysets
 
-A hardware declaration (ch. 3) has a name and either implements a
+A hardware declaration (ch. 4) has a name and either implements a
 keyset or declares its own:
 
 - `hardware H implements K { … }` wires every key, encoder and indicator
   of the keyset *K*, and nothing else; a key, encoder or indicator of *K*
   that it does not wire, or one it wires that *K* does not have, is an
   **error**. If *K* declares halves, each key and encoder is wired on
-  the half *K* assigns it to (Rule 3.10); wiring it on the other half is
+  the half *K* assigns it to (Rule 4.10); wiring it on the other half is
   an **error**.
 - A hardware declaration that declares its keys, encoders and
-  indicators with their wiring, as ch. 3 writes them, is also a keyset,
+  indicators with their wiring, as ch. 4 writes them, is also a keyset,
   under the hardware declaration's own name: the keyset of exactly those
   keys, encoders and indicators, with its layouts and, on a split
   keyboard, the halves its wiring places them on (for example, the
@@ -421,25 +421,25 @@ A hardware declaration that implements a keyset declares no layouts:
 layouts belong to the keyset. A split hardware declaration implements
 only a keyset that declares halves, with the same halves, and a
 hardware declaration that is not split only a keyset without halves;
-any other pairing is an **error**. The rules of ch. 3 apply to the
+any other pairing is an **error**. The rules of ch. 4 apply to the
 hardware declaration as they did before.
 
 *Reading:* a keyboard's hardware is a keyset plus wiring. A keyboard with
 its own shape writes both at once, as earlier chapters did; a keyboard
 of a shared shape writes only the wiring.
 
-*Consequences:* the examples of ch. 3 stay valid: each declares a keyset
-of its own, under the name Rule 9.11 implies for an unnamed declaration. Two keyboards that implement one keyset may wire it
+*Consequences:* the examples of ch. 4 stay valid: each declares a keyset
+of its own, under the name Rule 10.11 implies for an unnamed declaration. Two keyboards that implement one keyset may wire it
 differently — one as a matrix, another with direct pins — and a keymap
-for the keyset cannot tell them apart (TV 9.1). A keyboard whose wiring
-forgets a key of its keyset, or adds one, is rejected (TV 9.16).
+for the keyset cannot tell them apart (TV 10.1). A keyboard whose wiring
+forgets a key of its keyset, or adds one, is rejected (TV 10.16).
 
-### Rule 9.10: Boards, connectors and MCUs
+### Rule 10.10: Boards, connectors and MCUs
 
-Boards and connectors (Rule 3.2) are ordinary declarations; any package
+Boards and connectors (Rule 4.2) are ordinary declarations; any package
 may declare and export them. MCU descriptions are declarations of the
 standard library's module `std.mcu`, provided by an implementation for the MCUs it can
-generate code for; a program cannot declare one. Under Rule 6.26, an
+generate code for; a program cannot declare one. Under Rule 7.26, an
 implementation that leaves out an MCU description rejects programs that
 use it.
 
@@ -456,74 +456,74 @@ written against a footprint gets its board in `main`.
 
 *Consequences:* swapping a controller board for another of the same
 footprint changes only the board named in `main`; the hardware
-declaration and the shared keymap are untouched (Rule 3.2; Examples). What the other board
+declaration and the shared keymap are untouched (Rule 4.2; Examples). What the other board
 cannot do — a wireless host on a board without a radio, a connector
-position the board reserves — is found by the checks of ch. 3 when that
-board is named (TVs 9.20, 9.21).
+position the board reserves — is found by the checks of ch. 4 when that
+board is named (TVs 10.20, 10.21).
 
-### Rule 9.11: Entry modules and `main`
+### Rule 10.11: Entry modules and `main`
 
 An **entry module** is a module that declares `main`, of the form
 `main = Firmware { … };`, a record of the built-in type `Firmware`, with
 these fields:
 
-- `hardware` — a hardware declaration (Rule 9.9), required;
-- `board` — the board of every half left open, as Rule 9.10 requires;
-- `keymap` — a keymap declaration (Rule 9.12) whose one parameter has
+- `hardware` — a hardware declaration (Rule 10.9), required;
+- `board` — the board of every half left open, as Rule 10.10 requires;
+- `keymap` — a keymap declaration (Rule 10.12) whose one parameter has
   the program's type `InputSource`, required;
-- `deferral_capacity` — the program's deferral capacity (Rule 4.13),
+- `deferral_capacity` — the program's deferral capacity (Rule 5.13),
   optional.
 
-Its warning promotions (Rule 6.25) are written as annotations of `main`
-(`@promote(…)`, Rule 10.9).
+Its warning promotions (Rule 7.25) are written as annotations of `main`
+(`@promote(…)`, Rule 11.9).
 
-Each field is compile-time evaluable (Rule 6.10). The name `main` is
+Each field is compile-time evaluable (Rule 7.10). The name `main` is
 reserved for this declaration, and a module declares it at most once.
 Build settings exist only as fields and annotations of `main`. The **program** of an
 entry module is that module and every module reachable from it by
 imports; compiling an entry module builds that program.
 
 Every module is checked on its own, whatever program it is part of:
-the checks of Rule 6.20 whose scope is a module or smaller apply to it
+the checks of Rule 7.20 whose scope is a module or smaller apply to it
 once, as they did to the test vectors of earlier chapters. The checks
 whose scope is the program apply when an entry module is compiled, or
-a scenario runs (Rule 9.15). Checking a module that is not an entry
+a scenario runs (Rule 10.15). Checking a module that is not an entry
 module builds nothing.
 
-In the examples and test vectors of chapters 2–8, a program written
-without `main` stands for an entry module whose `main` names its
+In the examples and test vectors of every chapter except this one, a
+program written without `main` stands for an entry module whose `main` names its
 hardware declaration and its keymap declaration, and the imports of the
 standard-library declarations the program uses are implied.
 
 *Reading:* `main` is not a procedure that runs: it is a description of
 the firmware — which hardware, which keymap, which settings — written as
 a value. Starting the activations, delivering events and computing
-reports remain the language's, as ch. 2–4 define them.
+reports remain the language's, as ch. 3–5 define them.
 
 *Consequences:* a firmware is built from one file, and everything that
 decides its meaning is reachable from it. Two firmwares for two
 keyboards, or two keymaps for one keyboard, are two entry modules of a
-few lines (TV 9.1). A shared module never fixes the deferral capacity of
+few lines (TV 10.1). A shared module never fixes the deferral capacity of
 the programs that use it. A keymap for the base keyset of an extended
 program cannot be named by `main` directly, since its parameter is not
-of the program's type (TV 9.22).
+of the program's type (TV 10.22).
 
-### Rule 9.12: Keymap declarations
+### Rule 10.12: Keymap declarations
 
-A keymap declaration (Rule 7.1) has a name and may be exported. Its first
+A keymap declaration (Rule 8.1) has a name and may be exported. Its first
 parameter is the input source, of the program's type `InputSource` or of
 a keyset's type `K.InputSource`; it may have further parameters, each a
-compile-time parameter (Rule 6.10), whether marked or not. A keymap
+compile-time parameter (Rule 7.10), whether marked or not. A keymap
 declaration may call other keymap declarations, and only keymap
-declarations may call one; as with functions (Rule 6.16), no keymap
+declarations may call one; as with functions (Rule 7.16), no keymap
 declaration calls itself, directly or through others. A layer chain
-(Rule 7.7) may stand in any keymap declaration, and Rules 7.10 and 7.11
+(Rule 8.7) may stand in any keymap declaration, and Rules 8.10 and 8.11
 apply to the chains of every keymap declaration. The program's **keymap** is the keymap declaration
 that `main` names, which has no further parameters; a declaration that
-`main` names with further parameters is an **error**. Rules 2.8 and 7.1
+`main` names with further parameters is an **error**. Rules 3.8 and 8.1
 apply to the program's keymap together with the keymap declarations it
 calls, which are evaluated, as it is, when a press activates a behavior
-(Rule 2.9).
+(Rule 3.9).
 
 *Reading:* a keymap can be written in pieces and shared. A shared keymap
 takes what differs between keyboards, such as a decision function that
@@ -533,10 +533,10 @@ must know every key, as an argument fixed at compile time.
 keyset with a layer chain in it; an entry module's keymap calls it for
 the input sources of that keyset (Examples). Since further parameters
 are compile-time, a call still selects a behavior without effects
-(Rule 2.8), and the analyses of layers (Rules 7.10, 7.11) see every
+(Rule 3.8), and the analyses of layers (Rules 8.10, 8.11) see every
 chain.
 
-### Rule 9.13: Module order
+### Rule 10.13: Module order
 
 The **module order** of a program lists its modules as follows, starting
 from the entry module: to list a module that is not yet listed, first
@@ -544,12 +544,12 @@ list each module it imports, in the order its imports are written, then
 the module itself. So a module comes after every module it imports, and
 the entry module comes last.
 Resident behaviors start in module order and, within a module, in
-declaration order (Rule 2.10). Output mappings apply in the same order
-(Rule 4.16).
+declaration order (Rule 3.10). Output mappings apply in the same order
+(Rule 5.16).
 
 Every resident behavior, indicator binding and output mapping declared
 in any module of the program is part of it. Each indicator of the
-program's keyset has exactly one binding in the program (Rule 3.25); a
+program's keyset has exactly one binding in the program (Rule 4.25); a
 second binding of one indicator, in the same module or another, is an
 **error**.
 
@@ -558,31 +558,31 @@ written in a shared module works in every program that imports the
 module, without being listed anywhere.
 
 *Consequences:* a resident in a shared module, such as the one flow tap
-needs (ch. 8), is written once and runs in every keyboard's firmware.
-Since the queue is ordered by start (Rule 4.2), module order decides
+needs (ch. 9), is written once and runs in every keyboard's firmware.
+Since the queue is ordered by start (Rule 5.2), module order decides
 which resident sees an event first, for the whole run; reordering two
 imports of unrelated modules that both declare residents can change the
-output (TV 9.25). A program that does not want a module's residents
+output (TV 10.25). A program that does not want a module's residents
 does not import that module.
 
-### Rule 9.14: The standard library's modules and built-in names
+### Rule 10.14: The standard library's modules and built-in names
 
-The standard library (ch. 8) is the package `std`, with these modules:
+The standard library (ch. 9) is the package `std`, with these modules:
 
 | module | declarations |
 |--------|--------------|
 | `std.behaviors` | `noop`, `linger` |
 | `std.tap_hold` | `Observation`, `Verdict`, `Hand`, `by_term`, `hold_on_other_press`, `permissive`, `chordal`, `first_decided`, `tap_or_hold`, `track_typing`, `flow_tap` |
 | `std.overrides` | `Mod`, `sides`, `override` |
-| `std.us`, `std.jis` | the host-layout constants of Rule 8.3 |
-| `std.mcu` | the MCU descriptions an implementation provides (Rule 9.10) |
+| `std.us`, `std.jis` | the host-layout constants of Rule 9.3 |
+| `std.mcu` | the MCU descriptions an implementation provides (Rule 10.10) |
 
 The **built-in names**, usable in every module without an import, are
 the names the language itself defines: its types (`Int`, `Bool`,
 `Duration`, `Set`, `Option`, `Behavior`, `Output`, `KeyIntent`,
 `HostKey`, `Modifier`, `ConsumerControl`, and the program's types of
-Rule 9.8), the constants for host keys, modifiers and consumer controls
-(Rule 6.3), and the vocabulary of chapters 2–7 (`after`, `bootloader`,
+Rule 10.8), the constants for host keys, modifiers and consumer controls
+(Rule 7.3), and the vocabulary of chapters 3–8 (`after`, `bootloader`,
 `reset`, `half`, `host`, …). No declaration of the standard library is a
 built-in name.
 
@@ -591,20 +591,20 @@ in Jobo, the standard library included, is imported.
 
 *Consequences:* a module that uses `tap_or_hold` imports it
 (`import std.tap_hold.{tap_or_hold}`), and a module without that import
-has an unknown name (TV 9.10). Since a user declaration cannot reuse a
-built-in name (Rule 6.17), built-in names never clash with imports or
+has an unknown name (TV 10.10). Since a user declaration cannot reuse a
+built-in name (Rule 7.17), built-in names never clash with imports or
 declarations. Choosing a host layout is choosing which module to import
-(`import std.us` and `us.Plus`; TV 9.11).
+(`import std.us` and `us.Plus`; TV 10.11).
 
-### Rule 9.15: Test blocks in modules
+### Rule 10.15: Test blocks in modules
 
-A test block (Rule 5.12) may stand in any module and refers to the names
+A test block (Rule 6.12) may stand in any module and refers to the names
 in scope in it, private ones included. Test blocks are not part of any
 firmware.
 
-Besides the parts Rule 5.12 lists, a scenario may state a **keyset**, a
+Besides the parts Rule 6.12 lists, a scenario may state a **keyset**, a
 **deferral capacity**, and its keymap either written in place, as in
-Rule 5.12, or as the name of a keymap declaration with no further
+Rule 6.12, or as the name of a keymap declaration with no further
 parameters:
 
 - **In an entry module**, a scenario states no keyset; one that does is
@@ -615,31 +615,31 @@ parameters:
   whose parameter has type `K.InputSource`; one that does not is an
   **error**. It runs a program of its own: its keyset is *K*, so for the
   run the program's types are *K*'s; its keymap is the one stated; its
-  deferral capacity is the one stated or the default of Rule 8.4; and
+  deferral capacity is the one stated or the default of Rule 9.4; and
   its modules are the scenario's module and those reachable from it, in
-  the module order of Rule 9.13 with the scenario's module last. The
-  checks of Rule 9.8 and Rule 9.13 apply to this program and are
+  the module order of Rule 10.13 with the scenario's module last. The
+  checks of Rule 10.8 and Rule 10.13 apply to this program and are
   reported at the scenario, except that an indicator of *K* without a
   binding is off throughout the run instead of an error.
 
 *Reading:* a test next to a shared keymap runs on the keyset alone; no
 keyboard and no wiring is needed, since the scenario gives input at the
-layer boundary, where wiring makes no difference (ch. 3).
+layer boundary, where wiring makes no difference (ch. 4).
 
 *Consequences:* a test of a shared keymap holds for every program whose
 keyset is *K* and that has the same keymap, deferral capacity,
 residents, bindings and output mappings, in the same module order, on
-whichever hardware implements *K* (TV 9.27); it says nothing about a
+whichever hardware implements *K* (TV 10.27); it says nothing about a
 program whose keyset extends *K*, whose keymap differs. A test that
 depends on the deferral capacity states it, so its result is the
-firmware's when the entry module declares the same capacity (TV 9.30).
+firmware's when the entry module declares the same capacity (TV 10.30).
 A file of test blocks only is an ordinary module: it sees what it
-imports, which is a library's exports (TV 9.28). An import that a
+imports, which is a library's exports (TV 10.28). An import that a
 module needs only for its tests is still an import: the residents and
 mappings of the imported module become part of every program that
 includes the module (Open questions).
 
-### Rule 9.16: One version of the language
+### Rule 10.16: One version of the language
 
 This revision of the language has one version. Programs do not declare
 which version they are written for, and an incompatible change to the
@@ -649,7 +649,7 @@ rejected, or means something else — applies to every program.
 *Reading:* until the language is declared stable, a new revision may
 require programs to be changed.
 
-*Consequences:* the incompatible changes ch. 6 anticipates, such as a
+*Consequences:* the incompatible changes ch. 7 anticipates, such as a
 new error row in its catalog or a warning made an error by default, need
 no mechanism beyond a new revision of this specification. How a stable
 language would version such changes is an open question.
@@ -659,7 +659,7 @@ language would version such changes is an open question.
 Board, connector and package names in the examples are placeholders.
 
 **A small macropad in one file.** The hardware declaration declares its
-own keyset (Rule 9.9); the module is the entry module.
+own keyset (Rule 10.9); the module is the entry module.
 
 ```
 // package macro, file main.jobo: the module macro.main
@@ -851,7 +851,7 @@ main = Firmware { hardware: kb36, board: RadioBoard, keymap: keys36 };
 The two entry modules of `kb36` differ only in the board. They repeat
 `decide` and `keys36`: an entry module cannot be imported, and a
 decision function over the program's keys cannot be written outside an
-entry module, where those keys are not known (Rule 9.8). Sharing such
+entry module, where those keys are not known (Rule 10.8). Sharing such
 parts between entry modules is an open question.
 
 **Tests next to the shared keymap.** The scenario runs on the keyset;
@@ -875,31 +875,31 @@ test home_row_ctrl_held {
 Each is rejected; see the test vectors.
 
 - An imported name that the importing module also declares, or that two
-  imports bring in (TVs 9.2, 9.3).
-- Key names in a module that imports no keyset declaring them (TV 9.5).
-- An import of a private declaration, or of an entry module (TVs 9.6,
-  9.8).
-- Two modules that import each other (TV 9.7).
-- An exported function whose signature mentions a private type (TV 9.9).
-- `tap_or_hold` used without importing it (TV 9.10).
+  imports bring in (TVs 10.2, 10.3).
+- Key names in a module that imports no keyset declaring them (TV 10.5).
+- An import of a private declaration, or of an entry module (TVs 10.6,
+  10.8).
+- Two modules that import each other (TV 10.7).
+- An exported function whose signature mentions a private type (TV 10.9).
+- `tap_or_hold` used without importing it (TV 10.10).
 - An extended keyboard's keymap that forgets one of its extra keys
-  (TV 9.13).
+  (TV 10.13).
 - A shared function over a keyset's keys passed where the program's are
-  expected (TV 9.14).
+  expected (TV 10.14).
 - A keymap that narrows to a keyset its program's keyset does not extend
-  (TV 9.15).
-- Hardware that leaves out or adds a key of its keyset (TV 9.16).
-- An extension that declares halves its base does not have (TV 9.17).
-- A key in none of its keyset's layouts (TV 9.18).
+  (TV 10.15).
+- Hardware that leaves out or adds a key of its keyset (TV 10.16).
+- An extension that declares halves its base does not have (TV 10.17).
+- A key in none of its keyset's layouts (TV 10.18).
 - A board missing for a half written against a connector, or given for a
-  half with a fixed board (TVs 9.20, 9.21).
-- A base keymap named by `main` in an extended program (TV 9.22).
-- Two bindings of one indicator in different modules (TV 9.23).
-- A keymap with a further parameter named by `main` (TV 9.24).
-- A scenario outside an entry module without a keyset (TV 9.29).
-- An import after a declaration (TV 9.32).
+  half with a fixed board (TVs 10.20, 10.21).
+- A base keymap named by `main` in an extended program (TV 10.22).
+- Two bindings of one indicator in different modules (TV 10.23).
+- A keymap with a further parameter named by `main` (TV 10.24).
+- A scenario outside an entry module without a keyset (TV 10.29).
+- An import after a declaration (TV 10.32).
 - Hardware whose halves do not match its keyset's, and an extension that
-  leaves a key without a half (TV 9.33).
+  leaves a key without a half (TV 10.33).
 
 ## Test vectors
 
@@ -910,10 +910,10 @@ layout `L0 L1 R0 R1`, and the keyset `Ext`, which extends `Ortho` with
 the key `X` and a layout `wide { L0 L1 X R0 R1; }`. The module `p.hw`
 exports the hardware declarations `hwO`, implementing `Ortho` with a
 matrix, and `hwE`, implementing `Ext`, both with fixed boards. Where a
-vector gives a keyset an indicator, its hardware wires it. Dynamic
-vectors use the notation of ch. 2.
+vector gives a keyset an indicator, its hardware wires it. Vectors are
+read as the [Notation guide](02-notation.md#test-vectors) says.
 
-### TV 9.1 — Two keyboards share one keymap module *(static)*
+### TV 10.1 — Two keyboards share one keymap module *(static)*
 
 ```
 // p/hw2.jobo
@@ -950,9 +950,9 @@ is `Ortho.InputSource` and `shared.keys` has the type `main` requires.
 That `p.keysets` and `p.hw` also declare `Ext` and `hwE`, which these
 programs do not use, is no error.
 
-Follows from: Rules 9.6, 9.8, 9.9, 9.11, 9.12.
+Follows from: Rules 10.6, 10.8, 10.9, 10.11, 10.12.
 
-### TV 9.2 — An imported name declared again *(static)*
+### TV 10.2 — An imported name declared again *(static)*
 
 ```
 // p/a.jobo
@@ -966,9 +966,9 @@ const Term = 180ms;
 Expected: **error** — `Term` is made usable by the import and declared
 in `p.b`; reported at the import.
 
-Follows from: Rule 9.5.
+Follows from: Rule 10.5.
 
-### TV 9.3 — Two imports of one name, unused *(static)*
+### TV 10.3 — Two imports of one name, unused *(static)*
 
 ```
 // p/a.jobo
@@ -986,9 +986,9 @@ Nothing in `p.b` uses `Term`.
 Expected: **error** — two imports make `Term` usable unqualified;
 reported at the second import, whether or not the name is used.
 
-Follows from: Rule 9.5.
+Follows from: Rule 10.5.
 
-### TV 9.4 — Qualified names do not clash *(static)*
+### TV 10.4 — Qualified names do not clash *(static)*
 
 ```
 // p/b.jobo
@@ -1004,9 +1004,9 @@ Expected: **accepted**, before and after — `a.Term` and `c.Term` are
 distinct names, and the new export of `p.a` is not brought into `p.b`
 by any import, so it does not clash with `Slow`.
 
-Follows from: Rules 9.3, 9.5.
+Follows from: Rules 10.3, 10.5.
 
-### TV 9.5 — Key names without their keyset *(static)*
+### TV 10.5 — Key names without their keyset *(static)*
 
 ```
 // p/shared.jobo
@@ -1023,12 +1023,12 @@ export fn hand(k: PhysicalKey) -> Hand {
 Expected: **error** — `p.shared` is not an entry module, so the
 variants of the program's `PhysicalKey` are not known in it and `L0` is
 not a key name there: an unknown key name in a pattern on keys
-(Rule 7.2). Importing `Ortho` and typing `k` as `Ortho.PhysicalKey`
+(Rule 8.2). Importing `Ortho` and typing `k` as `Ortho.PhysicalKey`
 makes it valid.
 
-Follows from: Rules 9.5, 9.8, 7.2.
+Follows from: Rules 10.5, 10.8, 8.2.
 
-### TV 9.6 — Importing a private declaration *(static)*
+### TV 10.6 — Importing a private declaration *(static)*
 
 ```
 // p/a.jobo
@@ -1040,9 +1040,9 @@ import p.a.{helper};
 
 Expected: **error** — `p.a` does not export `helper`.
 
-Follows from: Rules 9.3, 9.4.
+Follows from: Rules 10.3, 10.4.
 
-### TV 9.7 — Cyclic imports *(static)*
+### TV 10.7 — Cyclic imports *(static)*
 
 ```
 // p/a.jobo
@@ -1054,12 +1054,12 @@ import p.a;
 Expected: **error** — the imports form a cycle; reported at both
 imports, since each is part of it.
 
-Follows from: Rule 9.3.
+Follows from: Rule 10.3.
 
-### TV 9.8 — Importing an entry module *(static)*
+### TV 10.8 — Importing an entry module *(static)*
 
 ```
-// p/e1.jobo  (as in TV 9.1, with `export const Term = 200ms;` added)
+// p/e1.jobo  (as in TV 10.1, with `export const Term = 200ms;` added)
 // p/b.jobo
 import p.e1.{Term};
 ```
@@ -1067,9 +1067,9 @@ import p.e1.{Term};
 Expected: **error** — `p.e1` declares `main`, so it is an entry module
 and cannot be imported; `Term` belongs in a module the entry imports.
 
-Follows from: Rules 9.3, 9.11.
+Follows from: Rules 10.3, 10.11.
 
-### TV 9.9 — A private type in an exported signature *(static)*
+### TV 10.9 — A private type in an exported signature *(static)*
 
 ```
 type Speed = Slow | Fast;
@@ -1081,9 +1081,9 @@ export fn term_for(s: Speed) -> Duration {
 Expected: **error** — the exported signature mentions `Speed`, which is
 private; exporting `Speed` makes it valid.
 
-Follows from: Rule 9.4.
+Follows from: Rule 10.4.
 
-### TV 9.10 — The standard library is imported *(static)*
+### TV 10.10 — The standard library is imported *(static)*
 
 ```
 // p/e.jobo
@@ -1101,9 +1101,9 @@ Expected: **error** — `tap_or_hold` and `by_term` are unknown names;
 with `import std.tap_hold.{tap_or_hold, by_term}` the program is
 accepted.
 
-Follows from: Rule 9.14.
+Follows from: Rule 10.14.
 
-### TV 9.11 — Choosing a host layout by import *(static)*
+### TV 10.11 — Choosing a host layout by import *(static)*
 
 ```
 // p/e.jobo
@@ -1113,13 +1113,13 @@ keymap keys { L0 => us.Plus;  L1 => us.Colon;  _ => A; }
 main = Firmware { hardware: hwO, keymap: keys };
 ```
 
-Expected: **accepted** — `us.Plus` is `LShift + Equal` (Rule 8.3).
+Expected: **accepted** — `us.Plus` is `LShift + Equal` (Rule 9.3).
 Replacing the import by `import std.jis` and writing `jis.Plus` gives
 JIS's `+`; using `us.Plus` without the import is an unknown name.
 
-Follows from: Rules 9.3, 9.14.
+Follows from: Rules 10.3, 10.14.
 
-### TV 9.12 — An extended keyboard narrows to a shared keymap *(static)*
+### TV 10.12 — An extended keyboard narrows to a shared keymap *(static)*
 
 ```
 // p/e.jobo
@@ -1133,24 +1133,24 @@ keymap keys(src: InputSource) = match src {
 main = Firmware { hardware: hwE, keymap: keys };
 ```
 
-`p.shared` is as in TV 9.1.
+`p.shared` is as in TV 10.1.
 
 Expected: **accepted** — the program's keyset is `Ext`, which extends
 `Ortho`; `X` and `Ortho(s)` together cover every input source of `Ext`,
 and `s` has type `Ortho.InputSource`.
 
-Follows from: Rules 9.7, 9.8, 9.12.
+Follows from: Rules 10.7, 10.8, 10.12.
 
-### TV 9.13 — An extra key forgotten *(static)*
+### TV 10.13 — An extra key forgotten *(static)*
 
-As TV 9.12, without the branch `X => Escape`.
+As TV 10.12, without the branch `X => Escape`.
 
 Expected: **error** — a non-exhaustive `match`: the input source `X`
-of the program's keyset is covered by no branch (Rule 6.15).
+of the program's keyset is covered by no branch (Rule 7.15).
 
-Follows from: Rules 9.8, 6.15, 2.8.
+Follows from: Rules 10.8, 7.15, 3.8.
 
-### TV 9.14 — A shared function over a keyset's keys used as the program's *(static)*
+### TV 10.14 — A shared function over a keyset's keys used as the program's *(static)*
 
 ```
 // p/shared.jobo
@@ -1166,13 +1166,13 @@ export fn decide(me: InputSource, o: Observation) -> Verdict {
 
 Expected: **error** — a type error in `decide`: `chordal` expects a
 function over the program's `PhysicalKey`, and `hand` is over
-`Ortho.PhysicalKey`; widening (Rule 9.8) converts values, not functions
-(Rule 6.7: no coercion inside the type of a value already built). The
+`Ortho.PhysicalKey`; widening (Rule 10.8) converts values, not functions
+(Rule 7.7: no coercion inside the type of a value already built). The
 entry module writes the decision function instead (Examples).
 
-Follows from: Rules 9.8, 6.7.
+Follows from: Rules 10.8, 7.7.
 
-### TV 9.15 — A shared keymap on a keyboard of another shape *(static)*
+### TV 10.15 — A shared keymap on a keyboard of another shape *(static)*
 
 `Other` is a keyset unrelated to `Ortho`, implemented by `hwX`, both
 declared in a module `p.other`.
@@ -1195,9 +1195,9 @@ program's keyset `Other` neither is nor extends. Without the branch
 `Ortho(s) => …`, the program is accepted, although it imports
 `p.shared`: nothing it uses refers to `Ortho`.
 
-Follows from: Rule 9.8.
+Follows from: Rule 10.8.
 
-### TV 9.16 — Hardware that does not match its keyset *(static)*
+### TV 10.16 — Hardware that does not match its keyset *(static)*
 
 ```
 export hardware bad implements Ortho {
@@ -1210,9 +1210,9 @@ export hardware bad implements Ortho {
 Expected: **error** (two findings) — `R1` of `Ortho` is not wired, and
 `Z` is not a key of `Ortho`.
 
-Follows from: Rule 9.9.
+Follows from: Rule 10.9.
 
-### TV 9.17 — An extension that adds halves *(static)*
+### TV 10.17 — An extension that adds halves *(static)*
 
 `Ortho` declares no halves.
 
@@ -1225,9 +1225,9 @@ export keyset Split extends Ortho {
 Expected: **error** — an extension cannot declare halves when its base
 declares none.
 
-Follows from: Rule 9.7.
+Follows from: Rule 10.7.
 
-### TV 9.18 — An extra key in no layout *(static)*
+### TV 10.18 — An extra key in no layout *(static)*
 
 ```
 export keyset Ext2 extends Ortho { keys { X; }; }
@@ -1236,9 +1236,9 @@ export keyset Ext2 extends Ortho { keys { X; }; }
 Expected: **error** — `Ext2` has layouts (it inherits `Ortho`'s), and
 `X` appears in none of them.
 
-Follows from: Rules 9.7, 3.8.
+Follows from: Rules 10.7, 4.8.
 
-### TV 9.19 — An inherited unnamed layout *(static)*
+### TV 10.19 — An inherited unnamed layout *(static)*
 
 In a module whose keyset in scope is `Ext`:
 
@@ -1255,9 +1255,9 @@ Expected: **accepted** — `Ext` has two layouts, `wide` and the one it
 inherits, which is named `Ortho` after the keyset declaring it; the grid
 covers `L0 L1 R0 R1` and the branch covers `X`.
 
-Follows from: Rules 9.7, 7.3.
+Follows from: Rules 10.7, 8.3.
 
-### TV 9.20 — A board left open but not chosen *(static)*
+### TV 10.20 — A board left open but not chosen *(static)*
 
 `hwF` implements `Ortho` and is written against the connector
 `FootprintX`.
@@ -1271,9 +1271,9 @@ none. With `board: SomeBoard`, where `SomeBoard` implements
 `FootprintX`, the program is accepted; with a board that does not, it
 is an error.
 
-Follows from: Rule 9.10.
+Follows from: Rule 10.10.
 
-### TV 9.21 — A board given for a fixed one *(static)*
+### TV 10.21 — A board given for a fixed one *(static)*
 
 ```
 main = Firmware { hardware: hwO, board: OtherBoard, keymap: keys };
@@ -1281,9 +1281,9 @@ main = Firmware { hardware: hwO, board: OtherBoard, keymap: keys };
 
 Expected: **error** — `hwO` names its board, so `main` may not.
 
-Follows from: Rule 9.10.
+Follows from: Rule 10.10.
 
-### TV 9.22 — A base keymap named in an extended program *(static)*
+### TV 10.22 — A base keymap named in an extended program *(static)*
 
 ```
 import p.hw.{hwE};
@@ -1294,11 +1294,11 @@ main = Firmware { hardware: hwE, keymap: shared.keys };
 Expected: **error** — `shared.keys` takes `Ortho.InputSource`, but the
 program's `InputSource` is `Ext`'s: the keymap would give nothing for
 `X`. The entry module writes a keymap over its own input sources, as in
-TV 9.12.
+TV 10.12.
 
-Follows from: Rules 9.11, 9.12.
+Follows from: Rules 10.11, 10.12.
 
-### TV 9.23 — One indicator bound in two modules *(static)*
+### TV 10.23 — One indicator bound in two modules *(static)*
 
 `Ortho` is given an indicator `Ind`.
 
@@ -1312,9 +1312,9 @@ bind Ind = host.num_lock;
 
 Expected: **error** — the program has two bindings of `Ind`.
 
-Follows from: Rules 9.13, 3.25.
+Follows from: Rules 10.13, 4.25.
 
-### TV 9.24 — `main` names a keymap with a further parameter *(static)*
+### TV 10.24 — `main` names a keymap with a further parameter *(static)*
 
 ```
 keymap keys(src: InputSource, d: Duration) = match src { _ => A; };
@@ -1323,9 +1323,9 @@ main = Firmware { hardware: hwO, keymap: keys };
 
 Expected: **error** — the keymap `main` names has a further parameter.
 
-Follows from: Rule 9.12.
+Follows from: Rule 10.12.
 
-### TV 9.25 — Residents start in module order *(dynamic)*
+### TV 10.25 — Residents start in module order *(dynamic)*
 
 ```
 // p/s.jobo
@@ -1354,16 +1354,16 @@ queue.
 
 | t (ms) | input      | expected output              |
 |-------:|------------|------------------------------|
-| 0      | press L0   | kb{A}, then ind(Ind, on)     |
+| 0      | press L0   | kb{A}, ind(Ind, on)     |
 | 30     | release L0 | kb{}                         |
 
 With the two imports of `p.e` swapped, the module order is `p.s`, `p.b`,
 `p.a`, `p.e`; at 0, `rb` writes 2 and then `ra` writes 1, so the output
 at 0 is kb{A} alone, and `Ind` stays off.
 
-Follows from: Rules 9.13, 2.10, 4.2, 4.5, 3.25.
+Follows from: Rules 10.13, 3.10, 5.2, 5.5, 4.25.
 
-### TV 9.26 — Output mappings apply in module order *(dynamic)*
+### TV 10.26 — Output mappings apply in module order *(dynamic)*
 
 ```
 // p/a.jobo
@@ -1388,11 +1388,11 @@ main = Firmware { hardware: hwO, keymap: keys };
 the imports swapped, `to_c` sees `A` and leaves it, and `to_b` gives
 `B`: the output at 0 is kb{B}.
 
-Follows from: Rules 9.13, 4.16.
+Follows from: Rules 10.13, 5.16.
 
-### TV 9.27 — A scenario on a keyset *(test block)*
+### TV 10.27 — A scenario on a keyset *(test block)*
 
-In `p.shared` of TV 9.1:
+In `p.shared` of TV 10.1:
 
 ```
 test grid_scenario {
@@ -1406,9 +1406,9 @@ test grid_scenario {
 Expected: the test **passes** — the program run is the one whose keyset
 is `Ortho` and whose keymap is `keys`; no hardware is named.
 
-Follows from: Rules 9.15, 5.12.
+Follows from: Rules 10.15, 6.12.
 
-### TV 9.28 — Private names in tests *(static)*
+### TV 10.28 — Private names in tests *(static)*
 
 ```
 // p/shared.jobo
@@ -1426,11 +1426,11 @@ sees the private `helper`, but `p.shared_test` is an ordinary module and
 `helper` is not exported (nor is `Ortho` in scope there, so `L0` is
 unknown too).
 
-Follows from: Rules 9.15, 9.4, 9.5.
+Follows from: Rules 10.15, 10.4, 10.5.
 
-### TV 9.29 — A scenario without a keyset *(static)*
+### TV 10.29 — A scenario without a keyset *(static)*
 
-In `p.shared` of TV 9.1:
+In `p.shared` of TV 10.1:
 
 ```
 test no_keyset {
@@ -1441,12 +1441,12 @@ test no_keyset {
 Expected: **error** — `p.shared` is not an entry module, so the scenario
 must state a keyset and a keymap.
 
-Follows from: Rule 9.15.
+Follows from: Rule 10.15.
 
-### TV 9.30 — A scenario states its deferral capacity *(test block)*
+### TV 10.30 — A scenario states its deferral capacity *(test block)*
 
 In a module whose keymap `keys` over `Ortho` gives `L0` and `L1`
-tap-hold behaviors that defer (Rule 8.6, term 200 ms, `decide:
+tap-hold behaviors that defer (Rule 9.6, term 200 ms, `decide:
 by_term`, hold `LCtrl`) and `R0`, `R1` the intents `C` and `D`:
 
 ```
@@ -1464,14 +1464,14 @@ test capacity_1 {
 
 Expected: the test **passes** — with a capacity of 1, `R0`'s press is
 deferred, and `R1`'s press finds the capacity reached, so `L0`'s
-activation receives `full` and becomes its hold (Rule 4.13), after
+activation receives `full` and becomes its hold (Rule 5.13), after
 which the deferred press of `R0` and then `R1`'s go on, each claiming
 its intent. Without the line `deferral_capacity 1` the default of 16
 applies, nothing is full at 20, and the test fails.
 
-Follows from: Rules 9.15, 4.5, 4.7, 4.10, 4.13, 8.4, 8.6.
+Follows from: Rules 10.15, 5.5, 5.7, 5.10, 5.13, 9.4, 9.6.
 
-### TV 9.31 — An import from a package the program does not use *(static)*
+### TV 10.31 — An import from a package the program does not use *(static)*
 
 ```
 import boards.wireless.{RadioBoard};
@@ -1482,9 +1482,9 @@ The program's package information names no package `boards`.
 Expected: **error** — `boards` is not a package of the program; adding
 it as a dependency, outside the source, makes the import valid.
 
-Follows from: Rule 9.2.
+Follows from: Rule 10.2.
 
-### TV 9.32 — An import after a declaration *(static)*
+### TV 10.32 — An import after a declaration *(static)*
 
 ```
 const Term = 200ms;
@@ -1494,9 +1494,9 @@ import std.tap_hold.{tap_or_hold};
 Expected: **error** — imports come before every declaration of a
 module.
 
-Follows from: Rules 9.1, 10.8.
+Follows from: Rules 10.1, 11.8.
 
-### TV 9.33 — Halves that do not match *(static)*
+### TV 10.33 — Halves that do not match *(static)*
 
 `Duo` is a keyset with halves `LeftHalf: A0` and `RightHalf: B0`; `Duo2`
 extends it with the key `C0`, assigned to no half.
@@ -1509,12 +1509,12 @@ export hardware one implements Duo {
 ```
 
 Expected: **error** (two findings) — `one` is not split, but `Duo`
-declares halves (Rule 9.9); and `Duo2` leaves its own key `C0` without a
-half although its base declares halves (Rule 9.7).
+declares halves (Rule 10.9); and `Duo2` leaves its own key `C0` without a
+half although its base declares halves (Rule 10.7).
 
-Follows from: Rules 9.7, 9.9.
+Follows from: Rules 10.7, 10.9.
 
-Rule 9.16 has no vector: it states that no versioning mechanism exists.
+Rule 10.16 has no vector: it states that no versioning mechanism exists.
 
 ## Decisions and Claude's calls
 
@@ -1534,7 +1534,7 @@ Decided with the owner:
   system does under `main`, is fine; hiding how the user's code is
   assembled is not. A procedural `main` that delivers events itself was
   rejected: every program would define its own composition rules,
-  against Principle 1.6, and the analyses of ch. 6 and 7 rely on the
+  against Principle 1.6, and the analyses of ch. 7 and 8 rely on the
   keymap being a pure selection with one activation per input source
   (Principles 1.11, 1.12). Collecting residents and bindings from
   imported modules remains implicit; making them explicit is an open
@@ -1546,7 +1546,7 @@ Decided with the owner:
   keyset, and a keyset extends one base. Considered and set aside: no
   sharing; mapping each keyboard's keys to positions of a shared
   enumeration (two types and a conversion everywhere); module
-  parameters (generics, which ch. 6 does not have).
+  parameters (generics, which ch. 7 does not have).
 - **Explicit types for keysets, with narrowing.** Drafting showed that
   a shared module needs information about keys it does not know, such
   as which hand presses an extra key. The owner chose (for now) to keep
@@ -1558,11 +1558,11 @@ Decided with the owner:
 - **A file is a module**, named by its place in the package. Directory
   modules, modules declared apart from files, open namespaces and a flat
   package were compared; the owner chose files for their simplicity, and
-  because declaration order within a module has meaning (Rule 2.10).
+  because declaration order within a module has meaning (Rule 3.10).
 - **Exports and imports.** Private by default, `export` to share, two
   levels only; qualified imports and imports of listed names, no import
   of every name; clashes reported at the import; no cyclic imports.
-  Spellings (`export`, `.`) are settled in ch. 10.
+  Spellings (`export`, `.`) are settled in ch. 11.
 - **Build settings in `main` only**, with no way to add them from the
   command line or a package description.
 - **Residents in any module, started in module order** (dependency
@@ -1604,37 +1604,37 @@ Claude's calls:
 - An exported signature cannot mention a private type.
 - Module order is the finishing order of a depth-first walk over imports
   in the order written.
-- The standard library's module layout (Rule 9.14), with `std.mcu` for
+- The standard library's module layout (Rule 10.14), with `std.mcu` for
   MCU descriptions.
 - *After a fresh-reader review:*
   - The check that a program uses only keysets its own keyset is or
     extends looks at the declarations the program uses, not at every
     keyset a module mentions, so packages can describe several
-    keyboards in one module (Rule 9.8; TVs 9.1, 9.15).
+    keyboards in one module (Rule 10.8; TVs 10.1, 10.15).
   - Outside the entry module, the program's `InputSource` is known to
-    have `Key(k)`, so the standard library can match it (Rule 9.8).
+    have `Key(k)`, so the standard library can match it (Rule 10.8).
   - Examples and vectors of earlier chapters imply `main` and imports
-    from `std` (Rule 9.11); ch. 8's
+    from `std` (Rule 10.11); ch. 9's
     `base main` is renamed `base main_keys`, since `main` is reserved.
   - Every module is checked on its own; checks of the program run when
-    an entry module is compiled or a scenario runs (Rule 9.11).
+    an entry module is compiled or a scenario runs (Rule 10.11).
   - Key names shared by an extension and its base are one name; as an
     expression, a name takes its type from the expected type, or else
-    from the most extended keyset (Rule 9.5).
+    from the most extended keyset (Rule 10.5).
   - A form-1 qualifier is a name in scope, so it can clash; a keyset
-    imported by form 1 is reached qualified (Rule 9.5).
+    imported by form 1 is reached qualified (Rule 10.5).
   - Every exported declaration writes its types, constants and keymap
-    declarations included (Rule 9.4).
+    declarations included (Rule 10.4).
   - Hardware is split exactly when its keyset declares halves; an
     extension of a keyset with halves assigns its keys to them; a
     hardware declaration implementing a keyset declares no layouts
-    (Rules 9.7, 9.9).
+    (Rules 10.7, 10.9).
   - Only keymap declarations call keymap declarations, without cycles,
     and their further parameters are compile-time whether marked or not
-    (Rule 9.12).
+    (Rule 10.12).
   - Scenario programs are defined, including what a scenario in an
-    entry module may state (Rule 9.15); Rule 5.12 lists the new parts.
-  - Variants of an extension's types list the base's first (Rule 9.7).
+    entry module may state (Rule 10.15); Rule 6.12 lists the new parts.
+  - Variants of an extension's types list the base's first (Rule 10.7).
   - The board-swap example shows that the entry modules of one keyboard
     repeat its decision function; that cost is recorded as an open
     question.
@@ -1645,38 +1645,38 @@ Claude's calls:
 
 Revisions to earlier chapters made with this chapter:
 
-- Ch. 2: Rule 2.8 covers the input sources of the program's keyset;
-  Rule 2.10 refers to Rule 9.13 for the order across modules; resident
+- Ch. 3: Rule 3.8 covers the input sources of the program's keyset;
+  Rule 3.10 refers to Rule 10.13 for the order across modules; resident
   behaviors may be declared in any module; the Concepts entry for
   physical keys mentions keysets; its open question is settled.
-- Ch. 3: Rule 3.2 refers to Rule 9.10 for board choice; Rule 3.4 notes
-  that names may be declared in a keyset (Rule 9.9); Rule 3.8 lets a key
+- Ch. 4: Rule 4.2 refers to Rule 10.10 for board choice; Rule 4.4 notes
+  that names may be declared in a keyset (Rule 10.9); Rule 4.8 lets a key
   appear in any one of several layouts and places layouts in keysets;
-  Rule 3.10 assigns halves through the keyset; Rule 3.25 names
+  Rule 4.10 assigns halves through the keyset; Rule 4.25 names
   indicators in the keyset; its open questions on layouts and board
   libraries are settled.
-- Ch. 4: Rules 4.13 and 4.16 refer to Rules 9.11 and 9.13.
-- Ch. 5: Rule 5.12 lists the scenario's new parts (a named keymap, a
-  deferral capacity, a keyset) and refers to Rule 9.15 for scenarios
+- Ch. 5: Rules 5.13 and 5.16 refer to Rules 10.11 and 10.13.
+- Ch. 6: Rule 6.12 lists the scenario's new parts (a named keymap, a
+  deferral capacity, a keyset) and refers to Rule 10.15 for scenarios
   outside an entry module.
-- Ch. 6: Rule 6.1's table and Rule 6.4 generate the types per keyset,
-  with the program's types (Rule 9.8), and `half` is checked per keyset;
-  Rule 6.7's table gains the widening row; Rule 6.11 allows sets of
-  keyset types; Rule 6.15 lists narrowing patterns; Rule 6.17 forbids
-  reusing the key names of keysets in scope and refers to Rule 9.5;
-  Rule 6.19 orders mappings by module order; Rule 6.25's unreported
-  warnings are those of other packages; Rule 6.20's catalog gains this
-  chapter's errors; Rules 6.20 and 6.25 refer to Rule 9.16 instead of
-  "the versioning of ch. 9"; Rule 6.25's build settings are fields of
+- Ch. 7: Rule 7.1's table and Rule 7.4 generate the types per keyset,
+  with the program's types (Rule 10.8), and `half` is checked per keyset;
+  Rule 7.7's table gains the widening row; Rule 7.11 allows sets of
+  keyset types; Rule 7.15 lists narrowing patterns; Rule 7.17 forbids
+  reusing the key names of keysets in scope and refers to Rule 10.5;
+  Rule 7.19 orders mappings by module order; Rule 7.25's unreported
+  warnings are those of other packages; Rule 7.20's catalog gains this
+  chapter's errors; Rules 7.20 and 7.25 refer to Rule 10.16 instead of
+  "the versioning of ch. 10"; Rule 7.25's build settings are fields of
   `main`; its open question is settled.
-- Ch. 7: Rule 7.1 lets the program's keymap be the declaration `main`
-  names (Rule 9.12), with TV 7.47 revised; Rule 7.2 lets key names be
-  patterns on a keyset's types; Rule 7.3's layout is one of the matched
-  type's keyset; Rule 7.7 allows a chain in any keymap declaration, and
+- Ch. 8: Rule 8.1 lets the program's keymap be the declaration `main`
+  names (Rule 10.12), with TV 8.47 revised; Rule 8.2 lets key names be
+  patterns on a keyset's types; Rule 8.3's layout is one of the matched
+  type's keyset; Rule 8.7 allows a chain in any keymap declaration, and
   the text that said a chain stands only in the keymap follows; its open
   question on choosing layouts is settled.
-- Ch. 8: Rule 8.1 refers to Rule 9.14; Rules 8.3 and 8.4 name the
-  modules and `main`; Rule 8.8 notes that a program's own module can
+- Ch. 9: Rule 9.1 refers to Rule 10.14; Rules 9.3 and 9.4 name the
+  modules and `main`; Rule 9.8 notes that a program's own module can
   start flow tap's resident; `base main` is renamed `base main_keys`.
 
 ## Open questions left
@@ -1689,16 +1689,16 @@ Revisions to earlier chapters made with this chapter:
   its description from a shared one by changing some fields; it needs
   compile-time lists and record update.
 - **A warning for order-dependent residents.** Reordering the imports
-  of unrelated modules can change the output (TV 9.25); a warning when
+  of unrelated modules can change the output (TV 10.25); a warning when
   residents of unrelated modules can take the same events or write the
   same state is the intended direction, once its analysis has a stated
   scope (Principle 1.12).
 - **Module parameters or generics**, which would shorten what an
   extended keyboard's entry writes, let the standard library provide
-  layer behaviors for a program's own layer type (ch. 7), and let a
-  library start a configured resident of its own (ch. 8).
+  layer behaviors for a program's own layer type (ch. 8), and let a
+  library start a configured resident of its own (ch. 9).
 - Flow tap without its resident never fires and is not reported
-  (ch. 8); a warning for reading a state that nothing writes would
+  (ch. 9); a warning for reading a state that nothing writes would
   catch it.
 - Re-exporting names, and a visibility between private and exported
   (for example, within a package).
@@ -1709,10 +1709,10 @@ Revisions to earlier chapters made with this chapter:
   function, between the entry modules of one keyboard: an entry module
   cannot be imported, and outside it those keys are not known (Examples).
 - Imports needed only by tests: they still bring the imported module's
-  residents and mappings into every program (Rule 9.15).
+  residents and mappings into every program (Rule 10.15).
 - Versioning once the language is stable: per package, restricted to
   changes in what is accepted and how it is spelled, so that packages of
   different versions combine without changing what any program does.
 - Spellings: `import`, `export`, qualified names, `keyset`, `extends`,
   `implements`, `main = Firmware { … };`, narrowing patterns, scenario
-  fields: settled in ch. 10.
+  fields: settled in ch. 11.

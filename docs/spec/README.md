@@ -9,8 +9,11 @@ for its intent, scope and decisions.
 
 Chapters are numbered in reading order. They are drafted in a different
 order: ch. 1's purpose and design principles first, then
-2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10, and finally ch. 1's notation and
-reading guides. The status table below tracks progress.
+3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11, and finally ch. 2, the notation
+and reading guide. (Ch. 2 was first drafted as part of ch. 1; when it
+became a chapter, the chapters after it were renumbered, so the pull
+requests of chapters 2–10 hold today's chapters 3–11.) The status table
+below tracks progress.
 
 The design principles in ch. 1 are the yardstick for every other chapter.
 A chapter that needs a principle changed does not deviate silently: the
@@ -22,16 +25,17 @@ official formatter produces is described in the non-normative
 
 | # | File | Topic | Status | PR |
 |--:|------|-------|--------|----|
-| 1 | `01-introduction.md` | Purpose, design principles, notation guide | approved (principles; notation guide comes last) | [#3](https://github.com/yudai-nkt/jobo/pull/3) |
-| 2 | `02-domain-model.md` | Physical keys, output items and key intents, events, time, claims and reports, state, keymaps, activations | approved | [#4](https://github.com/yudai-nkt/jobo/pull/4) |
-| 3 | `03-hardware-layer.md` | Hardware declarations, scan methods, layer-boundary contract | approved | [#5](https://github.com/yudai-nkt/jobo/pull/5) |
-| 4 | `04-behavior-semantics.md` | Behaviors as processes, pending/committed, composition, time | approved | [#7](https://github.com/yudai-nkt/jobo/pull/7) |
-| 5 | `05-effects.md` | Effect catalog and effects in types | approved | [#8](https://github.com/yudai-nkt/jobo/pull/8) |
-| 6 | `06-types-and-static-analysis.md` | Types, core language, static checks | approved | [#9](https://github.com/yudai-nkt/jobo/pull/9) |
-| 7 | `07-keymaps-and-layers.md` | Keymaps and layers | approved | [#10](https://github.com/yudai-nkt/jobo/pull/10) |
-| 8 | `08-standard-library.md` | Behaviors written in Jobo (tap-hold policies, combos, …) | approved | [#11](https://github.com/yudai-nkt/jobo/pull/11) |
-| 9 | `09-program-structure.md` | Modules and program organization | in PR | [#14](https://github.com/yudai-nkt/jobo/pull/14) |
-| 10 | `10-concrete-syntax.md` | Grammar | in PR | [#15](https://github.com/yudai-nkt/jobo/pull/15) |
+| 1 | `01-introduction.md` | Purpose, design principles | approved | [#3](https://github.com/yudai-nkt/jobo/pull/3) |
+| 2 | `02-notation.md` | Normative parts, notation, reading guide, index of terms | in PR | [#16](https://github.com/yudai-nkt/jobo/pull/16) |
+| 3 | `03-domain-model.md` | Physical keys, output items and key intents, events, time, claims and reports, state, keymaps, activations | approved | [#4](https://github.com/yudai-nkt/jobo/pull/4) |
+| 4 | `04-hardware-layer.md` | Hardware declarations, scan methods, layer-boundary contract | approved | [#5](https://github.com/yudai-nkt/jobo/pull/5) |
+| 5 | `05-behavior-semantics.md` | Behaviors as processes, pending/committed, composition, time | approved | [#7](https://github.com/yudai-nkt/jobo/pull/7) |
+| 6 | `06-effects.md` | Effect catalog and effects in types | approved | [#8](https://github.com/yudai-nkt/jobo/pull/8) |
+| 7 | `07-types-and-static-analysis.md` | Types, core language, static checks | approved | [#9](https://github.com/yudai-nkt/jobo/pull/9) |
+| 8 | `08-keymaps-and-layers.md` | Keymaps and layers | approved | [#10](https://github.com/yudai-nkt/jobo/pull/10) |
+| 9 | `09-standard-library.md` | Behaviors written in Jobo (tap-hold policies, combos, …) | approved | [#11](https://github.com/yudai-nkt/jobo/pull/11) |
+| 10 | `10-program-structure.md` | Modules and program organization | approved | [#14](https://github.com/yudai-nkt/jobo/pull/14) |
+| 11 | `11-concrete-syntax.md` | Grammar | approved | [#15](https://github.com/yudai-nkt/jobo/pull/15) |
 
 Status values: `not started`, `discussing`, `in PR`, `approved`.
 
@@ -43,97 +47,43 @@ implemented is planned outside it, in
 
 Every chapter uses these sections, in this order. A section may say
 "None." but is not omitted. A chapter may add chapter-specific sections
-after the last one (e.g. ch. 1's notation guide).
+after the last one. Ch. 1 has principles instead of rules; ch. 2 has
+its guides and index in place of Rules, Examples, Negative examples and
+Test vectors.
 
 1. **Overview** — what the chapter is about and why it matters, for the
    target reader: a fluent programmer who has not designed or implemented a
    programming language.
 2. **Concepts** — the terms the chapter introduces, each with a short
    definition. Terms from earlier chapters are linked, not redefined.
-3. **Rules** — the precise statements (format below).
+3. **Rules** — the precise statements (format below and in ch. 2's Notation guide).
 4. **Examples** — programs or timelines that show the rules at work.
 5. **Negative examples** — programs that must be rejected, and why.
-6. **Test vectors** — conformance cases (format below).
+6. **Test vectors** — conformance cases (format in ch. 2's Notation guide).
 7. **Decisions and Claude's calls** — what was decided with the owner, and
    what Claude decided alone (so the owner can check it).
 8. **Open questions left** — what this chapter deliberately leaves open.
 
-## Rule format
+## Rules and test vectors
 
-Each rule has a number, a name, a precise statement, and a
-*Consequences* paragraph: what follows from the rule for programs and for
-later chapters. A rule also has a plain-English *Reading* wherever the
-target reader needs one, and always when it is stated in formal notation
-(Principle 1.13); a reading assumes programming knowledge but not
-programming-language theory. (Ch. 1 states principles, each with its
-consequences, without readings.)
+How rules and test vectors are read, and which parts of the
+specification are normative, is explained to readers in ch. 2's
+[Notation guide](02-notation.md#notation-guide). When writing a
+chapter:
 
-> **Rule 4.3 (Release before timeout).** If a behavior is awaiting
-> `first_of(release(k), after(d))`, and `release(k)` arrives at time
-> *t* ≤ *t₀* + *d*, where *t₀* is when the wait began, then the `release(k)`
-> branch is taken at time *t*.
->
-> *Reading:* If you let go of the key before the time limit, the behavior
-> treats it as a release, at the moment you let go.
->
-> *Consequences:* a tap is recognized as soon as the key is released;
-> nothing waits for the timeout to expire.
-
-(Illustrative only; the real rule is decided in ch. 4.)
-
-The samples in this README are shown as quotations. In chapters, rules and
-test vectors are ordinary content, not quotations: each rule or principle
-gets its own heading (e.g. `### Rule 4.3: Release before timeout`)
-followed by its statement, its *Reading* if it has one, and its
-*Consequences*.
-
-## Test vector format
-
-Test vectors are numbered `TV <chapter>.<n>`. Each states its kind.
-
-### Dynamic test vectors
-
-A setup, then a table of timed inputs and the expected outputs. Times are in
-milliseconds from the first event. `—` means no output.
-
-> **TV 4.1 — Tap-hold key tapped quickly** *(dynamic)*
->
-> Setup:
-> `K0 => tap_or_hold(tap: Backspace, hold: LShift, term: 200ms)`
->
-> | t (ms) | input      | expected output |
-> |-------:|------------|-----------------|
-> | 0      | press K0   | —               |
-> | 120    | release K0 | tap `Backspace` |
->
-> Follows from: Rule 4.3.
-
-### Static test vectors
-
-A program and the verdict the compiler must reach: **error**, **warning**,
-or **accepted**, with the reason. **Accepted** assumes an implementation
-that leaves out no feature the program uses (Rule 6.26).
-
-> **TV 6.1 — Same key declared twice in one layer** *(static)*
->
-> ```
-> layer nav_keys {
->   K0 => A;
->   K0 => B;
-> }
-> ```
->
-> Expected: **error** — `K0` has two conflicting entries in `nav_keys`.
->
-> Follows from: Rule 6.x.
-
-### Test-block test vectors
-
-A Jobo `test` block (ch. 5) and whether the test passes or fails. Used
-where the test runner itself is specified.
-
-Every chapter includes both vectors showing that **intended behavior
-works** and vectors showing that **wrong programs are rejected**.
+- Each rule or principle gets its own heading (`### Rule 5.3: Waits`),
+  followed by its statement, its *Reading* if it has one, and its
+  *Consequences*. A rule has a *Reading* wherever the target reader
+  needs one, and always when it is stated in formal notation
+  (Principle 1.13); a reading assumes programming knowledge but not
+  programming-language theory. Ch. 1 states principles without readings.
+- Test vectors are numbered `TV <chapter>.<n>`, each with its kind
+  (*static*, *dynamic* or *test block*) and a **Follows from** line, in
+  the form the Notation guide describes.
+- Every chapter includes both vectors showing that **intended behavior
+  works** and vectors showing that **wrong programs are rejected**.
+- New notation is added to the Notation guide; a chapter's Test vectors
+  section states only the defaults its own vectors share.
 
 ## Self-review checklist
 
@@ -155,4 +105,8 @@ Before a chapter goes to review, check:
 - [ ] Relevant pain points of existing firmware are covered by examples or
       vectors, without naming any framework.
 - [ ] No keyboard product names.
-- [ ] Examples and test vectors are written in the syntax of ch. 10.
+- [ ] Examples and test vectors are written in the syntax of ch. 11.
+- [ ] Every notation used is explained in ch. 2's Notation guide or in
+      this chapter.
+- [ ] Every term set in bold in this chapter's Concepts is in ch. 2's
+      Index of terms, with this chapter as its place.

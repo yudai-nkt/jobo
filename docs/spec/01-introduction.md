@@ -1,8 +1,6 @@
 # 1. Introduction
 
-> Status: purpose and design principles drafted first. The notation guide
-> and reading guide are completed last, once every notation used in the
-> specification is known.
+> Status: draft.
 
 ## Overview
 
@@ -10,8 +8,7 @@ Jobo is a statically typed programming language for building keyboard
 firmware. A Jobo program describes a keyboard: its hardware (as checked
 declarations) and its behavior (what is sent to the host in response to
 key presses, releases, encoder steps and the passage of time). The compiler
-checks the program and produces firmware for small microcontrollers such as
-the RP2040 and nRF52840.
+checks the program and produces firmware for small microcontrollers.
 
 What sets Jobo apart from a general-purpose language is that keyboard
 concepts — physical keys, the keys sent to the host, events, time, layers,
@@ -23,7 +20,9 @@ This specification defines what Jobo programs mean, independently of how a
 compiler realizes them. This chapter states the **design principles**. Every
 later chapter is checked against them; a chapter that needs a principle
 changed proposes a revision of this chapter, approved by the owner, rather
-than deviating silently.
+than deviating silently. Ch. 2 explains the notation of the
+specification, says which of its parts are normative, guides the
+reader through it, and indexes its terms.
 
 ## Concepts
 
@@ -36,13 +35,12 @@ than deviating silently.
   behavior layer is the single point at which meaning is observed; how
   input events relate to physical key movement, and how committed outputs
   relate to what reaches the host, is bounded by the layer-boundary
-  contract (ch. 3). Defined precisely in ch. 2.
+  contract (ch. 4). Defined precisely in ch. 3.
 - **Core** — the small set of constructs whose meaning the specification
   defines directly. Every other construct (shorthand, declarations,
   syntactic sugar) is defined by *translation into the core*: a rule that
   rewrites it into core constructs, so that it means exactly what its
   rewritten form means.
-
 ## Rules
 
 This chapter has principles instead of rules. Each principle has a
@@ -66,7 +64,7 @@ for the other.
 *Consequences:* every chapter that defines programs or their meaning
 includes both test vectors showing that intended behavior works and
 vectors showing that wrong programs are rejected. Expressiveness is judged
-concretely by ch. 8: the standard library (tap-hold policies, combos, key
+concretely by ch. 9: the standard library (tap-hold policies, combos, key
 overrides, …) must be writable in Jobo, readably. A rule that makes those
 library behaviors awkward to write fails this principle.
 
@@ -95,7 +93,7 @@ semantics rather than encoded as plain integers.
 
 *Consequences:* a physical key and a key sent to the host are distinct
 and never confused; durations carry units. The list above is
-illustrative: the full set of built-in concepts is established in ch. 2. Later chapters may add
+illustrative: the full set of built-in concepts is established in ch. 3. Later chapters may add
 to it, subject to the test in Principle 1.4.
 
 ### Principle 1.4: Minimal, yet ergonomic through the right abstractions
@@ -111,10 +109,10 @@ into the core.
 *Consequences:* a proposal that adds a core concept must simplify more than
 it adds: it must, for example, remove special cases elsewhere in the
 specification, or make a behavior writable (or readably writable) that
-otherwise is not; the proposal states which. A convenience feature (ch. 7,
-ch. 8, ch. 10) states its translation into core constructs. Awkwardness
-discovered in ch. 8 is first treated as a sign that an abstraction in
-ch. 2–7 needs rethinking (Principle 1.14).
+otherwise is not; the proposal states which. A convenience feature (ch. 8,
+ch. 9, ch. 11) states its translation into core constructs. Awkwardness
+discovered in ch. 9 is first treated as a sign that an abstraction in
+ch. 3–8 needs rethinking (Principle 1.14).
 
 ### Principle 1.5: Declarative by default, one semantics
 
@@ -126,30 +124,30 @@ outputs from state without performing effects; either way they get their
 meaning from the same semantics, and there is no separate semantics for
 them. (Hardware-layer declarations are
 a different thing: pure data that is checked, with no behavior of its
-own; see ch. 3.)
+own; see ch. 4.)
 
-*Consequences:* every declarative form in ch. 7 and ch. 8 is defined by
-its translation into behaviors (ch. 4). The few declarations that are not
-behaviors (the keymap, ch. 2; indicator bindings, ch. 3; output mappings,
-ch. 4) perform no effects and are defined by the same semantics as the
+*Consequences:* every declarative form in ch. 8 and ch. 9 is defined by
+its translation into behaviors (ch. 5). The few declarations that are not
+behaviors (the keymap, ch. 3; indicator bindings, ch. 4; output mappings,
+ch. 5) perform no effects and are defined by the same semantics as the
 rest.
 
 ### Principle 1.6: One way to compose behaviors
 
 When several behaviors are undecided at once (*pending*, in the terms of
-ch. 4), a single set of rules decides how events are delivered, deferred,
+ch. 5), a single set of rules decides how events are delivered, deferred,
 committed, and canceled. Features such as tap-hold, combos, key
 overrides, or one-shot keys are behaviors built on those rules, not
 separate mechanisms with their own pairwise interaction rules.
 
-*Consequences:* composition is defined once, in ch. 4. Its rules may
+*Consequences:* composition is defined once, in ch. 5. Its rules may
 refer only to properties that every behavior has by virtue of the
 semantics (e.g. what it is waiting for, when it started waiting), never
-to a particular feature by name or identity. If ch. 4 lets behaviors
+to a particular feature by name or identity. If ch. 5 lets behaviors
 declare something that influences composition (a priority, say), the
 declaration is available to every behavior alike and must not serve as
 a feature tag in disguise. Whether a general rule is a *good* rule is
-decided in ch. 4 on its merits. The standard library (ch. 8) is written in
+decided in ch. 5 on its merits. The standard library (ch. 9) is written in
 Jobo and is the check that this is enough.
 
 ### Principle 1.7: Policies are programs, not flags
@@ -162,10 +160,10 @@ not as one behavior with an ever-growing set of switches.
 *Consequences:* parameters that are data (keys to send, durations, other
 behaviors) are fine; a boolean or enumeration parameter that selects
 between decision procedures is a flag. A library behavior like
-`tap_or_hold(permissive: bool, chordal: bool, quick_tap: duration, …)`
+`tap_or_hold(permissive: Bool, chordal: Bool, quick_tap: Duration, …)`
 therefore fails this principle even if it is built on the general
 composition rules (Principle 1.6), while
-`tap_or_hold(tap: Bspc, hold: LShift, term: 200ms)` does not; ch. 8
+`tap_or_hold(tap: Backspace, hold: LShift, term: 200ms)` does not; ch. 9
 provides composable policies instead of flags.
 
 ### Principle 1.8: Meaning is observable behavior
@@ -179,7 +177,7 @@ has a defined meaning.
 *Consequences:* no chapter refers to a particular implementation. Test
 vectors of the behavior layer are stated in terms of input events and
 committed outputs only; the vectors of the layer-boundary contract
-(ch. 3) also relate these to physical movement and to what reaches the
+(ch. 4) also relate these to physical movement and to what reaches the
 host.
 
 ### Principle 1.9: Deterministic semantics
@@ -191,11 +189,11 @@ timestamp and events exactly at a timeout. Both sequences are observed at
 the layer boundary (see *Observable behavior* above); how far input
 events may lag behind the physical key movement, and how soon a committed
 output must reach the host, are bounded by the layer-boundary contract
-(ch. 3), not left open; where a bound cannot always be kept (for
+(ch. 4), not left open; where a bound cannot always be kept (for
 instance, a wireless link that stalls), the contract defines what happens
 instead.
 
-*Consequences:* ch. 4 defines every boundary case; test vectors cover
+*Consequences:* ch. 5 defines every boundary case; test vectors cover
 them.
 
 ### Principle 1.10: Effects are visible
@@ -204,8 +202,8 @@ Sending output, waiting for events or time, deferring events, and
 observing or changing shared state (such as which keys are held) are
 effects, and a behavior's type shows which effects it may perform.
 
-*Consequences:* the list above is illustrative; ch. 5 fixes the complete
-catalog of effects, and ch. 6 shows them in types.
+*Consequences:* the list above is illustrative; ch. 6 fixes the complete
+catalog of effects, and ch. 7 shows them in types.
 
 ### Principle 1.11: Bounded resources
 
@@ -229,9 +227,9 @@ overflows.
 
 *Consequences:* features whose natural form has no fixed length (a
 sequence of keys typed after a leader key, a macro recorded at run time,
-an unbounded number of taps) have an explicit bound. Ch. 4 states the
+an unbounded number of taps) have an explicit bound. Ch. 5 states the
 restrictions that guarantee such state machines and defines what happens
-when deferred events reach their capacity; ch. 6 defines integer
+when deferred events reach their capacity; ch. 7 defines integer
 overflow. Bounded memory does not make whole-program analysis cheap:
 the memory of a program is roughly the *sum* of its behaviors' states, but the number of states the whole
 program can be in is their *product* (see Principle 1.12).
@@ -257,7 +255,7 @@ of states is allowed only within such a stated scope. A property that can
 only be checked by exhaustive search of the whole program is not
 promised.
 
-*Consequences:* ch. 6 catalogs the analyses, their scopes and their
+*Consequences:* ch. 7 catalogs the analyses, their scopes and their
 verdicts; a conflict that the composition rules resolve (e.g. a tap-hold
 key that is also part of a combo) is not an error. "Resolved by rule"
 applies to the conflict itself; if, as a result, part of the program can
@@ -272,10 +270,11 @@ have not designed or implemented a programming language. Programming
 knowledge is assumed; programming-language theory is not. Wherever a rule
 uses formal notation, it comes with a reading that explains the notation.
 
-*Consequences:* the rule format in the [README](README.md) requires a
-reading for every rule stated in formal notation; ch. 4 starts with a primer
-on its notation; terms from programming-language theory are explained
-where they are first used.
+*Consequences:* every rule stated in formal notation has a reading;
+the notation of the specification is explained in ch. 2, and ch. 5
+starts with a primer on its own; terms from programming-language theory
+are explained where they are first used; ch. 2's index of terms points
+to the definition of every term.
 
 ### Principle 1.14: Correct fixes over small fixes
 
@@ -283,7 +282,7 @@ When a problem is found in the specification, it is fixed at its cause in
 the design, even if that touches several chapters. A special case or local
 patch chosen only because it changes the least text is not acceptable.
 
-*Consequences:* a gap found while writing a later chapter (e.g. ch. 8
+*Consequences:* a gap found while writing a later chapter (e.g. ch. 9
 showing that a behavior cannot be written) is fixed by revising the
 chapter where the cause lies, including ch. 1 itself if needed.
 
@@ -330,7 +329,7 @@ None. Principles are checked through the test vectors of later chapters.
     declarations are pure data (§4.1).
   - Principle 1.9 measures determinism on input events as delivered to the
     behavior layer; latency bounds belong to the layer-boundary contract
-    (ch. 3).
+    (ch. 4).
   - Principle 1.11 bounds memory and work per event, not running time;
     the capacity for deferred events is known at compile time and overflow is defined.
   - Principle 1.6 forbids composition rules that name a feature.
@@ -380,10 +379,10 @@ None. Principles are checked through the test vectors of later chapters.
     names what "simplify more than it adds" means.
   - Principle 1.7 distinguishes data parameters from flags.
   - Principle 1.6 lets composition depend only on properties every
-    behavior has; a declared priority, if ch. 4 adds one, is available
+    behavior has; a declared priority, if ch. 5 adds one, is available
     to all behaviors alike.
   - Principle 1.10 counts observing shared state as an effect and leaves
-    the complete catalog to ch. 5.
+    the complete catalog to ch. 6.
   - Principle 1.12 gives a cost measure (polynomial in program size;
     exhaustive search only inside a stated scope) and glosses dependent
     types.
@@ -397,25 +396,32 @@ None. Principles are checked through the test vectors of later chapters.
   the specification.
 - *Claude's call:* Principle 1.2 names no framework, in line with the rule
   that the specification does not name existing frameworks' pitfalls.
-- In the review of ch. 2 (owner agreed), the specification switched to
+- In the review of ch. 3 (owner agreed), the specification switched to
   American spelling, and "keycode" was replaced by plain descriptions
-  ("keys sent to the host"): Jobo has no keycodes (ch. 2), and ch. 2's
+  ("keys sent to the host"): Jobo has no keycodes (ch. 3), and ch. 3's
   terms are not yet defined in this chapter. The meaning of the
   principles is unchanged.
 
-- In the drafting of ch. 3 (proposed with that chapter): Principle 1.5
+- In the drafting of ch. 4 (proposed with that chapter): Principle 1.5
   also covers behavior-layer declarations that are not behaviors but
   perform no effects (the keymap, indicator bindings); Principle 1.8
   lets the contract's test vectors refer to physical movement and
   delivery to the host; Principle 1.9 requires the contract to define
   what happens when a bound cannot be kept.
-- In the drafting of ch. 4 (proposed with that chapter): Principle 1.5's
+- In the drafting of ch. 5 (proposed with that chapter): Principle 1.5's
   consequence lists output mappings beside the keymap and indicator
   bindings. The principle itself is unchanged: output mappings derive
   outputs without performing effects.
   Principles 1.6, 1.10 and 1.11 say "defer" where they said "hold
   back", so that "hold" keeps only its tap-hold and key-held-down
-  meanings (ch. 4's terms).
+  meanings (ch. 5's terms).
+
+- While the notation and reading guide was drafted (now ch. 2): the
+  microcontroller names are removed from the Overview, since no chapter
+  refers to a particular implementation (Principle 1.8); Principle
+  1.7's examples are written in the syntax of ch. 11; Principle 1.13's
+  consequences point to ch. 2. The principles were re-checked against
+  chapters 3–11 and none needed a change (Claude's calls).
 
 ## Open questions left
 
@@ -432,6 +438,3 @@ None. Principles are checked through the test vectors of later chapters.
   design doc's position on run-time errors), and Principle 1.11 would be
   revised accordingly.
 
-## Notation guide (completed last)
-
-To be written once every notation used in chapters 2–10 is known.
