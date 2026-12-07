@@ -2,7 +2,7 @@
 
 > Not normative. The language is defined by the
 > [specification](../spec/README.md); its concrete syntax is in
-> [ch. 10](../spec/10-concrete-syntax.md).
+> [ch. 11](../spec/11-concrete-syntax.md).
 
 This guide describes the layout the official formatter produces. A
 program laid out otherwise means the same; nothing here is checked by

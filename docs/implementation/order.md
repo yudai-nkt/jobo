@@ -4,7 +4,7 @@ This document plans the order in which Jobo is implemented. It is not
 part of the language specification in `docs/spec/`: it adds no rule and
 changes the meaning of no program. While a step is unfinished, the
 implementation rejects programs that use what it does not have yet
-(Rule 6.26).
+(Rule 7.26).
 
 ## First target
 
@@ -14,7 +14,7 @@ with data and power over USB only:
 - a controller board with an nRF52840-class MCU. Its radio is not used:
   the board talks to the host over its USB full-speed device port and
   is powered from it. It has a bootloader that firmware can enter
-  (Rule 5.9);
+  (Rule 6.9);
 - a handful of key switches wired one per pin (direct pin, no diodes),
   optionally a rotary encoder and a few LEDs used as indicators;
 - any other part on the device, such as a pointing sensor, is left
@@ -25,7 +25,7 @@ A small macropad with an RP2040-class board fits the same steps, so the
 example below uses direct-pin keys and an encoder.
 
 The language bounds the memory a program needs at compile time (Rule
-6.27). Whether a program fits the device is found when the firmware is
+7.27). Whether a program fits the device is found when the firmware is
 linked: code and constants too large for the flash, or data too large
 for the RAM, are reported by the linker.
 
@@ -42,40 +42,40 @@ first target.
 
 | Chapter | Rules |
 |---|---|
-| 2 | 2.1–2.5, 2.7–2.9, 2.11–2.16 |
-| 3 | 3.1–3.6, 3.8, 3.9, 3.11–3.16, 3.20–3.25 |
-| 4 | 4.1–4.5, 4.9, 4.12, 4.14, 4.17, 4.18 |
-| 5 | 5.1–5.5, 5.8, 5.9 |
-| 6 | 6.1–6.12, 6.13 (function declarations only), 6.14–6.20, 6.26, 6.27 |
-| 7 | 7.1–7.5 |
-| 8 | 8.1, 8.2 |
-| 10 | 10.1–10.22, for the constructs of this step |
+| 3 | 3.1–3.5, 3.7–3.9, 3.11–3.16 |
+| 4 | 4.1–4.6, 4.8, 4.9, 4.11–4.16, 4.20–4.25 |
+| 5 | 5.1–5.5, 5.9, 5.12, 5.14, 5.17, 5.18 |
+| 6 | 6.1–6.5, 6.8, 6.9 |
+| 7 | 7.1–7.12, 7.13 (function declarations only), 7.14–7.20, 7.26, 7.27 |
+| 8 | 8.1–8.5 |
+| 9 | 9.1, 9.2 |
+| 11 | 11.1–11.22, for the constructs of this step |
 
 Notes:
 
-- Matrices (Rule 3.6) come in this step although the first target uses
+- Matrices (Rule 4.6) come in this step although the first target uses
   direct pins only: they cost little once direct pins work, and most
   keyboards beyond a macropad need them.
-- The report capacity of the boot protocol (Rule 3.22) comes in this
+- The report capacity of the boot protocol (Rule 4.22) comes in this
   step, since any host may choose that protocol, and so does the output
-  backlog (Rule 3.23): delivery (Rule 3.20) and the memory bound (Rule
-  6.27) rely on it, and Rule 6.26 lets no rule that gives meaning to a
+  backlog (Rule 4.23): delivery (Rule 4.20) and the memory bound (Rule
+  7.27) rely on it, and Rule 7.26 lets no rule that gives meaning to a
   program be left out.
-- Declaring and calling functions (Rule 6.13, first sentence, with
-  Rules 6.10, 6.14 and 6.16) comes in this step, because base blocks
-  (Rule 7.5) are functions. Function types and function values come
+- Declaring and calling functions (Rule 7.13, first sentence, with
+  Rules 7.10, 7.14 and 7.16) comes in this step, because base blocks
+  (Rule 8.5) are functions. Function types and function values come
   with tap-hold.
-- Until layers come, indicators (Rule 3.25) can show only host state.
-- The grammar (ch. 10) is needed from the start, but only for the
+- Until layers come, indicators (Rule 4.25) can show only host state.
+- The grammar (ch. 11) is needed from the start, but only for the
   constructs a step has: a construct of a later step can be parsed and
-  rejected as left out (Rule 6.26), or not parsed yet.
+  rejected as left out (Rule 7.26), or not parsed yet.
 - Until host-layout constants come, a program types a character with
   its host key and, where needed, Shift (`LShift + Semicolon` for `:` on
   a US host).
 
 The program below uses only this step. Running it on the first target
 and seeing this timeline shows that the step works end to end. It is
-written in the syntax of ch. 10 of the specification.
+written in the syntax of ch. 11 of the specification.
 
 ```
 hardware pad {
@@ -118,8 +118,8 @@ main = Firmware { hardware: pad, keymap: keys };
 | 30     | release K0         | kb{}                           |
 | 100    | press K1           | kb{LCtrl, C}                   |
 | 130    | release K1         | kb{}                           |
-| 200    | step(E0, cw)       | cc{VolumeUp} then cc{}         |
-| 250    | step(E0, ccw)      | cc{VolumeDown} then cc{}       |
+| 200    | step(E0, cw)       | cc{VolumeUp}, cc{}             |
+| 250    | step(E0, ccw)      | cc{VolumeDown}, cc{}           |
 | 300    | press KE           | cc{Mute}                       |
 | 340    | release KE         | cc{}                           |
 | 400    | press K2           | kb{CapsLock}                   |
@@ -128,9 +128,9 @@ main = Firmware { hardware: pad, keymap: keys };
 | 500    | press K3           | bootloader                     |
 
 The times are event timestamps. With eager debounce, they are the
-times the switches moved. Follows from: Rules 2.7–2.9, 2.12, 2.14,
-2.15, 3.12, 3.15, 3.20, 3.24, 3.25, 5.9, 6.7, 7.1. The compiler also
-accepts the hardware declaration (TV 3.1).
+times the switches moved. Follows from: Rules 3.7–3.9, 3.12, 3.14,
+3.15, 4.12, 4.15, 4.20, 4.24, 4.25, 6.9, 7.7, 8.1. The compiler also
+accepts the hardware declaration (TV 4.1).
 
 ### Steps 2 and 3: layers and tap-hold
 
@@ -144,20 +144,20 @@ both.
 
 | Chapter | Rules |
 |---|---|
-| 2 | 2.6 |
-| 5 | 5.7 |
-| 7 | 7.6–7.10 (without the `unused_layer` warning) |
+| 3 | 3.6 |
+| 6 | 6.7 |
+| 8 | 8.6–8.10 (without the `unused_layer` warning) |
 
 **Tap-hold:** deferring, becoming another behavior, function values and
 the library's tap-hold behaviors.
 
 | Chapter | Rules |
 |---|---|
-| 4 | 4.6–4.8, 4.10, 4.11, 4.13 |
-| 6 | 6.13 (function types and values) |
-| 8 | 8.4–8.7 |
+| 5 | 5.6–5.8, 5.10, 5.11, 5.13 |
+| 7 | 7.13 (function types and values) |
+| 9 | 9.4–9.7 |
 
-The test vectors of each step are the checks. Some vectors of ch. 7
+The test vectors of each step are the checks. Some vectors of ch. 8
 need both steps, and some need warnings, which come later.
 
 ### Later, not yet ordered
@@ -165,20 +165,20 @@ need both steps, and some need warnings, which come later.
 The rest is ordered when steps 1–3 are done. Each item needs only
 steps 1–3 unless noted.
 
-- The `us` host-layout constants (Rule 8.3). They need only step 1 and
+- The `us` host-layout constants (Rule 9.3). They need only step 1 and
   can come at any time.
-- Warnings, the build report and warning control (Rules 5.6, 6.21–6.25,
-  the `unused_layer` warning of 7.10, 7.11). Rule 6.26 lets an
-  implementation leave them out until then; the burst that Rule 6.23
+- Warnings, the build report and warning control (Rules 6.6, 7.21–7.25,
+  the `unused_layer` warning of 8.10, 8.11). Rule 7.26 lets an
+  implementation leave them out until then; the burst that Rule 7.23
   defines still sizes the output backlog.
-- Resident behaviors and flow tap (Rules 2.10, 8.8).
-- Claim-change events, output mappings and key overrides (Rules 4.15,
-  4.16, 8.9).
-- Test blocks (Rule 5.12).
+- Resident behaviors and flow tap (Rules 3.10, 9.8).
+- Claim-change events, output mappings and key overrides (Rules 5.15,
+  5.16, 9.9).
+- Test blocks (Rule 6.12).
 - Hardware beyond the first target: round-robin matrices, split
   keyboards, idle scanning and deep sleep, and entering the bootloader
-  on one half or at power-on (Rules 3.7, 3.10, 3.17–3.19, 5.10, 5.11).
-- The `jis` host-layout constants (Rule 8.3).
+  on one half or at power-on (Rules 4.7, 4.10, 4.17–4.19, 6.10, 6.11).
+- The `jis` host-layout constants (Rule 9.3).
 
 Wireless and pointing devices are not specified yet; the language
 already has room for them.
@@ -193,9 +193,9 @@ that took the MVP out of the specification:
   What matters is the order of the work, not names for its parts.
 - Layers and tap-hold are separate steps, each complete on its own.
 - An implementation that leaves out a feature rejects programs that use
-  it. Naming the feature is recommended, not required (Rule 6.26). This
+  it. Naming the feature is recommended, not required (Rule 7.26). This
   may be tightened once there are users.
-- Memory is bounded at compile time (Rule 6.27), but whether a program
+- Memory is bounded at compile time (Rule 7.27), but whether a program
   fits its device is not a language rule: the linker finds code and
   constants too large for the flash, or data too large for the RAM.
 - The specification names no MCU. This document may name one.

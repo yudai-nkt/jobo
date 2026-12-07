@@ -20,8 +20,9 @@ This specification defines what Jobo programs mean, independently of how a
 compiler realizes them. This chapter states the **design principles**. Every
 later chapter is checked against them; a chapter that needs a principle
 changed proposes a revision of this chapter, approved by the owner, rather
-than deviating silently. The chapter ends with a guide to the notation
-of the specification, a guide to reading it, and an index of its terms.
+than deviating silently. Ch. 2 explains the notation of the
+specification, says which of its parts are normative, guides the
+reader through it, and indexes its terms.
 
 ## Concepts
 
@@ -34,21 +35,12 @@ of the specification, a guide to reading it, and an index of its terms.
   behavior layer is the single point at which meaning is observed; how
   input events relate to physical key movement, and how committed outputs
   relate to what reaches the host, is bounded by the layer-boundary
-  contract (ch. 3). Defined precisely in ch. 2.
+  contract (ch. 4). Defined precisely in ch. 3.
 - **Core** — the small set of constructs whose meaning the specification
   defines directly. Every other construct (shorthand, declarations,
   syntactic sugar) is defined by *translation into the core*: a rule that
   rewrites it into core constructs, so that it means exactly what its
   rewritten form means.
-- **Normative**, **informative** — a normative part of the
-  specification states requirements an implementation must conform to;
-  an informative part explains or illustrates and adds none. Which parts
-  are which is stated in the [Notation guide](#normative-and-informative-parts).
-- **Test vector** — a conformance case: a program with the compiler's
-  verdict, a timed sequence of inputs with the outputs expected, or a
-  test block with whether it passes (format in the
-  [Notation guide](#test-vectors-1)).
-
 ## Rules
 
 This chapter has principles instead of rules. Each principle has a
@@ -72,7 +64,7 @@ for the other.
 *Consequences:* every chapter that defines programs or their meaning
 includes both test vectors showing that intended behavior works and
 vectors showing that wrong programs are rejected. Expressiveness is judged
-concretely by ch. 8: the standard library (tap-hold policies, combos, key
+concretely by ch. 9: the standard library (tap-hold policies, combos, key
 overrides, …) must be writable in Jobo, readably. A rule that makes those
 library behaviors awkward to write fails this principle.
 
@@ -101,7 +93,7 @@ semantics rather than encoded as plain integers.
 
 *Consequences:* a physical key and a key sent to the host are distinct
 and never confused; durations carry units. The list above is
-illustrative: the full set of built-in concepts is established in ch. 2. Later chapters may add
+illustrative: the full set of built-in concepts is established in ch. 3. Later chapters may add
 to it, subject to the test in Principle 1.4.
 
 ### Principle 1.4: Minimal, yet ergonomic through the right abstractions
@@ -117,10 +109,10 @@ into the core.
 *Consequences:* a proposal that adds a core concept must simplify more than
 it adds: it must, for example, remove special cases elsewhere in the
 specification, or make a behavior writable (or readably writable) that
-otherwise is not; the proposal states which. A convenience feature (ch. 7,
-ch. 8, ch. 10) states its translation into core constructs. Awkwardness
-discovered in ch. 8 is first treated as a sign that an abstraction in
-ch. 2–7 needs rethinking (Principle 1.14).
+otherwise is not; the proposal states which. A convenience feature (ch. 8,
+ch. 9, ch. 11) states its translation into core constructs. Awkwardness
+discovered in ch. 9 is first treated as a sign that an abstraction in
+ch. 3–8 needs rethinking (Principle 1.14).
 
 ### Principle 1.5: Declarative by default, one semantics
 
@@ -132,30 +124,30 @@ outputs from state without performing effects; either way they get their
 meaning from the same semantics, and there is no separate semantics for
 them. (Hardware-layer declarations are
 a different thing: pure data that is checked, with no behavior of its
-own; see ch. 3.)
+own; see ch. 4.)
 
-*Consequences:* every declarative form in ch. 7 and ch. 8 is defined by
-its translation into behaviors (ch. 4). The few declarations that are not
-behaviors (the keymap, ch. 2; indicator bindings, ch. 3; output mappings,
-ch. 4) perform no effects and are defined by the same semantics as the
+*Consequences:* every declarative form in ch. 8 and ch. 9 is defined by
+its translation into behaviors (ch. 5). The few declarations that are not
+behaviors (the keymap, ch. 3; indicator bindings, ch. 4; output mappings,
+ch. 5) perform no effects and are defined by the same semantics as the
 rest.
 
 ### Principle 1.6: One way to compose behaviors
 
 When several behaviors are undecided at once (*pending*, in the terms of
-ch. 4), a single set of rules decides how events are delivered, deferred,
+ch. 5), a single set of rules decides how events are delivered, deferred,
 committed, and canceled. Features such as tap-hold, combos, key
 overrides, or one-shot keys are behaviors built on those rules, not
 separate mechanisms with their own pairwise interaction rules.
 
-*Consequences:* composition is defined once, in ch. 4. Its rules may
+*Consequences:* composition is defined once, in ch. 5. Its rules may
 refer only to properties that every behavior has by virtue of the
 semantics (e.g. what it is waiting for, when it started waiting), never
-to a particular feature by name or identity. If ch. 4 lets behaviors
+to a particular feature by name or identity. If ch. 5 lets behaviors
 declare something that influences composition (a priority, say), the
 declaration is available to every behavior alike and must not serve as
 a feature tag in disguise. Whether a general rule is a *good* rule is
-decided in ch. 4 on its merits. The standard library (ch. 8) is written in
+decided in ch. 5 on its merits. The standard library (ch. 9) is written in
 Jobo and is the check that this is enough.
 
 ### Principle 1.7: Policies are programs, not flags
@@ -171,7 +163,7 @@ between decision procedures is a flag. A library behavior like
 `tap_or_hold(permissive: Bool, chordal: Bool, quick_tap: Duration, …)`
 therefore fails this principle even if it is built on the general
 composition rules (Principle 1.6), while
-`tap_or_hold(tap: Backspace, hold: LShift, term: 200ms)` does not; ch. 8
+`tap_or_hold(tap: Backspace, hold: LShift, term: 200ms)` does not; ch. 9
 provides composable policies instead of flags.
 
 ### Principle 1.8: Meaning is observable behavior
@@ -185,7 +177,7 @@ has a defined meaning.
 *Consequences:* no chapter refers to a particular implementation. Test
 vectors of the behavior layer are stated in terms of input events and
 committed outputs only; the vectors of the layer-boundary contract
-(ch. 3) also relate these to physical movement and to what reaches the
+(ch. 4) also relate these to physical movement and to what reaches the
 host.
 
 ### Principle 1.9: Deterministic semantics
@@ -197,11 +189,11 @@ timestamp and events exactly at a timeout. Both sequences are observed at
 the layer boundary (see *Observable behavior* above); how far input
 events may lag behind the physical key movement, and how soon a committed
 output must reach the host, are bounded by the layer-boundary contract
-(ch. 3), not left open; where a bound cannot always be kept (for
+(ch. 4), not left open; where a bound cannot always be kept (for
 instance, a wireless link that stalls), the contract defines what happens
 instead.
 
-*Consequences:* ch. 4 defines every boundary case; test vectors cover
+*Consequences:* ch. 5 defines every boundary case; test vectors cover
 them.
 
 ### Principle 1.10: Effects are visible
@@ -210,8 +202,8 @@ Sending output, waiting for events or time, deferring events, and
 observing or changing shared state (such as which keys are held) are
 effects, and a behavior's type shows which effects it may perform.
 
-*Consequences:* the list above is illustrative; ch. 5 fixes the complete
-catalog of effects, and ch. 6 shows them in types.
+*Consequences:* the list above is illustrative; ch. 6 fixes the complete
+catalog of effects, and ch. 7 shows them in types.
 
 ### Principle 1.11: Bounded resources
 
@@ -235,9 +227,9 @@ overflows.
 
 *Consequences:* features whose natural form has no fixed length (a
 sequence of keys typed after a leader key, a macro recorded at run time,
-an unbounded number of taps) have an explicit bound. Ch. 4 states the
+an unbounded number of taps) have an explicit bound. Ch. 5 states the
 restrictions that guarantee such state machines and defines what happens
-when deferred events reach their capacity; ch. 6 defines integer
+when deferred events reach their capacity; ch. 7 defines integer
 overflow. Bounded memory does not make whole-program analysis cheap:
 the memory of a program is roughly the *sum* of its behaviors' states, but the number of states the whole
 program can be in is their *product* (see Principle 1.12).
@@ -263,7 +255,7 @@ of states is allowed only within such a stated scope. A property that can
 only be checked by exhaustive search of the whole program is not
 promised.
 
-*Consequences:* ch. 6 catalogs the analyses, their scopes and their
+*Consequences:* ch. 7 catalogs the analyses, their scopes and their
 verdicts; a conflict that the composition rules resolve (e.g. a tap-hold
 key that is also part of a combo) is not an error. "Resolved by rule"
 applies to the conflict itself; if, as a result, part of the program can
@@ -278,11 +270,11 @@ have not designed or implemented a programming language. Programming
 knowledge is assumed; programming-language theory is not. Wherever a rule
 uses formal notation, it comes with a reading that explains the notation.
 
-*Consequences:* every rule stated in formal notation has a reading
-(Notation guide below); the notation of the specification is explained
-in the Notation guide, and ch. 4 starts with a primer on its own; terms
-from programming-language theory are explained where they are first
-used; the Index of terms points to the definition of every term.
+*Consequences:* every rule stated in formal notation has a reading;
+the notation of the specification is explained in ch. 2, and ch. 5
+starts with a primer on its own; terms from programming-language theory
+are explained where they are first used; ch. 2's index of terms points
+to the definition of every term.
 
 ### Principle 1.14: Correct fixes over small fixes
 
@@ -290,7 +282,7 @@ When a problem is found in the specification, it is fixed at its cause in
 the design, even if that touches several chapters. A special case or local
 patch chosen only because it changes the least text is not acceptable.
 
-*Consequences:* a gap found while writing a later chapter (e.g. ch. 8
+*Consequences:* a gap found while writing a later chapter (e.g. ch. 9
 showing that a behavior cannot be written) is fixed by revising the
 chapter where the cause lies, including ch. 1 itself if needed.
 
@@ -337,7 +329,7 @@ None. Principles are checked through the test vectors of later chapters.
     declarations are pure data (§4.1).
   - Principle 1.9 measures determinism on input events as delivered to the
     behavior layer; latency bounds belong to the layer-boundary contract
-    (ch. 3).
+    (ch. 4).
   - Principle 1.11 bounds memory and work per event, not running time;
     the capacity for deferred events is known at compile time and overflow is defined.
   - Principle 1.6 forbids composition rules that name a feature.
@@ -387,10 +379,10 @@ None. Principles are checked through the test vectors of later chapters.
     names what "simplify more than it adds" means.
   - Principle 1.7 distinguishes data parameters from flags.
   - Principle 1.6 lets composition depend only on properties every
-    behavior has; a declared priority, if ch. 4 adds one, is available
+    behavior has; a declared priority, if ch. 5 adds one, is available
     to all behaviors alike.
   - Principle 1.10 counts observing shared state as an effect and leaves
-    the complete catalog to ch. 5.
+    the complete catalog to ch. 6.
   - Principle 1.12 gives a cost measure (polynomial in program size;
     exhaustive search only inside a stated scope) and glosses dependent
     types.
@@ -404,77 +396,32 @@ None. Principles are checked through the test vectors of later chapters.
   the specification.
 - *Claude's call:* Principle 1.2 names no framework, in line with the rule
   that the specification does not name existing frameworks' pitfalls.
-- In the review of ch. 2 (owner agreed), the specification switched to
+- In the review of ch. 3 (owner agreed), the specification switched to
   American spelling, and "keycode" was replaced by plain descriptions
-  ("keys sent to the host"): Jobo has no keycodes (ch. 2), and ch. 2's
+  ("keys sent to the host"): Jobo has no keycodes (ch. 3), and ch. 3's
   terms are not yet defined in this chapter. The meaning of the
   principles is unchanged.
 
-- In the drafting of ch. 3 (proposed with that chapter): Principle 1.5
+- In the drafting of ch. 4 (proposed with that chapter): Principle 1.5
   also covers behavior-layer declarations that are not behaviors but
   perform no effects (the keymap, indicator bindings); Principle 1.8
   lets the contract's test vectors refer to physical movement and
   delivery to the host; Principle 1.9 requires the contract to define
   what happens when a bound cannot be kept.
-- In the drafting of ch. 4 (proposed with that chapter): Principle 1.5's
+- In the drafting of ch. 5 (proposed with that chapter): Principle 1.5's
   consequence lists output mappings beside the keymap and indicator
   bindings. The principle itself is unchanged: output mappings derive
   outputs without performing effects.
   Principles 1.6, 1.10 and 1.11 say "defer" where they said "hold
   back", so that "hold" keeps only its tap-hold and key-held-down
-  meanings (ch. 4's terms).
+  meanings (ch. 5's terms).
 
-- In the drafting of the notation and reading guides (decided with the
-  owner):
-  - **What is normative**: rule statements, the grammar, the tables a
-    rule makes part of itself, the library source of ch. 8, and the test
-    vectors. A vector that contradicts the rules is a defect; until it
-    is fixed, the rule prevails. Readings, Consequences, Examples and
-    the other sections are informative. Making vectors informative was
-    considered and rejected: vectors are what pin down prose that can be
-    read two ways.
-  - **One home for notation**: the explanations of the rule and test
-    vector formats move from the README, a document for the writers of
-    the specification, into this chapter; each chapter's Test vectors
-    section keeps only its own defaults.
-  - **Outputs in a row are separated by commas**, as in a test block
-    line, instead of being joined by "then"; the vectors of every
-    chapter are rewritten.
-  - **An index of terms**, linking each term to the chapter that defines
-    it, without repeating definitions.
-- *Claude's calls (notation and reading guides):*
-  - The meanings of *must*, *may*, *error*, *warning* and *left to the
-    implementation*.
-  - A Concepts entry is informative; where a rule defines the same term,
-    the rule's definition is normative.
-  - The microcontroller names are removed from the Overview, since no
-    chapter refers to a particular implementation (Principle 1.8).
-    Principle 1.7's examples are written in the syntax of ch. 10, and
-    Principle 1.13's consequences point to the guides. The principles
-    were re-checked against chapters 2–10 and none needed a change.
-  - The index marks the two terms spelled the same with different
-    meanings (*item* in ch. 4 and ch. 10, *tap* in ch. 2 and ch. 4)
-    instead of renaming one of them: in each place they are used, what
-    is tapped (a claim or a behavior) or what holds the item (the queue
-    or braces) tells them apart.
-- *Claude's calls (after the fresh-reader review of the guides):*
-  - Ch. 4's "How to read the rules" and each chapter's vector defaults
-    are normative, since its rules and vectors cannot be read without
-    them.
-  - The index lists every term set in bold in a Concepts entry, not
-    only the first, and *configuration* from ch. 4.
-  - Test vectors were aligned with the guide rather than the guide
-    widened: a row with two inputs became two rows in the order of
-    Rule 3.14, timer rows are marked `(timer)`, and `none` became `—`.
-    Words in parentheses, summary rows and timestamps in a cell are
-    described in the guide; ch. 3 explains its contract columns.
-  - Grammar blocks in ch. 10 are marked `ebnf`, and its list of reserved
-    words `text`, so that TV 10.1's "every other block parses" holds.
-  - Rule 9.11's implied `main` and imports apply to every chapter but
-    ch. 9 (ch. 10's vectors relied on them); Rule 3.6 states that a
-    matrix without diodes is outside the contract, which only its
-    consequences said; Rule 3.13's consequences no longer claim that no
-    late event is ever dropped, which contradicted Rule 3.19.
+- While the notation and reading guide was drafted (now ch. 2): the
+  microcontroller names are removed from the Overview, since no chapter
+  refers to a particular implementation (Principle 1.8); Principle
+  1.7's examples are written in the syntax of ch. 11; Principle 1.13's
+  consequences point to ch. 2. The principles were re-checked against
+  chapters 3–11 and none needed a change (Claude's calls).
 
 ## Open questions left
 
@@ -491,408 +438,3 @@ None. Principles are checked through the test vectors of later chapters.
   design doc's position on run-time errors), and Principle 1.11 would be
   revised accordingly.
 
-## Notation guide
-
-This guide explains how the specification is written: which parts of it
-bind an implementation, what its words and symbols mean, and how its
-rules and test vectors are read. Notation that belongs to one chapter
-(the configurations of ch. 4, the extra columns of ch. 3's vectors) is
-explained in that chapter; the grammar notation is Rule 10.1's.
-
-### Normative and informative parts
-
-The **normative** parts of the specification are the parts an
-implementation must conform to:
-
-- the statement of each rule;
-- the grammar of ch. 10, and the tables a rule makes part of itself
-  (such as the operator table of Rule 10.14, the catalog of Rule 6.3
-  and the appendices of names in ch. 10);
-- the standard library's source in ch. 8, for the meaning of the library
-  (Rule 8.3);
-- ch. 4's "How to read the rules", which fixes how the rules of ch. 4
-  are read;
-- the test vectors, each together with the defaults its chapter's Test
-  vectors section states.
-
-Everything else is **informative**: it explains, motivates or
-illustrates, and adds no requirement. This covers each rule's *Reading*
-and *Consequences*, the Overview and Concepts of each chapter, Examples
-and Negative examples, Decisions and Claude's calls, Open questions
-left, this guide, and the formatting guide outside the specification.
-A Concepts entry introduces a term; where a rule defines the same term,
-the rule's definition is the normative one.
-
-A test vector that does not follow from the rules, or that contradicts
-them, is a defect in the specification, to be fixed in whichever of the
-two is wrong. Until it is fixed, the rule's statement prevails.
-
-The principles of this chapter are not requirements on programs or
-implementations either: they are the standard the rules are judged by.
-
-### Words used in rules
-
-- **must**, **must not** — a requirement. On a program, breaking it is a
-  static error unless the rule says otherwise; on an implementation, it
-  is a condition of conformance.
-- **may** — a permission. On an implementation, a choice the
-  specification leaves open; whatever it chooses, the observable
-  behavior stays within what the rules allow.
-- **error**, **static error** — the program is rejected by the compiler
-  and has no meaning (Principle 1.12, Rule 6.20). Jobo has no run-time
-  errors: every situation at run time has a defined outcome.
-- **warning** — the program is accepted and has a meaning, but is
-  probably not what was intended (Rule 6.20). A program may turn
-  warnings into errors (Rule 6.25).
-- **left to the implementation** — the specification does not fix the
-  answer (for example, how many bits store an `Int` variable).
-
-### Rules and principles
-
-A rule has a heading with its number and name (`Rule 4.3: Waits`), then
-its statement, then usually a *Reading* in plain English, and always its
-*Consequences*: what follows for programs and for later chapters.
-Principles (`Principle 1.11`) have the same form, without a reading.
-
-References are written as follows:
-
-| reference | means |
-|---|---|
-| ch. 4 | chapter 4 |
-| Rule 4.3, Rules 4.5–4.11 | a rule, a range of rules |
-| Principle 1.11 | a principle of this chapter |
-| TV 4.12 | test vector 12 of ch. 4 |
-| design doc §4.6 | a section of the [design of this specification](../superpowers/specs/2026-11-24-jobo-language-spec-design.md), which records intent and is not part of the specification |
-
-### Test vectors
-
-A test vector is a conformance case. Its heading gives its number, its
-name and its kind:
-
-- *(static)* — a program and the compiler's verdict: **accepted**,
-  **warning** or **error**, with the reason.
-  **Accepted** assumes an implementation that leaves out no feature the
-  program uses (Rule 6.26).
-- *(dynamic)* — a setup, and a table of timed inputs with the outputs
-  expected (or, where a table cannot show it, the expected outputs in
-  words).
-- *(test block)* — a Jobo test block (Rule 5.12) and whether the test
-  passes.
-
-Every vector names the rules it checks in a **Follows from** line.
-
-**Setups.** A setup shows only what matters to the vector. Each
-chapter's Test vectors section states the defaults its vectors share
-(the keys declared, the keymap entries not shown, the library behaviors
-used); a vector's own setup overrides them.
-
-**Tables.** A dynamic vector's table has one row per input event, timer
-or other moment of interest, in time order:
-
-| t (ms) | input | expected output |
-|---:|---|---|
-| 0 | press K0 | — |
-| 120 | release K0 | kb{A}, kb{} |
-
-- **t (ms)** — the timestamp of the row, in milliseconds of semantic
-  time from the start of the run (1 ms = 1000 µs); fractions such as
-  `50.5` are allowed. Rows with the same timestamp are in the order they
-  are processed.
-- **input** — the input event of the row: `press K0`, `release K0`, an
-  encoder step `step(E0, cw)` or `step(E0, ccw)`, a host event
-  `led(CapsLock, on)`, `suspend` or `resume`. `(timer)` marks a row
-  with no input, where a timer expires; `—` marks a row with no input.
-  Other words in parentheses, such as `(deep sleep)` or `release K1
-  (made up)`, describe what happens at that moment; the vector's setup
-  or its chapter explains them.
-- **expected output** — the output events at that timestamp, in order,
-  separated by commas; `—` means none.
-
-A table whose only row is `— | — | —` describes a run with no input at
-all. A row may also summarize several events in words, with a range of
-times (`0–50`). Outputs are written as follows:
-
-| output | means |
-|---|---|
-| `kb{LShift, A}` | the keyboard report changes to one with the modifiers and host keys listed |
-| `kb{}` | the keyboard report changes to an empty one |
-| `cc{VolumeUp}`, `cc{}` | the consumer report changes likewise |
-| `ind(CapsInd, on)` | an indicator turns on (or `off`) |
-| `bootloader`, `bootloader(RightHalf)`, `reset` | the output events of Rules 5.9 and 5.10 |
-| `kb{A} at 198` | the output has the timestamp given, not the row's |
-| `— (deferred by K0)` | words in parentheses explain the cell and add nothing to it |
-
-A row's outputs are written in the syntax of a test block line
-(Rule 10.21), so a table can be copied into a test block row by row.
-Some chapters add columns (ch. 3's *physical*, *boundary* and
-*delivered*) and explain them where they are used.
-
-### Notation in prose
-
-| notation | means |
-|---|---|
-| *x*, *k*, *d* | italic letters stand for any value, key, duration and so on, as the sentence says; they are not Jobo names |
-| `code` | Jobo source text, or a name from a program |
-| *b*₁ … *b*ₙ, *v*ᵢ, *R*ᵢ₊₁ | a numbered sequence; *v*ᵢ is any one of its elements, *R*ᵢ₊₁ the one after *R*ᵢ |
-| *K*, *K′* | two different things of the same sort |
-| … | the sequence goes on in the same way |
-| {*m*}, ∅ | a set of the elements listed; the empty set |
-| (*x*, ∅, ∅) | a tuple, a group of values in a fixed order |
-| *r*·*c*, *n* − 1, *t* ≤ *t₀* + *d*, *a* ≥ *b* | arithmetic and comparison as in mathematics |
-| *x* → *y* | *x* becomes, or is mapped to, *y* (`Shift + Backspace → Delete`) |
-| 2³¹ − 1 | a power |
-| µs, ms, s | microseconds, milliseconds, seconds |
-
-### Code and diagrams
-
-Code blocks are Jobo in the syntax of ch. 10, except blocks marked
-`ebnf`, which hold the grammar of ch. 10, and blocks marked `text`,
-which hold diagrams, lists and general forms. TV 10.1 says which blocks
-must parse; a vector whose
-expected verdict is a syntax error is not valid Jobo, by design. A code
-block shows what matters: each chapter's Test vectors section says what
-the rest of a vector's program is, and a program in an example or a
-vector of any chapter but ch. 9 has its `main` and its standard-library
-imports implied (Rule 9.11). Several files are shown in one block as
-sections that begin with a `// file …` comment.
-
-Where code shows the general form of a construct, names with subscripts
-or primes (`b₁; … bₙ;`, `(T₁, …, Tₙ) -> T`, `if c B₁ else B₂`) are
-placeholders, like the italic letters of prose, not Jobo names.
-
-Diagrams are drawn as text, in blocks marked `text`, or as rendered
-diagrams (`mermaid`); they illustrate and are not Jobo code.
-
-## Reading guide
-
-No one needs to read the whole specification in order. This guide says
-what each chapter is for and which chapters to read for a purpose.
-
-### Map of the chapters
-
-| ch. | topic | builds on |
-|---|---|---|
-| 1 | Principles, this guide, the index of terms | — |
-| 2 | The domain model: keys, events, time, behaviors, state, claims and reports, the keymap | 1 |
-| 3 | The hardware layer and the contract at the boundary between hardware and behavior | 2 |
-| 4 | How behaviors run: waits, deferring, the activation queue, composition, timers | 2, 3 |
-| 5 | Effects, and test blocks | 2–4 |
-| 6 | Types, the core language, the static checks and their verdicts | 2–5 |
-| 7 | Keymaps and layers | 2, 4–6 |
-| 8 | The standard library: tap-hold, combos, one-shot keys and others, written in Jobo | 4–7 |
-| 9 | Modules, packages, keysets and how a program is assembled | 3, 6–8 |
-| 10 | The concrete syntax: the grammar of everything above | 2–9 |
-
-### Reading paths
-
-- **Writing a keymap.** The Overview and Concepts of ch. 2, then ch. 7,
-  then the parts of ch. 8 for the behaviors you use. Ch. 10's Examples
-  show complete programs; ch. 9's Examples show how a keymap is shared
-  between keyboards.
-- **Writing behaviors or a library.** Ch. 2, then ch. 4 (start with its
-  "How to read the rules"), ch. 5 and ch. 6; ch. 8 is the collection of
-  worked examples.
-- **Describing a keyboard's hardware.** Ch. 3, then ch. 9's keysets,
-  boards and connectors, and Rule 10.20 for the syntax.
-- **Implementing Jobo.** Every chapter, in order, reading ch. 10 early
-  enough to parse the examples. The test vectors are the conformance
-  cases; the [implementation order](../implementation/order.md) suggests
-  which rules to implement first.
-
-### Where to look things up
-
-- A term: the [Index of terms](#index-of-terms) below.
-- The kinds of top-level declaration, and why each exists: Rule 10.9.
-- Every check the compiler makes, with its verdict: Rule 6.20.
-- The names of host keys and consumer controls: Rule 6.3 and the
-  appendices of ch. 10.
-- Reserved words and contextual keywords: Rule 10.5.
-- The operators and their precedence: Rule 10.14.
-
-## Index of terms
-
-Every term introduced in a chapter's Concepts, with the chapter where it
-is defined. A term listed under two chapters is introduced in the
-first and defined fully or refined in the second, unless its entry says
-that the two are different terms.
-
-| term | defined in |
-|---|---|
-| Activation | [ch. 2](02-domain-model.md#concepts) |
-| Activation queue | [ch. 4](04-behavior-semantics.md#concepts) |
-| Active layer | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Adds | [ch. 2](02-domain-model.md#concepts) |
-| Ahead of | [ch. 4](04-behavior-semantics.md#concepts) |
-| Base | [ch. 9](09-program-structure.md#concepts) |
-| Base block | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Base value | [ch. 5](05-effects.md#concepts) |
-| Become | [ch. 4](04-behavior-semantics.md#concepts) |
-| Behavior | [ch. 2](02-domain-model.md#concepts) |
-| Behavior layer | [ch. 2](02-domain-model.md#concepts) |
-| Behavior parameter | [ch. 5](05-effects.md#concepts) |
-| Behind | [ch. 4](04-behavior-semantics.md#concepts) |
-| Board | [ch. 3](03-hardware-layer.md#concepts) |
-| Build report | [ch. 3](03-hardware-layer.md#concepts), [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Cell | [ch. 10](10-concrete-syntax.md#concepts) |
-| Character | [ch. 10](10-concrete-syntax.md#concepts) |
-| Claim | [ch. 2](02-domain-model.md#concepts) |
-| Claim-change event | [ch. 4](04-behavior-semantics.md#concepts) |
-| Coercion | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Coercion site | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Committed | [ch. 4](04-behavior-semantics.md#concepts) |
-| Compile-time evaluable | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Compile-time parameter | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Configuration | [ch. 4](04-behavior-semantics.md#how-to-read-the-rules) |
-| Connector | [ch. 3](03-hardware-layer.md#concepts) |
-| Consumer control | [ch. 2](02-domain-model.md#concepts) |
-| Consumer report | [ch. 2](02-domain-model.md#concepts) |
-| Contextual keyword | [ch. 10](10-concrete-syntax.md#concepts) |
-| Core | [ch. 1](#concepts) |
-| Deadline | [ch. 4](04-behavior-semantics.md#concepts) |
-| Debounce | [ch. 3](03-hardware-layer.md#concepts) |
-| Decision function | [ch. 8](08-standard-library.md#concepts) |
-| Deep sleep | [ch. 3](03-hardware-layer.md#concepts) |
-| Deferral capacity | [ch. 4](04-behavior-semantics.md#concepts) |
-| Deferred | [ch. 3](03-hardware-layer.md#concepts) |
-| Deferred events | [ch. 4](04-behavior-semantics.md#concepts) |
-| Deferring | [ch. 4](04-behavior-semantics.md#concepts) |
-| Deferring wait | [ch. 4](04-behavior-semantics.md#concepts) |
-| Delivered report | [ch. 3](03-hardware-layer.md#concepts) |
-| Delivery bound | [ch. 3](03-hardware-layer.md#concepts) |
-| Delivery rate | [ch. 3](03-hardware-layer.md#concepts) |
-| Dependency | [ch. 9](09-program-structure.md#concepts) |
-| Direct pin | [ch. 3](03-hardware-layer.md#concepts) |
-| Doc comment | [ch. 10](10-concrete-syntax.md#concepts) |
-| Duration | [ch. 2](02-domain-model.md#concepts) |
-| Eager | [ch. 3](03-hardware-layer.md#concepts) |
-| Effect | [ch. 2](02-domain-model.md#concepts), [ch. 5](05-effects.md#concepts) |
-| Effect kind | [ch. 5](05-effects.md#concepts) |
-| Effect list | [ch. 5](05-effects.md#concepts) |
-| Encoder | [ch. 2](02-domain-model.md#concepts) |
-| Encoder phases | [ch. 3](03-hardware-layer.md#concepts) |
-| Entry | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Entry module | [ch. 9](09-program-structure.md#concepts) |
-| Enumerable type | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Enumeration | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Event time | [ch. 4](04-behavior-semantics.md#concepts) |
-| Exported | [ch. 6](06-types-and-static-analysis.md#concepts), [ch. 9](09-program-structure.md#concepts) |
-| Extension | [ch. 9](09-program-structure.md#concepts) |
-| Finding | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Finish | [ch. 4](04-behavior-semantics.md#concepts) |
-| `full` | [ch. 4](04-behavior-semantics.md#concepts) |
-| Grid | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Guard | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Half | [ch. 3](03-hardware-layer.md#concepts) |
-| Hand | [ch. 8](08-standard-library.md#concepts) |
-| Hardware layer | [ch. 2](02-domain-model.md#concepts) |
-| Head expression | [ch. 10](10-concrete-syntax.md#concepts) |
-| Host | [ch. 2](02-domain-model.md#concepts) |
-| Host connection | [ch. 3](03-hardware-layer.md#concepts) |
-| Host event | [ch. 2](02-domain-model.md#concepts) |
-| Host half | [ch. 3](03-hardware-layer.md#concepts) |
-| Host key | [ch. 2](02-domain-model.md#concepts) |
-| Host state | [ch. 3](03-hardware-layer.md#concepts) |
-| Host-layout constant | [ch. 2](02-domain-model.md#concepts), [ch. 8](08-standard-library.md#concepts) |
-| Idle scanning | [ch. 3](03-hardware-layer.md#concepts) |
-| Implements | [ch. 9](09-program-structure.md#concepts) |
-| Import | [ch. 9](09-program-structure.md#concepts) |
-| Indicator | [ch. 3](03-hardware-layer.md#concepts) |
-| Indicator binding | [ch. 3](03-hardware-layer.md#concepts) |
-| Informative | [ch. 1](#concepts) |
-| Input event | [ch. 2](02-domain-model.md#concepts) |
-| Input source | [ch. 2](02-domain-model.md#concepts) |
-| Item | [ch. 4](04-behavior-semantics.md#concepts) (what one step processes), [ch. 10](10-concrete-syntax.md#concepts) (an entry inside braces; a different term) |
-| Key intent | [ch. 2](02-domain-model.md#concepts) |
-| Keyboard | [ch. 2](02-domain-model.md#concepts) |
-| Keyboard report | [ch. 2](02-domain-model.md#concepts) |
-| Keymap | [ch. 2](02-domain-model.md#concepts) |
-| Keymap declaration | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Keymap entry | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Keyset | [ch. 9](09-program-structure.md#concepts) |
-| Label | [ch. 10](10-concrete-syntax.md#concepts) |
-| Late event | [ch. 3](03-hardware-layer.md#concepts) |
-| Layer block | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Layer chain | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Layer set | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Layer-boundary contract | [ch. 3](03-hardware-layer.md#concepts) |
-| Layout | [ch. 3](03-hardware-layer.md#concepts) |
-| Lets them through | [ch. 4](04-behavior-semantics.md#concepts) |
-| Lingering | [ch. 8](08-standard-library.md#concepts) |
-| Link | [ch. 3](03-hardware-layer.md#concepts) |
-| Matrix | [ch. 3](03-hardware-layer.md#concepts) |
-| Microcontroller | [ch. 3](03-hardware-layer.md#concepts) |
-| Modifier | [ch. 2](02-domain-model.md#concepts) |
-| Module | [ch. 9](09-program-structure.md#concepts) |
-| Module order | [ch. 9](09-program-structure.md#concepts) |
-| Momentary layer, toggle, layer-tap, tri-layer | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Narrowing pattern | [ch. 9](09-program-structure.md#concepts) |
-| Normative | [ch. 1](#concepts) |
-| Observable behavior | [ch. 1](#concepts), see also *Observable output* |
-| Observable output | [ch. 2](02-domain-model.md#concepts) |
-| Observation | [ch. 8](08-standard-library.md#concepts) |
-| Output delivery bound | [ch. 3](03-hardware-layer.md#concepts) |
-| Output event | [ch. 2](02-domain-model.md#concepts) |
-| Output item | [ch. 2](02-domain-model.md#concepts) |
-| Output mapping | [ch. 4](04-behavior-semantics.md#concepts) |
-| Own input source | [ch. 4](04-behavior-semantics.md#concepts) |
-| Package | [ch. 9](09-program-structure.md#concepts) |
-| Pending | [ch. 4](04-behavior-semantics.md#concepts) |
-| Performed effects | [ch. 5](05-effects.md#concepts) |
-| Physical key | [ch. 2](02-domain-model.md#concepts) |
-| Physical time | [ch. 3](03-hardware-layer.md#concepts) |
-| Pin reference | [ch. 3](03-hardware-layer.md#concepts) |
-| Pins | [ch. 3](03-hardware-layer.md#concepts) |
-| Place | [ch. 10](10-concrete-syntax.md#concepts) |
-| Plain write | [ch. 5](05-effects.md#concepts) |
-| Primitive type | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Principle | [ch. 1](#concepts) |
-| Private | [ch. 9](09-program-structure.md#concepts) |
-| Production | [ch. 10](10-concrete-syntax.md#concepts) |
-| Program | [ch. 9](09-program-structure.md#concepts) |
-| Program's keyset | [ch. 9](09-program-structure.md#concepts) |
-| Program's types | [ch. 9](09-program-structure.md#concepts) |
-| Pure | [ch. 5](05-effects.md#concepts) |
-| Reaction | [ch. 4](04-behavior-semantics.md#concepts) |
-| Record | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Remote wakeup | [ch. 3](03-hardware-layer.md#concepts) |
-| Replay | [ch. 4](04-behavior-semantics.md#concepts) |
-| Report | [ch. 2](02-domain-model.md#concepts) |
-| Report capacity | [ch. 3](03-hardware-layer.md#concepts) |
-| Reserved word | [ch. 10](10-concrete-syntax.md#concepts) |
-| Resident behavior | [ch. 2](02-domain-model.md#concepts) |
-| Resolution | [ch. 3](03-hardware-layer.md#concepts) |
-| Round-robin matrix | [ch. 3](03-hardware-layer.md#concepts) |
-| Run | [ch. 2](02-domain-model.md#concepts) |
-| Saturation | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Scan | [ch. 3](03-hardware-layer.md#concepts) |
-| Scan method | [ch. 3](03-hardware-layer.md#concepts) |
-| Scan period | [ch. 3](03-hardware-layer.md#concepts) |
-| Scoped add | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Scoped write | [ch. 5](05-effects.md#concepts) |
-| Semantic time | [ch. 2](02-domain-model.md#concepts) |
-| Shared state | [ch. 2](02-domain-model.md#concepts) |
-| Standard library | [ch. 8](08-standard-library.md#concepts) |
-| Step | [ch. 4](04-behavior-semantics.md#concepts) |
-| Step time | [ch. 4](04-behavior-semantics.md#concepts) |
-| Suppresses | [ch. 2](02-domain-model.md#concepts) |
-| Syntax error | [ch. 10](10-concrete-syntax.md#concepts) |
-| Take | [ch. 4](04-behavior-semantics.md#concepts) |
-| Tap | [ch. 2](02-domain-model.md#concepts) (a claim made and ended at once), [ch. 4](04-behavior-semantics.md#concepts) (of a behavior; a different term) |
-| Term | [ch. 8](08-standard-library.md#concepts) |
-| Test block | [ch. 5](05-effects.md#concepts) |
-| Test vector | [ch. 1](#concepts) |
-| Timer | [ch. 4](04-behavior-semantics.md#concepts) |
-| Timestamp precision | [ch. 3](03-hardware-layer.md#concepts) |
-| Token | [ch. 10](10-concrete-syntax.md#concepts) |
-| Transparent | [ch. 7](07-keymaps-and-layers.md#concepts) |
-| Trivia | [ch. 10](10-concrete-syntax.md#concepts) |
-| Type | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Upper name, lower name | [ch. 10](10-concrete-syntax.md#concepts) |
-| Used declarations | [ch. 9](09-program-structure.md#concepts) |
-| Value semantics | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Verdict | [ch. 8](08-standard-library.md#concepts) |
-| Wait | [ch. 4](04-behavior-semantics.md#concepts) |
-| Warning name | [ch. 6](06-types-and-static-analysis.md#concepts) |
-| Widening | [ch. 9](09-program-structure.md#concepts) |
-| Window | [ch. 8](08-standard-library.md#concepts) |
-| Wiring | [ch. 3](03-hardware-layer.md#concepts) |

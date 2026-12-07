@@ -1,18 +1,18 @@
-# 5. Effects
+# 6. Effects
 
 > Status: draft.
 
 ## Overview
 
-Ch. 4 said what behaviors do: wait, claim, read and write shared state.
+Ch. 5 said what behaviors do: wait, claim, read and write shared state.
 This chapter says how a program shows *which* of these a function or a
-behavior may do (Principle 1.10), and adds the few things ch. 4 left
+behavior may do (Principle 1.10), and adds the few things ch. 5 left
 out: state writes that undo themselves, entering the bootloader, and
 tests written in the language.
 
 The whole design fits in a few sentences:
 
-- **Six kinds of effect.** `await` (waiting, ch. 4), `claim` (making and
+- **Six kinds of effect.** `await` (waiting, ch. 5), `claim` (making and
   ending claims), `reads` and `writes` (shared state), `host` (reading
   host state) and `system` (entering the bootloader, resetting). The
   list is fixed by this specification; programs cannot add kinds.
@@ -28,7 +28,7 @@ The whole design fits in a few sentences:
   keymap, indicator bindings and output mappings perform no effects at
   all.
 - **Annotations only.** There are no effect handlers: an effect means
-  what ch. 4 says it means, everywhere.
+  what ch. 5 says it means, everywhere.
 
 Three additions complete the picture:
 
@@ -37,7 +37,7 @@ Three additions complete the picture:
   output item. A momentary layer cannot get stuck, and two keys holding
   layers do not undo each other.
 - **No clock values.** A program never reads the time. It compares
-  durations by racing events against timeouts, as ch. 4's `after(d)`
+  durations by racing events against timeouts, as ch. 5's `after(d)`
   does.
 - **Bootloader, reset and tests.** `bootloader()` and `reset()` end the
   run. A `test` block feeds timed input events to the program and
@@ -51,42 +51,42 @@ host state, wait, `become`, `tap`, run, output event, …) are used as
 defined there.
 
 - **Effect** — a primitive operation that changes or observes something
-  outside the code's own local data (ch. 2). This chapter fixes the
+  outside the code's own local data (ch. 3). This chapter fixes the
   catalog.
 - **Effect kind** — one of `await`, `claim`, `reads`, `writes`, `host`,
-  `system` (Rule 5.1).
+  `system` (Rule 6.1).
 - **Effect list** — the part of a function's or behavior's type that
   says which effects it may perform: effect kinds, and, for a behavior,
-  the names of its behavior parameters (Rule 5.3).
+  the names of its behavior parameters (Rule 6.3).
 - **Pure** — performing no effect: having an empty effect list.
 - **Behavior parameter** — a parameter of a behavior whose type contains
   `Behavior`: `Behavior` itself, or a record or enumeration with a
   behavior in it.
 - **Performed effects** — the effects a piece of code may perform on
-  some path through it, worked out from the code (Rule 5.2).
+  some path through it, worked out from the code (Rule 6.2).
 - **Base value** — the value of a state variable given by its initial
   value and the plain writes made to it.
 - **Plain write** — `x := v`: it changes the base value of *x*.
 - **Scoped write** — `scoped x := v`: it layers a value over the base
-  value for as long as the behavior that made it lives (Rule 5.7).
+  value for as long as the behavior that made it lives (Rule 6.7).
 - **Test block** — a declaration that runs the program on given input
   events and compares its output events with expected ones, or checks
-  pure assertions (Rule 5.12).
+  pure assertions (Rule 6.12).
 
 ## Rules
 
-### Rule 5.1: Effect kinds
+### Rule 6.1: Effect kinds
 
 Every effect is of exactly one of these kinds:
 
 | kind     | the effect                                                                  | defined in |
 |----------|-----------------------------------------------------------------------------|------------|
-| `await`  | waiting for events or a timeout, including deferring and taking events      | Rules 4.3–4.6 |
-| `claim`  | beginning or ending a claim, including tapping an output item or key intent | Rules 2.13, 2.15 |
-| `reads`  | reading a shared state variable, or its base value                          | Rules 2.6, 5.7 |
-| `writes` | writing a shared state variable, plainly or scoped                          | Rules 2.6, 5.7 |
-| `host`   | reading host state                                                          | Rule 3.24  |
-| `system` | entering the bootloader or resetting the keyboard                           | Rules 5.9, 5.10 |
+| `await`  | waiting for events or a timeout, including deferring and taking events      | Rules 5.3–5.6 |
+| `claim`  | beginning or ending a claim, including tapping an output item or key intent | Rules 3.13, 3.15 |
+| `reads`  | reading a shared state variable, or its base value                          | Rules 3.6, 6.7 |
+| `writes` | writing a shared state variable, plainly or scoped                          | Rules 3.6, 6.7 |
+| `host`   | reading host state                                                          | Rule 4.24  |
+| `system` | entering the bootloader or resetting the keyboard                           | Rules 6.9, 6.10 |
 
 No other operation is an effect. An effect list naming anything else
 that is not a behavior parameter is a static error.
@@ -97,12 +97,12 @@ does to the world outside it.
 *Consequences:* local variables, arithmetic, building values (including
 behavior values) and calling pure functions are not effects. `become`
 and tapping a behavior are not effects of their own: they perform the
-effects of the behavior they start (Rule 5.2). Adding a kind in a later
+effects of the behavior they start (Rule 6.2). Adding a kind in a later
 revision does not change the meaning of any existing program; if
 `system` is ever split into finer kinds, `system` stays as the name of
-all of them (TV 5.1).
+all of them (TV 6.1).
 
-### Rule 5.2: Effects of code
+### Rule 6.2: Effects of code
 
 The performed effects of a piece of code are the union, over every path
 through it, of the following:
@@ -123,9 +123,9 @@ The **effects of a behavior value** given by an expression *e* are:
 - for a behavior *B* applied to arguments, *B*'s effect list with each
   behavior parameter replaced by the effects of its argument (for a
   record or enumeration, the union over the behaviors in it);
-- for an output item or key intent used as a behavior (Rule 2.7),
+- for an output item or key intent used as a behavior (Rule 3.7),
   `await, claim`; for `bootloader(…)` or `reset()` used as a behavior
-  (Rule 5.9), `system`;
+  (Rule 6.9), `system`;
 - inside a behavior, for one of its behavior parameters *p*, or a
   behavior taken from *p*, the name *p*;
 - for a call of a function that returns a behavior, the effects of the
@@ -133,10 +133,10 @@ The **effects of a behavior value** given by an expression *e* are:
 - for a conditional or `match`, the union over its branches; for a
   local variable, the union over the values assigned to it.
 
-Since no function calls itself (Rule 5.5), this always ends. Shared
-state never holds behavior values (Rule 6.18), so these cases cover
+Since no function calls itself (Rule 6.5), this always ends. Shared
+state never holds behavior values (Rule 7.18), so these cases cover
 every behavior value. A call through a parameter of function type *p*
-performs *p* (Rule 6.13).
+performs *p* (Rule 7.13).
 
 Building a behavior value, passing it as an argument or storing it in
 local data performs nothing: a behavior's effects happen when it runs.
@@ -148,21 +148,21 @@ compiler can always see which behaviors a value can be.
 
 *Consequences:* `tap_or_hold(tap: A, hold: momentary(Nav), term: 200ms)` has the
 effects `await`, from its own wait, `claim`, from `A`, and `writes`,
-from `momentary(Nav)` (TV 5.4). A keymap that returns this value
-performs nothing (TV 5.13). A helper such as `hrm(A, LCtrl)` that builds
-a tap-hold has the effects of the tap-hold it builds (TV 5.14).
+from `momentary(Nav)` (TV 6.4). A keymap that returns this value
+performs nothing (TV 6.13). A helper such as `hrm(A, LCtrl)` that builds
+a tap-hold has the effects of the tap-hold it builds (TV 6.14).
 
-### Rule 5.3: Effect lists
+### Rule 6.3: Effect lists
 
 Every function and every behavior has an effect list: a set of effect
 kinds and, for a behavior, names of its behavior parameters. A name *p*
 in the list stands for the effects of the argument passed for *p*.
-A parameter of function type is named in the same way (Rule 6.13).
+A parameter of function type is named in the same way (Rule 7.13).
 Whether a given list must be written or may be inferred is decided in
-ch. 6 (Rule 6.14).
+ch. 7 (Rule 7.14).
 
 An effect list is written after the parameters, and after the result
-type of a function, with `involves` (Rule 10.12); a declaration that
+type of a function, with `involves` (Rule 11.12); a declaration that
 writes none and must write its list is pure:
 
 ```
@@ -183,17 +183,17 @@ known.
 
 *Consequences:* a library's type says what it does without listing its
 internal state, so a library can change which variables it uses without
-changing its type. Standard-library policies (ch. 8) that take behaviors
-are typed this way, and the combinations ch. 4 relies on (a tap-hold
+changing its type. Standard-library policies (ch. 9) that take behaviors
+are typed this way, and the combinations ch. 5 relies on (a tap-hold
 inside a combo, nested tap-holds, a tap dance whose steps are nested
-one inside the next) need nothing more (TVs 5.4, 5.19). Full effect polymorphism (effect
+one inside the next) need nothing more (TVs 6.4, 6.19). Full effect polymorphism (effect
 variables) is not needed for these; it can be added later without
 changing the meaning of programs written now, since a named parameter
-is a special case of it (TV 5.18).
+is a special case of it (TV 6.18).
 
-### Rule 5.4: Checking effects
+### Rule 6.4: Checking effects
 
-The performed effects of a function's or behavior's code (Rule 5.2),
+The performed effects of a function's or behavior's code (Rule 6.2),
 with its behavior parameters written by name, must all be in its effect
 list; otherwise the program has a static error. In particular:
 
@@ -207,28 +207,28 @@ cannot call a function that reads state, just as a function that
 declares no exceptions cannot call one that throws a checked exception.
 
 *Consequences:* a function's effect list is a promise its callers can
-rely on (TVs 5.2, 5.3, 5.5). Effect systems of this kind go back to
+rely on (TVs 6.2, 6.3, 6.5). Effect systems of this kind go back to
 J. M. Lucassen and D. K. Gifford, "Polymorphic effect systems," *POPL*
 1988. Whether a function value with fewer effects can be passed where
 more are allowed (effect subtyping) does not arise: function values are
-known at compile time, and their parameters are named (Rule 6.13).
+known at compile time, and their parameters are named (Rule 7.13).
 
-### Rule 5.5: Where effects may occur
+### Rule 6.5: Where effects may occur
 
 - `await`, `become`, tapping a behavior, and the `system` effects may
   occur only in the body of a behavior. A function's effect list never
   contains `await` or `system`.
 - A function, like a behavior, has every loop bounded at compile time
   and never calls itself, directly or through other functions (as Rule
-  4.17 says for behaviors; Rule 6.16 states it for the core language).
+  5.17 says for behaviors; Rule 7.16 states it for the core language).
 - Claims begun and writes made by a function belong to the activation
   that called it; a scoped write belongs to that activation's current
-  behavior (Rule 5.7).
-- The keymap (Rule 2.8), indicator bindings (Rule 3.25) and output
-  mappings (Rule 4.16) perform no effects: they may call only pure
+  behavior (Rule 6.7).
+- The keymap (Rule 3.8), indicator bindings (Rule 4.25) and output
+  mappings (Rule 5.16) perform no effects: they may call only pure
   functions. The shared state and host state they use are their
   arguments, given by the language, as those rules say.
-- Test blocks (Rule 5.12) perform no effects except through the program
+- Test blocks (Rule 6.12) perform no effects except through the program
   they run: their assertions are pure.
 
 *Reading:* only behaviors wait, change behavior or end the run; the
@@ -236,35 +236,35 @@ declarations that derive outputs from state are pure; helper functions
 may claim, read and write, and always finish quickly.
 
 *Consequences:* code that must wait is a behavior and composes with
-`become` (ch. 4), so every place a program can wait is a control state
-of some behavior (Rule 4.17). A helper that taps a sequence of keys or
+`become` (ch. 5), so every place a program can wait is a control state
+of some behavior (Rule 5.17). A helper that taps a sequence of keys or
 writes state is an ordinary function with `! claim` or `! writes`
-(TV 5.20). The check that `bootloader()` and `reset()` come last
-(Rule 5.9) is made within one behavior, never through calls (TV 5.10).
-The keymap can never change state by being applied (TVs 5.6–5.8).
+(TV 6.20). The check that `bootloader()` and `reset()` come last
+(Rule 6.9) is made within one behavior, never through calls (TV 6.10).
+The keymap can never change state by being applied (TVs 6.6–6.8).
 
-### Rule 5.6: Unused effects
+### Rule 6.6: Unused effects
 
 An effect kind or behavior parameter in a written effect list that the
-code never performs on any path (Rule 5.2, with behavior parameters
+code never performs on any path (Rule 6.2, with behavior parameters
 written by name) is reported as a **warning**.
 
 *Reading:* an effect list that promises more than the code does is not
 wrong, but it may be stale.
 
 *Consequences:* a function whose code stopped reading state keeps
-compiling, with a warning that its `reads` can be dropped (TVs 5.11,
-5.12). An effect list wider than the code still restricts where the
-function can be called. How a warning is silenced is decided in ch. 6
-(Rule 6.25).
+compiling, with a warning that its `reads` can be dropped (TVs 6.11,
+6.12). An effect list wider than the code still restricts where the
+function can be called. How a warning is silenced is decided in ch. 7
+(Rule 7.25).
 
-### Rule 5.7: Scoped writes
+### Rule 6.7: Scoped writes
 
 A **scoped write** `scoped x := v` gives the shared state variable *x*
 the value *v* for as long as the behavior that executed it lives in its
-activation: it ends when the activation finishes (Rule 4.12) or when
+activation: it ends when the activation finishes (Rule 5.12) or when
 that behavior is replaced by `become`, including by tapping a behavior
-(Rules 4.10, 4.11). A behavior has at most one scoped write per
+(Rules 5.10, 5.11). A behavior has at most one scoped write per
 variable: a new scoped write of *x* by the same behavior ends its
 earlier one and takes its own place as the latest.
 
@@ -275,17 +275,17 @@ live, the **base value** of *x*: its initial value, changed by each
 plain write of *x*. A plain write changes only the base value: while a
 scoped write of *x* is live, it does not change what *x* reads.
 `base_value(x)` reads the base value of *x* (an effect of kind `reads`).
-For a variable of a set type, scoped adds (Rule 7.8) add their elements
+For a variable of a set type, scoped adds (Rule 8.8) add their elements
 to the value of *x*, not to its base value; they live and end as scoped
 writes do.
 
-When a behavior ends, its claims end first (Rules 4.10, 4.12), then its
+When a behavior ends, its claims end first (Rules 5.10, 5.12), then its
 scoped writes, all at once, and only then are deferred events let
-through (Rule 4.7) or given to the behavior that replaces it (Rules
-4.10, 4.11). Every plain write, every scoped write and every end of
-scoped writes counts as a write of the variable for Rule 4.16
+through (Rule 5.7) or given to the behavior that replaces it (Rules
+5.10, 5.11). Every plain write, every scoped write and every end of
+scoped writes counts as a write of the variable for Rule 5.16
 (recomputing reports) and for every other rule that refers to writes;
-a recomputation that changes nothing outputs nothing (Rule 2.15).
+a recomputation that changes nothing outputs nothing (Rule 3.15).
 
 *Reading:* a scoped write is to state what a claim is to output: it
 holds while its owner lives, the newest one wins, and it ends by itself.
@@ -294,40 +294,40 @@ holds while its owner lives, the newest one wins, and it ends by itself.
 
 - A momentary layer is one scoped write and a wait for the release, and
   it cannot leave the layer stuck, whatever the behavior becomes (TVs
-  5.22, 5.24). Two keys holding different layers, or the same layer,
-  release only their own (TVs 5.22, 5.23).
+  6.22, 6.24). Two keys holding different layers, or the same layer,
+  release only their own (TVs 6.22, 6.23).
 - A toggle written while a momentary layer is held takes effect when
-  that layer is released (TV 5.25); a toggle that reads `base_value`
-  can lock the layer being held (TV 5.26).
+  that layer is released (TV 6.25); a toggle that reads `base_value`
+  can lock the layer being held (TV 6.26).
 - A key pressed during a deferring behavior that held a layer is looked
-  up after the layer is released (TV 5.27).
+  up after the layer is released (TV 6.27).
 - A behavior that becomes one making its own scoped write (a layer-tap
   becoming `momentary(l)`) makes a new, latest write, ahead of layers
-  pressed in between (TV 5.29).
+  pressed in between (TV 6.29).
 - A resident activation's scoped write lasts until the resident
   finishes, which is usually the whole run.
 - The number of live scoped writes is at most one per variable per
   activation, so it is bounded at compile time (Principle 1.11).
-- Layers in ch. 7 are a set, held by scoped adds (Rule 7.8) and ordered
-  by their position in a layer chain (Rule 7.7), not by recency.
+- Layers in ch. 8 are a set, held by scoped adds (Rule 8.8) and ordered
+  by their position in a layer chain (Rule 8.7), not by recency.
 
-### Rule 5.8: Time is observed only by waiting
+### Rule 6.8: Time is observed only by waiting
 
 No expression yields a timestamp, the current time or an elapsed
-duration (see also Rule 2.2). The only way a program observes time is a
-wait with a timeout (`after(d)`, Rule 4.3). Durations are values (Rule
-2.3) that a program can pass and compare, but never obtain from the
+duration (see also Rule 3.2). The only way a program observes time is a
+wait with a timeout (`after(d)`, Rule 5.3). Durations are values (Rule
+3.3) that a program can pass and compare, but never obtain from the
 clock.
 
 *Reading:* "was the key held for less than 200 ms?" is asked by waiting
 for the release and a 200 ms timeout, and seeing which comes first.
 
 *Consequences:* every comparison of an elapsed time with a duration is a
-race (TV 5.31): the runtime compares timestamps, and ch. 4 fixes how
-(Rules 4.4, 4.9), including that "within *d*" is inclusive. Nested races
+race (TV 6.31): the runtime compares timestamps, and ch. 5 fixes how
+(Rules 5.4, 5.9), including that "within *d*" is inclusive. Nested races
 divide a duration into ranges. Comparing two elapsed times with each
 other, or computing with them (an average tap time, a typing speed), is
-not expressible (TV 5.21); a later revision may add it without changing
+not expressible (TV 6.21); a later revision may add it without changing
 existing programs. Keeping clocks out of values is what makes timed
 automata analyzable, where clocks are compared only with constants
 (R. Alur and D. L. Dill, "A theory of timed automata," *Theoretical
@@ -338,56 +338,56 @@ G. Gonthier, "The Esterel synchronous programming language,"
 "Safe system-level concurrency on resource-constrained nodes," *SenSys*
 2013).
 
-### Rule 5.9: Entering the bootloader and resetting
+### Rule 6.9: Entering the bootloader and resetting
 
 `bootloader(…)` and `reset()` are effects of kind `system`. Each must be
 the last thing on its path in a behavior's code, like `become` (Rule
-4.17); this is checked statically. Where a behavior is expected,
+5.17); this is checked statically. Where a behavior is expected,
 `bootloader(…)` or `reset()` may be written instead; as for output items
-(Rule 2.7), it is shorthand for the behavior that performs it when
+(Rule 3.7), it is shorthand for the behavior that performs it when
 activated.
 
 On a keyboard that is not split, when either is executed:
 
 1. The current step stops at once: no further reaction, delivery, replay
    or claim-change event happens in it. Output events already output
-   stay output (ch. 2); the indicator changes of this timestamp are not
+   stay output (ch. 3); the indicator changes of this timestamp are not
    output. At the start of a run, the activation of the resident
    behaviors counts as the step, at timestamp 0.
 2. The keyboard outputs one output event, `bootloader` or `reset`, with
    the step time. It takes effect once every earlier output event has
-   been delivered (Rule 3.20).
+   been delivered (Rule 4.20).
 3. The run ends. After `bootloader`, the keyboard waits for new
    firmware. After `reset`, a new run starts: shared state holds its
-   initial values (Rule 2.6) and Rule 3.16 applies to keys that are
+   initial values (Rule 3.6) and Rule 4.16 applies to keys that are
    still held.
 
-On a split keyboard, Rule 5.10 says which half each applies to.
+On a split keyboard, Rule 6.10 says which half each applies to.
 
 *Reading:* "enter the bootloader" and "reset" are the last thing the
 program does: what it already sent reaches the host, nothing more does.
 
 *Consequences:* a key bound to `bootloader()` replaces reaching for the
-board's reset button (TV 5.32). The host sees the keyboard go away, and
+board's reset button (TV 6.32). The host sees the keyboard go away, and
 its operating system releases every key it saw pressed. A reset
-restores every state variable to its initial value (TV 5.33).
+restores every state variable to its initial value (TV 6.33).
 
-### Rule 5.10: Entering the bootloader on one half
+### Rule 6.10: Entering the bootloader on one half
 
-On a split keyboard (Rule 3.10), `bootloader` takes the name of a half,
+On a split keyboard (Rule 4.10), `bootloader` takes the name of a half,
 as declared in the hardware layer: `bootloader(RightHalf)`. Without a half
 name it is an error on a split keyboard, and with one it is an error on
-a keyboard that is not split. `reset()` resets every half; Rule 5.9
+a keyboard that is not split. `reset()` resets every half; Rule 6.9
 applies to it unchanged.
 
 When `bootloader(h)` is executed, the keyboard outputs the output event
 `bootloader(h)` with the step time.
 
-- If *h* is the host half, steps 1–3 of Rule 5.9 apply.
+- If *h* is the host half, steps 1–3 of Rule 6.9 apply.
 - Otherwise the host half tells *h* over the link, and the activation's
-  code ends there, so the activation finishes (Rule 4.12); the run goes
+  code ends there, so the activation finishes (Rule 5.12); the run goes
   on. *h* enters its bootloader, and the host half, receiving nothing
-  from *h*, finds the link lost as Rule 3.19 says. If the link is
+  from *h*, finds the link lost as Rule 4.19 says. If the link is
   already lost, the call does nothing and outputs nothing.
 
 *Reading:* a key can put the other half into its bootloader, so it can
@@ -395,11 +395,11 @@ be flashed without reaching for its reset button.
 
 *Consequences:* which half enters the bootloader is written in the
 program, never inferred from which half's key was pressed, so a
-behavior means the same on every key (TV 5.34). Since the call is last
+behavior means the same on every key (TV 6.34). Since the call is last
 on its path in either case, nothing in the program depends on which
-half is the host half, even when it is detected at power-on (Rule 3.10).
+half is the host half, even when it is detected at power-on (Rule 4.10).
 
-### Rule 5.11: Entering the bootloader at power-on
+### Rule 6.11: Entering the bootloader at power-on
 
 The hardware layer may declare a **boot key**: a physical key such that,
 if its switch is closed when the keyboard is powered, the keyboard
@@ -412,10 +412,10 @@ run.
 declaration.
 
 *Consequences:* a keyboard can be flashed even when the program on it is
-broken (TV 5.35). The declaration is written `boot_keys: #{K0};`, with at
-most one key per half (Rule 10.20).
+broken (TV 6.35). The declaration is written `boot_keys: #{K0};`, with at
+most one key per half (Rule 11.20).
 
-### Rule 5.12: Test blocks
+### Rule 6.12: Test blocks
 
 A program may contain test blocks. A test block has a name and either
 assertions or a scenario.
@@ -425,28 +425,28 @@ assertions or a scenario.
   fail; it is not a compile error.
 - A **scenario** gives, optionally, a keymap that replaces the program's
   for this test (and, like any keymap, must cover every input source,
-  Rule 2.8), written in place or as the name of a keymap declaration;
-  optionally a deferral capacity (Rule 4.13); outside an entry module, a
-  keyset (Rule 9.15); then a sequence of input events of Rule 2.4 (presses and
+  Rule 3.8), written in place or as the name of a keymap declaration;
+  optionally a deferral capacity (Rule 5.13); outside an entry module, a
+  keyset (Rule 10.15); then a sequence of input events of Rule 3.4 (presses and
   releases of input sources, including encoder steps, and host events),
   each with a timestamp in semantic time; and the expected output events
   (report changes, indicator changes, `bootloader`, `bootloader(h)`,
   `reset`), each with a timestamp.
 
-A scenario runs the program from the start of a run (Rule 4.18), with
+A scenario runs the program from the start of a run (Rule 5.18), with
 the program's hardware declarations, shared state and resident
-behaviors (outside an entry module, the program Rule 9.15 describes), and with the given events as the whole input from the layer
-boundary (ch. 3). Time is simulated, so timers expire at their deadlines
-as ch. 4 says. The run goes up to the latest timestamp written in the
+behaviors (outside an entry module, the program Rule 10.15 describes), and with the given events as the whole input from the layer
+boundary (ch. 4). Time is simulated, so timers expire at their deadlines
+as ch. 5 says. The run goes up to the latest timestamp written in the
 scenario, including every input event and timer at that timestamp; a
 scenario with no timestamps runs to the end of timestamp 0. If the run
-ends earlier (Rule 5.9), the input events after that point are not
+ends earlier (Rule 6.9), the input events after that point are not
 processed. The scenario passes if the output events of the run, with
 their timestamps and in order, are exactly the expected ones.
 
 A scenario is a static error if its input events are not in timestamp
 order, if events with the same timestamp are written in an order that
-Rule 3.14 does not give them, or if they violate Rule 2.4 (for one input
+Rule 4.14 does not give them, or if they violate Rule 3.4 (for one input
 source, presses and releases alternate, starting with a press).
 
 Test blocks are not part of the program that runs on the keyboard. They
@@ -457,18 +457,18 @@ observed from outside (Principle 1.8).
 Jobo: keys pressed at given times, outputs expected at given times.
 
 *Consequences:* a test needs no physical keyboard and no effect handler:
-the layer-boundary contract (ch. 3) is the point where the test runner
-supplies input and records output (TVs 5.36–5.39). Most dynamic test
-vectors of ch. 4 and of this chapter can be written as test blocks, so
+the layer-boundary contract (ch. 4) is the point where the test runner
+supplies input and records output (TVs 6.36–6.39). Most dynamic test
+vectors of ch. 5 and of this chapter can be written as test blocks, so
 much of a conformance suite for implementations can be written in Jobo
 itself; those about resets, link loss and power-on need a runner that
 simulates hardware, which is not part of this rule.
 
 ## Examples
 
-`state` declares shared state (ch. 2), `:=` writes it, `scoped` is
-Rule 5.7, `involves …` is an effect list (Rule 5.3).
-In `tap t: Behavior`, as in ch. 4, `tap` is the label of the argument
+`state` declares shared state (ch. 3), `:=` writes it, `scoped` is
+Rule 6.7, `involves …` is an effect list (Rule 6.3).
+In `tap t: Behavior`, as in ch. 5, `tap` is the label of the argument
 (`tap_or_hold(tap: A, …)`), unrelated to the keyword `tap` in a body.
 
 **A tap-hold, typed.** Its own code waits; the rest is its arguments.
@@ -572,26 +572,26 @@ test letters {
 
 Each is rejected statically; the test vectors give the verdicts.
 
-- An effect list with a kind that does not exist (TV 5.1).
-- A pure function that calls a function that reads state (TV 5.2).
+- An effect list with a kind that does not exist (TV 6.1).
+- A pure function that calls a function that reads state (TV 6.2).
 - A behavior that writes state without `writes` in its effect list
-  (TV 5.3).
+  (TV 6.3).
 - A behavior that becomes a behavior parameter not named in its effect
-  list (TV 5.5).
+  list (TV 6.5).
 - A keymap, output mapping or indicator binding that calls a function
-  with effects (TVs 5.6–5.8).
-- A function that waits or enters the bootloader (TVs 5.9, 5.10).
-- Code after `bootloader()` or `reset()` (TV 5.15).
-- `bootloader` with a missing or unexpected half name (TVs 5.16, 5.17).
-- A parameter of a function type that returns a behavior (TV 5.18).
-- Reading the clock (TV 5.21).
+  with effects (TVs 6.6–6.8).
+- A function that waits or enters the bootloader (TVs 6.9, 6.10).
+- Code after `bootloader()` or `reset()` (TV 6.15).
+- `bootloader` with a missing or unexpected half name (TVs 6.16, 6.17).
+- A parameter of a function type that returns a behavior (TV 6.18).
+- Reading the clock (TV 6.21).
 - A test scenario whose events do not alternate press and release, or
-  break the same-timestamp order (TVs 5.40, 5.41), or an assertion with
-  effects (TV 5.42).
+  break the same-timestamp order (TVs 6.40, 6.41), or an assertion with
+  effects (TV 6.42).
 
 ## Test vectors
 
-Vectors are read as the [Notation guide](01-introduction.md#test-vectors-1) says. Unless a setup says otherwise,
+Vectors are read as the [Notation guide](02-notation.md#test-vectors) says. Unless a setup says otherwise,
 every key not mentioned is bound to a plain output item, the behaviors
 and declarations of the Examples are used, and the keymap entry for `K2`
 is
@@ -605,16 +605,16 @@ keymap shown in a static vector lists only the entries that matter; the
 others are as just said.
 
 
-### TV 5.1 — An effect kind that does not exist *(static)*
+### TV 6.1 — An effect kind that does not exist *(static)*
 
 ```
 fn log(x: HostKey) involves prints { … }
 ```
 
 Expected: **error** — `prints` is not an effect kind, and a function has
-no behavior parameters. Follows from: Rules 5.1, 5.3.
+no behavior parameters. Follows from: Rules 6.1, 6.3.
 
-### TV 5.2 — A pure function calls one that reads state *(static)*
+### TV 6.2 — A pure function calls one that reads state *(static)*
 
 ```
 state caps: Bool = false;
@@ -623,18 +623,18 @@ export fn pick(x: HostKey) -> KeyIntent { if shifted() { LShift + x; } else { x;
 ```
 
 Expected: **error** — `pick` is exported without an effect list, so it
-is pure, but it calls `shifted`, whose effect list contains `reads`. Follows from: Rules 5.2, 5.4.
+is pure, but it calls `shifted`, whose effect list contains `reads`. Follows from: Rules 6.2, 6.4.
 
-### TV 5.3 — A behavior writes state without saying so *(static)*
+### TV 6.3 — A behavior writes state without saying so *(static)*
 
 ```
 behavior latch() involves await { layer := Nav; match await { release(self) => (); }; }
 ```
 
 Expected: **error** — the body performs `writes`, which is not in the
-effect list. Follows from: Rules 5.2, 5.4.
+effect list. Follows from: Rules 6.2, 6.4.
 
-### TV 5.4 — Effects of a behavior value with behavior arguments *(static)*
+### TV 6.4 — Effects of a behavior value with behavior arguments *(static)*
 
 ```
 K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms);
@@ -647,9 +647,9 @@ order, `await, claim`;
 `await, claim, writes`; `await, claim, writes`. `tap_or_hold`'s own
 list is `await, t, h`; `A`, `LCtrl`, `Space` and `B` have
 `await, claim`; `momentary(…)` has `await, writes`. Follows from:
-Rules 5.2, 5.3, 2.7.
+Rules 6.2, 6.3, 3.7.
 
-### TV 5.5 — Becoming a parameter not named in the list *(static)*
+### TV 6.5 — Becoming a parameter not named in the list *(static)*
 
 ```
 behavior either(first f: Behavior, second g: Behavior) involves await, f {
@@ -661,9 +661,9 @@ behavior either(first f: Behavior, second g: Behavior) involves await, f {
 ```
 
 Expected: **error** — `become g` performs `g`'s effects, and `g` is not
-in the effect list. Follows from: Rules 5.2, 5.4.
+in the effect list. Follows from: Rules 6.2, 6.4.
 
-### TV 5.6 — A keymap calls a function that reads state *(static)*
+### TV 6.6 — A keymap calls a function that reads state *(static)*
 
 ```
 state caps: Bool = false;
@@ -672,10 +672,10 @@ keymap keys { K0 => letter(); }
 ```
 
 Expected: **error** — the keymap performs no effects and may call only
-pure functions; state reaches it as arguments (Rule 2.8). Follows from:
-Rule 5.5.
+pure functions; state reaches it as arguments (Rule 3.8). Follows from:
+Rule 6.5.
 
-### TV 5.7 — An output mapping calls a function that claims *(static)*
+### TV 6.7 — An output mapping calls a function that claims *(static)*
 
 ```
 fn bump(x: Output) -> Output involves claim { tap Escape; x; }
@@ -683,9 +683,9 @@ mapping fix(c, mods) { Some(bump(c)); }
 ```
 
 Expected: **error** — an output mapping performs no effects. Follows
-from: Rules 5.5, 4.16.
+from: Rules 6.5, 5.16.
 
-### TV 5.8 — An indicator binding calls a function that reads state *(static)*
+### TV 6.8 — An indicator binding calls a function that reads state *(static)*
 
 ```
 state lower: Bool = false;
@@ -694,19 +694,19 @@ bind StatusInd = lower_on();
 ```
 
 Expected: **error** — a binding performs no effects; it may use `lower`
-directly, as an argument given by the language (Rule 3.25). Follows
-from: Rule 5.5.
+directly, as an argument given by the language (Rule 4.25). Follows
+from: Rule 6.5.
 
-### TV 5.9 — A function that waits *(static)*
+### TV 6.9 — A function that waits *(static)*
 
 ```
 fn wait_k0() involves await { match await { press(K0) => (); }; }
 ```
 
 Expected: **error** — `await` may occur only in a behavior. Follows
-from: Rule 5.5.
+from: Rule 6.5.
 
-### TV 5.10 — A function that enters the bootloader *(static)*
+### TV 6.10 — A function that enters the bootloader *(static)*
 
 ```
 fn boot() involves system { bootloader(); }
@@ -714,19 +714,19 @@ behavior b() involves await, claim { match await { release(self) => { boot(); ta
 ```
 
 Expected: **error** — `system` effects may occur only in a behavior's
-body, where Rule 5.9 can check that nothing follows them. Follows from:
-Rules 5.5, 5.9.
+body, where Rule 6.9 can check that nothing follows them. Follows from:
+Rules 6.5, 6.9.
 
-### TV 5.11 — A declared kind the code never performs *(static)*
+### TV 6.11 — A declared kind the code never performs *(static)*
 
 ```
 fn pick(x: Bool) -> HostKey involves reads { if x { A; } else { B; }; }
 ```
 
 Expected: **warning** — `reads` is never performed. Follows from:
-Rule 5.6.
+Rule 6.6.
 
-### TV 5.12 — A named parameter the code never uses *(static)*
+### TV 6.12 — A named parameter the code never uses *(static)*
 
 ```
 behavior just_tap(tap t: Behavior, hold h: Behavior) involves await, t, h {
@@ -734,9 +734,9 @@ behavior just_tap(tap t: Behavior, hold h: Behavior) involves await, t, h {
 }
 ```
 
-Expected: **warning** — `h` is never performed. Follows from: Rule 5.6.
+Expected: **warning** — `h` is never performed. Follows from: Rule 6.6.
 
-### TV 5.13 — Building a behavior value performs nothing *(static)*
+### TV 6.13 — Building a behavior value performs nothing *(static)*
 
 ```
 keymap keys { K0 => tap_or_hold(tap: Space, hold: momentary(Nav), term: 200ms); }
@@ -744,9 +744,9 @@ keymap keys { K0 => tap_or_hold(tap: Space, hold: momentary(Nav), term: 200ms); 
 
 Expected: **accepted** — the keymap returns a behavior value whose
 effects include `writes`, but returning it performs nothing. Follows
-from: Rules 5.2, 5.5.
+from: Rules 6.2, 6.5.
 
-### TV 5.14 — A function that returns a behavior *(static)*
+### TV 6.14 — A function that returns a behavior *(static)*
 
 ```
 behavior combo_or_hrm() involves await, claim {
@@ -760,18 +760,18 @@ keymap keys { K0 => hrm(S, LAlt); }
 
 Expected: **accepted** — `hrm(A, LCtrl)` returns
 `tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, whose effects are
-`await, claim`; `hrm` itself is pure. Follows from: Rules 5.2, 5.4.
+`await, claim`; `hrm` itself is pure. Follows from: Rules 6.2, 6.4.
 
-### TV 5.15 — Code after `bootloader()` *(static)*
+### TV 6.15 — Code after `bootloader()` *(static)*
 
 ```
 behavior boot_then_tap() involves claim, system { bootloader(); tap A; }
 ```
 
 Expected: **error** — `bootloader()` must be the last thing on its path.
-Follows from: Rule 5.9.
+Follows from: Rule 6.9.
 
-### TV 5.16 — `bootloader()` without a half on a split keyboard *(static)*
+### TV 6.16 — `bootloader()` without a half on a split keyboard *(static)*
 
 Setup: a split keyboard with halves `LeftHalf` and `RightHalf`.
 
@@ -780,18 +780,18 @@ keymap keys { RA => bootloader(); }
 ```
 
 Expected: **error** — a split keyboard needs the half to name. Follows
-from: Rule 5.10.
+from: Rule 6.10.
 
-### TV 5.17 — `bootloader(RightHalf)` on a keyboard that is not split *(static)*
+### TV 6.17 — `bootloader(RightHalf)` on a keyboard that is not split *(static)*
 
 ```
 keymap keys { K0 => bootloader(RightHalf); }
 ```
 
 Expected: **error** — the keyboard has no halves. Follows from:
-Rule 5.10.
+Rule 6.10.
 
-### TV 5.18 — A parameter that returns a behavior *(static)*
+### TV 6.18 — A parameter that returns a behavior *(static)*
 
 ```
 behavior make_then(make m: (HostKey) -> Behavior) involves await { become m(A); }
@@ -799,9 +799,9 @@ behavior make_then(make m: (HostKey) -> Behavior) involves await { become m(A); 
 
 Expected: **error** — a parameter of a function type whose result
 contains a behavior is not allowed in this revision. Follows from:
-Rule 5.3.
+Rule 6.3.
 
-### TV 5.19 — A record of behaviors as one parameter *(static)*
+### TV 6.19 — A record of behaviors as one parameter *(static)*
 
 ```
 type Steps = { first: Behavior, second: Behavior, third: Behavior };
@@ -810,9 +810,9 @@ keymap keys { K0 => dance3(steps: Steps { first: A, second: momentary(Nav), thir
 ```
 
 Expected: **accepted**; `dance3(…)` has the effects
-`await, claim, writes, system`. Follows from: Rules 5.2, 5.3, 5.9.
+`await, claim, writes, system`. Follows from: Rules 6.2, 6.3, 6.9.
 
-### TV 5.20 — A helper function that claims *(static)*
+### TV 6.20 — A helper function that claims *(static)*
 
 ```
 behavior abc() involves await, claim {
@@ -822,9 +822,9 @@ behavior abc() involves await, claim {
 
 Expected: **accepted** — `type_word` has `claim`, which `abc`'s list
 contains; the claims belong to `abc`'s activation. Follows from:
-Rules 5.4, 5.5.
+Rules 6.4, 6.5.
 
-### TV 5.21 — Reading the clock *(static)*
+### TV 6.21 — Reading the clock *(static)*
 
 ```
 behavior timed() involves await, claim {
@@ -834,9 +834,9 @@ behavior timed() involves await, claim {
 
 Expected: **error** — no expression yields an elapsed duration; the
 behavior is written as a race against `after(200ms)` instead. Follows
-from: Rules 5.8, 2.2 (compare TV 2.28).
+from: Rules 6.8, 3.2 (compare TV 3.28).
 
-### TV 5.22 — Two momentary layers overlap *(dynamic)*
+### TV 6.22 — Two momentary layers overlap *(dynamic)*
 
 Setup: `K0 => momentary(Nav)`, `K1 => momentary(Sym)`.
 
@@ -853,9 +853,9 @@ Setup: `K0 => momentary(Nav)`, `K1 => momentary(Sym)`.
 
 At 20, K0's scoped write ends, but K1's, the latest, is still live, so
 `layer` stays `Sym`. At 50 no scoped write is live, and `layer` is its
-base value, `Base`. Follows from: Rule 5.7.
+base value, `Base`. Follows from: Rule 6.7.
 
-### TV 5.23 — Two keys hold the same layer *(dynamic)*
+### TV 6.23 — Two keys hold the same layer *(dynamic)*
 
 Setup: `K0 => momentary(Nav)`, `K3 => momentary(Nav)`.
 
@@ -871,9 +871,9 @@ Setup: `K0 => momentary(Nav)`, `K3 => momentary(Nav)`.
 | 70     | release K2 | kb{}            |
 
 Each key's scoped write is its own; releasing K0 ends only K0's.
-Follows from: Rule 5.7.
+Follows from: Rule 6.7.
 
-### TV 5.24 — Tapping ends a scoped write *(dynamic)*
+### TV 6.24 — Tapping ends a scoped write *(dynamic)*
 
 Setup: `K0 => layer_tap(Nav, tap: Space, term: 200ms)`.
 
@@ -887,10 +887,10 @@ Setup: `K0 => layer_tap(Nav, tap: Space, term: 200ms)`.
 | 160    | release K2 | kb{}                |
 
 At 50, `layer` is `Nav`. At 100, `tap Space` replaces `layer_tap`'s
-behavior (Rule 4.11), which ends its scoped write before `Space` is
-tapped, so the layer is back to `Base`. Follows from: Rules 5.7, 4.11.
+behavior (Rule 5.11), which ends its scoped write before `Space` is
+tapped, so the layer is back to `Base`. Follows from: Rules 6.7, 5.11.
 
-### TV 5.25 — A toggle under a momentary layer *(dynamic)*
+### TV 6.25 — A toggle under a momentary layer *(dynamic)*
 
 Setup: `K0 => momentary(Nav)`, `K1 => toggle(Sym)`.
 
@@ -908,9 +908,9 @@ Setup: `K0 => momentary(Nav)`, `K1 => toggle(Sym)`.
 At 10, `toggle` reads `Nav`, which is not `Sym`, and its plain write
 sets the base value to `Sym`; K0's scoped write is live, so `layer`
 still reads `Nav`. At 50 it ends and `layer` reads its base value,
-`Sym`. Follows from: Rule 5.7.
+`Sym`. Follows from: Rule 6.7.
 
-### TV 5.26 — Locking the layer being held *(dynamic)*
+### TV 6.26 — Locking the layer being held *(dynamic)*
 
 Setup: `K0 => momentary(Nav)`, `K1 => lock(Nav)`.
 
@@ -926,9 +926,9 @@ Setup: `K0 => momentary(Nav)`, `K1 => lock(Nav)`.
 At 10, `lock` reads the base value, `Base`, not the visible `Nav`, and
 sets the base value to `Nav`, so the layer stays when K0 is released.
 (`toggle(Nav)` would read `Nav` and set the base value to `Base`.)
-Follows from: Rule 5.7.
+Follows from: Rule 6.7.
 
-### TV 5.27 — Scoped writes end before deferred events go on *(dynamic)*
+### TV 6.27 — Scoped writes end before deferred events go on *(dynamic)*
 
 Setup:
 
@@ -954,9 +954,9 @@ behavior preview(l: Layer, tap t: Behavior) involves await, writes, t {
 At 50, `preview` defers K2's press. At 100 it taps `Space`: its scoped
 write ends, then `Space` receives its made-up press and release, and
 only then does the deferred press of K2 go on and reach the keymap,
-where `layer` is `Base`. Follows from: Rules 5.7, 4.7, 4.10, 4.11.
+where `layer` is `Base`. Follows from: Rules 6.7, 5.7, 5.10, 5.11.
 
-### TV 5.28 — A release and a press at the same timestamp *(dynamic)*
+### TV 6.28 — A release and a press at the same timestamp *(dynamic)*
 
 Setup: `K0 => momentary(Nav)`.
 
@@ -967,10 +967,10 @@ Setup: `K0 => momentary(Nav)`.
 | 100    | press K2                | kb{A}           |
 | 150    | release K2              | kb{}            |
 
-At 100, the release comes first (Rule 3.14), so K0's scoped write ends
-before K2's press is looked up. Follows from: Rules 5.7, 3.14.
+At 100, the release comes first (Rule 4.14), so K0's scoped write ends
+before K2's press is looked up. Follows from: Rules 6.7, 4.14.
 
-### TV 5.29 — A behavior writes the same variable again *(dynamic)*
+### TV 6.29 — A behavior writes the same variable again *(dynamic)*
 
 Setup:
 
@@ -1001,9 +1001,9 @@ behavior two_step() involves await, writes {
 At 50 K1's write of `Base` is the latest. At 100 `two_step`'s second
 scoped write replaces its first and becomes the latest, so `layer` is
 `Sym`. At 200 it ends, and K1's write is the only one live. Follows
-from: Rule 5.7.
+from: Rule 6.7.
 
-### TV 5.30 — The end of a scoped write recomputes reports *(dynamic)*
+### TV 6.30 — The end of a scoped write recomputes reports *(dynamic)*
 
 Setup:
 
@@ -1030,9 +1030,9 @@ mapping swap(c, mods) {
 
 At 10 and at 20 the value of `os` changes, which counts as a write of a
 variable the mapping reads, so the reports are recomputed. Follows from:
-Rules 5.7, 4.16.
+Rules 6.7, 5.16.
 
-### TV 5.31 — Three ranges by racing *(dynamic)*
+### TV 6.31 — Three ranges by racing *(dynamic)*
 
 Setup: `K0 => hold_levels(short: A, medium: B, long: C)`.
 
@@ -1048,13 +1048,13 @@ Setup: `K0 => hold_levels(short: A, medium: B, long: C)`.
 | 3500   | (timer)    | kb{C}             |
 | 3600   | release K0 | kb{}              |
 
-A release exactly at a timeout comes before it (Rule 4.4): a hold of
+A release exactly at a timeout comes before it (Rule 5.4): a hold of
 exactly 200 ms is short, and one of exactly 500 ms is medium. At 3500
 the second timeout (set at 3200, the first one's deadline) expires, and
 `C` claims `C` until its key's release. No clock value is read. Follows
-from: Rules 5.8, 4.4, 4.9, 4.10, 4.11.
+from: Rules 6.8, 5.4, 5.9, 5.10, 5.11.
 
-### TV 5.32 — A bootloader key ends the step *(dynamic)*
+### TV 6.32 — A bootloader key ends the step *(dynamic)*
 
 Setup:
 
@@ -1072,9 +1072,9 @@ behavior tap_then_boot() involves claim, system { tap A; bootloader(); }
 
 The report changes of `tap A` were output before `bootloader()` and
 stay output; `bootloader` takes effect once they are delivered. The run
-then ends, and nothing is processed after it. Follows from: Rule 5.9.
+then ends, and nothing is processed after it. Follows from: Rule 6.9.
 
-### TV 5.33 — A reset restores state *(dynamic)*
+### TV 6.33 — A reset restores state *(dynamic)*
 
 Setup: `K0 => toggle(Nav)`, `K1 => reset()`.
 
@@ -1092,10 +1092,10 @@ Setup: `K0 => toggle(Nav)`, `K1 => reset()`.
 After the reset a new run starts, with `layer` at its initial value.
 (Times in the new run are shown on the same scale for readability.)
 K1 is held at the start of the new run, so its release produces no input
-event (Rule 3.16), and nothing reacts to it. Follows from: Rules 5.9,
-3.16, 2.6.
+event (Rule 4.16), and nothing reacts to it. Follows from: Rules 6.9,
+4.16, 3.6.
 
-### TV 5.34 — The other half enters its bootloader *(dynamic)*
+### TV 6.34 — The other half enters its bootloader *(dynamic)*
 
 Setup: a split keyboard; the host half is `LeftHalf`; link timeout 100 ms;
 the last message from the right half reaches the left half at 10.
@@ -1110,9 +1110,9 @@ half.
 
 The run goes on. The right half enters its bootloader at 10 and sends
 nothing more; at 110 the host half finds the link lost and releases RA
-(Rule 3.19), which ends its claim. Follows from: Rules 5.10, 3.19.
+(Rule 4.19), which ends its claim. Follows from: Rules 6.10, 4.19.
 
-### TV 5.35 — A boot key at power-on *(dynamic)*
+### TV 6.35 — A boot key at power-on *(dynamic)*
 
 Setup: the hardware layer declares `K0` as the boot key
 (`boot_keys: #{K0};`), and `K0`'s
@@ -1120,9 +1120,9 @@ switch is closed when the keyboard is powered.
 
 Expected: the keyboard enters its bootloader; no run starts, and there
 is no output event. (This vector has no timeline: it happens before
-semantic time begins.) Follows from: Rule 5.11.
+semantic time begins.) Follows from: Rule 6.11.
 
-### TV 5.36 — A passing scenario *(test block)*
+### TV 6.36 — A passing scenario *(test block)*
 
 Setup: `K1 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`.
 
@@ -1135,11 +1135,11 @@ test hold {
 ```
 
 Expected: the test passes: the output events are exactly `kb{LCtrl}` at
-200 and `kb{}` at 300. Follows from: Rule 5.12.
+200 and `kb{}` at 300. Follows from: Rule 6.12.
 
-### TV 5.37 — A scenario that misses an output *(test block)*
+### TV 6.37 — A scenario that misses an output *(test block)*
 
-Setup: as TV 5.36.
+Setup: as TV 6.36.
 
 ```
 test missing_release {
@@ -1149,9 +1149,9 @@ test missing_release {
 ```
 
 Expected: the test fails: the run outputs `kb{A}` and then `kb{}` at
-120, and only the first is expected. Follows from: Rule 5.12.
+120, and only the first is expected. Follows from: Rule 6.12.
 
-### TV 5.38 — A scenario with its own keymap and no input *(test block)*
+### TV 6.38 — A scenario with its own keymap and no input *(test block)*
 
 Setup: the hardware declares one key, `K0`.
 
@@ -1163,9 +1163,9 @@ test nothing_happens {
 
 Expected: the test passes: with no input and no expected output, the
 run, which goes to the end of timestamp 0, outputs nothing. Follows
-from: Rules 5.12, 4.4.
+from: Rules 6.12, 5.4.
 
-### TV 5.39 — Assertions *(test block)*
+### TV 6.39 — Assertions *(test block)*
 
 ```
 test letters {
@@ -1175,9 +1175,9 @@ test letters {
 ```
 
 Expected: the program compiles, and the test fails at its second
-assertion. Follows from: Rule 5.12.
+assertion. Follows from: Rule 6.12.
 
-### TV 5.40 — A scenario presses a key twice *(static)*
+### TV 6.40 — A scenario presses a key twice *(static)*
 
 ```
 test double_press {
@@ -1188,9 +1188,9 @@ test double_press {
 ```
 
 Expected: **error** — the presses and releases of `K0` do not alternate
-(Rule 2.4). Follows from: Rule 5.12.
+(Rule 3.4). Follows from: Rule 6.12.
 
-### TV 5.41 — A scenario breaks the same-timestamp order *(static)*
+### TV 6.41 — A scenario breaks the same-timestamp order *(static)*
 
 ```
 test press_before_release {
@@ -1201,9 +1201,9 @@ test press_before_release {
 ```
 
 Expected: **error** — at one timestamp, releases come before presses
-(Rule 3.14). Follows from: Rule 5.12.
+(Rule 4.14). Follows from: Rule 6.12.
 
-### TV 5.42 — An assertion with an effect *(static)*
+### TV 6.42 — An assertion with an effect *(static)*
 
 ```
 state caps: Bool = false;
@@ -1212,7 +1212,7 @@ test caps { assert !caps_on(); }
 ```
 
 Expected: **error** — an assertion must be pure. Follows from:
-Rules 5.5, 5.12.
+Rules 6.5, 6.12.
 
 ## Decisions and Claude's calls
 
@@ -1225,7 +1225,7 @@ Rules 5.5, 5.12.
 - **Types show kinds, not variables.** Variables in types would make
   types long and would leak a library's internal state into its users'
   types. Which variables are read or written is worked out by the
-  compiler where an analysis needs it (Rule 4.16, ch. 6), and can be
+  compiler where an analysis needs it (Rule 5.16, ch. 7), and can be
   shown by tools.
 - **Behavior parameters are named in effect lists**, not typed with
   effect variables. Behavior arguments are known at compile time, so no
@@ -1236,7 +1236,7 @@ Rules 5.5, 5.12.
   first. A bitmask of layers would solve two different layers
   overlapping, but not two keys holding the same layer nor a layer left
   stuck by `become`. Whether layers are ordered by recency or by a fixed
-  priority is ch. 7's; if a fixed priority is chosen, ch. 7 may add a
+  priority is ch. 8's; if a fixed priority is chosen, ch. 8 may add a
   scoped form that adds to a set.
 - **No clock values**: time is compared by races only.
 - **`bootloader` and `reset`** are the `system` effects. Splits name the
@@ -1248,15 +1248,15 @@ Rules 5.5, 5.12.
   list is the error that corresponds to a wrong return type; listing an
   effect the code does not perform only makes the type wider than
   needed, which libraries may want for stable interfaces. Whether effect
-  subtyping applies to function values is left to ch. 6.
+  subtyping applies to function values is left to ch. 7.
 
 *Claude's calls:*
 
 - Kinds: deferring and taking are part of `await`, since they are
-  properties of waits (Rule 4.6); tapping an output item is `claim`;
+  properties of waits (Rule 5.6); tapping an output item is `claim`;
   scoped writes are `writes`.
 - The keymap, indicator bindings and output mappings perform no effects
-  and call only pure functions, as Rules 2.8, 3.25 and 4.16 already say;
+  and call only pure functions, as Rules 3.8, 4.25 and 5.16 already say;
   their state is an argument, not a `reads`.
 - Building and passing behavior values performs nothing; effects happen
   when a behavior runs. The type `Behavior` carries no effects: the
@@ -1265,38 +1265,38 @@ Rules 5.5, 5.12.
 - Scoped writes: a plain write changes only the base value; a scoped
   write ends only when its behavior ends (no explicit end); one scoped
   write per variable per behavior, so their number is bounded; every
-  change counts as a write for Rule 4.16.
-- The check of Rule 4.15 (reactions to claim-change events begin no
+  change counts as a write for Rule 5.16.
+- The check of Rule 5.15 (reactions to claim-change events begin no
   claim) stays its own check: the `claim` kind covers ending claims
   too, which those reactions may do. An effect list without `claim`
   satisfies it at once.
 - On a split keyboard, `reset()` resets every half; the power-on boot
   key is declared per half.
-- Ch. 2's open question on elapsed durations, ch. 3's on the
-  bootloader, and ch. 4's on the form of effects and on scoped writes
+- Ch. 3's open question on elapsed durations, ch. 4's on the
+  bootloader, and ch. 5's on the form of effects and on scoped writes
   now point here.
 - *After a fresh-reader review:*
   - `bootloader()` and `reset()` keep what the step already output
-    (output events are never taken back, ch. 2) and take effect once it
+    (output events are never taken back, ch. 3) and take effect once it
     is delivered; the step stops at once, and the indicator changes of
     that timestamp are not output. An earlier draft discarded the step's
-    output, which contradicted ch. 2.
+    output, which contradicted ch. 3.
   - Every form of `bootloader` must be last on its path, including
     `bootloader(h)` for a half that is not the host half; the
     activation then finishes. So code never depends on which half is
     the host half.
   - `await`, `become`, tapping a behavior and `system` are only for
     behaviors; functions may claim, read and write, belong to the
-    calling activation, and obey Rule 4.17's bounds on loops and
+    calling activation, and obey Rule 5.17's bounds on loops and
     recursion.
   - Scoped writes end after the behavior's claims and before deferred
-    events go on, so a replayed press sees the layer released (TV 5.27).
+    events go on, so a replayed press sees the layer released (TV 6.27).
   - `base_value(x)` reads the base value, so a layer lock can be written
-    (TV 5.26); without it, a toggle under a momentary layer of the same
+    (TV 6.26); without it, a toggle under a momentary layer of the same
     layer could not lock it.
-  - Test scenarios: inputs are all the input events of Rule 2.4; the
+  - Test scenarios: inputs are all the input events of Rule 3.4; the
     run includes every item at the latest timestamp; same-timestamp
-    order must follow Rule 3.14; a scenario keymap must be complete;
+    order must follow Rule 4.14; a scenario keymap must be complete;
     input after the run ends is not processed; a false assertion is a
     failing test, not a compile error. Test-block vectors are a third
     kind of test vector (README updated).
@@ -1305,18 +1305,18 @@ Rules 5.5, 5.12.
 
 - Where effect lists must be written and where they are inferred;
   how a warning is silenced; effect subtyping for function values:
-  settled in ch. 6 (Rules 6.13, 6.14, 6.25; subtyping does not arise).
+  settled in ch. 7 (Rules 7.13, 7.14, 7.25; subtyping does not arise).
 - Effect variables, if parameters that are functions returning
-  behaviors are needed: ch. 8's library does not need them. (The
+  behaviors are needed: ch. 9's library does not need them. (The
   `tap_or_hold` and `dance` of this chapter's examples are
   illustrations; the library's `tap_or_hold` and its tap dances are in
-  ch. 8.)
+  ch. 9.)
 - How layers are ordered, and a scoped form that adds to a set: settled
-  in ch. 7 (Rules 7.7, 7.8).
+  in ch. 8 (Rules 8.7, 8.8).
 - Clearing stored settings, state that persists across runs, and
   powering off (a later revision, with wireless and power management).
 - The syntax of effect lists, test blocks and the boot key: settled in
-  ch. 10 (Rules 10.12, 10.20, 10.21).
+  ch. 11 (Rules 11.12, 11.20, 11.21).
 - A test runner that simulates hardware (resets, link loss, power-on).
 - Elapsed durations as values, if a later revision finds a use for
   them.

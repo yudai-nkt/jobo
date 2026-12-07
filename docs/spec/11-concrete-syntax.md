@@ -1,10 +1,10 @@
-# 10. Concrete syntax
+# 11. Concrete syntax
 
 > Status: draft.
 
 ## Overview
 
-Chapters 2–9 say what a Jobo program means. This chapter says how it
+Chapters 3–10 say what a Jobo program means. This chapter says how it
 is written: which sequences of characters are programs, and how each
 one is read as a tree of declarations, expressions and patterns that
 the rules of the earlier chapters apply to. Until this chapter, every
@@ -36,10 +36,10 @@ it. The design in a few sentences:
   symbol has two uses (`|` for union and for alternatives in a pattern,
   `-` for subtraction and set difference), the place or the types tell
   them apart.
-- **No strings.** Jobo has no string values (Rule 2.12) and, in this
+- **No strings.** Jobo has no string values (Rule 3.12) and, in this
   revision, no string literals either: test names are identifiers.
 
-The grammar is given in a variant of EBNF (Rule 10.1), with a
+The grammar is given in a variant of EBNF (Rule 11.1), with a
 plain-English reading after each group of productions. Formatting is not
 part of the language; the layout the official formatter produces is
 described in a separate, non-normative
@@ -51,42 +51,42 @@ Terms from earlier chapters (declaration, behavior, keymap, pattern,
 grid, keyset, test block, …) are used as defined there.
 
 - **Character** — a Unicode scalar value. A source file is a sequence
-  of characters (Rule 10.2).
+  of characters (Rule 11.2).
 - **Token** — the smallest unit the grammar is written in: a name, a
-  keyword, a literal or a punctuation mark (Rule 10.3).
+  keyword, a literal or a punctuation mark (Rule 11.3).
 - **Trivia** — whitespace and comments: characters between tokens that
-  separate them but are not themselves tokens (Rule 10.3).
+  separate them but are not themselves tokens (Rule 11.3).
 - **Doc comment** — a comment starting with `///`, attached to the
-  declaration that follows it (Rule 10.3).
+  declaration that follows it (Rule 11.3).
 - **Upper name, lower name** — a name starting with an upper-case
   letter, and one starting with a lower-case letter or `_` (Rule
-  10.4).
+  11.4).
 - **Reserved word** — a keyword that cannot be used as a name anywhere
-  (Rule 10.5).
+  (Rule 11.5).
 - **Contextual keyword** — a word with a special meaning only in
-  certain places, and an ordinary name elsewhere (Rule 10.5).
+  certain places, and an ordinary name elsewhere (Rule 11.5).
 - **Production** — one line of the grammar, defining a symbol as a
-  pattern of tokens and other symbols (Rule 10.1).
+  pattern of tokens and other symbols (Rule 11.1).
 - **Label** — the name a caller writes before `:` in a named argument,
   and the names of record fields and settings; a reserved word may be
-  one (Rule 10.5).
+  one (Rule 11.5).
 - **Place** — what an assignment can change: a local or shared state
-  variable, or a field of one (Rule 10.13).
+  variable, or a field of one (Rule 11.13).
 - **Item** — one entry inside braces: a statement or expression in a
   block, a branch of a `match`, a part of a hardware declaration, a
-  line of a test block. Every item ends with `;` (Rule 10.7).
+  line of a test block. Every item ends with `;` (Rule 11.7).
 - **Head expression** — the expression after `if`, `match`, `while`,
   `for … in` or `chain`, which is followed directly by a brace
-  (Rule 10.14).
+  (Rule 11.14).
 - **Cell** — one entry of a grid row, a layout row or a row of names
-  (Rule 10.17).
+  (Rule 11.17).
 - **Syntax error** — a source file that is not a sequence of tokens
   matching the grammar, or that breaks a rule of this chapter
-  (Rule 10.22).
+  (Rule 11.22).
 
 ## Rules
 
-### Rule 10.1: Notation of the grammar
+### Rule 11.1: Notation of the grammar
 
 The grammar is written in the notation of the W3C XML 1.0
 specification (section 6), with these conventions:
@@ -105,7 +105,7 @@ specification (section 6), with these conventions:
 | `#x0A` | in lexical productions, the character with that code |
 | `/* … */` | a comment on the grammar |
 
-Lexical productions (Rules 10.2–10.6) define tokens from characters;
+Lexical productions (Rules 11.2–11.6) define tokens from characters;
 all other productions define the program from tokens, and trivia may
 appear between any two tokens. Where a production cannot say something
 — which of two readings is taken, or a restriction on what may appear
@@ -115,9 +115,9 @@ appear between any two tokens. Where a production cannot say something
 many language specifications.
 
 *Consequences:* every production of this chapter can be checked
-mechanically against the examples of chapters 2–10 (TV 10.1).
+mechanically against the examples of chapters 3–11 (TV 11.1).
 
-### Rule 10.2: Source text
+### Rule 11.2: Source text
 
 A source file is UTF-8 encoded text. Outside comments, it contains
 only characters of the ASCII range, and of those only the printable
@@ -128,9 +128,9 @@ characters, space, tab (`#x09`), line feed (`#x0A`) and carriage return
 
 *Consequences:* names, operators and literals can all be typed on any
 keyboard layout, and no two characters that look alike can make two
-different names (TV 10.3).
+different names (TV 11.3).
 
-### Rule 10.3: Tokens, whitespace and comments
+### Rule 11.3: Tokens, whitespace and comments
 
 ```ebnf
 Token        ::= Name | Keyword | Literal | Punct
@@ -154,7 +154,7 @@ exactly three slashes is a doc comment; one with four or more is a line
 comment. Block comments nest: `/* a /* b */ c */` is one comment. A
 block comment not closed by the end of the file is a syntax error.
 
-A doc comment is attached to the declaration (Rule 10.9), variant,
+A doc comment is attached to the declaration (Rule 11.9), variant,
 record field or parameter that directly follows it, ignoring other
 trivia; several consecutive doc comments form one. A doc comment
 followed by anything else is an ordinary comment. Any other comment is
@@ -170,11 +170,11 @@ range and may contain another `/* … */`, and `///` documents the next
 declaration. Line breaks and indentation mean nothing.
 
 *Consequences:* a formatter can reflow a file without losing or moving
-any comment (TV 10.4), and a language server shows the doc comment of a
+any comment (TV 11.4), and a language server shows the doc comment of a
 declaration wherever it is used. Commenting out a region that already
 contains a block comment works.
 
-### Rule 10.4: Names
+### Rule 11.4: Names
 
 ```ebnf
 UpperName ::= [A-Z] NameChar*
@@ -195,12 +195,12 @@ name:
 | physical keys, encoders, indicators, halves (`K0`, `E0`, `CapsInd`, `LeftHalf`) | keymap declarations, base and layer blocks (`keys`, `main_keys`) |
 | boards, connectors and pins (`SomeBoard`, `FootprintX`, `D2`, `P0_02`) | hardware declarations (`pad`) |
 | matrices and round-robin matrices (`M`, `RR`) | record fields and encoder directions (`count`, `cw`) |
-| a layout inherited without a name, named after its keyset (`Ortho3x10_6`, Rule 9.7) | layouts (`ansi`, `wide`) and connector positions (`p0`, `vcc`) |
+| a layout inherited without a name, named after its keyset (`Ortho3x10_6`, Rule 10.7) | layouts (`ansi`, `wide`) and connector positions (`p0`, `vcc`) |
 | | modules and packages (`std`, `tap_hold`) |
 | | test blocks (`tap_quickly`) |
 
 A declaration whose name has the wrong case for what it declares is a
-syntax error. The names of warnings in annotations (Rule 10.9) are lower
+syntax error. The names of warnings in annotations (Rule 11.9) are lower
 names.
 
 *Reading:* upper-case names are things you can match against —
@@ -208,13 +208,13 @@ values, variants, keys — and types; lower-case names are things that
 hold or compute values.
 
 *Consequences:* in a pattern, `Held` is a variant and `held` a new
-variable, decided by the text alone (Rule 10.16), so a misspelled
-variant is an error (TV 10.17). Built-in key names keep the form
+variable, decided by the text alone (Rule 11.16), so a misspelled
+variant is an error (TV 11.17). Built-in key names keep the form
 earlier chapters used (`A`, `LShift`). A name such as `Left`, which is
-a host key, cannot be declared again (Rule 6.17), so halves and the
+a host key, cannot be declared again (Rule 7.17), so halves and the
 standard library's hands are named `LeftHalf` and `LeftHand`.
 
-### Rule 10.5: Keywords
+### Rule 11.5: Keywords
 
 The **reserved words** are:
 
@@ -236,9 +236,9 @@ Label        ::= LowerName | ReservedWord
 
 `as` and `with` have no meaning in this revision; they are reserved for
 later revisions. A reserved word cannot be used as a name, except as a
-**label**: a parameter label or argument name (Rule 10.12), a record
-field name (Rules 10.10, 10.14, 10.16) or a setting name in a hardware,
-keyset, board or connector declaration (Rule 10.20). So
+**label**: a parameter label or argument name (Rule 11.12), a record
+field name (Rules 11.10, 11.14, 11.16) or a setting name in a hardware,
+keyset, board or connector declaration (Rule 11.20). So
 `Firmware { hardware: pad, keymap: keys }` and `board: SomeBoard;` are
 written with reserved words as labels.
 
@@ -247,10 +247,10 @@ chapter says, and are ordinary lower names elsewhere:
 
 | words | special in |
 |---|---|
-| `base`, `layer` | the start of a top-level declaration (Rule 10.18), so that a shared state variable can be named `layer` |
-| `press`, `release`, `after`, `full`, `began`, `ended`, `led`, `on`, `off`, `suspend`, `resume`, `other`, `deferred` | the patterns of a wait (Rule 10.17) |
-| `matrix`, `round_robin`, `encoder`, `indicator` | the parts of a hardware, keyset or board declaration (Rule 10.20) |
-| `assert`, `expect`, `press`, `release`, `step`, `cw`, `ccw`, `led`, `on`, `off`, `suspend`, `resume`, `kb`, `cc`, `ind`, `bootloader`, `reset`, `deferral_capacity` | the lines of test blocks (Rule 10.21) |
+| `base`, `layer` | the start of a top-level declaration (Rule 11.18), so that a shared state variable can be named `layer` |
+| `press`, `release`, `after`, `full`, `began`, `ended`, `led`, `on`, `off`, `suspend`, `resume`, `other`, `deferred` | the patterns of a wait (Rule 11.17) |
+| `matrix`, `round_robin`, `encoder`, `indicator` | the parts of a hardware, keyset or board declaration (Rule 11.20) |
+| `assert`, `expect`, `press`, `release`, `step`, `cw`, `ccw`, `led`, `on`, `off`, `suspend`, `resume`, `kb`, `cc`, `ind`, `bootloader`, `reset`, `deferral_capacity` | the lines of test blocks (Rule 11.21) |
 
 *Reading:* the reserved words are the ones you cannot name anything;
 the others are special only inside the construct they belong to, so
@@ -258,10 +258,10 @@ the others are special only inside the construct they belong to, so
 
 *Consequences:* a later revision can add a contextual keyword without
 breaking a program that uses the word as a name (for example `when`
-for conditions on layers, ch. 7). Reserving `with` keeps
-it free for record updates or handlers (ch. 9, ch. 5 open questions).
+for conditions on layers, ch. 8). Reserving `with` keeps
+it free for record updates or handlers (ch. 10, ch. 6 open questions).
 
-### Rule 10.6: Literals
+### Rule 11.6: Literals
 
 ```ebnf
 Literal     ::= IntLit | DurationLit | "true" | "false" | "(" ")"
@@ -278,15 +278,15 @@ directly followed by a letter, digit or `_` that does not complete it
 one and a half seconds is `1s + 500ms`. An integer literal whose value
 exceeds `Int.MAX`, or a duration literal exceeding `Duration.MAX`, is a
 syntax error. A negative number is written with the prefix `-`
-(Rule 10.14).
+(Rule 11.14).
 
 *Reading:* `200ms`, `1s`, `500us`, `42`, `2_000`. There are no
 characters or strings.
 
 *Consequences:* units are part of the literal, so `200` and `200ms` can
-never be confused (Rule 2.12, TV 10.5).
+never be confused (Rule 3.12, TV 11.5).
 
-### Rule 10.7: Items, semicolons and commas
+### Rule 11.7: Items, semicolons and commas
 
 Every item inside braces ends with `;`. This holds for statements and
 expressions in a block, branches of a `match` and of a wait, entries of
@@ -295,7 +295,7 @@ keyset, board or connector declaration, and lines of a test block —
 also when the item itself ends with `}`. The same holds for the
 declarations that end with an expression (`type`, `const`, `state`,
 `keymap … = …`, `resident … = …`, `bind`, `main`) and for imports.
-A declaration that ends with its own braces (Rule 10.9) has no `;`
+A declaration that ends with its own braces (Rule 11.9) has no `;`
 after them. A missing or extra `;` is a syntax error.
 
 In every list of elements — arguments and parameters, set, list and
@@ -310,9 +310,9 @@ other braces is followed by `;`, as in `match await { … };`.
 *Consequences:* whether an item has ended never depends on a line
 break or on what comes next, so a formatter can break any line between
 two tokens without changing the program, and an item can never run
-into the next one by accident (TVs 10.6, 10.7).
+into the next one by accident (TVs 11.6, 11.7).
 
-### Rule 10.8: Modules and imports
+### Rule 11.8: Modules and imports
 
 ```ebnf
 Module     ::= Import* TopItem*
@@ -324,14 +324,14 @@ ImportName ::= Name
 
 *Reading:* a file starts with its imports, `import std.us;` or
 `import std.tap_hold.{Hand, tap_or_hold};`, and then has its top-level
-items: declarations (Rule 10.9), each optionally marked `export` and
-preceded by annotations, and test blocks (Rule 10.21).
+items: declarations (Rule 11.9), each optionally marked `export` and
+preceded by annotations, and test blocks (Rule 11.21).
 
-*Consequences:* the forms are those of Rule 9.3. Since imports come
+*Consequences:* the forms are those of Rule 10.3. Since imports come
 first by the grammar, an import after a declaration is a syntax error
-(Rule 9.1, TV 9.32).
+(Rule 10.1, TV 10.32).
 
-### Rule 10.9: Declarations
+### Rule 11.9: Declarations
 
 ```ebnf
 Declaration ::= TypeDecl | ConstDecl | StateDecl | FnDecl | BehaviorDecl
@@ -342,15 +342,15 @@ Annotation  ::= "@" LowerName "(" LowerName ("," LowerName)* ","? ")"
 ```
 
 An annotation names warnings. `@expect(…)` is the expect annotation of
-Rule 6.25; `@promote(…)`, allowed only on `main`, promotes the named
+Rule 7.25; `@promote(…)`, allowed only on `main`, promotes the named
 warnings to errors, and `@promote(all)` promotes all of them (Rules
-6.25, 9.11). Annotations may also stand before an item in braces and
-before a parenthesized expression, `@expect(x) (e)` (Rules 10.13,
-10.14); at the start of an item, an annotation belongs to the item. Any
+7.25, 10.11). Annotations may also stand before an item in braces and
+before a parenthesized expression, `@expect(x) (e)` (Rules 11.13,
+11.14); at the start of an item, an annotation belongs to the item. Any
 other annotation name is a syntax error. The reason for an expect annotation is written as a
 comment next to it.
 
-Which declarations may be marked `export` is Rule 9.4's.
+Which declarations may be marked `export` is Rule 10.4's.
 
 *Reading:* a declaration is one of the kinds listed, each with its own
 rule below; annotations such as `@expect(unreachable)` stand before it.
@@ -376,29 +376,29 @@ does something naming a value cannot:
 
 | declaration | kind | normative rules |
 |---|---|---|
-| `type` | 1 | 6.2 |
-| `keyset` | 1 | 9.6, 9.8 |
-| `state` | 2 | 2.6, 6.18 |
-| `const` | value | 6.10 |
-| `fn` | 3 | 6.13, 6.14 |
-| `behavior` | 3 | 2.7, 4.1–4.12 |
-| `keymap` | 3 | 2.8, 7.1, 9.12 |
-| `base`, `layer` | 3 | 7.5, 7.6 |
-| `resident` | 4 | 2.10, 9.13 |
-| `bind` | 4 | 3.25, 6.19 |
-| `mapping` | 4 | 4.16, 6.19, 9.13 |
-| `main` | 4 | 9.11 |
-| `hardware` | 5 | 3.1, 9.9 |
-| `board`, `connector` | 5 | 3.2, 9.10 |
+| `type` | 1 | 7.2 |
+| `keyset` | 1 | 10.6, 10.8 |
+| `state` | 2 | 3.6, 7.18 |
+| `const` | value | 7.10 |
+| `fn` | 3 | 7.13, 7.14 |
+| `behavior` | 3 | 3.7, 5.1–5.12 |
+| `keymap` | 3 | 3.8, 8.1, 10.12 |
+| `base`, `layer` | 3 | 8.5, 8.6 |
+| `resident` | 4 | 3.10, 10.13 |
+| `bind` | 4 | 4.25, 7.19 |
+| `mapping` | 4 | 5.16, 7.19, 10.13 |
+| `main` | 4 | 10.11 |
+| `hardware` | 5 | 4.1, 10.9 |
+| `board`, `connector` | 5 | 4.2, 10.10 |
 
 Listing residents and mappings in `main` instead would need lists, which
 Jobo does not have outside hardware declarations, and would stop an
-imported library module from contributing a resident (Rule 2.10).
+imported library module from contributing a resident (Rule 3.10).
 
 *Consequences:* warnings are named only inside annotations, so warning
 names never clash with names in the program.
 
-### Rule 10.10: Types
+### Rule 11.10: Types
 
 ```ebnf
 TypeDecl   ::= "type" UpperName "=" (Variants | RecordType) ";"
@@ -427,9 +427,9 @@ declare an enumeration, one with a value in a variant, and a record.
 keyset's type.
 
 *Consequences:* a long enumeration can be written one variant per line,
-each line starting with `|` (TV 10.8).
+each line starting with `|` (TV 11.8).
 
-### Rule 10.11: Constants, shared state and `main`
+### Rule 11.11: Constants, shared state and `main`
 
 ```ebnf
 ConstDecl ::= "const" UpperName (":" Type)? "=" Expr ";"
@@ -438,17 +438,17 @@ MainDecl  ::= "main" "=" Expr ";"
 ```
 
 The expression of `main` is a record literal of the built-in record
-type `Firmware` (Rule 9.11), with the fields `hardware`, `board`,
+type `Firmware` (Rule 10.11), with the fields `hardware`, `board`,
 `keymap` and `deferral_capacity`. Warning promotions are annotations of
-`main` (Rule 10.9).
+`main` (Rule 11.9).
 
 *Reading:* `const Term = 200ms;`, `state layers: Set<Layer> = #{};`,
 `main = Firmware { hardware: pad, keymap: keys };`.
 
 *Consequences:* a constant has an upper name, so it can be used in a
-pattern (Rule 6.15) without being read as a new variable.
+pattern (Rule 7.15) without being read as a new variable.
 
-### Rule 10.12: Functions and behaviors
+### Rule 11.12: Functions and behaviors
 
 ```ebnf
 FnDecl       ::= "fn" LowerName "(" Params? ")" ("->" Type)? Effects? Block
@@ -464,13 +464,13 @@ A parameter may have a **label**, the name a caller writes before `:`
 in a named argument, followed by the name the body uses (`tap t:
 Behavior`; a call writes `tap: A`). A parameter without a label is
 named by its own name. `const` marks a compile-time parameter (Rule
-6.10). An effect list names effect kinds and parameters (Rules 5.3,
-6.14); the kinds `await` and `claim` are written as their reserved
+7.10). An effect list names effect kinds and parameters (Rules 6.3,
+7.14); the kinds `await` and `claim` are written as their reserved
 words; `involves` with no list cannot be written: a declaration without
 `involves` that must write its list declares itself pure.
 
-A function's or behavior's body is a block (Rule 10.13), whose value is
-the function's result. An anonymous function (Rule 6.13) has the same
+A function's or behavior's body is a block (Rule 11.13), whose value is
+the function's result. An anonymous function (Rule 7.13) has the same
 form without a name.
 
 *Reading:*
@@ -488,9 +488,9 @@ export behavior momentary(l: Layer) involves await, writes {
 
 *Consequences:* every function and behavior has one shape, so a tool
 finds a body by its braces, and turning a one-line body into several
-lines adds lines without rewriting the first (TV 10.9).
+lines adds lines without rewriting the first (TV 11.9).
 
-### Rule 10.13: Blocks and statements
+### Rule 11.13: Blocks and statements
 
 ```ebnf
 Block      ::= "{" (Annotation* Stmt ";")* "}"
@@ -511,9 +511,9 @@ ReturnStmt ::= "return" Expr?
 A block evaluates its items in order; its value is the value of its
 last item if that item is an expression, and `()` otherwise (including
 an empty block). `let` declares a local variable that is never assigned
-again; `var` declares one that may be (Rule 6.5). `x op= e`, for `op`
+again; `var` declares one that may be (Rule 7.5). `x op= e`, for `op`
 one of `+`, `-`, `|`, `&`, means `x := x op e`. `scoped x := e` is a
-scoped write (Rule 5.7) and `scoped x |= s` a scoped add (Rule 7.8). An
+scoped write (Rule 6.7) and `scoped x |= s` a scoped add (Rule 8.8). An
 assignment is recognized by its operator: the parser reads an
 expression and, if an assignment operator follows, requires the
 expression to be a place.
@@ -523,10 +523,10 @@ gives the value of its last expression, as in Rust but without Rust's
 rule that a final `;` discards the value.
 
 *Consequences:* a `;` never changes a value, so it can be required
-everywhere (Rule 10.7). Which variables change is visible at their
-declaration (TV 10.10).
+everywhere (Rule 11.7). Which variables change is visible at their
+declaration (TV 11.10).
 
-### Rule 10.14: Expressions and precedence
+### Rule 11.14: Expressions and precedence
 
 ```ebnf
 Expr        ::= OrExpr
@@ -561,8 +561,8 @@ The operators, from the tightest to the loosest:
 |---|---|---|---|
 | 1 | call `f(…)`, field `x.f` | | left |
 | 2 | prefix `-`, `!` | `Int`, `Duration`; `Bool` | — |
-| 3 | `*` `/` `%` | `Int`, `Duration` (Rules 6.8, 6.9) | left |
-| 4 | `+` `-` | `Int`, `Duration`; `+` also modifier and key intent (Rule 2.12); `-` also sets (difference) | left |
+| 3 | `*` `/` `%` | `Int`, `Duration` (Rules 7.8, 7.9) | left |
+| 4 | `+` `-` | `Int`, `Duration`; `+` also modifier and key intent (Rule 3.12); `-` also sets (difference) | left |
 | 5 | `&` | sets (intersection) | left |
 | 6 | `\|` | sets (union) | left |
 | 7 | `==` `!=` `<` `<=` `>` `>=` `in` | | none: `a < b < c` is a syntax error |
@@ -570,24 +570,24 @@ The operators, from the tightest to the loosest:
 | 9 | `\|\|` | `Bool` | left |
 
 Applying an operator to operands of other types is a type error
-(Rule 6.6); in particular `|` and `&` on `Bool`, and `||` and `&&` on
+(Rule 7.6); in particular `|` and `&` on `Bool`, and `||` and `&&` on
 sets, are errors, which a compiler reports with the other operator as a
 hint. "Not in" is written `!(x in s)`; `!x in s` means `(!x) in s`.
 
 The table is closed: a program cannot define new operators or give an
 operator a meaning for its own types. An operator's meaning is the row
 of the table that matches the types of its operands, which are always
-known when the operator is checked (Rule 6.6), so choosing the row needs
+known when the operator is checked (Rule 7.6), so choosing the row needs
 no inference.
 The size of a set `s` is `size(s)`, a built-in function.
 
 A list literal `[…]` is allowed only in a hardware, keyset, board or
 connector declaration, as an argument or as the value of a setting,
-where it gives an ordered list of pins (Rule 10.20); anywhere else it
+where it gives an ordered list of pins (Rule 11.20); anywhere else it
 is a syntax error. A head
 expression must not contain a record literal unless the literal is
 enclosed in `()`, `[]` or `{}`: in `match x { … }`, the brace always
-begins the branches. `Int.MIN` has no literal (Rule 10.6 has no
+begins the branches. `Int.MIN` has no literal (Rule 11.6 has no
 negative literals, and `-9223372036854775808` exceeds `Int.MAX` before
 the `-` applies); it is written by its name.
 
@@ -597,9 +597,9 @@ operators placed as in Python: `ks - #{k}`, `base | #{l}`,
 
 *Consequences:* no expression needs parentheses that a reader of C,
 Rust or Python would not expect, and the ones that would be ambiguous
-are rejected (TVs 10.11, 10.12).
+are rejected (TVs 11.11, 11.12).
 
-### Rule 10.15: `if`
+### Rule 11.15: `if`
 
 ```ebnf
 IfExpr ::= "if" HeadExpr Block ("else" (IfExpr | Block))?
@@ -611,7 +611,7 @@ IfExpr ::= "if" HeadExpr Block ("else" (IfExpr | Block))?
 - `if c B` means `match c { true => B; false => (); }`;
 - `else if c …` is `else { if c …; }`.
 
-No rule of chapters 2–9 mentions `if` separately; each applies to the
+No rule of chapters 3–10 mentions `if` separately; each applies to the
 `match` it stands for.
 
 *Reading:* `if` exists for readability; to the language, it is a
@@ -619,9 +619,9 @@ No rule of chapters 2–9 mentions `if` separately; each applies to the
 
 *Consequences:* type checking, effects, exhaustiveness and the
 unreachable-branch warning treat `if` exactly as the `match` it stands
-for, with no rules of their own (TV 10.13).
+for, with no rules of their own (TV 11.13).
 
-### Rule 10.16: Patterns
+### Rule 11.16: Patterns
 
 ```ebnf
 Pattern      ::= OnePattern ("|" OnePattern)*
@@ -634,22 +634,22 @@ FieldPattern ::= Label (":" Pattern)?
 ```
 
 A lower name is a variable pattern, which matches anything and binds
-the name (Rule 6.15). A value path is a variant (`Some(x)`, `Key(k)`,
+the name (Rule 7.15). A value path is a variant (`Some(x)`, `Key(k)`,
 `Layer.Nav`), a constant or built-in constant (`A`, `Term`, `us.Plus`),
-a physical key (`K0`, Rule 7.2), an encoder direction (`E0.cw`), or a
-narrowing pattern (`Ortho3x10_6(s)`, Rule 9.8); a value path that names
+a physical key (`K0`, Rule 8.2), an encoder direction (`E0.cw`), or a
+narrowing pattern (`Ortho3x10_6(s)`, Rule 10.8); a value path that names
 none of these is an error. A field pattern without `:` binds the field
 to a variable of the same name.
 
 *Reading:* upper-case names in a pattern are values to match; lower-case
 names are new variables.
 
-*Consequences:* Rule 7.2's distinction between a key name and a
-variable, and Rule 6.17's no-shadowing rule, are decided without looking
+*Consequences:* Rule 8.2's distinction between a key name and a
+variable, and Rule 7.17's no-shadowing rule, are decided without looking
 up names: `K99` is a key that must exist, `k` is a variable
-(TV 10.14).
+(TV 11.14).
 
-### Rule 10.17: `match`, waits and grids
+### Rule 11.17: `match`, waits and grids
 
 ```ebnf
 MatchExpr    ::= "match" HeadExpr MatchBody
@@ -671,10 +671,10 @@ CellExpr     ::= CellPrimary (Args | "." (Name | Label))*
 CellPrimary  ::= Literal | Name | "self" | "(" Expr ")" | SetLit
 ```
 
-The outcomes of a wait are the events and timers of chapters 2 and 4:
+The outcomes of a wait are the events and timers of chapters 3 and 5:
 `press(self)`, `press(other s)`, `press(other Key(k))`, `release(deferred
 _)`, `after(200ms)`, `full`, `began(x)`, and so on. They are not
-variants of a type (there is no event type, ch. 6); their words are
+variants of a type (there is no event type, ch. 7); their words are
 contextual keywords. `after` takes an expression, the duration;
 everything else in an outcome is a pattern. Directly after `press(` or
 `release(`, the words `other` and `deferred` are always the keywords, so
@@ -691,7 +691,7 @@ other expression in a cell — an operator expression (`LCtrl + C`,
 `-1`), a record literal, a block, `if` or `match` — must be
 parenthesized, and is otherwise a syntax error. The same holds
 for the rows of a layout, of a keyset's keys and of a matrix
-(Rule 10.20).
+(Rule 11.20).
 
 *Reading:* a grid is written as a picture of the keyboard, one row per
 line, cells separated by spaces, each row ending with `;`:
@@ -707,9 +707,9 @@ grid ansi {
 since the spaces are inside its parentheses. This is the only place
 where whitespace changes how tokens are grouped, and it is confined to
 rows, where the reader sees cells by the spaces between them
-(TVs 10.15, 10.16).
+(TVs 11.15, 11.16).
 
-### Rule 10.18: Keymaps, bases, layers and chains
+### Rule 11.18: Keymaps, bases, layers and chains
 
 ```ebnf
 KeymapDecl ::= "keymap" LowerName (MatchBody | "(" Params ")" "=" Expr ";")
@@ -719,8 +719,8 @@ ChainExpr  ::= "chain" HeadExpr "{" (UpperName "=>" Expr ";")* "}" "over" Expr
 ```
 
 `keymap keys { … }` and `keymap keys(src) = e;` are the two forms of
-Rule 7.1; `base` and `layer` blocks are those of Rules 7.5 and 7.6, and
-a layer chain that of Rule 7.7. A keymap declaration always has a name.
+Rule 8.1; `base` and `layer` blocks are those of Rules 8.5 and 8.6, and
+a layer chain that of Rule 8.7. A keymap declaration always has a name.
 
 *Reading:*
 
@@ -734,7 +734,7 @@ keymap keys(src) = chain layers {
 *Consequences:* the expression after `over` extends as far as an
 expression can, so `over match alpha { … }` needs no parentheses.
 
-### Rule 10.19: Residents, bindings and mappings
+### Rule 11.19: Residents, bindings and mappings
 
 ```ebnf
 ResidentDecl ::= "resident" LowerName (Block | "=" Expr ";")
@@ -742,16 +742,16 @@ BindDecl     ::= "bind" UpperName "=" Expr ";"
 MappingDecl  ::= "mapping" LowerName "(" LowerName "," LowerName ")" Block
 ```
 
-These are the declarations of Rules 2.10, 3.25 and 4.16. A mapping's
+These are the declarations of Rules 3.10, 4.25 and 5.16. A mapping's
 two parameters are the claim and the modifiers; their types are given
-by Rule 6.19 and are not written.
+by Rule 7.19 and are not written.
 
 *Reading:* `resident typing = track_typing(idle: 150ms);`,
 `bind CapsInd = host.caps_lock;`, `mapping caps(c, mods) { … }`.
 
 *Consequences:* a mapping, like a function, has a block as its body.
 
-### Rule 10.20: Hardware, keysets, boards and connectors
+### Rule 11.20: Hardware, keysets, boards and connectors
 
 ```ebnf
 HardwareDecl  ::= "hardware" LowerName ("implements" TypePath)? Parts
@@ -776,31 +776,31 @@ or two names followed by `{` a section; anything else a row. A row
 stands only inside a section (keys, a layout, a matrix grid, a keyset's
 halves); a row directly in a declaration is a syntax error. The
 parts each declaration may contain, and their meaning, are those of
-chapters 3 and 9; their spellings are:
+chapters 4 and 10; their spellings are:
 
 | part | form | rule |
 |---|---|---|
-| board of a keyboard that is not split | `board: SomeBoard;` or `board: AnyBoardWith(FootprintX);` | 3.2, 9.10 |
-| keys | `keys { K0 = direct(D2, active: Low); M { K00 K01; K10 K11; }; };` | 3.4–3.7 |
-| keys of a keyset | `keys { L00 L01 L02; L10 L11 L12; };` | 9.6 |
-| direct-pin key | `direct(P, active: Low)` or `High`, optionally `debounce: …` | 3.5, 3.11 |
-| matrix | `matrix M = matrix(rows: [R0, R1], cols: [C0, C1], diodes: ColToRow);` (`RowToCol`, `ColToRow`, `PerKey`); a key `M(R0, C1)`, in a duplex matrix `M(R0, C1, RowToCol)`, or a row-and-column grid `M { … };` | 3.6 |
-| round-robin matrix | `round_robin R = round_robin(pins: [P0, P1, P2], interrupt: P3);`; a key `R(drive: P0, read: P1)` | 3.7 |
-| encoder | `encoder E0 = encoder(a: D6, b: D7, resolution: 4);`, optionally `reversed: true`; in a keyset, `encoder E0;` | 3.9, 9.6 |
-| indicator | `indicator CapsInd = led(D9, lit: High);`; in a keyset, `indicator CapsInd;` | 3.25, 9.6 |
-| layout | `layout ansi { K0 K1 K2; _ K3 K4; };` or without a name | 3.8 |
-| halves | `halves { LeftHalf: SomeBoard; RightHalf: SomeBoard; link: serial(LeftHalf.D1, RightHalf.D1); host_half: LeftHalf; };` or `host_half: detected(by: usb_power(D0));`; in a keyset, `halves { LeftHalf: L0 L1; RightHalf: R0 R1; };` | 3.10, 9.6 |
-| debounce | `debounce: debounce(press: eager(5ms), release: deferred(5ms));` | 3.11 |
-| host connection | `host: usb();`, with the options of Rules 3.21 and 3.22 as named arguments | 3.21, 3.22 |
-| power | `power: power(idle: …, deep_sleep: …);` | 3.17, 3.18 |
-| link timeout | `link_timeout: 500ms;` inside `halves` | 3.19 |
-| delivery bound | `latency: 20ms;` | 3.13 |
-| boot keys | `boot_keys: #{K0};`, at most one key per half | 5.11 |
+| board of a keyboard that is not split | `board: SomeBoard;` or `board: AnyBoardWith(FootprintX);` | 4.2, 10.10 |
+| keys | `keys { K0 = direct(D2, active: Low); M { K00 K01; K10 K11; }; };` | 4.4–4.7 |
+| keys of a keyset | `keys { L00 L01 L02; L10 L11 L12; };` | 10.6 |
+| direct-pin key | `direct(P, active: Low)` or `High`, optionally `debounce: …` | 4.5, 4.11 |
+| matrix | `matrix M = matrix(rows: [R0, R1], cols: [C0, C1], diodes: ColToRow);` (`RowToCol`, `ColToRow`, `PerKey`); a key `M(R0, C1)`, in a duplex matrix `M(R0, C1, RowToCol)`, or a row-and-column grid `M { … };` | 4.6 |
+| round-robin matrix | `round_robin R = round_robin(pins: [P0, P1, P2], interrupt: P3);`; a key `R(drive: P0, read: P1)` | 4.7 |
+| encoder | `encoder E0 = encoder(a: D6, b: D7, resolution: 4);`, optionally `reversed: true`; in a keyset, `encoder E0;` | 4.9, 10.6 |
+| indicator | `indicator CapsInd = led(D9, lit: High);`; in a keyset, `indicator CapsInd;` | 4.25, 10.6 |
+| layout | `layout ansi { K0 K1 K2; _ K3 K4; };` or without a name | 4.8 |
+| halves | `halves { LeftHalf: SomeBoard; RightHalf: SomeBoard; link: serial(LeftHalf.D1, RightHalf.D1); host_half: LeftHalf; };` or `host_half: detected(by: usb_power(D0));`; in a keyset, `halves { LeftHalf: L0 L1; RightHalf: R0 R1; };` | 4.10, 10.6 |
+| debounce | `debounce: debounce(press: eager(5ms), release: deferred(5ms));` | 4.11 |
+| host connection | `host: usb();`, with the options of Rules 4.21 and 4.22 as named arguments | 4.21, 4.22 |
+| power | `power: power(idle: …, deep_sleep: …);` | 4.17, 4.18 |
+| link timeout | `link_timeout: 500ms;` inside `halves` | 4.19 |
+| delivery bound | `latency: 20ms;` | 4.13 |
+| boot keys | `boot_keys: #{K0};`, at most one key per half | 6.11 |
 
 In a split keyboard, a pin reference is qualified by its half
-(`LeftHalf.D2`, Rule 3.10). The parts of a board and of a connector —
+(`LeftHalf.D2`, Rule 4.10). The parts of a board and of a connector —
 its MCU, printed pin names, connector positions, reserved pins and
-on-board parts (ch. 3, Concepts) — use the same forms (Examples).
+on-board parts (ch. 4, Concepts) — use the same forms (Examples).
 
 *Reading:* a hardware declaration is a list of settings (`name:
 value;`), wirings (`K0 = …;`), named parts (`encoder E0 = …;`) and
@@ -810,7 +810,7 @@ sections in braces (`keys { … };`, `layout { … };`).
 handles them alike, and adding a setting in a later revision changes no
 production.
 
-### Rule 10.21: Test blocks
+### Rule 11.21: Test blocks
 
 ```ebnf
 TestBlock    ::= "test" LowerName "{" (TestItem ";")* "}"
@@ -829,7 +829,7 @@ Expected     ::= ("kb" | "cc") "{" (Expr ("," Expr)* ","?)? "}"
 ```
 
 A test block has a name, unique in its module, and the parts of Rule
-5.12: assertions, or a scenario with an optional keymap, keyset and
+6.12: assertions, or a scenario with an optional keymap, keyset and
 deferral capacity, followed by its lines. A scenario line gives a
 timestamp, optionally one input event, and the output events expected
 at that timestamp, in order. Inputs and expected outputs are written as
@@ -851,11 +851,11 @@ line by line: a row with an input becomes a line with that input; a
 `(timer)` or `—` row becomes a line with no input; the row's outputs,
 already separated by commas, become the list after `expect`.
 
-### Rule 10.22: Syntax errors
+### Rule 11.22: Syntax errors
 
 A source file is a syntax error if it is not a `Module` of this
 grammar, or if it breaks any restriction this chapter states in prose.
-A syntax error is a static error (Rule 6.20) whose scope is one module.
+A syntax error is a static error (Rule 7.20) whose scope is one module.
 The grammar is unambiguous: every source file that is a `Module` is
 one in exactly one way, given the choices this chapter states (the
 longest token, the readings of `()`, of head expressions, of grid cells,
@@ -872,7 +872,7 @@ skip to the next of these and continue.
 left to the implementation's guess.
 
 *Consequences:* two implementations, a formatter and a language server
-all read the same tree from the same file (TV 10.2).
+all read the same tree from the same file (TV 11.2).
 
 ## Examples
 
@@ -880,7 +880,7 @@ The three programs of the design discussion, written in the final
 syntax.
 
 **A behavior.** Backspace when tapped, Shift when held with another key,
-repeated Backspace when held alone (Rule 4.6):
+repeated Backspace when held alone (Rule 5.6):
 
 ```
 behavior bspc_shift() {
@@ -987,13 +987,13 @@ test hold_for_shift {
 - **A missing `;` after an inner `}`.** In
   `match await { release(self) => () }` inside a block, the block's next
   item runs into the `match`: a syntax error naming the place where `;`
-  is expected (TV 10.6).
+  is expected (TV 11.6).
 - **A misspelled variant.** `match v { Tapped => …; Helld => …; }` —
   `Helld` is an upper name, so it must be a variant: an error (unknown
-  variant), not a variable that matches everything (TV 10.17).
+  variant), not a variable that matches everything (TV 11.17).
 - **An operator in a grid cell.** `grid { A LCtrl + C B; }` — the row
   has the cells `A`, `LCtrl`, `+`, `C`, `B`, and `+` is not a cell
-  expression: a syntax error suggesting `(LCtrl + C)` (TV 10.15).
+  expression: a syntax error suggesting `(LCtrl + C)` (TV 11.15).
 - **A record literal after `match`.** `match Tap { count: 1 } { … }` —
   the first `{` begins the branches, so `count: 1` is read as a branch:
   a syntax error. Writing `match (Tap { count: 1 }) { … }` is accepted.
@@ -1003,21 +1003,21 @@ test hold_for_shift {
   `(!l) in layers`: a type error, since `!` takes a `Bool`; the compiler
   suggests `!(l in layers)`.
 - **Assigning a `let`.** `let n = 1; n := n + 1;` — a static error
-  (Rule 6.5): `n` is declared with `let`; declare it with `var`.
+  (Rule 7.5): `n` is declared with `let`; declare it with `var`.
 
 ## Test vectors
 
-### TV 10.1 — The examples parse *(static)*
+### TV 11.1 — The examples parse *(static)*
 
-Every code block of chapters 2–10 not marked `text` or `ebnf` and not
+Every code block of chapters 3–11 not marked `text` or `ebnf` and not
 a negative example or vector, read as a `Module` (a fragment as the item,
 expression or declaration it stands for, with `…` standing for omitted
 code, and a block whose parts are headed by a `// file` comment as one
 module per file).
 
-Expected: **accepted** by the grammar. Follows from: Rules 10.1–10.21.
+Expected: **accepted** by the grammar. Follows from: Rules 11.1–11.21.
 
-### TV 10.2 — One reading *(static)*
+### TV 11.2 — One reading *(static)*
 
 ```
 const X = 1 + 2 * 3 - 4;
@@ -1026,18 +1026,18 @@ const S = #{A, B} | #{C} & #{A, C} - #{C};
 
 Expected: **accepted**; `X` is `1 + (2 * 3) - 4` = 3, read
 `(1 + (2 * 3)) - 4`; `S` is `#{A, B} | (#{C} & (#{A, C} - #{C}))` =
-`#{A, B}`. Follows from: Rules 10.14, 10.22.
+`#{A, B}`. Follows from: Rules 11.14, 11.22.
 
-### TV 10.3 — A non-ASCII character in code *(static)*
+### TV 11.3 — A non-ASCII character in code *(static)*
 
 ```
 const Térm = 200ms;   // a comment in any language is fine: 日本語
 ```
 
 Expected: **error** — `é` is outside a comment. Follows from:
-Rule 10.2.
+Rule 11.2.
 
-### TV 10.4 — Comments are trivia *(static)*
+### TV 11.4 — Comments are trivia *(static)*
 
 ```
 /* a /* nested */ comment */
@@ -1047,9 +1047,9 @@ const Short = /* inline */ 150ms;
 ```
 
 Expected: **accepted**; the doc comment is attached to `Term`. Follows
-from: Rule 10.3.
+from: Rule 11.3.
 
-### TV 10.5 — Literals *(static)*
+### TV 11.5 — Literals *(static)*
 
 ```
 const A1 = 2_000;
@@ -1059,9 +1059,9 @@ const D2 = 200m;
 
 Expected: **error** — `200m` is an integer literal directly followed by
 a letter that does not complete a unit. `A1` and `D1` are accepted.
-Follows from: Rule 10.6.
+Follows from: Rule 11.6.
 
-### TV 10.6 — `;` after an inner `}` *(static)*
+### TV 11.6 — `;` after an inner `}` *(static)*
 
 ```
 behavior b() {
@@ -1071,9 +1071,9 @@ behavior b() {
 ```
 
 Expected: **error** — `;` expected after the `}` of the `match`.
-Follows from: Rule 10.7.
+Follows from: Rule 11.7.
 
-### TV 10.7 — Line breaks mean nothing *(static)*
+### TV 11.7 — Line breaks mean nothing *(static)*
 
 ```
 behavior toggle(l: Layer) involves reads, writes {
@@ -1085,9 +1085,9 @@ behavior toggle(l: Layer) involves reads, writes {
 ```
 
 Expected: **accepted**, with the same meaning as the same text on one
-line. Follows from: Rules 10.3, 10.7.
+line. Follows from: Rules 11.3, 11.7.
 
-### TV 10.8 — A leading `|` *(static)*
+### TV 11.8 — A leading `|` *(static)*
 
 ```
 type Observation =
@@ -1097,18 +1097,18 @@ type Observation =
   | SelfReleased;
 ```
 
-Expected: **accepted**. Follows from: Rule 10.10.
+Expected: **accepted**. Follows from: Rule 11.10.
 
-### TV 10.9 — Function bodies are blocks *(static)*
+### TV 11.9 — Function bodies are blocks *(static)*
 
 ```
 fn double(x: Int) -> Int = x * 2;
 ```
 
 Expected: **error** — a function's body is a block:
-`fn double(x: Int) -> Int { x * 2; }`. Follows from: Rule 10.12.
+`fn double(x: Int) -> Int { x * 2; }`. Follows from: Rule 11.12.
 
-### TV 10.10 — `let` and `var` *(static)*
+### TV 11.10 — `let` and `var` *(static)*
 
 ```
 fn sum_to_eight() -> Int {
@@ -1120,27 +1120,27 @@ fn sum_to_eight() -> Int {
 ```
 
 Expected: **accepted**; declaring `total` with `let` is an **error**
-(Rule 6.5). Follows from: Rules 10.13, 6.5.
+(Rule 7.5). Follows from: Rules 11.13, 7.5.
 
-### TV 10.11 — `|` on `Bool` *(static)*
+### TV 11.11 — `|` on `Bool` *(static)*
 
 ```
 fn either(a: Bool, b: Bool) -> Bool { a | b; }
 ```
 
 Expected: **error** — `|` takes sets; the compiler may suggest `||`.
-Follows from: Rule 10.14.
+Follows from: Rule 11.14.
 
-### TV 10.12 — Chained comparison *(static)*
+### TV 11.12 — Chained comparison *(static)*
 
 ```
 fn small(n: Int) -> Bool { 0 < n < 10; }
 ```
 
 Expected: **error** — comparisons do not associate. Follows from:
-Rule 10.14.
+Rule 11.14.
 
-### TV 10.13 — `if` without `else` *(static)*
+### TV 11.13 — `if` without `else` *(static)*
 
 ```
 type Layer = Nav | Sym;
@@ -1152,9 +1152,9 @@ fn f(l: Layer) -> Int {
 
 Expected: **accepted**; the `if` stands for
 `match l == Nav { true => { return 1; }; false => (); }`. Follows from:
-Rule 10.15.
+Rule 11.15.
 
-### TV 10.14 — Key names and variables in patterns *(static)*
+### TV 11.14 — Key names and variables in patterns *(static)*
 
 Setup: a keyboard with keys `K0` and `K1`.
 
@@ -1165,9 +1165,9 @@ fn f(s: InputSource) -> Int {
 ```
 
 Expected: **error** — `K9` is an upper name, so it is a key, and the
-keyboard has no key `K9` (Rule 7.2). Follows from: Rules 10.16, 7.2.
+keyboard has no key `K9` (Rule 8.2). Follows from: Rules 11.16, 8.2.
 
-### TV 10.15 — A grid cell with an operator *(static)*
+### TV 11.15 — A grid cell with an operator *(static)*
 
 Setup: a keyboard with one layout of three keys in a row.
 
@@ -1178,9 +1178,9 @@ base main_keys {
 ```
 
 Expected: **error** — `+` is not a cell; `(LCtrl + C)` is. Follows
-from: Rule 10.17.
+from: Rule 11.17.
 
-### TV 10.16 — A call with spaces is one cell *(static)*
+### TV 11.16 — A call with spaces is one cell *(static)*
 
 Setup: a keyboard with one layout of two keys in a row.
 
@@ -1190,9 +1190,9 @@ base main_keys {
 }
 ```
 
-Expected: **accepted**, with two cells. Follows from: Rule 10.17.
+Expected: **accepted**, with two cells. Follows from: Rule 11.17.
 
-### TV 10.17 — A misspelled variant *(static)*
+### TV 11.17 — A misspelled variant *(static)*
 
 ```
 type Verdict = Tapped | Held | Undecided;
@@ -1202,18 +1202,18 @@ fn f(v: Verdict) -> Int {
 ```
 
 Expected: **error** — `Helld` is not a variant of `Verdict`. Follows
-from: Rule 10.16.
+from: Rule 11.16.
 
-### TV 10.18 — Wrong case in a declaration *(static)*
+### TV 11.18 — Wrong case in a declaration *(static)*
 
 ```
 type layer = nav | sym;
 ```
 
 Expected: **error** — a type and its variants have upper names.
-Follows from: Rule 10.4.
+Follows from: Rule 11.4.
 
-### TV 10.19 — A reserved word as a label *(static)*
+### TV 11.19 — A reserved word as a label *(static)*
 
 ```
 behavior pick(tap t: Behavior, keys ks: Set<PhysicalKey>) { tap t; }
@@ -1221,9 +1221,9 @@ behavior pick(tap t: Behavior, keys ks: Set<PhysicalKey>) { tap t; }
 
 Expected: **accepted** — `tap` is reserved but may be a label, and
 `keys` is an ordinary name outside a hardware declaration. Follows
-from: Rules 10.5, 10.12.
+from: Rules 11.5, 11.12.
 
-### TV 10.20 — A list outside hardware *(static)*
+### TV 11.20 — A list outside hardware *(static)*
 
 ```
 const Pins = [D0, D1];
@@ -1231,9 +1231,9 @@ const Pins = [D0, D1];
 
 Expected: **error** — a list literal is allowed only as an argument in
 a hardware, keyset, board or connector declaration. Follows from:
-Rule 10.14.
+Rule 11.14.
 
-### TV 10.21 — A record literal in a head expression *(static)*
+### TV 11.21 — A record literal in a head expression *(static)*
 
 ```
 type Tap = { count: Int };
@@ -1241,9 +1241,9 @@ fn f() -> Int { match (Tap { count: 1 }) { Tap { count } => count; }; }
 fn g() -> Int { match Tap { count: 1 } { Tap { count } => count; }; }
 ```
 
-Expected: **error** in `g`; `f` is accepted. Follows from: Rule 10.14.
+Expected: **error** in `g`; `f` is accepted. Follows from: Rule 11.14.
 
-### TV 10.22 — Test names are identifiers *(static)*
+### TV 11.22 — Test names are identifiers *(static)*
 
 ```
 test tap_quickly { 0ms press K1; 120ms release K1 expect kb{A}, kb{}; }
@@ -1251,9 +1251,9 @@ test tap_quickly { assert true; }
 ```
 
 Expected: **error** — two test blocks named `tap_quickly` in one
-module. Follows from: Rule 10.21.
+module. Follows from: Rule 11.21.
 
-### TV 10.23 — An unknown annotation *(static)*
+### TV 11.23 — An unknown annotation *(static)*
 
 ```
 @allow(unreachable)
@@ -1261,9 +1261,9 @@ fn f() -> Int { 0; }
 ```
 
 Expected: **error** — the annotations are `expect` and `promote`.
-Follows from: Rule 10.9.
+Follows from: Rule 11.9.
 
-### TV 10.24 — `@promote` only on `main` *(static)*
+### TV 11.24 — `@promote` only on `main` *(static)*
 
 ```
 @promote(all)
@@ -1271,9 +1271,9 @@ fn f() -> Int { 0; }
 ```
 
 Expected: **error** — promotions are build settings of the program,
-and only `main` carries them. Follows from: Rules 10.9, 9.11.
+and only `main` carries them. Follows from: Rules 11.9, 10.11.
 
-### TV 10.25 — An unclosed block comment *(static)*
+### TV 11.25 — An unclosed block comment *(static)*
 
 ```
 const Term = 200ms;
@@ -1282,18 +1282,18 @@ const Short = 150ms;
 ```
 
 Expected: **error** — the block comment is not closed. Follows from:
-Rule 10.3.
+Rule 11.3.
 
-### TV 10.26 — A reserved word as a name *(static)*
+### TV 11.26 — A reserved word as a name *(static)*
 
 ```
 fn f() -> Int { let tap = 1; tap; }
 ```
 
 Expected: **error** — `tap` is a reserved word; it may be a label, not
-a variable. Follows from: Rule 10.5.
+a variable. Follows from: Rule 11.5.
 
-### TV 10.27 — One module with every kind of declaration *(static)*
+### TV 11.27 — One module with every kind of declaration *(static)*
 
 ```
 import std.tap_hold.{tap_or_hold, by_term};
@@ -1333,9 +1333,9 @@ keymap keys(src) = chain layers { Nav => nav_keys(src); } over main_keys(src);
 main = Firmware { hardware: pad, keymap: keys };
 ```
 
-Expected: **accepted**. Follows from: Rules 10.8–10.20.
+Expected: **accepted**. Follows from: Rules 11.8–11.20.
 
-### TV 10.28 — A row outside a section *(static)*
+### TV 11.28 — A row outside a section *(static)*
 
 ```
 hardware pad {
@@ -1345,16 +1345,16 @@ hardware pad {
 
 Expected: **error** — `board SomeBoard` is not a setting (`board:
 SomeBoard;`) and, as a row, stands directly in the declaration. Follows
-from: Rule 10.20.
+from: Rule 11.20.
 
-### TV 10.29 — An outcome with two subjects *(static)*
+### TV 11.29 — An outcome with two subjects *(static)*
 
 ```
 behavior b() { match await { press(self, K0) => (); }; }
 ```
 
 Expected: **error** — `press(…)` takes one subject. Follows from:
-Rule 10.17.
+Rule 11.17.
 
 ## Decisions and Claude's calls
 
@@ -1401,7 +1401,7 @@ Decided with the owner:
 - **`let` and `var`.** Local variables are immutable unless declared
   with `var`. Banning reassignment entirely would need a new loop form
   carrying state, since Jobo has neither recursion nor shadowing, and
-  value semantics (Rule 6.5) already removes the aliasing that makes
+  value semantics (Rule 7.5) already removes the aliasing that makes
   mutation hazardous.
 - **`deferring`** stays (`defer` means "run at scope exit" in Go, Swift
   and Zig).
@@ -1414,7 +1414,7 @@ Decided with the owner:
   in" is `!(x in s)`, with no `!in`.
 - **Grid cells are separated by whitespace** at the top level, the only
   whitespace-sensitive rule, and operator expressions in a cell need
-  parentheses (Rule 7.3 left both to this chapter). Commas between cells
+  parentheses (Rule 8.3 left both to this chapter). Commas between cells
   were compared: they would make whitespace meaningless everywhere and
   let a cell hold any expression, but a row of cells separated by spaces
   reads more cleanly, the exception is confined to rows, and the cost
@@ -1444,19 +1444,19 @@ Decided with the owner:
 
 Claude's calls:
 
-- **Reserved and contextual keywords** as listed in Rule 10.5;
+- **Reserved and contextual keywords** as listed in Rule 11.5;
   reserved words may be labels, since behavior parameters are labeled
   `tap`, `test` and so on, and `main`'s fields are `hardware` and
   `keymap`. `base` and `layer` are contextual, so that a state variable
-  can be named `layer` (ch. 5).
+  can be named `layer` (ch. 6).
 - **The outcomes of a wait are lower-case keywords** (`press(self)`,
   `after(d)`), not variants: there is no event type, and their forms
-  match ch. 2's notation and the scenario lines of tests.
+  match ch. 3's notation and the scenario lines of tests.
 - **List literals `[…]` only for pins** in hardware declarations, where
   the order of rows and columns matters; this is not a list type.
 - **Hardware, keyset, board and connector declarations share one
   grammar** of settings, wirings, named parts, sections and rows; the
-  spellings of ch. 3's parts are fixed in Rule 10.20's table. A
+  spellings of ch. 4's parts are fixed in Rule 11.20's table. A
   round-robin key is `R(drive: P0, read: P1)`, the host half
   `host_half: LeftHalf`, debounce `debounce(press: …, release: …)`.
 - **Constants have upper names**, so a constant in a pattern is never
@@ -1466,21 +1466,21 @@ Claude's calls:
 - **`Firmware` is the record type of `main`**, and warning promotions
   are annotations of `main` (`@promote(…)`), so that warning names
   appear only in annotations; the reason of an expect annotation is a
-  comment. Ch. 9's "one board per half left open" is written for now as
+  comment. Ch. 10's "one board per half left open" is written for now as
   one `board` field for every open half.
-- **Host key names** (Rule 6.3) are given in the appendix below,
+- **Host key names** (Rule 7.3) are given in the appendix below,
   including `KeyboardMute`, `KeyboardVolumeUp`, `KeyboardVolumeDown` and
   `KeyboardStop` for the keyboard-page usages whose names a consumer
   control already has.
-- **Host-layout constant names** (Rule 8.3) follow the host keys that
+- **Host-layout constant names** (Rule 9.3) follow the host keys that
   type the characters (`us.Comma`, `us.Plus`, `jis.Yen`); since several
-  coincide with host keys, Rule 6.17 exempts the two modules from its
+  coincide with host keys, Rule 7.17 exempts the two modules from its
   ban on reusing built-in names and requires them to be used qualified.
   Unicode character names (`us.FullStop`, `us.Solidus`) were the
   alternative: precise, but unfamiliar to keyboard users, and two of
   them (`Comma`, `Semicolon`) would clash anyway.
 - **A behavior without parameters is written with parentheses**
-  (`noop()`), like every other behavior value (Rule 8.2 left this to
+  (`noop()`), like every other behavior value (Rule 9.2 left this to
   this chapter).
 - **Renamings forced by case and by host-key names:** the standard
   library's `Hand` is `LeftHand | RightHand`, examples name halves
@@ -1488,44 +1488,44 @@ Claude's calls:
   `Consumer`, `InputSource`'s `Key`, `Option`'s `Some` and `None`.
 - **Earlier chapters revised** to the final syntax (list below), with
   the "illustrative" labels removed. Where an earlier example used a
-  construct no rule defines (tuples in ch. 2, `await { … }` without
+  construct no rule defines (tuples in ch. 3, `await { … }` without
   `match`, a bare grid as a function body), it is rewritten with the
   constructs the rules define.
 
 Revisions to earlier chapters:
 
 - **All chapters:** every example and test vector rewritten in the final
-  syntax; "illustrative" labels and the status notes about ch. 10
+  syntax; "illustrative" labels and the status notes about ch. 11
   removed; `Bspc` and `Esc`, which are not host keys, written
   `Backspace` and `Escape`; layers, verdicts, observations, hands,
   halves and other variants renamed with upper-case names; constants
   renamed with upper-case names; every keymap declaration named.
-- **Ch. 2:** the examples of Rules 2.8 and 2.10, and TVs 2.22–2.30,
+- **Ch. 3:** the examples of Rules 3.8 and 3.10, and TVs 3.22–3.30,
   rewritten without tuples, with `match await`, and with duration
   fragments as constants.
-- **Ch. 3:** a round-robin key is `R(drive: P0, read: P1)` (TV 3.10);
+- **Ch. 4:** a round-robin key is `R(drive: P0, read: P1)` (TV 4.10);
   halves are named `LeftHalf` and `RightHalf`; `host_half: detected()`
-  (TV 3.14); debounce is a setting; the open questions on the syntax of
+  (TV 4.14); debounce is a setting; the open questions on the syntax of
   matrix grids and duplex keys are settled.
-- **Ch. 4:** `combo2` takes a `PhysicalKey` and matches its press with
+- **Ch. 5:** `combo2` takes a `PhysicalKey` and matches its press with
   a guard; `await { … }` written `match await { … }`; `noop()`.
-- **Ch. 5:** Rule 5.3's notation uses `involves`; Rule 5.11's boot key
+- **Ch. 6:** Rule 6.3's notation uses `involves`; Rule 6.11's boot key
   is `boot_keys: #{K0};`; test names are identifiers.
-- **Ch. 6:** Rule 6.1 spells `Bool`; Rule 6.5 distinguishes `let` and
-  `var` (assigning a `let` variable is an error, added to TV 6.26); Rule
-  6.11 writes sets `#{…}` and their operations; Rule 6.17 exempts the
-  host-layout modules; Rule 6.25 drops the written reason and names
-  `@promote`; Rule 6.20 gains the syntax-error and assignment rows; TV
-  6.54 uses a shared state variable as the outer name, since a constant
+- **Ch. 7:** Rule 7.1 spells `Bool`; Rule 7.5 distinguishes `let` and
+  `var` (assigning a `let` variable is an error, added to TV 7.26); Rule
+  7.11 writes sets `#{…}` and their operations; Rule 7.17 exempts the
+  host-layout modules; Rule 7.25 drops the written reason and names
+  `@promote`; Rule 7.20 gains the syntax-error and assignment rows; TV
+  7.54 uses a shared state variable as the outer name, since a constant
   now has an upper name.
-- **Ch. 7:** Rule 7.1's forms and consequences use named keymaps; Rule
-  7.3 points to Rule 10.17 for cells; Rule 7.8 writes a scoped add
+- **Ch. 8:** Rule 8.1's forms and consequences use named keymaps; Rule
+  8.3 points to Rule 11.17 for cells; Rule 8.8 writes a scoped add
   `scoped x |= s`; the open question on `when` notes that it can be a
   contextual keyword.
-- **Ch. 8:** `Hand` is `LeftHand | RightHand`; `noop()` (Rule 8.2);
-  Rule 8.3 points to the appendix for names; `one_shot_layer` waits for
+- **Ch. 9:** `Hand` is `LeftHand | RightHand`; `noop()` (Rule 9.2);
+  Rule 9.3 points to the appendix for names; `one_shot_layer` waits for
   the release of the key it saw with a guard.
-- **Ch. 9:** Rule 9.11 names the record type `Firmware`, writes
+- **Ch. 10:** Rule 10.11 names the record type `Firmware`, writes
   promotions as annotations, and its convention no longer covers
   unnamed declarations (every example now names its declarations).
 - **README:** the "syntax is illustrative" checklist item is removed.
@@ -1537,26 +1537,26 @@ Revisions to earlier chapters:
 - **String literals** for test names, and for reasons of expect
   annotations, if wanted later (a breaking change).
 - **Lists**, and whether `[…]` and a construction such as
-  `Set.fromList` then replace pin lists and `#{…}` (ch. 6).
+  `Set.fromList` then replace pin lists and `#{…}` (ch. 7).
 - **Different boards for two halves left open** by a connector: `main`
   has one `board` field for now.
 - **Record update syntax** (with `with` reserved), for the Firmware
-  record and import side effects of ch. 9.
+  record and import side effects of ch. 10.
 - **Numeric literals beyond decimal** (hexadecimal), if hardware
   declarations need them.
 - **User-defined operators**, to be reconsidered together with traits
-  (ch. 6): the closed table of Rule 10.14 would become the built-in
+  (ch. 7): the closed table of Rule 11.14 would become the built-in
   implementations, with no change to existing programs.
 
 ## Appendix: host key names
 
-`HostKey`'s values (Rule 6.3) are named after their usage names in the
+`HostKey`'s values (Rule 7.3) are named after their usage names in the
 HID Usage Tables 1.7, Keyboard/Keypad page, in UpperCamelCase: the
 prefix "Keyboard" is dropped, "Keypad" is kept, the digits of the main
 row are `N0`–`N9`, and a usage with a symbol in its name is named after
 its unshifted symbol. The keyboard-page usages Mute, Volume Up, Volume
 Down and Stop keep the prefix, since consumer controls of those names
-exist (Rule 6.3).
+exist (Rule 7.3).
 
 | usage | name | | usage | name |
 |---:|---|-|---:|---|
@@ -1627,17 +1627,17 @@ exist (Rule 6.3).
 | | | | 0xDD | `KeypadHexadecimal` |
 
 The modifiers are `LCtrl`, `LShift`, `LAlt`, `LGui`, `RCtrl`, `RShift`,
-`RAlt`, `RGui` (Rule 6.3). The consumer controls are named in Rule
-6.3's table.
+`RAlt`, `RGui` (Rule 7.3). The consumer controls are named in Rule
+7.3's table.
 
 ## Appendix: host-layout constant names
 
-The modules `std.us` and `std.jis` (Rule 8.3) name their constants
+The modules `std.us` and `std.jis` (Rule 9.3) name their constants
 after the characters they type, in the style of the host keys: where a
 host key types the character on a US host without Shift, the constant
 has that key's name. Both modules use the same names; `jis` also has
 `Yen`. Several names are also host keys, so the modules are used
-qualified (Rule 6.17).
+qualified (Rule 7.17).
 
 | char | name | | char | name | | char | name |
 |:---:|---|-|:---:|---|-|:---:|---|
