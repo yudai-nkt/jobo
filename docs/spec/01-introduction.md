@@ -62,8 +62,9 @@ for the other.
 *Consequences:* every chapter that defines programs or their meaning
 includes both test vectors showing that intended behavior works and
 vectors showing that wrong programs are rejected. Expressiveness is judged
-concretely by ch. 9: the standard library (tap-hold policies, combos, key
-overrides, …) must be writable in Jobo, readably. A rule that makes those
+concretely by ch. 9: the standard library (tap-hold policies, lingering,
+key overrides, …) and the behaviors ch. 9 gives as examples (combos,
+one-shot keys, …) must be writable in Jobo, readably. A rule that makes those
 library behaviors awkward to write fails this principle.
 
 ### Principle 1.2: An independent model of keyboard behavior
@@ -125,7 +126,8 @@ a different thing: pure data that is checked, with no behavior of its
 own; see ch. 4.)
 
 *Consequences:* every declarative form in ch. 8 and ch. 9 is defined by
-its translation into behaviors (ch. 5). The few declarations that are not
+its translation into behaviors (ch. 5), or into the functions that the
+keymap and output mappings are made of. The few declarations that are not
 behaviors (the keymap, ch. 3; indicator bindings, ch. 4; output mappings,
 ch. 5) perform no effects and are defined by the same semantics as the
 rest.
@@ -161,8 +163,8 @@ between decision procedures is a flag. A library behavior like
 `tap_or_hold(permissive: Bool, chordal: Bool, quick_tap: Duration, …)`
 therefore fails this principle even if it is built on the general
 composition rules (Principle 1.6), while
-`tap_or_hold(tap: Backspace, hold: LShift, term: 200ms)` does not; ch. 9
-provides composable policies instead of flags.
+`tap_or_hold(tap: Backspace, hold: LShift, term: 200ms, decide: by_term)`
+does not; ch. 9 provides composable policies instead of flags.
 
 ### Principle 1.8: Meaning is observable behavior
 
@@ -197,11 +199,14 @@ them.
 ### Principle 1.10: Effects are visible
 
 Sending output, waiting for events or time, deferring events, and
-observing or changing shared state (such as which keys are held) are
-effects, and a behavior's type shows which effects it may perform.
+observing or changing state (such as the active layers, or the host's
+Caps Lock state) are effects, and the declaration of a behavior or
+function shows which effects it may perform.
 
 *Consequences:* the list above is illustrative; ch. 6 fixes the complete
-catalog of effects, and ch. 7 shows them in types.
+catalog of effects and how a declaration lists them. A value of type
+`Behavior` carries no effects in its type; a declaration that runs a
+behavior it receives names that parameter in its effect list (ch. 6).
 
 ### Principle 1.11: Bounded resources
 
@@ -256,9 +261,10 @@ promised.
 *Consequences:* ch. 7 catalogs the analyses, their scopes and their
 verdicts; a conflict that the composition rules resolve (e.g. a tap-hold
 key that is also part of a combo) is not an error. "Resolved by rule"
-applies to the conflict itself; if, as a result, part of the program can
-never run (e.g. a hold branch that a combo always pre-empts), that part
-still gets a warning. When several verdicts apply to one finding, the
+applies to the conflict itself; if an analysis that ch. 7 lists finds
+that part of the program can never run (e.g. a branch after one that
+matches every value), that part still gets a warning, whatever made it
+unreachable. When several verdicts apply to one finding, the
 most severe one is reported (error over warning over resolved by rule).
 
 ### Principle 1.13: Readable by programmers new to language design
@@ -420,6 +426,16 @@ None. Principles are checked through the test vectors of later chapters.
   1.7's examples are written in the syntax of ch. 11; Principle 1.13's
   consequences point to ch. 2. The principles were re-checked against
   chapters 3–11 and none needed a change (Claude's calls).
+
+- In the consistency review of the whole specification (owner): Principle
+  1.10 says that a declaration shows its effects, since ch. 6 gives the
+  type `Behavior` none, and its example names state a program can
+  observe; Principle 1.12's example of an unreachable part is one ch. 7
+  reports, since unreachability that depends on the timing of nested
+  behaviors is not analyzed (Rule 7.21). Principle 1.1's consequence
+  separates the library from ch. 9's examples, Principle 1.5's names the
+  functions of the keymap and output mappings, and Principle 1.7's
+  example passes the decision function ch. 9 requires (Claude's calls).
 
 ## Open questions left
 

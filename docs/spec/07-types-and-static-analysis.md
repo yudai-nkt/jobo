@@ -69,11 +69,9 @@ are used as defined there.
   variables: assigning or passing it behaves as a copy (Rule 7.5).
 - **Coercion** — the conversion of a value of one type to another, made
   by the language at a coercion site, from a fixed table (Rule 7.7).
-- **Coercion site** — a position whose type is fixed by a declaration:
-  an argument of a function, or of a variant whose value type is
-  declared (such as `Kb`), a returned value, a field value, a keymap
-  entry, or the right-hand side of an assignment to a variable whose
-  type is declared.
+- **Coercion site** — a position whose type is fixed by a written
+  type, such as an argument of a function or behavior; Rule 7.7 lists
+  them.
 - **Exported** — visible to other modules (Rule 10.4); written `export`.
 - **Compile-time evaluable** — an expression whose value the compiler
   computes (Rule 7.10).
@@ -155,6 +153,10 @@ variant carrying a value is matched like `Some(x)` (Rule 7.15).
   `RCtrl`, `RShift`, `RAlt`, `RGui` (usages 0xE0–0xE7).
 - `ConsumerControl` has one value for each consumer control in the table
   below (Consumer page, 0x0C).
+- `HostLed` has five values, the host LEDs of the LED page (0x08):
+  `Num` (Num Lock, 0x01), `Caps` (Caps Lock, 0x02), `Scroll` (Scroll
+  Lock, 0x03), `Compose` (0x04) and `Kana` (0x05). Host events and host
+  state name them (Rules 3.4, 4.24).
 - `KeyIntent` is a built-in record of Rule 3.12's triple: `key:
   Option<HostKey>`, `add: Set<Modifier>`, `suppress: Set<Modifier>`.
   It is built by the forms of Rule 3.12, and cannot be built field by
@@ -188,8 +190,8 @@ Each host key is named after its usage name in UpperCamelCase (`A`,
 `Backspace`, `KeypadEnter`); the exact names are listed in ch. 11's
 appendix. There are no
 short aliases such as `Bspc`: a program that wants one declares a
-constant (ch. 9). The names of host keys, modifiers and
-consumer controls are built-in constants, not literals.
+constant (ch. 9). The names of host keys, modifiers,
+consumer controls and host LEDs are built-in constants, not literals.
 
 *Reading:* the output items are exactly the standard keyboard keys, the
 eight modifiers and a list of widely supported media and application
@@ -316,6 +318,19 @@ inference generalizes undetermined types instead of rejecting them
 
 ### Rule 7.7: Coercions
 
+The **coercion sites** are the positions whose type a written type
+fixes:
+
+- an argument of a function or behavior, and the value of a variant
+  whose value type is declared (such as `Kb`);
+- a function's result: the value of its body and the operand of
+  `return`;
+- a field value of a record;
+- a keymap entry and an entry of a layer chain (Rules 8.1, 8.7);
+- the right-hand side of an assignment to a variable whose type is
+  written, and the initializer of a `let`, `var` or `const` whose type is
+  written and of a `state`.
+
 At a coercion site, an expression whose type differs from the type the
 site requires is converted if the table below, applied one or more
 times, leads from the one to the other:
@@ -344,6 +359,8 @@ that type differs from the site's. The site's type is passed inward:
 A coercion never applies inside the type of a value already built: an
 `Option<HostKey>` held in a variable is not an `Option<Output>`. The branches of an `if` or `match`
 that is not at a coercion site must have one type without coercions. Programs cannot add coercions.
+`bootloader(…)` and `reset()` have no type; at a coercion site of type
+`Behavior` they stand for a behavior (Rule 6.9).
 Operators are not coercion sites, except that `+` (Rule 3.12) coerces
 its right operand to `KeyIntent`. In particular, the operands of `==`
 (Rule 7.12) are never coerced.
@@ -421,7 +438,7 @@ revision.
 ### Rule 7.10: Compile-time evaluation and compile-time parameters
 
 An expression is **compile-time evaluable** if it is built only from:
-literals; built-in constants; constants (`const N = …;`, whose right-hand
+literals; built-in constants; constants (`const Size = …;`, whose right-hand
 side must itself be compile-time evaluable); compile-time parameters of
 the enclosing function; parameters of the enclosing function or behavior
 whose argument, at a given use, is compile-time evaluable; operators;
@@ -585,7 +602,7 @@ over the body.
 pattern matches the value of *e* and whose guard, if any, is true.
 Patterns are: `_`; a variable name, which matches anything and binds
 it; a literal or constant; a variant with patterns for its values
-(`counting(n)`, `Some(x)`); a record with patterns for some of its
+(`Counting(n)`, `Some(x)`); a record with patterns for some of its
 fields; alternatives `p | q`; and narrowing patterns `K(x)` (Rule 10.8).
 In a `match` on an `InputSource`, a physical key name stands for
 `Key(k)` (Rule 8.2); a grid stands for a group of branches (Rule 8.3).
@@ -648,14 +665,26 @@ declaration of it. Within one function or behavior, a parameter or local
 variable must not be declared with the name of another parameter or
 local variable still in scope (no shadowing); a program that does so has
 a static error. A name declared twice in one module, and two keymap
-entries for the same input source under the same conditions, are static
-errors. A user declaration must not reuse the name of a built-in
-constant (`A`, `LShift`, `VolumeUp`, …) or a key, encoder or indicator
-name of a keyset in scope in its module (Rule 10.5). The host-layout
-constants of the standard library (Rule 9.3) are the exception: several
-share a name with a host key (`us.Comma` and `Comma`), so they are used
-qualified, and importing one of those by name (form 2 of Rule 10.3) is a
-static error.
+entries for the same input source in one `match` (Rule 8.1), are static
+errors. A declaration must not reuse a key, encoder or indicator name
+of a keyset in scope in its module (Rule 10.5).
+
+The built-in constants of Rule 7.3 (`A`, `LShift`, `VolumeUp`, …) form a
+**prelude**: names usable in every module, which a declaration of the
+module may **shadow**. A module that declares an upper name equal to a
+built-in constant's (a constant, a variant, a key, encoder, indicator
+or half, a matrix) means its own declaration by that name; the
+built-in constant stays usable qualified by its type (`HostKey.Comma`,
+`Modifier.LShift`, `ConsumerControl.Mute`). Shadowing is reported as a
+**warning** (`shadowed_builtin`) at the declaration. Other modules use
+such a declaration qualified (`us.Comma`); importing it by name (form 2
+of Rule 10.3) is a static error. The same holds for the key, encoder
+and indicator names of a keyset declared in another module: when such a
+keyset is in scope (Rule 10.5), a name of it equal to a built-in
+constant's is not usable unqualified; the unqualified name means the
+built-in, and the key is written qualified by its keyset (`Pad.Z`). So
+only a module's own declarations hide a built-in. Built-in types and the vocabulary of chapters
+3–8 cannot be shadowed (Rule 10.14).
 
 A variant name may be written without its type when exactly one type in
 scope has a variant of that name; otherwise it must be qualified
@@ -667,7 +696,8 @@ name is fine until it becomes ambiguous.
 
 *Consequences:* reading a function, a name never silently refers to
 something other than what its nearest declaration says (TVs 7.26, 7.27).
-Shadowing can be allowed later without changing existing programs. A
+Shadowing of local names can be allowed later without changing
+existing programs. A
 key declared twice in one keymap is rejected (TV 7.28).
 
 ### Rule 7.18: What shared state and local data can hold
@@ -705,10 +735,10 @@ holds for every behavior.
   other than the activation's own may bind that source, of type
   `InputSource`, or match it with a pattern (Rule 7.15), such as
   `press(other Key(k))`; such an outcome is one only for the sources the
-  pattern matches. An outcome `press(e)` or `release(e)` names its input
-  source by an expression *e* of type `InputSource` or `PhysicalKey`; a
-  physical key *k* stands for `Key(k)`. Outcomes are not values otherwise
-  (there is no event type), so this is not a coercion.
+  pattern matches. An outcome `press(p)` or `release(p)` matches its input
+  source with a pattern *p* on `InputSource` (Rule 11.17); a physical key
+  *k* in it stands for `Key(k)` (Rule 8.2). Outcomes are not values
+  otherwise (there is no event type), so this is not a coercion.
 - In a behavior, `self` is an expression of type `InputSource`: the
   activation's own input source (Rule 5.3). A behavior that a resident
   activation can run, directly or through `become`, must not use `self`;
@@ -738,7 +768,8 @@ scopes is not promised.
 | assigning a parameter, or a variable declared with `let` | error | one function or behavior | 7.5 |
 | a type error, or a type not determined by the body | error | one function or behavior | 7.6 |
 | a missing parameter or result type on an exported declaration | error | one declaration | 7.6 |
-| an argument that is not compile-time evaluable for a compile-time parameter; an exported declaration that needs an unmarked one | error | one call; one declaration | 7.10 |
+| an argument that is not compile-time evaluable for a compile-time parameter; an exported declaration that needs an unmarked one; a `const` whose value, or a field of `main` whose value, is not compile-time evaluable | error | one call; one declaration | 7.10, 10.11 |
+| a call with a missing, duplicate or unknown argument, or a positional argument after a named one | error | one call | 11.12 |
 | a function with compile-time parameters used as a value | error | one use | 7.13 |
 | `half` on a keyboard or keyset that is not split | error | one use | 7.4 |
 | a non-exhaustive `match` on a value | error | one `match` | 7.15 |
@@ -747,10 +778,10 @@ scopes is not promised.
 | a loop without a compile-time bound that can carry a claim into its next iteration | error | one behavior and the functions it calls | 5.17 |
 | division by a value not compile-time evaluable, or by zero | error | one operation, per use | 7.8 |
 | a recursive type; a compile-time type in shared state | error | type declarations | 7.2, 7.18 |
-| shadowing, a duplicate name or keymap entry, an ambiguous variant | error | one module | 7.17 |
-| a grid whose shape differs from its layout | error | one grid | 8.3 |
-| an unknown key name in a pattern on keys | error | one `match` | 8.2 |
-| `main` without hardware or keymap, or naming a keymap with further parameters or of another input type; a board missing from or superfluous in `main`, or one that does not implement the connector; used declarations that widen or narrow for a keyset the program's keyset neither is nor extends; `half` on the program's types without halves | error | the program | 7.4, 10.8, 10.10–10.12 |
+| shadowing of a local name, a duplicate name or keymap entry, an ambiguous variant; an import by name of a declaration that shadows a built-in constant | error | one module | 7.17 |
+| a grid whose shape differs from its layout, that names no layout where its keyset has several, or that names an unknown one | error | one grid | 8.3 |
+| a value path in a pattern that names no variant, constant, physical key, encoder direction or keyset | error | one pattern | 11.16, 8.2 |
+| `main` without hardware or keymap, or naming a keymap with further parameters or of another input type; a board missing from or superfluous in `main`, or one that does not implement the connector; used declarations that widen or narrow for a keyset the program's keyset neither is nor extends; `half` on the program's types without halves; a half name in `bootloader` given or left out contrary to the program's keyset | error | the program | 6.10, 7.4, 10.8, 10.10–10.12 |
 | a package named `std` other than the standard library; two packages of one name; an import of a missing package, module or name, of a private declaration or of an entry module; a cyclic import | error | one import; the packages and imports of the program | 10.2, 10.3 |
 | an import after a declaration | error | one module | 10.1 |
 | a name made usable by an import and declared, made usable by two imports, or also a key name in scope; two qualifiers of one name; an unqualified name shared by unrelated keysets | error | one module | 10.5 |
@@ -760,27 +791,30 @@ scopes is not promised.
 | a keymap declaration that calls itself, directly or through others, or is called by something other than a keymap declaration | error | the keymap declarations of the program | 10.12 |
 | two bindings of one indicator | error | the program | 10.13, 4.25 |
 | a scenario outside an entry module without a keyset and keymap, or with a keymap of another input type; a scenario in an entry module that states a keyset | error | one test block | 10.15 |
-| a layer chain over a state that is not a set, or naming one layer twice | error | one chain | 8.10 |
+| a layer chain over a state that is not a set, naming one layer twice, or outside a keymap declaration | error | one chain | 8.7, 8.10 |
 | an effect not in the effect list | error | one body | 6.4 |
 | an effect where none may occur | error | one body | 6.5 |
-| `bootloader`/`reset` not last on its path | error | one behavior | 6.9 |
+| a statement after `become`, a `tap` of a behavior, `bootloader` or `reset` in the same block; `bootloader` or `reset` where neither a statement nor a behavior can stand | error | one behavior | 5.17, 6.9 |
 | a deferring wait without `full`; a cycle in `full` chains | error | the behaviors reachable by `become`/`tap` | 5.13 |
 | two activations possible for one input source | error | one behavior the keymap can start | 5.14 |
 | a guard of a wait that performs an effect other than `reads` | error | one wait, at each use for its arguments | 5.3 |
 | beginning a claim in reaction to a claim-change event | error | one behavior and those it becomes or taps | 5.15 |
-| a resident behavior that defers | error | one behavior | 5.6 |
+| a resident behavior, or one it can reach by `become`, that defers or taps a behavior | error | the behaviors reachable from a resident by `become` | 5.6, 5.11 |
 | `self` in a behavior that a resident activation can run | error | the behaviors reachable from a resident by `become` | 7.19 |
 | a key intent that adds and suppresses one modifier, formed in a compile-time context | error | one evaluation | 3.12, 7.3 |
 | a feature the implementation leaves out | error | one use | 7.26 |
-| the other static checks stated in chapters 3–6: keymap coverage (3.8), hardware declarations (ch. 4), effect kinds and lists (6.1, 6.3), halves (6.10), test blocks (6.12), `tap` and `become` last (5.17) | error | as stated there | — |
+| the other static checks stated in chapters 3–6: keymap coverage (3.8), hardware declarations (ch. 4), effect kinds and lists (6.1, 6.3), halves (6.10), test blocks (6.12) | error | as stated there | — |
 | a tap-hold key that is also part of a combo | resolved by rule | — | 5.2, 5.5 |
 | output mappings that rewrite the same claim | resolved by rule | — | 5.16 |
 | an unused effect in a written list | warning `unused_effect` | one declaration | 6.6 |
+| a declaration that shadows a built-in constant | warning `shadowed_builtin` | one module | 7.17 |
+| a local variable never read | warning `unused_variable` | one declaration | 7.21 |
 | saturation in compile-time evaluation | warning `constant_saturation` | one evaluation | 7.10 |
 | an unreachable branch | warning `unreachable` | one use of a function or behavior | 7.15, 7.21 |
 | a mapping that never changes anything | warning `ineffective_mapping` | one mapping | 7.21 |
 | a stuck state | warning `stuck_state` | one shared state variable (one element, for a set) | 7.22, 8.11 |
-| a layer the keymap never uses | warning `unused_layer` | one module | 8.10 |
+| a layer of a chained set that no chain names | warning `unused_layer` | the program | 8.10 |
+| a layer block, not exported, that its module never uses | warning `unused_layer` | one module | 8.10 |
 | a deferring wait with no `after` outcome | warning `defer_without_timeout` | one wait | 5.8, 5.13 |
 | sustained report overproduction | warning `sustained_overproduction` | one loop | 7.23 |
 | an `expect` that suppresses nothing | warning `unfulfilled_expect` | one annotation | 7.25 |
@@ -799,7 +833,7 @@ a particular user's arguments create (TV 7.29). Adding a check in a later
 revision adds a row; adding an error row is an incompatible change,
 which applies to every program (Rule 10.16).
 
-### Rule 7.21: Unreachable code and ineffective mappings
+### Rule 7.21: Unreachable code, ineffective mappings and unused variables
 
 A branch is **unreachable** in the cases below, each reported as a
 **warning** (`unreachable`):
@@ -827,13 +861,23 @@ composition, where a fallback behavior starts as of the key's press
 (Rule 5.10), a combo around a tap-hold leaves both of its branches
 reachable.
 
-*Reading:* code that no run can reach, and a mapping that never does
-anything, are probably mistakes.
+A local variable — one declared with `let` or `var`, or bound by a
+pattern — that is never read in its scope is **unused**, reported as a
+**warning** (`unused_variable`), unless its name begins with `_`.
+Parameters are not reported, since their names are labels callers may
+write (Rule 11.12).
+
+*Reading:* code that no run can reach, a mapping that never does
+anything, and a variable that is never used are probably mistakes.
 
 *Consequences:* a library policy with a feature switched off by a
 compile-time argument gets a warning at the keymap entry that switches
 it off, not in the library (TV 7.29). A mapping whose input an earlier
-mapping always rewrites is reported (TV 7.30). The check of mappings is
+mapping always rewrites is reported (TV 7.30). A key name written in
+lower case in a `match` on keys is a variable that matches every input
+source; if its branch does not use it, it is reported as unused (TV
+7.58), and `_` or a name beginning with `_` says that matching anything
+is meant. The check of mappings is
 exhaustive, but within one mapping, as Principle 1.12 allows.
 
 ### Rule 7.22: Stuck states
@@ -899,6 +943,9 @@ defined by Rule 4.23 whether or not the warning appears.
 
 Besides its findings, the compiler reports, for every program:
 
+- the bounds of the layer-boundary contract: *P* (Rule 4.12), *L*
+  (Rule 4.13), the fastest encoder rotation read without loss (Rule
+  4.15), *P_idle* (Rule 4.17), *L_out* (Rule 4.20);
 - the delivery rate *R* and the output backlog capacity (Rule 4.23);
 - the deferral capacity (Rule 5.13) and, as far as the compiler can
   tell from the debounce of each key and the timeouts of deferring
@@ -1029,7 +1076,7 @@ behavior count_dance(once a: Behavior, twice b: Behavior, more c: Behavior, wind
   var n = 1;
   loop {
     match await {
-      press(self) => n := n + 1;
+      press(self) => { take; n := n + 1; };
       after(w)    => match n { 1 => become a; 2 => become b; _ => become c; };
     };
   };
@@ -1040,13 +1087,13 @@ Types and the effect list (`await, a, b, c`) are inferred, since
 `count_dance` is not exported.
 
 **A tap dance by nesting.** Each step waits for another press within
-its window; on one, it becomes the next step, which starts as of that
-press (Rule 5.10). Any number of steps is written without lists.
+its window; on one, it takes the press and becomes the next step, which
+starts as of that press (Rule 5.10). Any number of steps is written without lists.
 
 ```
 behavior dance(once a: Behavior, again next: Behavior, window w: Duration) {
   match await {
-    press(self) => become next;
+    press(self) => { take; become next; };
     after(w)    => become a;
   };
 }
@@ -1068,10 +1115,10 @@ fn os_of(i: Int) -> Os { match i { 0 => Win; 1 => Mac; _ => Linux; }; }
 behavior next_os() { os := os_of((os_index(os) + 1) % OsCount); }
 ```
 
-**Which hand presses a key, as a function.**
+**Which hand presses a key, as a function.** `Hand` and `chordal` are
+the standard library's (Rule 9.5).
 
 ```
-type Hand = LeftHand | RightHand;
 fn hand(k: PhysicalKey) -> Hand {
   match k {
     L00 | L01 | L02 | L10 | L11 | L12 => LeftHand;
@@ -1080,7 +1127,8 @@ fn hand(k: PhysicalKey) -> Hand {
 }
 
 keymap keys {
-  L11 => chordal_tap_hold(tap: S, hold: LAlt, term: 200ms, hand_of: hand);
+  L11 => tap_or_hold(tap: S, hold: LAlt, term: 200ms,
+                     decide: fn(me, o) { chordal(hand, me, o); });
   …
 }
 ```
@@ -1245,15 +1293,15 @@ from: Rule 7.5.
 
 ```
 fn tap_of(k: HostKey) -> Behavior { k; }
-const X = LShift + A;
+const Shifted = LShift + A;
 keymap keys {
   K0 => tap_of(B);
-  K1 => tap_or_hold(tap: X, hold: Mute, term: 200ms);
+  K1 => tap_or_hold(tap: Shifted, hold: Mute, term: 200ms);
 }
 ```
 
 Expected: **accepted** — `k` is returned where `Behavior` is required;
-`X` (a `KeyIntent`) and `Mute` (a `ConsumerControl`) are arguments
+`Shifted` (a `KeyIntent`) and `Mute` (a `ConsumerControl`) are arguments
 where `Behavior` is required. Follows from: Rule 7.7.
 
 ### TV 7.9 — No coercion inside a type *(static)*
@@ -1261,7 +1309,7 @@ where `Behavior` is required. Follows from: Rule 7.7.
 ```
 fn first_or_esc(o: Option<Output>) -> Output { match o { Some(x) => x; None => Escape; }; }
 const MaybeA = Some(A);
-const X = first_or_esc(MaybeA);
+const First = first_or_esc(MaybeA);
 ```
 
 Expected: **error** — `MaybeA` is an `Option<HostKey>`, and an option
@@ -1320,13 +1368,13 @@ evaluable. Follows from: Rules 7.8, 7.10.
 fn wrap(i: Int, n: Int) -> Int { i % n; }
 export fn wrap_pub(i: Int, n: Int) -> Int { i % n; }
 export fn wrap_ok(i: Int, const n: Int) -> Int { i % n; }
-const Z = 0;
-const X = wrap(5, Z);
+const Zero = 0;
+const Wrapped = wrap(5, Zero);
 ```
 
 Expected: **error** (two findings) — `wrap_pub` is exported and
 needs `n` as a divisor at compile time, so `n` must be marked; the call
-`wrap(5, Z)` divides by zero. `wrap_ok` is accepted, and so is `wrap(5,
+`wrap(5, Zero)` divides by zero. `wrap_ok` is accepted, and so is `wrap(5,
 3)`. Follows from: Rules 7.8, 7.10.
 
 ### TV 7.14 — Long durations do not wrap *(dynamic)*
@@ -1417,6 +1465,8 @@ Expected: **error** — the written effect list is empty, but the body
 reads `caps`. Follows from: Rules 7.14, 6.4.
 
 ### TV 7.21 — Closures and function values in state *(static)*
+
+With `when_key` as in TV 7.18:
 
 ```
 fn is_letter(k: HostKey) -> Bool { … }
@@ -1509,7 +1559,7 @@ keymap keys {
 }
 ```
 
-Expected: **error** — `K0` has two entries under the same conditions.
+Expected: **error** — `K0` has two entries in one `match`.
 Follows from: Rule 7.17.
 
 ### TV 7.29 — A branch unreachable for one use *(static)*
@@ -1691,10 +1741,11 @@ Rule 7.12.
 
 ```
 fn pick(shifted: Bool) -> KeyIntent { if shifted { LShift + A; } else { A; }; }
-const K = if true { A; } else { LShift; };
+const Picked = if true { A; } else { LShift; };
 ```
 
-Expected: **error** — `K`'s declaration is not a coercion site, so its
+Expected: **error** — `Picked`'s declaration has no written type, so it
+is not a coercion site, and its
 branches must have one type, and `A` (`HostKey`) and `LShift`
 (`Modifier`) do not. `pick` is accepted: its result is a coercion site
 of type `KeyIntent`, so each branch is coerced. Follows from: Rule 7.7.
@@ -1758,7 +1809,7 @@ type Tap = { count: Int, last: Option<HostKey> };
 test equality {
   assert Tap { count: 1, last: Some(A) } == Tap { count: 1, last: Some(A) };
   assert #{LShift, LCtrl} == #{LCtrl, LShift};
-  assert LShift + A != A;
+  assert LShift + A != LShift + B;
 }
 ```
 
@@ -1792,7 +1843,7 @@ Rules 7.9, 7.10.
 
 ```
 fn wrap(i: Int, const n: Int) -> Int { i % n; }
-const F = wrap;
+const WrapFn = wrap;
 ```
 
 Expected: **error** — a function with a compile-time parameter cannot be
@@ -1849,6 +1900,85 @@ Expected: **error** in that implementation — the program uses a
 feature the implementation leaves out; the message should name resident
 behaviors. In an implementation that has them, the declaration is
 accepted. Follows from: Rules 7.26, 3.10, 9.8.
+
+### TV 7.56 — Shadowing a built-in constant *(static)*
+
+```
+const X = LShift + HostKey.X;
+@expect(shadowed_builtin)               // deliberate
+const Z = HostKey.Z;
+keymap keys { K0 => X; K1 => Z; K2 => HostKey.X; }
+```
+
+Expected: **warning** `shadowed_builtin`, once, at `X`; the one at `Z` is
+expected and not reported. In this module `X` is the constant and
+`HostKey.X` the host key, so `K0` taps Shift with `X`, `K1` taps `Z` and
+`K2` taps `X`. Follows from: Rules 7.17, 7.25.
+
+### TV 7.57 — Importing a shadowing constant by name *(static)*
+
+```
+import std.us.{Comma};
+```
+
+Expected: **error** — `us.Comma` shadows the built-in `Comma` in its own
+module and can be used only qualified elsewhere. (`import std.us;` and
+`us.Comma` are accepted.) Follows from: Rules 7.17, 9.3.
+
+### TV 7.58 — A key name written in lower case *(static)*
+
+```
+keymap keys { K0 => A; k1 => B; }
+```
+
+Expected: **warning** `unused_variable` — `k1` is a variable that matches
+every input source but `K0`, and its branch does not use it. (With `_k1`
+or `_`, no warning.) Follows from: Rules 7.21, 11.16.
+
+### TV 7.59 — Positional and named arguments *(static)*
+
+Setup: `tap_or_hold` and `by_term` are the standard library's (Rules
+9.5, 9.6), imported for this vector.
+
+```
+keymap keys {
+  K0 => tap_or_hold(A, LCtrl, decide: by_term, term: 200ms);
+  K1 => tap_or_hold(tap: A, LCtrl, term: 200ms, decide: by_term);
+  K2 => tap_or_hold(A, LCtrl, 200ms, decide: by_term, tap: B);
+}
+```
+
+Expected: **error** (two findings) — `K0` is accepted: the positional
+arguments fill `tap` and `hold`, and the named ones may come in any
+order. `K1` gives a positional argument after a named one, and `K2`
+gives `tap` twice. Follows from: Rule 11.12.
+
+### TV 7.60 — Coercion at a typed initializer *(static)*
+
+```
+const Esc: Behavior = Escape;
+const Plain = Escape;
+keymap keys { K0 => Esc; K1 => Plain; }
+```
+
+Expected: **accepted** — the initializer of `Esc` has a written type, so
+`Escape` is coerced to `Behavior`; `Plain` is a `HostKey`, coerced at the
+keymap entry. Follows from: Rule 7.7.
+
+### TV 7.61 — A keyset key named like a host key, used from another module *(static)*
+
+Setup: module `p.keysets` declares `export keyset Pad { keys { K0 K1 Z; }; }`
+(and draws `shadowed_builtin` there); the module below imports it.
+
+```
+import p.keysets.{Pad};
+keymap keys { K0 => A; Z => B; Pad.Z => C; }
+```
+
+Expected: **error** — in this module the unqualified `Z` is the host key
+`Z`, not an input source, so the entry `Z => B` does not type-check
+(Rule 8.2). `Pad.Z => C` maps the key, and the import itself is
+accepted. Follows from: Rules 7.17, 10.5.
 
 ## Decisions and Claude's calls
 
@@ -1936,8 +2066,9 @@ accepted. Follows from: Rules 7.26, 3.10, 9.8.
   ch. 11's appendix.
 - A type that contains itself is an error, which keeps every value
   finite and bounded.
-- No shadowing; ambiguous variant names must be qualified; built-in
-  names cannot be redeclared.
+- No shadowing of local names; ambiguous variant names must be
+  qualified; built-in types and vocabulary cannot be redeclared (the
+  built-in constants became shadowable in the consistency review).
 - `for` over sets and compile-time ranges are the only bounded loops.
 - `match await` is not subject to exhaustiveness; the plan's "non-
   exhaustive match on awaited events" is covered by Rule 5.13's `full`
@@ -2026,6 +2157,33 @@ accepted. Follows from: Rules 7.26, 3.10, 9.8.
   time, outside the language. *Claude's
   call:* memory held for input events and the link is the
   implementation's, within Rules 4.13 and 4.19.
+- *In the consistency review of the whole specification:*
+  - Decided with the owner: the built-in constants are a prelude that a
+    module's declarations may shadow, with the warning
+    `shadowed_builtin`; a shadowed constant stays reachable as
+    `HostKey.X`, and a shadowing declaration cannot be imported by name,
+    so the standard library's host-layout constants need no privilege
+    (Rule 7.17; TVs 7.56, 7.57). Likewise a key, encoder or indicator
+    of a keyset declared in another module never hides a built-in: it
+    is written qualified, as `Pad.Z` (Rules 7.17, 10.5; TV 7.61). A local variable never read draws
+    `unused_variable` unless its name begins with `_`, which catches a
+    key name written in lower case (Rule 7.21; TV 7.58). The list of
+    coercion sites is part of Rule 7.7 and includes behavior arguments,
+    `return`, chain entries and typed initializers (TV 7.60).
+    `bootloader(…)` and `reset()` have no type (Rules 6.9, 7.7).
+    `unused_layer` is split into a check of the program and one of a
+    module (Rule 7.20, after Rule 8.10).
+  - *Claude's calls:* parameters are not reported as unused, since their
+    names are labels callers may write; Rule 7.20 gains the rows the
+    rules of chapters 5, 7, 8, 10 and 11 required but the table lacked
+    (a `const` not compile-time evaluable, call arguments, a chain
+    outside a keymap, a grid's layout name, a resident tapping a
+    behavior, a half name in `bootloader`); Rule 7.19 states wait
+    outcomes as patterns, as ch. 11 parses them; Rule 7.24 lists ch. 4's
+    bounds; vectors that declared constants named like host keys use
+    other names; TV 7.48 compares two key intents; TV 7.21 names where
+    `when_key` comes from; the examples take the presses Rule 5.14
+    requires and use the library's `chordal`.
 
 ## Open questions left
 

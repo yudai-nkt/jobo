@@ -197,14 +197,18 @@ contains:
 
 - the activation queue, and for each activation where its code is
   suspended (its control state), its local data, and its deferred events;
-- the values of shared state, and the list of current claims;
+- the values of shared state and of host state (Rule 4.24), and the list
+  of current claims;
 - the timers that are set;
+- the claim-change events collected and not yet delivered (Rule 5.15);
 - the input events not yet processed.
 
 Reading a rule means asking: *given a configuration like this, what is
 the next one?* Rule 5.4 picks the next item; Rules 5.5–5.11 say what
 delivering an event, deferring, replaying and becoming do to the
-configuration; Rules 5.12–5.16 cover finishing, bounds and outputs. The
+configuration; Rules 5.12–5.16 cover finishing, bounds and outputs;
+Rules 5.17 and 5.18 cover what every behavior must satisfy and how a run
+begins and ends. The
 rules are written as numbered procedures rather than inference rules: a
 procedure step "deliver *e* to the next activation" is a transition from
 one configuration to the next, and the order of the procedure steps is
@@ -370,7 +374,8 @@ through (Rule 5.7), when its code reaches a wait that is not deferring,
 finishes (Rule 5.12), becomes another behavior (Rule 5.10), or taps a
 behavior (Rule 5.11).
 
-A resident activation cannot use a deferring wait (checked statically):
+A resident activation cannot use a deferring wait (checked statically,
+in the resident's behavior and every behavior it can reach by `become`):
 it has no key whose release would end its deferring, and Rule 3.10
 forbids it to keep a release from the activation that received the
 press.
@@ -414,11 +419,12 @@ has reached *d* and no activation ahead of *X* defers an event with a
 timestamp at or before *d*. A timer that is not due does not expire, even
 if *d* has passed.
 
-When deferred events are replayed (Rule 5.7, Rule 5.10) in a step with
-step time *T*, every timer that is due and has a deadline before *T*,
-including timers set during the replay, fires during the replay: before
-the first replayed event whose timestamp is later than its deadline, or
-at the end of the replay if there is no such event. Timers that fire at
+When deferred events are replayed (Rule 5.7), or an activation becomes
+or taps another behavior (Rules 5.10, 5.11), in a step with step time
+*T*, every timer that is due and has a deadline before *T*, including
+timers set during that hand-over, fires during it: before the first
+replayed event whose timestamp is later than its deadline, or at the end
+of the hand-over if there is no such event (or no event is replayed). Timers that fire at
 the same point are ordered as in Rule 5.4. A timer whose deadline is *T*
 or later is an ordinary item (Rule 5.4).
 
@@ -503,8 +509,8 @@ and then a release of *A*'s own input source, both at the event time of
 the current reaction, with nothing in between (as for an encoder step,
 Rule 3.9). The event *A* was reacting to is not given to *b* if it is the
 release of *A*'s own input source, which the made-up release stands for.
-`tap` *b* must be the last thing *A*'s code does on its path (Rule 5.17
-checks this), and a resident activation, having no input source of its
+`tap` *b* ends *A*'s code: no statement may follow it in its block (Rule
+5.17 checks this), and a resident activation, having no input source of its
 own, cannot use it.
 
 *Reading:* tapping a behavior means pressing and releasing its key at
@@ -676,8 +682,11 @@ A behavior must satisfy these restrictions, checked statically:
   per element of a set, Rule 7.16);
 - a behavior does not call itself or another behavior except by `become`
   or `tap` (Rules 5.10, 5.11), which end it;
-- `tap` of a behavior that is not an output item or key intent, and
-  `become`, are the last thing on their path;
+- `become`, and `tap` of a behavior that is not an output item or key
+  intent, end the activation's code, like `return` in other languages:
+  no statement may follow one of them in the same block. A statement
+  after the `if`, `match` or loop that contains one is allowed, since
+  it runs only on the paths that do not reach it;
 - its local data has types with finitely many values (every type has,
   Rule 7.2);
 - a loop whose number of iterations is not bounded at compile time
@@ -703,9 +712,10 @@ a run does a bounded amount of work.
 
 At the start of a run the queue contains only the resident activations. The
 made-up releases of ch. 4 (Rule 4.19, when the link between halves is
-lost) are delivered like any release. Deep sleep ends the run (Rule
-4.18) between two steps, and the queue, deferred events, timers and claims
-with it; no report change is output for the claims that end.
+lost) are delivered like any release. Deep sleep (Rule 4.18) ends the
+run between two steps: every claim ends, the report changes that result
+are output (Rule 3.14), and then the queue, deferred events and timers
+end with the run.
 
 *Consequences:* losing the other half of a split keyboard releases its
 keys through the same rules as real releases, so pending activations
@@ -1267,16 +1277,21 @@ Follows from: Rules 4.19, 5.18, 5.6, 5.7.
 
 ### TV 5.23 — Deep sleep ends everything *(dynamic)*
 
-Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`; deep sleep
-is declared and entered at 100 (Rule 4.18).
+Setup: deep sleep is declared with a duration of 1000 ms (Rule 4.18).
+`K1 =>` a behavior that, when its key is released, claims `LShift` and
+waits for any other press (a one-shot Shift).
 
 | t (ms) | input           | expected output |
 |-------:|-----------------|-----------------|
-| 0      | press K0        | —               |
-| 100    | (deep sleep)    | —               |
+| 0      | press K1        | —               |
+| 10     | release K1      | kb{LShift}      |
+| 1010   | (deep sleep)    | kb{}            |
 
-No tap or hold is ever output for this press, and no report change is
-output when the run ends. Follows from: Rules 4.18, 5.18.
+At 1010, no key is pressed and 1000 ms have passed since the last input
+event, so the keyboard sleeps; the claim of `LShift` ends and its report
+change is output first, so the host is not left with Shift held. Had
+`K1` still been held, the keyboard would not sleep. Follows from: Rules
+4.18, 5.18.
 
 ### TV 5.24 — Caps Word ends at a non-letter *(dynamic)*
 
@@ -1407,7 +1422,7 @@ Expected: **error** — only a press can be taken. Follows from: Rule 5.5.
 ### TV 5.33 — Claiming in reaction to a claim-change event *(static)*
 
 ```
-resident pair { loop { match await { began(LeftParen) => tap RightParen; }; }; }
+resident pair { loop { match await { began(us.LeftParen) => tap us.RightParen; }; }; }
 ```
 
 Expected: **error** — a reaction to a claim-change event begins a claim
@@ -1422,8 +1437,9 @@ behavior twice() {
 ```
 
 Expected: **error** — `tap` of a behavior that is not an output item or
-key intent must be the last thing on its path. (`tap C` alone, or `tap A;
-tap C` with output items, is accepted.) Follows from: Rules 5.11, 5.17.
+key intent ends the behavior's code, so `tap C` after it in the same
+block is not allowed. (`tap C` alone, or `tap A; tap C` with output
+items, is accepted.) Follows from: Rules 5.11, 5.17.
 
 ### TV 5.35 — An output mapping that writes state *(static)*
 
@@ -1580,7 +1596,7 @@ Decided with the owner:
 - **The Backspace example of the design doc (§4.4)** is a check of
   expressiveness, not the owner's configuration; the owner's own key
   (tap Backspace, hold Ctrl, quick tap) is TV 5.13.
-- **"Defer", not "hold" or "defer", for keeping events back** (owner's
+- **"Defer", not "hold back" or "buffer", for keeping events back** (owner's
   review of the pull request): *deferring wait*, *deferred events*,
   *deferral capacity*, `match await deferring`. "Hold" would be read as the
   hold of tap-hold or as a key held down, as ch. 3 noted when it chose
@@ -1608,11 +1624,12 @@ Decided with the owner:
   not depend on the decision time of the activation ahead.
 - `become` ends the claims of the behavior it replaces (Rule 5.10), as
   finishing does. `tap` of a behavior is a become with a made-up press
-  and release, and must come last; `tap` of an output item or key intent
-  may come anywhere.
+  and release, and nothing may follow it in its block; `tap` of an
+  output item or key intent may come anywhere.
 - Claim-change events are delivered after the delivery that caused them,
   in order, from the front of the queue, within the same step (Rule
-  5.15). They can be deferred, never taken.
+  5.15). They are never deferred and never taken (see the revision
+  below).
 - Output mappings rewrite the list of claims rather than produce reports,
   so Rules 3.14 and 3.16 keep deciding modifiers and repeated items; they
   read shared state but not host state, like the keymap (Rule 4.24).
@@ -1656,8 +1673,10 @@ Decided with the owner:
   - A timer that is not due counts, for Rules 4.13, 4.21 and 4.25, as
     processed in the step that lets it go (Rule 5.4). This reads ch. 4's
     "timers are processed by *t* + *L*" as applying to timers that are
-    due; ch. 4's text is unchanged.
-  - Deep sleep ends the run between steps and outputs nothing (Rule 5.18).
+    due; ch. 4's text now says so (revised in the consistency review).
+  - Deep sleep ends the run between steps (Rule 5.18); it outputs
+    nothing in this first version, revised in the consistency review
+    below.
 - Ch. 3 is revised alongside this chapter: Rules 3.4, 3.14 and 3.15 now
   mention claim-change events and output mappings, Rule 3.8's
   consequence counts three declarations that are not behaviors, and the
@@ -1685,6 +1704,21 @@ Decided with the owner:
   its next iteration (TVs 5.38, 5.39). *Claude's call:* ending an item
   ends the activation's most recently begun claim of it, and does
   nothing if there is none (Rule 3.13; TV 5.40).
+- *In the consistency review of the whole specification:*
+  - Decided with the owner: `become` and tapping a behavior end the
+    code like `return`, so only a statement after one in the same block
+    is an error, and a statement after the enclosing `if`, `match` or
+    loop is allowed (Rule 5.17); "the last thing on its path" left
+    *path* undefined, and read strictly it rejected ch. 9's `linger`.
+    Deep sleep ends every claim with output before the run ends (Rule
+    5.18; TV 5.23 shows a claim ending when the keyboard sleeps).
+  - *Claude's calls:* a become or tap fires overdue timers during the
+    hand-over even when nothing is replayed (Rule 5.8); the ban on
+    deferring covers the behaviors a resident reaches by `become` (Rule
+    5.6); "How to read the rules" lists host state and collected
+    claim-change events in a configuration and maps Rules 5.17–5.18;
+    TV 5.33 qualifies its host-layout constants; two decision bullets
+    that contradicted later ones are corrected.
 
 ## Open questions left
 

@@ -33,7 +33,7 @@ official formatter produces is described in the non-normative
 | 6 | `06-effects.md` | Effect catalog and effects in types | approved | [#8](https://github.com/yudai-nkt/jobo/pull/8) |
 | 7 | `07-types-and-static-analysis.md` | Types, core language, static checks | approved | [#9](https://github.com/yudai-nkt/jobo/pull/9) |
 | 8 | `08-keymaps-and-layers.md` | Keymaps and layers | approved | [#10](https://github.com/yudai-nkt/jobo/pull/10) |
-| 9 | `09-standard-library.md` | Behaviors written in Jobo (tap-hold policies, combos, …) | approved | [#11](https://github.com/yudai-nkt/jobo/pull/11) |
+| 9 | `09-standard-library.md` | The standard library, written in Jobo (tap-hold policies, key overrides, …) | approved | [#11](https://github.com/yudai-nkt/jobo/pull/11) |
 | 10 | `10-program-structure.md` | Modules and program organization | approved | [#14](https://github.com/yudai-nkt/jobo/pull/14) |
 | 11 | `11-concrete-syntax.md` | Grammar | approved | [#15](https://github.com/yudai-nkt/jobo/pull/15) |
 
@@ -82,8 +82,10 @@ chapter:
   the form the Notation guide describes.
 - Every chapter includes both vectors showing that **intended behavior
   works** and vectors showing that **wrong programs are rejected**.
-- New notation is added to the Notation guide; a chapter's Test vectors
-  section states only the defaults its own vectors share.
+- Notation used in more than one chapter is added to the Notation guide;
+  notation that belongs to one chapter is explained in that chapter. A
+  chapter's Test vectors section states the defaults its own vectors
+  share.
 
 ## Self-review checklist
 
@@ -108,5 +110,6 @@ Before a chapter goes to review, check:
 - [ ] Examples and test vectors are written in the syntax of ch. 11.
 - [ ] Every notation used is explained in ch. 2's Notation guide or in
       this chapter.
-- [ ] Every term set in bold in this chapter's Concepts is in ch. 2's
-      Index of terms, with this chapter as its place.
+- [ ] Every term set in bold where this chapter defines it, in its
+      Concepts or in a rule, is in ch. 2's Index of terms, with this
+      chapter as its place.

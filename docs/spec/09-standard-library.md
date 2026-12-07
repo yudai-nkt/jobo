@@ -91,8 +91,9 @@ library source this chapter gives is normative for its meaning: an
 implementation may realize a library declaration differently, for
 example natively, provided every program observes the same behavior as
 with the source given here (Principle 1.8). Library declarations use
-only constructs of chapters 3–8 and have no privileges: any program may
-declare behaviors, functions, types and constants the same way. Every
+only constructs of chapters 3–8 and 10 and have no privileges: any
+program may declare behaviors, functions, types and constants the same
+way. Every
 declaration the library offers to programs is exported, with its
 signature and effect list written (Rule 7.14); helpers such as
 `tap_some` and the state `typing_recent` are not exported. The library is the package `std`; its modules,
@@ -191,8 +192,11 @@ JIS host layout (`International1` is usage 0x87, `International3` 0x89,
 
 The names of the constants are listed in ch. 11's appendix (`us.Plus`,
 `jis.Colon`, `jis.At`, …). Several of them are also names of host keys
-(`us.Comma` and `Comma`), so these two modules are used qualified
-(Rule 7.17).
+(`us.Comma` and `Comma`): each such constant shadows the built-in
+constant in its own module, is declared there with
+`@expect(shadowed_builtin)`, and refers to the host key as
+`HostKey.Comma`; other modules use these two modules qualified (Rule
+7.17), as any module that shadows a built-in constant is used.
 
 *Reading:* `us.Plus` is "whatever makes a US-layout host type `+`",
 and `jis.Colon` the same for a JIS host. A character typed without Shift
@@ -670,8 +674,8 @@ behavior absorb(keys ks: Set<PhysicalKey>, result x: Output) involves await, cla
 `absorb` receives the deferred presses one at a time (Rule 5.10), takes
 each, and the releases of those presses come to it (Rule 5.5). A key
 that is in two combos nests them through *o*, the larger first:
-`combo(#{A, S, D}, Tab, 30ms, otherwise: combo(#{A, S}, Escape, 30ms,
-otherwise: a_own))`. A combo only on some layers is one written only in
+`combo(#{K10, K11, K12}, Tab, 30ms, otherwise: combo(#{K10, K11},
+Escape, 30ms, otherwise: k10_own))`. A combo only on some layers is one written only in
 those layers' blocks.
 
 *Limitation.* Each member's press re-enters the wait, and a wait's
@@ -752,8 +756,8 @@ behavior leader() involves await, claim {
 ```
 
 **Auto shift.** Held past the term, a key gives its shifted form:
-`fn auto_shift(x: HostKey) -> Behavior = tap_or_hold(tap: x, hold:
-LShift + x, term: 180ms, decide: by_term)`.
+`fn auto_shift(x: HostKey) -> Behavior { tap_or_hold(tap: x, hold:
+LShift + x, term: 180ms, decide: by_term); }`.
 
 **Speculative hold.** The modifier is sent at the press, so that a
 modifier with a mouse click needs no wait; if the key turns out to be a
@@ -1012,8 +1016,8 @@ Follows from: Rules 9.5, 9.6.
 
 ### TV 9.16 — A hold decided at the key's own release *(dynamic)*
 
-Setup: `fn always_hold(me: InputSource, o: Observation) -> Verdict =
-match o { self_released | term_ended => held, _ => undecided }`;
+Setup: `fn always_hold(me: InputSource, o: Observation) -> Verdict {
+match o { SelfReleased | TermEnded => Held; _ => Undecided; }; }`;
 `K0 => th(always_hold)`.
 
 | t (ms) | input      | expected output                  |
@@ -1493,6 +1497,17 @@ Decided with the owner:
   illustration of Rule 9.6; the combo of TV 5.9 is ch. 5's own), ch. 6
   (effect variables are not needed by the library), ch. 7 (no short
   aliases), ch. 8 (`noop`, and a one-shot layer as an example).
+- *In the consistency review of the whole specification:*
+  - Decided with the owner: the host-layout constants that share a
+    host key's name shadow the built-in constant like any module's
+    declaration, so the library needs no privilege (Rules 7.17, 9.1,
+    9.3); `linger` and the combo example stand as written, since a
+    `tap` of a behavior or a `become` ends the code only within its
+    block (Rule 5.17); arguments may be passed by position before
+    names, as the examples do (Rule 11.12).
+  - *Claude's calls:* the library uses the constructs of ch. 10 too;
+    the auto shift example and TV 9.16 are written in the syntax of
+    ch. 11; the nested combo example names physical keys.
 
 ## Open questions left
 

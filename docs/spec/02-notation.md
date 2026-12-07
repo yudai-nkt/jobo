@@ -36,7 +36,7 @@ implementation must conform to:
   (such as the operator table of Rule 11.14, the catalog of Rule 7.3
   and the appendices of names in ch. 11);
 - the standard library's source in ch. 9, for the meaning of the library
-  (Rule 9.3);
+  (Rule 9.1);
 - ch. 5's "How to read the rules", which fixes how the rules of ch. 5
   are read;
 - the test vectors, each together with the defaults its chapter's Test
@@ -127,7 +127,7 @@ or other moment of interest, in time order:
   are processed.
 - **input** — the input event of the row: `press K0`, `release K0`, an
   encoder step `step(E0, cw)` or `step(E0, ccw)`, a host event
-  `led(CapsLock, on)`, `suspend` or `resume`. `(timer)` marks a row
+  `led(Caps, on)`, `suspend` or `resume`. `(timer)` marks a row
   with no input, where a timer expires; `—` marks a row with no input.
   Other words in parentheses, such as `(deep sleep)` or `release K1
   (made up)`, describe what happens at that moment; the vector's setup
@@ -149,10 +149,13 @@ times (`0–50`). Outputs are written as follows:
 | `kb{A} at 198` | the output has the timestamp given, not the row's |
 | `— (deferred by K0)` | words in parentheses explain the cell and add nothing to it |
 
-A row's outputs are written in the syntax of a test block line
-(Rule 11.21), so a table can be copied into a test block row by row.
-Some chapters add columns (ch. 4's *physical*, *boundary* and
-*delivered*) and explain them where they are used.
+A row's inputs and outputs are written in the syntax of a test block
+line (Rule 11.21), so a table can be copied into a test block row by
+row, except for what a test block cannot state: words in parentheses,
+`at` timestamps, and ranges of times. Some chapters add columns (ch. 4's
+*physical*, *boundary*, *committed output*, *delivered* and *input (in
+delivered order)*) or notation of their own (ch. 4's `kb{A..F}`) and
+explain them where they are used.
 
 ### Notation in prose
 
@@ -174,7 +177,8 @@ Some chapters add columns (ch. 4's *physical*, *boundary* and
 
 Code blocks are Jobo in the syntax of ch. 11, except blocks marked
 `ebnf`, which hold the grammar of ch. 11, and blocks marked `text`,
-which hold diagrams, lists and general forms. TV 11.1 says which blocks
+which hold diagrams, lists and general forms, and blocks marked
+`mermaid`, which hold rendered diagrams. TV 11.1 says which blocks
 must parse; a vector whose
 expected verdict is a syntax error is not valid Jobo, by design. A code
 block shows what matters: each chapter's Test vectors section says what
@@ -187,8 +191,7 @@ Where code shows the general form of a construct, names with subscripts
 or primes (`b₁; … bₙ;`, `(T₁, …, Tₙ) -> T`, `if c B₁ else B₂`) are
 placeholders, like the italic letters of prose, not Jobo names.
 
-Diagrams are drawn as text, in blocks marked `text`, or as rendered
-diagrams (`mermaid`); they illustrate and are not Jobo code.
+Diagrams illustrate and are not Jobo code.
 
 ## Reading guide
 
@@ -207,7 +210,7 @@ what each chapter is for and which chapters to read for a purpose.
 | 6 | Effects, and test blocks | 3–5 |
 | 7 | Types, the core language, the static checks and their verdicts | 3–6 |
 | 8 | Keymaps and layers | 3, 5–7 |
-| 9 | The standard library: tap-hold, combos, one-shot keys and others, written in Jobo | 5–8 |
+| 9 | The standard library, written in Jobo: tap-hold, lingering, flow tap, key overrides, host-layout constants; combos, one-shot keys and others as examples | 5–8 |
 | 10 | Modules, packages, keysets and how a program is assembled | 4, 7–9 |
 | 11 | The concrete syntax: the grammar of everything above | 3–10 |
 
@@ -239,8 +242,9 @@ what each chapter is for and which chapters to read for a purpose.
 
 ## Index of terms
 
-Every term introduced in a chapter's Concepts, with the chapter where it
-is defined. A term listed under two chapters is introduced in the
+Every term introduced in a chapter's Concepts, and every term a rule
+defines in bold, with the chapter (and, for the latter, the rule) where
+it is defined. A term listed under two chapters is introduced in the
 first and defined fully or refined in the second, unless its entry says
 that the two are different terms.
 
@@ -251,6 +255,7 @@ that the two are different terms.
 | Active layer | [ch. 8](08-keymaps-and-layers.md#concepts) |
 | Adds | [ch. 3](03-domain-model.md#concepts) |
 | Ahead of | [ch. 5](05-behavior-semantics.md#concepts) |
+| Assertion | [ch. 6, Rule 6.12](06-effects.md#rule-612-test-blocks) |
 | Base | [ch. 10](10-program-structure.md#concepts) |
 | Base block | [ch. 8](08-keymaps-and-layers.md#concepts) |
 | Base value | [ch. 6](06-effects.md#concepts) |
@@ -260,7 +265,9 @@ that the two are different terms.
 | Behavior parameter | [ch. 6](06-effects.md#concepts) |
 | Behind | [ch. 5](05-behavior-semantics.md#concepts) |
 | Board | [ch. 4](04-hardware-layer.md#concepts) |
+| Boot key | [ch. 6, Rule 6.11](06-effects.md#rule-611-entering-the-bootloader-at-power-on) |
 | Build report | [ch. 4](04-hardware-layer.md#concepts), [ch. 7](07-types-and-static-analysis.md#concepts) |
+| Built-in name | [ch. 10, Rule 10.14](10-program-structure.md#rule-1014-the-standard-librarys-modules-and-built-in-names) |
 | Cell | [ch. 11](11-concrete-syntax.md#concepts) |
 | Character | [ch. 11](11-concrete-syntax.md#concepts) |
 | Claim | [ch. 3](03-domain-model.md#concepts) |
@@ -268,8 +275,11 @@ that the two are different terms.
 | Coercion | [ch. 7](07-types-and-static-analysis.md#concepts) |
 | Coercion site | [ch. 7](07-types-and-static-analysis.md#concepts) |
 | Committed | [ch. 5](05-behavior-semantics.md#concepts) |
+| Compile-time context | [ch. 7, Rule 7.10](07-types-and-static-analysis.md#rule-710-compile-time-evaluation-and-compile-time-parameters) |
 | Compile-time evaluable | [ch. 7](07-types-and-static-analysis.md#concepts) |
 | Compile-time parameter | [ch. 7](07-types-and-static-analysis.md#concepts) |
+| Compile-time type | [ch. 7, Rule 7.18](07-types-and-static-analysis.md#rule-718-what-shared-state-and-local-data-can-hold) |
+| Compile-time value | [ch. 7, Rule 7.13](07-types-and-static-analysis.md#rule-713-functions-and-function-values) |
 | Configuration | [ch. 5](05-behavior-semantics.md#how-to-read-the-rules) |
 | Connector | [ch. 4](04-hardware-layer.md#concepts) |
 | Consumer control | [ch. 3](03-domain-model.md#concepts) |
@@ -279,9 +289,10 @@ that the two are different terms.
 | Deadline | [ch. 5](05-behavior-semantics.md#concepts) |
 | Debounce | [ch. 4](04-hardware-layer.md#concepts) |
 | Decision function | [ch. 9](09-standard-library.md#concepts) |
+| Declaration order | [ch. 10, Rule 10.1](10-program-structure.md#rule-101-modules) |
 | Deep sleep | [ch. 4](04-hardware-layer.md#concepts) |
 | Deferral capacity | [ch. 5](05-behavior-semantics.md#concepts) |
-| Deferred | [ch. 4](04-hardware-layer.md#concepts) |
+| Deferred | [ch. 4](04-hardware-layer.md#concepts) (a mode of debounce; a different term from ch. 5's *deferring*) |
 | Deferred events | [ch. 5](05-behavior-semantics.md#concepts) |
 | Deferring | [ch. 5](05-behavior-semantics.md#concepts) |
 | Deferring wait | [ch. 5](05-behavior-semantics.md#concepts) |
@@ -291,6 +302,7 @@ that the two are different terms.
 | Dependency | [ch. 10](10-program-structure.md#concepts) |
 | Direct pin | [ch. 4](04-hardware-layer.md#concepts) |
 | Doc comment | [ch. 11](11-concrete-syntax.md#concepts) |
+| Due | [ch. 5, Rule 5.8](05-behavior-semantics.md#rule-58-timers-behind-a-pending-activation) |
 | Duration | [ch. 3](03-domain-model.md#concepts) |
 | Eager | [ch. 4](04-hardware-layer.md#concepts) |
 | Effect | [ch. 3](03-domain-model.md#concepts), [ch. 6](06-effects.md#concepts) |
@@ -303,8 +315,11 @@ that the two are different terms.
 | Enumerable type | [ch. 7](07-types-and-static-analysis.md#concepts) |
 | Enumeration | [ch. 7](07-types-and-static-analysis.md#concepts) |
 | Event time | [ch. 5](05-behavior-semantics.md#concepts) |
+| Exhaustive | [ch. 7, Rule 7.15](07-types-and-static-analysis.md#rule-715-pattern-matching) |
+| Expect annotation | [ch. 7, Rule 7.25](07-types-and-static-analysis.md#rule-725-warning-control) |
 | Exported | [ch. 7](07-types-and-static-analysis.md#concepts), [ch. 10](10-program-structure.md#concepts) |
 | Extension | [ch. 10](10-program-structure.md#concepts) |
+| Feature | [ch. 7, Rule 7.26](07-types-and-static-analysis.md#rule-726-features-an-implementation-leaves-out) |
 | Finding | [ch. 7](07-types-and-static-analysis.md#concepts) |
 | Finish | [ch. 5](05-behavior-semantics.md#concepts) |
 | `full` | [ch. 5](05-behavior-semantics.md#concepts) |
@@ -312,6 +327,7 @@ that the two are different terms.
 | Guard | [ch. 8](08-keymaps-and-layers.md#concepts) |
 | Half | [ch. 4](04-hardware-layer.md#concepts) |
 | Hand | [ch. 9](09-standard-library.md#concepts) |
+| Handedness | [ch. 4, Rule 4.10](04-hardware-layer.md#rule-410-split-halves) |
 | Hardware layer | [ch. 3](03-domain-model.md#concepts) |
 | Head expression | [ch. 11](11-concrete-syntax.md#concepts) |
 | Host | [ch. 3](03-domain-model.md#concepts) |
@@ -326,6 +342,7 @@ that the two are different terms.
 | Import | [ch. 10](10-program-structure.md#concepts) |
 | Indicator | [ch. 4](04-hardware-layer.md#concepts) |
 | Indicator binding | [ch. 4](04-hardware-layer.md#concepts) |
+| Ineffective mapping | [ch. 7, Rule 7.21](07-types-and-static-analysis.md#rule-721-unreachable-code-ineffective-mappings-and-unused-variables) |
 | Informative | [ch. 2](#concepts) |
 | Input event | [ch. 3](03-domain-model.md#concepts) |
 | Input source | [ch. 3](03-domain-model.md#concepts) |
@@ -347,17 +364,21 @@ that the two are different terms.
 | Lets them through | [ch. 5](05-behavior-semantics.md#concepts) |
 | Lingering | [ch. 9](09-standard-library.md#concepts) |
 | Link | [ch. 4](04-hardware-layer.md#concepts) |
+| Lost (link) | [ch. 4, Rule 4.19](04-hardware-layer.md#rule-419-the-link-between-halves) |
 | Matrix | [ch. 4](04-hardware-layer.md#concepts) |
+| Mention | [ch. 3, Rule 3.14](03-domain-model.md#rule-314-reports-are-derived-from-claims) |
 | Microcontroller | [ch. 4](04-hardware-layer.md#concepts) |
 | Modifier | [ch. 3](03-domain-model.md#concepts) |
 | Module | [ch. 10](10-program-structure.md#concepts) |
 | Module order | [ch. 10](10-program-structure.md#concepts) |
 | Momentary layer, toggle, layer-tap, tri-layer | [ch. 8](08-keymaps-and-layers.md#concepts) |
+| Narrowing | [ch. 10, Rule 10.8](10-program-structure.md#rule-108-the-programs-keyset-and-its-types) |
 | Narrowing pattern | [ch. 10](10-program-structure.md#concepts) |
 | Normative | [ch. 2](#concepts) |
 | Observable behavior | [ch. 1](01-introduction.md#concepts), see also *Observable output* |
 | Observable output | [ch. 3](03-domain-model.md#concepts) |
 | Observation | [ch. 9](09-standard-library.md#concepts) |
+| Outcome | [ch. 5, Rule 5.3](05-behavior-semantics.md#rule-53-waits) |
 | Output delivery bound | [ch. 4](04-hardware-layer.md#concepts) |
 | Output event | [ch. 3](03-domain-model.md#concepts) |
 | Output item | [ch. 3](03-domain-model.md#concepts) |
@@ -372,6 +393,7 @@ that the two are different terms.
 | Pins | [ch. 4](04-hardware-layer.md#concepts) |
 | Place | [ch. 11](11-concrete-syntax.md#concepts) |
 | Plain write | [ch. 6](06-effects.md#concepts) |
+| Prelude | [ch. 7, Rule 7.17](07-types-and-static-analysis.md#rule-717-names-and-scopes) |
 | Primitive type | [ch. 7](07-types-and-static-analysis.md#concepts) |
 | Principle | [ch. 1](01-introduction.md#concepts) |
 | Private | [ch. 10](10-program-structure.md#concepts) |
@@ -395,13 +417,16 @@ that the two are different terms.
 | Scan | [ch. 4](04-hardware-layer.md#concepts) |
 | Scan method | [ch. 4](04-hardware-layer.md#concepts) |
 | Scan period | [ch. 4](04-hardware-layer.md#concepts) |
+| Scenario | [ch. 6, Rule 6.12](06-effects.md#rule-612-test-blocks) |
 | Scoped add | [ch. 8](08-keymaps-and-layers.md#concepts) |
 | Scoped write | [ch. 6](06-effects.md#concepts) |
 | Semantic time | [ch. 3](03-domain-model.md#concepts) |
+| Shadow | [ch. 7, Rule 7.17](07-types-and-static-analysis.md#rule-717-names-and-scopes) |
 | Shared state | [ch. 3](03-domain-model.md#concepts) |
 | Standard library | [ch. 9](09-standard-library.md#concepts) |
 | Step | [ch. 5](05-behavior-semantics.md#concepts) |
 | Step time | [ch. 5](05-behavior-semantics.md#concepts) |
+| Stuck state | [ch. 7, Rule 7.22](07-types-and-static-analysis.md#rule-722-stuck-states) |
 | Suppresses | [ch. 3](03-domain-model.md#concepts) |
 | Syntax error | [ch. 11](11-concrete-syntax.md#concepts) |
 | Take | [ch. 5](05-behavior-semantics.md#concepts) |
@@ -410,11 +435,14 @@ that the two are different terms.
 | Test block | [ch. 6](06-effects.md#concepts) |
 | Test vector | [ch. 2](#concepts) |
 | Timer | [ch. 5](05-behavior-semantics.md#concepts) |
+| Timer-paced | [ch. 7, Rule 7.23](07-types-and-static-analysis.md#rule-723-sustained-report-overproduction) |
 | Timestamp precision | [ch. 4](04-hardware-layer.md#concepts) |
 | Token | [ch. 11](11-concrete-syntax.md#concepts) |
 | Transparent | [ch. 8](08-keymaps-and-layers.md#concepts) |
 | Trivia | [ch. 11](11-concrete-syntax.md#concepts) |
 | Type | [ch. 7](07-types-and-static-analysis.md#concepts) |
+| Unreachable | [ch. 7, Rule 7.21](07-types-and-static-analysis.md#rule-721-unreachable-code-ineffective-mappings-and-unused-variables) |
+| Unused variable | [ch. 7, Rule 7.21](07-types-and-static-analysis.md#rule-721-unreachable-code-ineffective-mappings-and-unused-variables) |
 | Upper name, lower name | [ch. 11](11-concrete-syntax.md#concepts) |
 | Used declarations | [ch. 10](10-program-structure.md#concepts) |
 | Value semantics | [ch. 7](07-types-and-static-analysis.md#concepts) |
@@ -483,6 +511,15 @@ Claude's calls:
     matrix without diodes is outside the contract, which only its
     consequences said; Rule 4.13's consequences no longer claim that no
     late event is ever dropped, which contradicted Rule 4.19.
+- *In the consistency review of the whole specification:*
+  - Decided with the owner: the index also lists the terms that rules
+    define in bold, linked to the rule, as Principle 1.13 promises; the
+    two senses of *deferred* are told apart, like *item* and *tap*.
+  - *Claude's calls:* the library source is normative by Rule 9.1, not
+    9.3; `mermaid` blocks are named with `text` and `ebnf`; the guide
+    lists all of ch. 4's columns and says which parts of a table a test
+    block cannot state; the map of chapters separates ch. 9's library
+    from its examples; host LEDs are written `led(Caps, on)` (Rule 7.3).
 
 ## Open questions left
 

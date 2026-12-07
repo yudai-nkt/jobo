@@ -53,9 +53,10 @@ defined there.
   catalog.
 - **Effect kind** — one of `await`, `claim`, `reads`, `writes`, `host`,
   `system` (Rule 6.1).
-- **Effect list** — the part of a function's or behavior's type that
-  says which effects it may perform: effect kinds, and, for a behavior,
-  the names of its behavior parameters (Rule 6.3).
+- **Effect list** — the part of a function's or behavior's declaration
+  that says which effects it may perform: effect kinds, and the names of
+  its behavior parameters and its parameters of function type (Rule
+  6.3).
 - **Pure** — performing no effect: having an empty effect list.
 - **Behavior parameter** — a parameter of a behavior whose type contains
   `Behavior`: `Behavior` itself, or a record or enumeration with a
@@ -86,8 +87,9 @@ Every effect is of exactly one of these kinds:
 | `host`   | reading host state                                                          | Rule 4.24  |
 | `system` | entering the bootloader or resetting the keyboard                           | Rules 6.9, 6.10 |
 
-No other operation is an effect. An effect list naming anything else
-that is not a behavior parameter is a static error.
+No other operation is an effect. An effect list naming anything other
+than an effect kind, a behavior parameter or a parameter of function
+type is a static error.
 
 *Reading:* these six words are everything a type can say about what code
 does to the world outside it.
@@ -153,9 +155,9 @@ a tap-hold has the effects of the tap-hold it builds (TV 6.14).
 ### Rule 6.3: Effect lists
 
 Every function and every behavior has an effect list: a set of effect
-kinds and, for a behavior, names of its behavior parameters. A name *p*
-in the list stands for the effects of the argument passed for *p*.
-A parameter of function type is named in the same way (Rule 7.13).
+kinds and names of its parameters, each a behavior parameter or a
+parameter of function type (Rule 7.13). A name *p* in the list stands
+for the effects of the argument passed for *p*.
 Whether a given list must be written or may be inferred is decided in
 ch. 7 (Rule 7.14).
 
@@ -192,8 +194,8 @@ is a special case of it (TV 6.18).
 ### Rule 6.4: Checking effects
 
 The performed effects of a function's or behavior's code (Rule 6.2),
-with its behavior parameters written by name, must all be in its effect
-list; otherwise the program has a static error. In particular:
+with its behavior parameters and parameters of function type written by
+name, must all be in its effect list; otherwise the program has a static error. In particular:
 
 - a call of a function *f* is an error unless every kind in *f*'s effect
   list is in the caller's list;
@@ -236,16 +238,17 @@ may claim, read and write, and always finish quickly.
 *Consequences:* code that must wait is a behavior and composes with
 `become` (ch. 5), so every place a program can wait is a control state
 of some behavior (Rule 5.17). A helper that taps a sequence of keys or
-writes state is an ordinary function with `! claim` or `! writes`
-(TV 6.20). The check that `bootloader()` and `reset()` come last
-(Rule 6.9) is made within one behavior, never through calls (TV 6.10).
+writes state is an ordinary function with `involves claim` or
+`involves writes` (TV 6.20). The check that nothing follows
+`bootloader()` or `reset()` (Rule 6.9) is made within one behavior, never
+through calls (TV 6.10).
 The keymap can never change state by being applied (TVs 6.6–6.8).
 
 ### Rule 6.6: Unused effects
 
-An effect kind or behavior parameter in a written effect list that the
-code never performs on any path (Rule 6.2, with behavior parameters
-written by name) is reported as a **warning**.
+An effect kind, behavior parameter or parameter of function type in a
+written effect list that the code never performs on any path (Rule 6.2,
+with those parameters written by name) is reported as a **warning**.
 
 *Reading:* an effect list that promises more than the code does is not
 wrong, but it may be stale.
@@ -338,12 +341,13 @@ G. Gonthier, "The Esterel synchronous programming language,"
 
 ### Rule 6.9: Entering the bootloader and resetting
 
-`bootloader(…)` and `reset()` are effects of kind `system`. Each must be
-the last thing on its path in a behavior's code, like `become` (Rule
-5.17); this is checked statically. Where a behavior is expected,
-`bootloader(…)` or `reset()` may be written instead; as for output items
-(Rule 3.7), it is shorthand for the behavior that performs it when
-activated.
+`bootloader(…)` and `reset()` are effects of kind `system`. Each ends
+the behavior's code, like `become` (Rule 5.17): no statement may follow
+it in its block; this is checked statically. Neither has a value: in a
+behavior's code each is a statement, and at a coercion site whose type
+is `Behavior` (Rule 7.7) each stands for the behavior that performs it
+when activated, as an output item does (Rule 3.7). Written anywhere
+else, it is a type error.
 
 On a keyboard that is not split, when either is executed:
 
@@ -375,7 +379,10 @@ restores every state variable to its initial value (TV 6.33).
 On a split keyboard (Rule 4.10), `bootloader` takes the name of a half,
 as declared in the hardware layer: `bootloader(RightHalf)`. Without a half
 name it is an error on a split keyboard, and with one it is an error on
-a keyboard that is not split. `reset()` resets every half; Rule 6.9
+a keyboard that is not split; whether the keyboard is split is known
+from the program's keyset, so in a module that is not an entry module
+this is an error of the program, checked as Rule 7.4 checks `half`.
+`reset()` resets every half; Rule 6.9
 applies to it unchanged.
 
 When `bootloader(h)` is executed, the keyboard outputs the output event
@@ -393,9 +400,9 @@ be flashed without reaching for its reset button.
 
 *Consequences:* which half enters the bootloader is written in the
 program, never inferred from which half's key was pressed, so a
-behavior means the same on every key (TV 6.34). Since the call is last
-on its path in either case, nothing in the program depends on which
-half is the host half, even when it is detected at power-on (Rule 4.10).
+behavior means the same on every key (TV 6.34). Since the call ends the
+code in either case, nothing in the program depends on which half is
+the host half, even when it is detected at power-on (Rule 4.10).
 
 ### Rule 6.11: Entering the bootloader at power-on
 
@@ -766,7 +773,7 @@ Expected: **accepted** — `hrm(A, LCtrl)` returns
 behavior boot_then_tap() involves claim, system { bootloader(); tap A; }
 ```
 
-Expected: **error** — `bootloader()` must be the last thing on its path.
+Expected: **error** — nothing may follow `bootloader()` in its block.
 Follows from: Rule 6.9.
 
 ### TV 6.16 — `bootloader()` without a half on a split keyboard *(static)*
@@ -1279,7 +1286,7 @@ Rules 6.5, 6.12.
     is delivered; the step stops at once, and the indicator changes of
     that timestamp are not output. An earlier draft discarded the step's
     output, which contradicted ch. 3.
-  - Every form of `bootloader` must be last on its path, including
+  - Nothing may follow any form of `bootloader` in its block, including
     `bootloader(h)` for a half that is not the host half; the
     activation then finishes. So code never depends on which half is
     the host half.
@@ -1298,6 +1305,16 @@ Rules 6.5, 6.12.
     input after the run ends is not processed; a false assertion is a
     failing test, not a compile error. Test-block vectors are a third
     kind of test vector (README updated).
+- *In the consistency review of the whole specification:*
+  - Decided with the owner: `bootloader(…)` and `reset()` have no value,
+    and stand for a behavior only at a coercion site of type `Behavior`
+    (Rule 6.9); like `become`, they end the code, and only a statement
+    after one in the same block is an error (Rules 5.17, 6.9).
+  - *Claude's calls:* parameters of function type may be named in an
+    effect list by every rule that lists what it may name (Rules 6.1,
+    6.3, 6.4), as Rule 7.13 and the library already do; the check of a
+    half name in a shared module is an error of the program, like
+    `half` (Rules 6.10, 7.4); Rule 6.5's example uses `involves`.
 
 ## Open questions left
 

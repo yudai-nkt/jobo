@@ -115,7 +115,9 @@ ch. 3.
   delivered to the behavior layer. An event delivered later than that is
   a **late event**.
 - **Idle scanning** — scanning paused or slowed down while no switch is
-  active, to save power, within a run.
+  active, to save power, within a run. On wiring that cannot wake the MCU
+  by interrupt, the scan period while idle (*P_idle*) bounds the
+  precision of the first change after idling.
 - **Deep sleep** — a power state in which the keyboard keeps no program
   state. It ends the run; waking up starts a new run.
 
@@ -140,14 +142,14 @@ ch. 3.
 
 **Layer-boundary contract.** Rules 4.12–4.23 together form the
 layer-boundary contract referred to by ch. 1 and ch. 3. Rules 4.1–4.11 are
-the declarations and their checks; Rules 4.24–4.25 add indicators to the
-observable output.
+the declarations and their checks; Rule 4.24 adds host state, and Rule
+4.25 adds indicators to the observable output.
 
 **Build report.** Several rules require the compiler to compute a bound
 from the declarations and the implementation's capabilities and to show
 it to the user when it builds the firmware: *P* (Rule 4.12), *L*
 (Rule 4.13), the fastest encoder rotation read without loss (Rule 4.15),
-*L_out* and *R* (Rules 4.20, 4.23). The specification fixes what each
+*P_idle* (Rule 4.17), and *L_out* and *R* (Rules 4.20, 4.23). The specification fixes what each
 bound means, not its value, which depends on the hardware.
 
 ## Rules
@@ -190,7 +192,7 @@ are the same pin.
 footprint (for instance, from a USB-only controller to a wireless one)
 changes only which board is chosen; the keyboard's declarations stay as
 they are. A keyboard with the MCU on its own circuit board declares that
-board (possibly inline, as a shorthand) and uses MCU pin names directly.
+board and uses MCU pin names directly.
 Because checks run on resolved pins, using one MCU pin under two names is
 caught by Rule 4.3. How boards, connectors and MCUs are packaged as
 libraries, and where the board of a keyboard written against a
@@ -329,13 +331,20 @@ keymap.
 
 ### Rule 4.10: Split halves
 
-In a split keyboard, every pin reference is qualified by its half
-(for example, `LeftHalf.D3`, `RightHalf.D3`), and Rules 4.2–4.9 apply per half.
+In a split keyboard, every pin reference, except those of host-half
+detection and handedness (below), is qualified by its half (for example,
+`LeftHalf.D3`, `RightHalf.D3`), and Rules 4.2–4.9 apply per half.
 The hardware layer declares the link and which half is the host half:
 either one fixed half, or detected when the keyboard is powered, in which
-case it declares how (for example, by sensing USB power on a pin). If the
-same firmware can run on either half, the hardware layer declares how a
-half tells which one it is. If the keyboard implements a keyset that
+case it declares how (for example, by sensing USB power on a pin). The
+hardware layer may also declare **handedness**: how a half tells which
+one it is (for example, by the level of a pin). If it does, the
+implementation may build one firmware image that runs on either half;
+if it does not, the implementation builds one image per half. The pins
+of host-half detection and of handedness are not qualified: each names
+the pin of that name on every half, since a half reads them before it
+knows which half it is. Such a pin counts as used on every half (Rule
+4.3), and a half without it is an error. If the keyboard implements a keyset that
 declares halves, each key and encoder is wired on the half the keyset
 assigns it to (Rule 10.9). When the halves connect, they check that they
 run the same program; if they do not, they treat each other as not
@@ -345,8 +354,9 @@ connected (Rule 4.19, below).
 keys of both halves are declared by name in one program and used in one
 keymap. There are no offsets placing one half's keys in a combined
 matrix, so no offset can be wrong. Whether the implementation builds one
-firmware image for both halves or one per half is its own choice
-(Principle 1.8). Flashing only one half with a newer program leaves the
+firmware image for both halves or one per half is its own choice where
+handedness is declared (Principle 1.8); without it, each half's image
+knows which half it is. Flashing only one half with a newer program leaves the
 other half's keys unresponsive instead of misbehaving.
 
 ### Rule 4.11: Debounce settings
@@ -376,10 +386,12 @@ filtered out.
 A host event's timestamp is the physical time at which the host half
 receives it, within *P*.
 
-Two kinds of input event are exceptions to these bounds, and their
+Three kinds of input event are exceptions to these bounds, and their
 timestamps are given by the rules that create them: late events
-(Rule 4.13, below) and releases made up when a link is lost (Rule 4.19,
-below).
+(Rule 4.13, below), releases made up when a link is lost (Rule 4.19,
+below), and the first change detected after idle scanning on wiring
+that cannot wake the MCU by interrupt, whose precision is *P_idle*
+(Rule 4.17, below).
 
 *Reading:* the timestamp says when the finger moved, not when the
 firmware became sure of it. With deferred debounce, a press is confirmed
@@ -398,26 +410,30 @@ of events and timeouts.
 Every input event arrives at the behavior layer no later than physical
 time *t* + *L*, where *t* is its timestamp, unless it is late (below);
 an event that arrives at exactly *t* + *L* is not late. Input events and
-timers are processed in timestamp order (Rule 3.4): one with timestamp
-*t* is processed only once every input event with a timestamp up to *t*
-that is not late has arrived, and by physical time *t* + *L* at the
-latest. The compiler computes the least *L* that the declarations allow
+timers that are due (Rule 5.8) are processed in timestamp order (Rule
+3.4): one with timestamp *t* is processed only once every input event
+with a timestamp up to *t* that is not late has arrived, and by physical
+time *t* + *L* at the latest. A timer that is not due at its deadline
+counts, for this rule, as having the timestamp of the step that makes
+it due (Rule 5.4). The compiler computes the least *L* that the declarations allow
 and shows it in the build report; the hardware layer may declare a
 larger *L*, and declaring a smaller one is an error.
 
 A late event — one that arrives after *t* + *L* — is given a new
 timestamp when it arrives at physical time *a*: the later of *a* − *L*
-and the latest timestamp already processed. It is placed after every
-event already processed at that timestamp. Late events that arrive
-together keep the order of their original timestamps, and those with
-equal original timestamps are ordered by Rule 4.14 (below).
+and 1 µs after the latest timestamp already processed. Late events that
+arrive together are given new timestamps one at a time, in the order of
+their original timestamps, and those with equal original timestamps in
+the order of Rule 4.14 (below). A new timestamp is never one already
+processed, so a late event is ordered among the events and timers of
+its new timestamp by Rules 4.14 and 5.4 like any other.
 
 *Reading:* the behavior layer runs at most *L* behind the switches. It
 handles an event or a timeout once nothing that happened earlier can
 still be on its way: a timeout due at 200 ms waits until any release
 that happened before 200 ms, but is still being debounced or is still on
 the link, has arrived. An event that is later still is treated as if it
-had happened when it arrived.
+had happened when it arrived, never at a moment already handled.
 
 *Consequences:* as long as no event is late, the order of events and
 timeouts is exact: a release that happened before a timeout is processed
@@ -529,16 +545,22 @@ trade-off visible.
 ### Rule 4.18: Deep sleep
 
 Deep sleep happens only if the hardware layer declares it, in its power
-setting. Entering deep sleep ends the run; waking up starts a new one, in
-which shared state holds its initial values (Rule 3.6) and Rule 4.16
-applies.
+setting, with a duration *d*. The keyboard enters deep sleep between two
+steps of a run (ch. 5) when no physical key is pressed and *d* has
+passed since the last input event (since the start of the run, if there
+was none). Entering deep sleep ends every claim, outputs the report
+changes that result, at the timestamp at which *d* passed, and then ends
+the run (Rule 5.18); waking up starts a new one, in which shared state
+holds its initial values (Rule 3.6) and Rule 4.16 applies.
 
-*Reading:* after deep sleep the user presses any key to wake the
-keyboard, and then types.
+*Reading:* when the keyboard has been left alone for *d*, it sleeps;
+the user presses any key to wake it, and then types.
 
 *Consequences:* a program never loses its state to power saving unless
 deep sleep is declared, and idle scanning (Rule 4.17) never needs a
-waking press. A tap made while the keyboard is waking up may be lost;
+waking press. A key held down keeps the keyboard awake, and the host is
+never left with a key held when the keyboard sleeps (TV 5.23); timers
+still waiting end with the run. A tap made while the keyboard is waking up may be lost;
 since a held waking key is ignored as well (Rule 4.16), the outcome does
 not depend on how long the waking key was held, which the user could not
 see.
@@ -592,8 +614,10 @@ behavior layer depends on the host.
 ### Rule 4.21: Host connection and suspend
 
 "Connected" and "suspended" here describe the actual state of the host
-connection, which host events report to the behavior layer (Rule 4.24,
-below). Report changes committed while the host is not connected, or
+connection. Suspension is reported to the behavior layer by the host
+events `suspend` and `resume` (Rule 4.24, below); connection is not
+reported, and the moment of a connection is the physical time at which
+the host half detects it, within *P*, like a host event's timestamp. Report changes committed while the host is not connected, or
 while it is suspended, are not delivered, and are not delivered later
 either. When the host connects or resumes, the current keyboard report
 and then the current consumer report are delivered, once each, even if
@@ -656,9 +680,10 @@ responding.
 
 ### Rule 4.24: Host state
 
-Host state consists of one `Bool` for each host LED (`host.caps_lock`,
-`host.num_lock`, `host.scroll_lock`, `host.compose`, `host.kana`) and
-`host.suspended`. All are false at the start of a run. Processing a host
+Host state consists of one `Bool` for each host LED (Rule 7.3's
+`HostLed`: `host.num_lock` for `Num`, `host.caps_lock` for `Caps`,
+`host.scroll_lock` for `Scroll`, `host.compose` for `Compose`,
+`host.kana` for `Kana`) and `host.suspended`. All are false at the start of a run. Processing a host
 event (Rule 3.4) first updates host state — `led(l, on)` and `led(l, off)`
 set *l*'s value, `suspend` and `resume` set `host.suspended` — and then
 delivers the event to behaviors (ch. 5). No program can write host state.
@@ -716,7 +741,7 @@ products.
 encoder with a push switch, and one indicator.
 
 ```
-hardware pad {
+hardware Pad {
   board: SomeBoard;                     // from a board library (Rule 10.10)
 
   keys {
@@ -746,7 +771,7 @@ with any board that implements `FootprintX`; swapping a USB-only
 controller for a wireless one changes only the `board:` line.
 
 ```
-hardware pad_x {
+hardware PadX {
   board: AnyBoardWith(FootprintX);
   keys {
     K0 = direct(FootprintX.p3, active: Low);
@@ -757,13 +782,13 @@ hardware pad_x {
 
 **A matrix with a grid shorthand, and an extra direct-pin key.** The grid
 assigns key names to row and column crossings; it means exactly the same
-as writing `K00 = M(R0, C0)`, `K01 = M(R0, C1)`, … for each key.
+as writing `K00 = Mx(R0, C0)`, `K01 = Mx(R0, C1)`, … for each key.
 
 ```
 // R0, R1, C0, C1, C2 stand for pin references
-matrix M = matrix(rows: [R0, R1], cols: [C0, C1, C2], diodes: ColToRow);
+matrix Mx = matrix(rows: [R0, R1], cols: [C0, C1, C2], diodes: ColToRow);
 keys {
-  M {
+  Mx {
     K00 K01 K02;
     K10 K11 K12;
   };
@@ -780,6 +805,7 @@ halves {
   RightHalf: SomeBoard;
   link: serial(LeftHalf.D1, RightHalf.D1);
   host_half: detected(by: usb_power(D0));
+  handedness: pin(D5, low: LeftHalf, high: RightHalf);
 };
 keys {
   LA = direct(LeftHalf.D2,  active: Low);
@@ -804,7 +830,10 @@ behavior, ch. 9.)
 state flash: Bool = false;
 behavior signal() {
   flash := true;
-  match await { after(100ms) => (); };
+  match await {
+    after(100ms) => ();
+    press(self)  => take;   // pressed again within 100 ms (Rule 5.14)
+  };
   flash := false;
 }
 bind ComboInd = flash;
@@ -836,8 +865,9 @@ verdict. Unless stated, the board is `SomeBoard`, whose MCU has pins
 `P0`–`P29`, reserves `P24` and `P25` for USB, and whose printed names
 `D0`–`D20` map to `P0`–`P20`; the board wires an on-board LED to `P21`.
 
-**Dynamic vectors** are read as the [Notation guide](02-notation.md#test-vectors) says. Vectors about the
-contract use other columns:
+**Dynamic vectors** are read as the [Notation guide](02-notation.md#test-vectors) says. Unless a setup says
+otherwise, `tap_or_hold` with three arguments is the simple tap-hold of
+ch. 5's Examples. Vectors about the contract use other columns:
 
 - *physical* — what happened at the switch, written `120.3: K1 closes`
   with the physical time in milliseconds. A table with this column has
@@ -932,11 +962,11 @@ warning.)
 ### TV 4.7 — Duplicate names and duplicate wiring *(static)*
 
 ```
-matrix M = matrix(rows: [D0, D1], cols: [D2, D3], diodes: ColToRow);
+matrix Mx = matrix(rows: [D0, D1], cols: [D2, D3], diodes: ColToRow);
 keys {
-  K0 = M(D0, D2);
-  K0 = M(D1, D3);
-  K1 = M(D0, D2);
+  K0 = Mx(D0, D2);
+  K0 = Mx(D1, D3);
+  K1 = Mx(D0, D2);
 };
 ```
 
@@ -946,8 +976,8 @@ have the same wiring. Follows from: Rule 4.4.
 ### TV 4.8 — A matrix key between two row pins *(static)*
 
 ```
-matrix M = matrix(rows: [D0, D1], cols: [D2, D3], diodes: ColToRow);
-keys { K0 = M(D0, D1); };
+matrix Mx = matrix(rows: [D0, D1], cols: [D2, D3], diodes: ColToRow);
+keys { K0 = Mx(D0, D1); };
 ```
 
 Expected: **error** — `D0` and `D1` are both row pins. Follows from:
@@ -956,10 +986,10 @@ Rule 4.6.
 ### TV 4.9 — Duplex matrix *(static)*
 
 ```
-matrix M = matrix(rows: [D0], cols: [D2], diodes: PerKey);
+matrix Mx = matrix(rows: [D0], cols: [D2], diodes: PerKey);
 keys {
-  K0 = M(D0, D2, RowToCol);
-  K1 = M(D0, D2, ColToRow);
+  K0 = Mx(D0, D2, RowToCol);
+  K1 = Mx(D0, D2, ColToRow);
 };
 ```
 
@@ -1058,15 +1088,15 @@ effect. Follows from: Rule 4.25.
 
 ### TV 4.17 — An extra direct-pin key next to a matrix *(static)*
 
-The third example above (matrix `M` with grid shorthand, and `Kx`).
+The third example above (matrix `Mx` with grid shorthand, and `Kx`).
 
 Expected: **accepted**. Follows from: Rules 4.3, 4.4, 4.5, 4.6.
 
 ### TV 4.18 — Deferred debounce does not shift timestamps *(dynamic)*
 
 Setup: presses debounced deferred, 5 ms; releases eager. *L* = 6 ms.
-`K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms)` (ch. 3 test-vector
-vocabulary: released before *term*, it taps).
+`K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms)` (released before
+*term*, it taps).
 
 | physical | boundary | expected output |
 |---------:|----------|-----------------|
@@ -1079,9 +1109,9 @@ held for 198 ms.)
 
 ### TV 4.19 — A timeout waits for the delivery bound *(dynamic)*
 
-Setup: as TV 4.18, but the key is held. In addition to the case used in
-ch. 3, `tap_or_hold` here claims its *hold* once *term* has passed with
-the key still held, until the key is released.
+Setup: as TV 4.18, but the key is held: `tap_or_hold` becomes its *hold*
+once *term* has passed with the key still held, and claims it until the
+key is released.
 
 | physical | boundary | expected output |
 |---------:|----------|-----------------|
@@ -1096,8 +1126,10 @@ committed with timestamp 200.)
 ### TV 4.20 — A roll within one scan reads as release first *(dynamic)*
 
 Setup: `K1` is declared before `K0`.
-`K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms)`, `K1 => B`.
-Physically, K1 closes 0.3 ms before K0 opens, within one scan period.
+`K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms, decide:
+hold_on_other_press)`, the standard library's (Rule 9.6), which holds as
+soon as another key is pressed; `K1 => B`. Physically, K1 closes 0.3 ms
+before K0 opens, within one scan period.
 
 | physical | boundary | expected output |
 |---------:|----------|-----------------|
@@ -1112,20 +1144,20 @@ scan at 121; at the boundary K0's release comes first, so K0 is a tap.)
 This vector pins down why releases come before presses at one timestamp:
 a fast roll from one key to the next often falls within one scan, and the
 typist means "tap, then the next key". Were the press first, K1 would be
-pressed while K0 is held, and the tap-or-hold behavior could choose hold,
-giving Shift+B. The setup declares K1 first to show that declaration order
+pressed while K0 is held, and this tap-or-hold behavior would choose
+hold, giving Shift+B instead. The setup declares K1 first to show that declaration order
 does not override this.
 
 ### TV 4.21 — Same-timestamp order *(dynamic)*
 
 Setup: keys declared in the order `K0`, `K1`; `K0 => A`, `K1 => B`,
 `E0.cw => VolumeUp`. All of the following are seen by one scan at 10 ms,
-after `K0` was pressed at 0; the host sends `led(CapsLock, on)` at 10 ms.
+after `K0` was pressed at 0; the host sends `led(Caps, on)` at 10 ms.
 
 | t (ms) | input (in delivered order) | expected output |
 |-------:|----------------------------|-----------------|
 | 0      | press K0                   | kb{A}           |
-| 10     | led(CapsLock, on)          | —               |
+| 10     | led(Caps, on)              | —               |
 | 10     | release K0                 | kb{}            |
 | 10     | step(E0, cw)               | cc{VolumeUp}, cc{} |
 | 10     | press K1                   | kb{B}           |
@@ -1159,8 +1191,9 @@ Follows from: Rule 4.15. (A step may be lost; no `VolumeDown` appears.)
 
 ### TV 4.24 — A late event is re-stamped *(dynamic)*
 
-Setup: split keyboard, *L* = 10 ms. `RA` is on the other half; `K0` is
-on the host half. `RA => A`, `K0 => B`. The link stalls for 30 ms.
+Setup: split keyboard, *L* = 10 ms, link timeout 100 ms. `RA` is on the
+other half; `K0` is on the host half. `RA => A`, `K0 => B`. The link
+stalls for 30 ms.
 
 | physical | boundary | expected output |
 |---------:|----------|-----------------|
@@ -1171,8 +1204,8 @@ on the host half. `RA => A`, `K0 => B`. The link stalls for 30 ms.
 | 100: K0 opens | release K0 (100) | kb{} |
 
 Follows from: Rules 4.13, 4.19. (When the release arrives at 80, the
-behavior layer has processed up to 80 − *L* = 70, so it is stamped 70,
-after the press of K0: later than its physical order, but never stuck.)
+latest timestamp processed is 60, so it is stamped 80 − *L* = 70, after
+the press of K0: later than its physical order, but never stuck.)
 
 ### TV 4.25 — A key held at the start of a run *(dynamic)*
 
@@ -1277,26 +1310,29 @@ Setup: `bind CapsInd = host.caps_lock`; `K0 => CapsLock`.
 |-------:|-------|-----------------|
 | 0      | press K0             | kb{CapsLock}        |
 | 10     | release K0           | kb{}                |
-| 12     | led(CapsLock, on)    | ind(CapsInd, on)    |
+| 12     | led(Caps, on)        | ind(CapsInd, on)    |
 | 100    | press K0             | kb{CapsLock}        |
 | 110    | release K0           | kb{}                |
-| 112    | led(CapsLock, off)   | ind(CapsInd, off)   |
+| 112    | led(Caps, off)       | ind(CapsInd, off)   |
 
 Follows from: Rules 3.5, 4.24, 4.25. (The indicator follows the host's
 report of its state, not the key.)
 
 ### TV 4.32 — Indicator for a layer, with no flicker *(dynamic)*
 
-Setup: `state lower: Bool = false;`, `bind LowerInd = lower;`,
-`K1 => momentary(lower)`; K2 is a behavior that, when activated, sets
-`lower` to false and then to true at once, then finishes.
+Setup: `state lower: Bool = false;`, `bind LowerInd = lower;`. When
+activated, K1's behavior sets `lower` to true; K2's sets `lower` to
+false and then to true at once; K3's sets `lower` to false. Each then
+finishes.
 
 | t (ms) | input | expected output |
 |-------:|-------|-----------------|
 | 0      | press K1   | ind(LowerInd, on)  |
+| 10     | release K1 | —                  |
 | 50     | press K2   | —                  |
 | 60     | release K2 | —                  |
-| 100    | release K1 | ind(LowerInd, off) |
+| 100    | press K3   | ind(LowerInd, off) |
+| 110    | release K3 | —                  |
 
 Follows from: Rule 4.25. (At 50, `lower` changes twice while one event is
 processed and ends where it started, so no indicator change is output.)
@@ -1318,8 +1354,9 @@ processing at timestamp 0.)
 ### TV 4.34 — No flicker across events at one timestamp *(dynamic)*
 
 Setup: `state lower: Bool = false;`, `bind LowerInd = lower;`,
-`K1 => momentary(lower)` and `K3 => momentary(lower)`. At 100 ms one scan
-sees K1 released and K3 pressed.
+`K1 => hold_lower()` and `K3 => hold_lower()`, where `hold_lower` is
+ch. 3's first example (`lower` is true while its key is held). At 100 ms
+one scan sees K1 released and K3 pressed.
 
 | t (ms) | input | expected output |
 |-------:|-------|-----------------|
@@ -1353,8 +1390,8 @@ from: Rule 4.2.
 
 ### TV 4.37 — Arriving exactly at the delivery bound, and just after *(dynamic)*
 
-Setup: split keyboard, *L* = 10 ms. `RA` is on the other half;
-`RA => A`. Nothing else happens.
+Setup: split keyboard, *L* = 10 ms, link timeout 100 ms. `RA` is on the
+other half; `RA => A`. Nothing else happens.
 
 | physical | boundary | expected output |
 |---------:|----------|-----------------|
@@ -1367,8 +1404,9 @@ it is not late and keeps its timestamp. The release arrives 0.5 ms after
 
 ### TV 4.38 — A late event after an event processed early *(dynamic)*
 
-Setup: split keyboard, *L* = 10 ms. `RA => A` on the other half,
-`K0 => B` on the host half. RA's press is delayed on the link.
+Setup: split keyboard, *L* = 10 ms, link timeout 100 ms. `RA => A` on
+the other half, `K0 => B` on the host half. RA's press is delayed on the
+link.
 
 | physical | boundary | expected output |
 |---------:|----------|-----------------|
@@ -1377,11 +1415,11 @@ Setup: split keyboard, *L* = 10 ms. `RA => A` on the other half,
 | 30: RA's press arrives | press RA (re-stamped) | kb{A, B} or kb{B, A}, see below |
 
 Expected: the press of RA is late (it arrives after 0 + *L*) and is
-re-stamped to the later of 30 − *L* = 20 and the latest timestamp already
-processed. If the runtime has already processed K0's press (it may, once
-it knows that nothing earlier is still on its way), RA's press gets
-timestamp 25 and comes after it; otherwise it gets 20 and comes before
-it. Both outcomes keep the boundary sequence in timestamp order; which
+re-stamped to the later of 30 − *L* = 20 and 1 µs after the latest
+timestamp already processed. If the runtime has already processed K0's
+press (it may, once it knows that nothing earlier is still on its way),
+RA's press gets timestamp 25.001 and comes after it; otherwise it gets
+20 and comes before it. Both outcomes keep the boundary sequence in timestamp order; which
 one occurs depends on timing that the contract does not fix, because the
 event was late. Follows from: Rule 4.13.
 
@@ -1479,7 +1517,8 @@ Decided with the owner:
 - The specification fixes no numeric values for *P* and *L*; the
   compiler computes and reports them. Users may raise *L*, not lower it.
   Late events are re-stamped to the time of their arrival in semantic
-  terms, never dropped and never processed in the past.
+  terms, never processed in the past, and dropped only when they come
+  from a link that was lost (Rule 4.19).
 - Same-timestamp order: host events, releases, encoder steps, presses;
   keys in declaration order within each group.
 - Idle scanning happens within a run. Deep sleep ends the run and must be
@@ -1532,9 +1571,10 @@ Decided with the owner:
 - With exactly one layout, a key missing from it is an error rather than
   a warning, since every key must appear in it. Ch. 10 makes a key absent
   from all of several layouts an error as well.
-- Indicator bindings are evaluated once the processing of each event or
-  timer is complete, so an indicator never flickers within a timestamp;
-  their changes come after the report changes of the same processing.
+- Indicator bindings are evaluated once the processing of each timestamp
+  is complete (Rule 4.25), so an indicator never flickers within a
+  timestamp; their changes come after the report changes of that
+  timestamp.
 - Host state (host LEDs and `suspended`) is a built-in read-only state,
   updated before a host event is delivered, so that indicator bindings
   can show host LEDs without a resident behavior.
@@ -1575,6 +1615,28 @@ Decided with the owner:
 - *Revised when the MVP left the specification* (see ch. 7's
   decisions): the first example and TV 4.1, formerly "the MVP
   macropad", are "a small macropad".
+- *In the consistency review of the whole specification:*
+  - Decided with the owner: a late event is re-stamped 1 µs after the
+    latest timestamp processed, never at it, so the same-timestamp
+    orders of Rules 4.14, 5.4 and 4.25 hold for it without exception
+    (Rule 4.13); deep sleep is entered after a declared idle duration
+    with no key pressed, and ends every claim with output first (Rule
+    4.18); the pins of host-half detection and of handedness are
+    unqualified and name the pin on every half, and declaring
+    handedness is optional and decides whether one image may serve both
+    halves (Rule 4.10); host LEDs are Rule 7.3's `HostLed`; hardware
+    declarations have upper names (ch. 11), and a matrix in the
+    examples is `Mx`, since `M` names a host key (Rule 7.17).
+  - *Claude's calls:* timers that are not due are processed when they
+    become due (Rule 4.13, after Rule 5.8); the first change after idle
+    scanning is a third exception to *P* (Rule 4.12), and *P_idle* is
+    in Concepts and the build report; only suspension is reported by
+    host events, and a connection's moment is defined (Rule 4.21); the
+    inline board shorthand is dropped (Rule 4.2); TV 4.20 uses a
+    tap-hold whose outcome depends on the order of Rule 4.14; TVs 4.32
+    and 4.34 use behaviors that ch. 3 and 5 define; the link vectors
+    state their link timeout; the flash example handles a second press
+    (Rule 5.14).
 
 ## Open questions left
 
@@ -1593,7 +1655,7 @@ Decided with the owner:
 - Reusing the declarations of one half for the other (for reversible
   circuit boards); left open by ch. 10 as well.
 - The syntax of the grid shorthand for matrix wiring, and of a duplex
-  key's diode direction (an explicit argument, `M(R0, C1, RowToCol)`):
+  key's diode direction (an explicit argument, `Mx(R0, C1, RowToCol)`):
   settled in ch. 11 (Rule 11.20).
 - Which key attributes exist and how behaviors read them: settled in
   ch. 7 (Rule 7.4: there are no attributes; facts about keys are
