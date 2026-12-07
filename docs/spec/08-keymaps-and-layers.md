@@ -91,10 +91,15 @@ exhaustive `match`, …) are used as defined there.
 A keymap declaration has one of these forms (`keys` is its name,
 Rule 10.12):
 
-1. `keymap keys { b₁; … bₙ; }`, which means `keymap keys(src) = match src { b₁; … bₙ; };`;
+1. `keymap keys { b₁; … bₙ; }`, which means `keymap keys(src) = match src { b₁; … bₙ; };`,
+   or `keymap keys(src: T) { b₁; … bₙ; }`, which means the same with
+   *src* of type *T*;
 2. `keymap keys(src) = e;`, where *src* names the input source, of type
-   `InputSource` (or a keyset's `K.InputSource`, Rule 10.12), and *e* is
-   a coercion site of type `Behavior`.
+   `InputSource` (or a keyset's `K.InputSource`, Rule 10.12), possibly
+   followed by compile-time parameters (Rule 10.12), and *e* is a
+   coercion site of type `Behavior`.
+
+Without a written type, *src* has type `InputSource`.
 
 The program's **keymap** is the keymap declaration that `main` names
 (Rules 10.11, 10.12), together with the keymap declarations it calls. The
@@ -133,12 +138,11 @@ written as they are. The same holds for a keyset's `K.InputSource` and
 `K.PhysicalKey`, with *K*'s keys and encoders, and for the program's
 types only where the program's keyset is known (Rule 10.8).
 
-In a `match` on a value of type `InputSource` or `PhysicalKey`, or a
-keyset's, a
-pattern that is a name, but not the name of a physical key, encoder
-direction, constant or variant, is a variable pattern (Rule 7.15) only
-if its branch uses the variable; otherwise it is a static error, an
-unknown key name.
+Whether a name in a pattern is a key or a variable is decided by its
+case (Rule 11.16): an upper name is a physical key, constant or variant,
+and naming none of them is a static error, an unknown key name; a lower
+name is a variable, which matches every input source and is reported if
+its branch does not use it (`unused_variable`, Rule 7.21).
 
 *Reading:* in a keymap, `K0 => A` means "the input source that is the
 key `K0`".
@@ -146,9 +150,9 @@ key `K0`".
 *Consequences:* keymap entries are written as earlier chapters wrote
 them (TV 8.1). As in Rule 7.19's wait outcomes, this is a reading of a
 pattern, not a coercion: no value changes type. A misspelled key name
-(`K99 => None`) would otherwise be a variable matching every input
-source and hide the keys the branch was meant to leave out; it is
-reported instead (TV 8.43).
+(`K99 => None`) is reported (TV 8.43), and a key name written in lower
+case, which would match every input source, draws a warning unless its
+branch uses it (TV 7.58).
 
 ### Rule 8.3: Grids
 
@@ -220,7 +224,9 @@ itself; `None` still means "no value".
 ### Rule 8.5: Base blocks
 
 A **base block** `base f { b₁; … bₙ; }` declares the function
-`fn f(src: InputSource) -> Behavior { match src { b₁; … bₙ; }; }`.
+`fn f(src: InputSource) -> Behavior { match src { b₁; … bₙ; }; }`; with
+a written parameter, `base f(src: T) { b₁; … bₙ; }` declares it with
+*src* of type *T*, such as a keyset's `K.InputSource` (Rule 10.8).
 
 *Reading:* a base block is the complete map of a keyboard with no layer
 active, written as a list of entries or grids.
@@ -234,7 +240,9 @@ every input source. A branch giving `None` is a type error, since
 ### Rule 8.6: Layer blocks
 
 A **layer block** `layer f { b₁; … bₙ; }` declares the function
-`fn f(src: InputSource) -> Option<Behavior> { match src { b₁; … bₙ; }; }`.
+`fn f(src: InputSource) -> Option<Behavior> { match src { b₁; … bₙ; }; }`;
+with a written parameter, `layer f(src: T) { b₁; … bₙ; }` declares it
+with *src* of type *T*.
 
 A branch whose value is `None` makes the layer **transparent** for the
 input sources it covers. By Rule 8.4, a branch whose value is a behavior,
@@ -247,8 +255,8 @@ every key not listed above it.
 *Consequences:* the `match` is exhaustive (Rule 7.15), so a layer that
 forgets a key and has no `_` branch is an error (TV 8.10). A layer that
 changes a few keys ends with `_ => None`; a layer that should block the
-keys it does not use ends with `_ => noop` or another behavior that does
-nothing (`noop`, Rule 9.2). Layer blocks are ordinary functions, so a
+keys it does not use ends with `_ => noop()` or another behavior that
+does nothing (`noop`, Rule 9.2). Layer blocks are ordinary functions, so a
 keymap written by hand can call them (Examples, TV 8.19).
 
 ### Rule 8.7: Layer chains
@@ -395,8 +403,12 @@ The following are reported as a **warning** (`unused_layer`):
   element type that is the layer of no entry of any chain over *S*,
   reported at the first such chain (a set that no chain reads draws no
   warning);
-- a layer block whose function the program never uses, reported at the
-  block.
+- a layer block that is not exported and whose function its module
+  never uses, reported at the block; an exported block is not reported,
+  since another module may use it.
+
+The first is a check of the program, since the keymap spans modules; the
+second is a check of one module (Rule 7.20).
 
 *Reading:* a chain must say clearly which layer it means at each place,
 and a layer that the keymap never looks at is probably a mistake.
@@ -404,7 +416,7 @@ and a layer that the keymap never looks at is probably a mistake.
 *Consequences:* a typo in a chain's layer, and a layer listed twice, are
 caught (TVs 8.11, 8.12, 8.13). A layer block kept while it is being
 written, or a variant used only as a marker (for example, read by an
-indicator binding), draws a warning that `@expect(unused_layer, …)`
+indicator binding), draws a warning that `@expect(unused_layer)`
 silences where it is intended (TVs 8.14, 8.15; Rule 7.25).
 
 ### Rule 8.11: Stuck elements of a set
@@ -1257,8 +1269,9 @@ behavior for every key and hides `Nav`. Follows from: Rules 8.7, 8.4.
 base main_keys { K2 => A; K99 => B; _ => C; }
 ```
 
-Expected: **error** — `K99` is not a physical key, and its branch does
-not use it as a variable. Follows from: Rule 8.2.
+Expected: **error** — `K99` is an upper name, so it must name a physical
+key, constant or variant, and it names none. Follows from: Rules 8.2,
+11.16.
 
 ### TV 8.44 — A toggle key the layer leaves transparent *(static)*
 
@@ -1428,6 +1441,21 @@ Rule 8.4.
   tri-layer with one `Bool` per layer remains valid code and is left as
   it is; ch. 6's and ch. 7's examples with one layer variable remain
   valid as examples of scoped writes.
+- *In the consistency review of the whole specification:*
+  - Decided with the owner: base blocks, layer blocks and keymaps of the
+    first form may write their parameter with a type (`layer
+    nav(src: Ortho.InputSource) { … }`), so a shared module can write
+    blocks over a keyset (Rules 8.1, 8.5, 8.6; Rule 10.4 lets them be
+    exported); whether a name is a key or a variable is decided by its
+    case, and an unused lower-case name draws `unused_variable` (Rule
+    8.2, after Rules 7.21 and 11.16); `unused_layer` for a layer block
+    covers only blocks that are not exported, within their module,
+    while the check of chained layers is one of the program (Rule
+    8.10).
+  - *Claude's calls:* the second form of a keymap may take compile-time
+    parameters, as Rule 10.12 already allowed; `noop()` and
+    `@expect(unused_layer)` are written as ch. 9 and Rule 7.25 spell
+    them.
 
 ## Open questions left
 

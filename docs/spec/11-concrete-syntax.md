@@ -191,15 +191,16 @@ name:
 | variants (`Nav`, `Some`, `Key`) | functions and behaviors (`hold_on_other_press`, `momentary`) |
 | constants (`Term`, and the built-in `A`, `LShift`, `VolumeUp`) | shared state variables (`layers`) |
 | physical keys, encoders, indicators, halves (`K0`, `E0`, `CapsInd`, `LeftHalf`) | keymap declarations, base and layer blocks (`keys`, `main_keys`) |
-| boards, connectors and pins (`SomeBoard`, `FootprintX`, `D2`, `P0_02`) | hardware declarations (`pad`) |
-| matrices and round-robin matrices (`M`, `RR`) | record fields and encoder directions (`count`, `cw`) |
-| a layout inherited without a name, named after its keyset (`Ortho3x10_6`, Rule 10.7) | layouts (`ansi`, `wide`) and connector positions (`p0`, `vcc`) |
-| | modules and packages (`std`, `tap_hold`) |
-| | test blocks (`tap_quickly`) |
+| boards, connectors and pins (`SomeBoard`, `FootprintX`, `D2`, `P0_02`) | record fields and encoder directions (`count`, `cw`) |
+| hardware declarations (`Pad`) | layouts (`ansi`, `wide`) and connector positions (`p0`, `vcc`) |
+| matrices and round-robin matrices (`Mx`, `RR`) | modules and packages (`std`, `tap_hold`) |
+| a layout inherited without a name, named after its keyset (`Ortho3x10_6`, Rule 10.7) | test blocks (`tap_quickly`) |
 
 A declaration whose name has the wrong case for what it declares is a
 syntax error. The names of warnings in annotations (Rule 11.9) are lower
-names.
+names. Layout names are a namespace of their own: a layout is named only
+after `grid` and in a keyset's layout declarations, so a layout may share
+its name with any other declaration (Rule 10.5).
 
 *Reading:* upper-case names are things you can match against —
 values, variants, keys — and types; lower-case names are things that
@@ -209,8 +210,8 @@ hold or compute values.
 variable, decided by the text alone (Rule 11.16), so a misspelled
 variant is an error (TV 11.17). Built-in key names keep the form
 earlier chapters used (`A`, `LShift`). A name such as `Left`, which is
-a host key, cannot be declared again (Rule 7.17), so halves and the
-standard library's hands are named `LeftHalf` and `LeftHand`.
+a host key, would shadow it with a warning (Rule 7.17), so halves and
+the standard library's hands are named `LeftHalf` and `LeftHand`.
 
 ### Rule 11.5: Keywords
 
@@ -237,7 +238,7 @@ later revisions. A reserved word cannot be used as a name, except as a
 **label**: a parameter label or argument name (Rule 11.12), a record
 field name (Rules 11.10, 11.14, 11.16) or a setting name in a hardware,
 keyset, board or connector declaration (Rule 11.20). So
-`Firmware { hardware: pad, keymap: keys }` and `board: SomeBoard;` are
+`Firmware { hardware: Pad, keymap: keys }` and `board: SomeBoard;` are
 written with reserved words as labels.
 
 The **contextual keywords** have a special meaning only where this
@@ -362,8 +363,8 @@ does something naming a value cannot:
 2. **It holds mutable storage:** `state`.
 3. **Its body means something other than a value computed now:** a `fn`
    body is evaluated when called; a `behavior` body runs as a process
-   after a press, and only there can `self`, waits, `tap` and `become`
-   be written; a `keymap` receives the shared state from the language
+   after a press, and only there can `self`, waits, `become` and the
+   `tap` of a behavior be written; a `keymap` receives the shared state from the language
    and stays pure; `base` and `layer` are functions written as grids.
 4. **It acts by existing, without being named:** nothing refers to a
    `resident`, a `bind` or a `mapping`, so the language collects them
@@ -441,7 +442,7 @@ type `Firmware` (Rule 10.11), with the fields `hardware`, `board`,
 `main` (Rule 11.9).
 
 *Reading:* `const Term = 200ms;`, `state layers: Set<Layer> = #{};`,
-`main = Firmware { hardware: pad, keymap: keys };`.
+`main = Firmware { hardware: Pad, keymap: keys };`.
 
 *Consequences:* a constant has an upper name, so it can be used in a
 pattern (Rule 7.15) without being read as a new variable.
@@ -461,7 +462,13 @@ AnonFn       ::= "fn" "(" Params? ")" ("->" Type)? Block
 A parameter may have a **label**, the name a caller writes before `:`
 in a named argument, followed by the name the body uses (`tap t:
 Behavior`; a call writes `tap: A`). A parameter without a label is
-named by its own name. `const` marks a compile-time parameter (Rule
+named by its own name. In a call, arguments without a label come
+first and fill the parameters in the order they are declared; the
+arguments that follow are named, by label or by the name of a
+parameter without one, in any order. Every parameter receives exactly
+one argument: an argument without a label after a named one, a
+parameter given twice or not at all, and a name no parameter has are
+static errors (TV 7.59). `const` marks a compile-time parameter (Rule
 7.10). An effect list names effect kinds and parameters (Rules 6.3,
 7.14); the kinds `await` and `claim` are written as their reserved
 words; `involves` with no list cannot be written: a declaration without
@@ -496,9 +503,9 @@ Stmt       ::= LetStmt | AssignStmt | ScopedStmt | TapStmt | BecomeStmt
              | ClaimStmt | EndStmt | "take" | ReturnStmt | Expr
 LetStmt    ::= ("let" | "var") LowerName (":" Type)? "=" Expr
 AssignStmt ::= Place AssignOp Expr
-Place      ::= LowerName ("." LowerName)*
+Place      ::= LowerName ("." (LowerName | Label))*
 AssignOp   ::= ":=" | "+=" | "-=" | "|=" | "&="
-ScopedStmt ::= "scoped" LowerName (":=" | "|=") Expr
+ScopedStmt ::= "scoped" Place (":=" | "|=") Expr
 TapStmt    ::= "tap" Expr
 BecomeStmt ::= "become" Expr
 ClaimStmt  ::= "claim" Expr
@@ -514,7 +521,15 @@ one of `+`, `-`, `|`, `&`, means `x := x op e`. `scoped x := e` is a
 scoped write (Rule 6.7) and `scoped x |= s` a scoped add (Rule 8.8). An
 assignment is recognized by its operator: the parser reads an
 expression and, if an assignment operator follows, requires the
-expression to be a place.
+expression to be a place. The first name of a place is a local variable,
+a parameter, a shared state variable, or the qualifier of a module
+imported in form 1 (Rule 10.3), so `shared.layers := #{};` writes the
+exported state `layers` of that module; which one it is, name resolution
+decides, and Rule 10.5 keeps a qualifier from sharing a name with a
+declaration. The same holds for the place after `scoped`, and for the
+value path of `bind` and of the inputs and expected outputs of a test
+line (Rules 11.19, 11.21): whatever can be named qualified can be
+written qualified there.
 
 *Reading:* a block is a sequence of items, each ending with `;`, and
 gives the value of its last expression, as in Rust but without Rust's
@@ -558,8 +573,8 @@ The operators, from the tightest to the loosest:
 | level | operators | operands | associativity |
 |---|---|---|---|
 | 1 | call `f(…)`, field `x.f` | | left |
-| 2 | prefix `-`, `!` | `Int`, `Duration`; `Bool` | — |
-| 3 | `*` `/` `%` | `Int`, `Duration` (Rules 7.8, 7.9) | left |
+| 2 | prefix `-`, `!` | `Int`; `Bool` | — |
+| 3 | `*` `/` `%` | `Int`; `*` also a `Duration` and an `Int`, in either order (Rules 7.8, 7.9) | left |
 | 4 | `+` `-` | `Int`, `Duration`; `+` also modifier and key intent (Rule 3.12); `-` also sets (difference) | left |
 | 5 | `&` | sets (intersection) | left |
 | 6 | `\|` | sets (union) | left |
@@ -586,8 +601,8 @@ is a syntax error. A head
 expression must not contain a record literal unless the literal is
 enclosed in `()`, `[]` or `{}`: in `match x { … }`, the brace always
 begins the branches. `Int.MIN` has no literal (Rule 11.6 has no
-negative literals, and `-9223372036854775808` exceeds `Int.MAX` before
-the `-` applies); it is written by its name.
+negative literals, and `-2147483648` exceeds `Int.MAX` before the `-`
+applies); it is written by its name.
 
 *Reading:* the usual precedence of C-family languages, with set
 operators placed as in Python: `ks - #{k}`, `base | #{l}`,
@@ -697,7 +712,7 @@ line, cells separated by spaces, each row ending with `;`:
 ```
 grid ansi {
   Q  W  E  R  T  toggle(Game);
-  _  _  tap_or_hold(tap: Space, hold: momentary(Nav), term: 200ms)  (LCtrl + C)  _  _;
+  _  _  tap_or_hold(tap: Space, hold: momentary(Nav), term: 200ms, decide: by_term)  (LCtrl + C)  _  _;
 };
 ```
 
@@ -710,15 +725,18 @@ rows, where the reader sees cells by the spaces between them
 ### Rule 11.18: Keymaps, bases, layers and chains
 
 ```ebnf
-KeymapDecl ::= "keymap" LowerName (MatchBody | "(" Params ")" "=" Expr ";")
-BaseDecl   ::= "base" LowerName MatchBody
-LayerDecl  ::= "layer" LowerName MatchBody
+KeymapDecl ::= "keymap" LowerName (BlockParam? MatchBody | "(" Params ")" "=" Expr ";")
+BaseDecl   ::= "base" LowerName BlockParam? MatchBody
+LayerDecl  ::= "layer" LowerName BlockParam? MatchBody
+BlockParam ::= "(" LowerName ":" Type ")"
 ChainExpr  ::= "chain" HeadExpr "{" (UpperName "=>" Expr ";")* "}" "over" Expr
 ```
 
 `keymap keys { … }` and `keymap keys(src) = e;` are the two forms of
 Rule 8.1; `base` and `layer` blocks are those of Rules 8.5 and 8.6, and
-a layer chain that of Rule 8.7. A keymap declaration always has a name.
+a layer chain that of Rule 8.7. A keymap of the first form, a base block
+and a layer block may write their parameter with its type
+(`layer nav(src: Ortho.InputSource) { … }`). A keymap declaration always has a name.
 
 *Reading:*
 
@@ -736,8 +754,8 @@ expression can, so `over match alpha { … }` needs no parentheses.
 
 ```ebnf
 ResidentDecl ::= "resident" LowerName (Block | "=" Expr ";")
-BindDecl     ::= "bind" UpperName "=" Expr ";"
-MappingDecl  ::= "mapping" LowerName "(" LowerName "," LowerName ")" Block
+BindDecl     ::= "bind" ValuePath "=" Expr ";"
+MappingDecl  ::= "mapping" LowerName "(" LowerName "," LowerName ","? ")" Block
 ```
 
 These are the declarations of Rules 3.10, 4.25 and 5.16. A mapping's
@@ -752,7 +770,7 @@ by Rule 7.19 and are not written.
 ### Rule 11.20: Hardware, keysets, boards and connectors
 
 ```ebnf
-HardwareDecl  ::= "hardware" LowerName ("implements" TypePath)? Parts
+HardwareDecl  ::= "hardware" UpperName ("implements" TypePath)? Parts
 KeysetDecl    ::= "keyset" UpperName ("extends" TypePath)? Parts
 BoardDecl     ::= "board" UpperName ("implements" TypePath ("," TypePath)*)? Parts
 ConnectorDecl ::= "connector" UpperName Parts
@@ -779,24 +797,25 @@ chapters 4 and 10; their spellings are:
 | part | form | rule |
 |---|---|---|
 | board of a keyboard that is not split | `board: SomeBoard;` or `board: AnyBoardWith(FootprintX);` | 4.2, 10.10 |
-| keys | `keys { K0 = direct(D2, active: Low); M { K00 K01; K10 K11; }; };` | 4.4–4.7 |
+| keys | `keys { K0 = direct(D2, active: Low); Mx { K00 K01; K10 K11; }; };` | 4.4–4.7 |
 | keys of a keyset | `keys { L00 L01 L02; L10 L11 L12; };` | 10.6 |
 | direct-pin key | `direct(P, active: Low)` or `High`, optionally `debounce: …` | 4.5, 4.11 |
-| matrix | `matrix M = matrix(rows: [R0, R1], cols: [C0, C1], diodes: ColToRow);` (`RowToCol`, `ColToRow`, `PerKey`); a key `M(R0, C1)`, in a duplex matrix `M(R0, C1, RowToCol)`, or a row-and-column grid `M { … };` | 4.6 |
-| round-robin matrix | `round_robin R = round_robin(pins: [P0, P1, P2], interrupt: P3);`; a key `R(drive: P0, read: P1)` | 4.7 |
+| matrix | `matrix Mx = matrix(rows: [R0, R1], cols: [C0, C1], diodes: ColToRow);` (`RowToCol`, `ColToRow`, `PerKey`); a key `Mx(R0, C1)`, in a duplex matrix `Mx(R0, C1, RowToCol)`, or a row-and-column grid `Mx { … };`; a key optionally `debounce: …`, as in `Mx(R0, C1, debounce: …)` | 4.6, 4.11 |
+| round-robin matrix | `round_robin RR = round_robin(pins: [P0, P1, P2], interrupt: P3);`; a key `RR(drive: P0, read: P1)`, optionally `debounce: …` | 4.7, 4.11 |
 | encoder | `encoder E0 = encoder(a: D6, b: D7, resolution: 4);`, optionally `reversed: true`; in a keyset, `encoder E0;` | 4.9, 10.6 |
 | indicator | `indicator CapsInd = led(D9, lit: High);`; in a keyset, `indicator CapsInd;` | 4.25, 10.6 |
 | layout | `layout ansi { K0 K1 K2; _ K3 K4; };` or without a name | 4.8 |
-| halves | `halves { LeftHalf: SomeBoard; RightHalf: SomeBoard; link: serial(LeftHalf.D1, RightHalf.D1); host_half: LeftHalf; };` or `host_half: detected(by: usb_power(D0));`; in a keyset, `halves { LeftHalf: L0 L1; RightHalf: R0 R1; };` | 4.10, 10.6 |
+| halves | `halves { LeftHalf: SomeBoard; RightHalf: SomeBoard; link: serial(LeftHalf.D1, RightHalf.D1); host_half: LeftHalf; };` or `host_half: detected(by: usb_power(D0));`, and optionally `handedness: pin(D5, low: LeftHalf, high: RightHalf);`, whose pins are not qualified (Rule 4.10); in a keyset, `halves { LeftHalf: L0 L1; RightHalf: R0 R1; };` | 4.10, 10.6 |
 | debounce | `debounce: debounce(press: eager(5ms), release: deferred(5ms));` | 4.11 |
 | host connection | `host: usb();`, with the options of Rules 4.21 and 4.22 as named arguments | 4.21, 4.22 |
-| power | `power: power(idle: …, deep_sleep: …);` | 4.17, 4.18 |
+| power | `power: power(idle: …, deep_sleep: 1800s);`, the deep-sleep value a duration | 4.17, 4.18 |
 | link timeout | `link_timeout: 500ms;` inside `halves` | 4.19 |
 | delivery bound | `latency: 20ms;` | 4.13 |
 | boot keys | `boot_keys: #{K0};`, at most one key per half | 6.11 |
 
 In a split keyboard, a pin reference is qualified by its half
-(`LeftHalf.D2`, Rule 4.10). The parts of a board and of a connector —
+(`LeftHalf.D2`), except in host-half detection and handedness (Rule
+4.10). The parts of a board and of a connector —
 its MCU, printed pin names, connector positions, reserved pins and
 on-board parts (ch. 4, Concepts) — use the same forms (Examples).
 
@@ -814,16 +833,16 @@ production.
 TestBlock    ::= "test" LowerName "{" (TestItem ";")* "}"
 TestItem     ::= "assert" Expr
                | "keyset" TypePath
-               | "keymap" (LowerName | MatchBody)
+               | "keymap" (Place | MatchBody)
                | "deferral_capacity" IntLit
-               | DurationLit Input? ("expect" Expected ("," Expected)*)?
+               | DurationLit Input? ("expect" Expected ("," Expected)* ","?)?
 Input        ::= ("press" | "release") ValuePath
-               | "step" "(" UpperName "," ("cw" | "ccw") ")"
-               | "led" "(" UpperName "," ("on" | "off") ")"
+               | "step" "(" ValuePath "," ("cw" | "ccw") ")"
+               | "led" "(" ValuePath "," ("on" | "off") ")"
                | "suspend" | "resume"
 Expected     ::= ("kb" | "cc") "{" (Expr ("," Expr)* ","?)? "}"
-               | "ind" "(" UpperName "," ("on" | "off") ")"
-               | "bootloader" ("(" UpperName ")")? | "reset"
+               | "ind" "(" ValuePath "," ("on" | "off") ")"
+               | "bootloader" ("(" ValuePath ")")? | "reset"
 ```
 
 A test block has a name, unique in its module, and the parts of Rule
@@ -832,7 +851,7 @@ deferral capacity, followed by its lines. A scenario line gives a
 timestamp, optionally one input event, and the output events expected
 at that timestamp, in order. Inputs and expected outputs are written as
 in the test vectors of this specification: `press K1`, `step(E0, cw)`,
-`led(CapsLock, on)`, `kb{LShift, A}`, `cc{VolumeUp}`, `ind(CapsInd,
+`led(Caps, on)`, `kb{LShift, A}`, `cc{VolumeUp}`, `ind(CapsInd,
 on)`, `bootloader`, `bootloader(RightHalf)`, `reset`.
 
 *Reading:*
@@ -943,7 +962,7 @@ export board SomeBoard implements FootprintX {
   reserved: [P0_10, P0_11];
 }
 
-hardware pad {
+hardware Pad {
   board: SomeBoard;
   keys {
     K0 = direct(D2, active: Low);
@@ -962,7 +981,7 @@ hardware pad {
 }
 
 @promote(all)
-main = Firmware { hardware: pad, keymap: keys };
+main = Firmware { hardware: Pad, keymap: keys };
 ```
 
 **A test.**
@@ -1005,10 +1024,18 @@ test hold_for_shift {
 
 ## Test vectors
 
+Vectors are read as the [Notation guide](02-notation.md#test-vectors) says. Unless a vector says otherwise,
+its program is one module on the hardware `Pad` of ch. 4's first
+example; `Layer`, `layers`, `momentary` and the blocks a keymap names
+are those of ch. 8's Test vectors; `tap_or_hold` with three arguments
+is the simple tap-hold of ch. 5's Examples; and a vector that shows no
+keymap has `keymap keys { _ => A; }`.
+
 ### TV 11.1 — The examples parse *(static)*
 
-Every code block of chapters 3–11 not marked `text` or `ebnf` and not
-a negative example or vector, read as a `Module` (a fragment as the item,
+Every code block of chapters 3–11 that is not marked `text`, `ebnf` or
+`mermaid`, is not a negative example, and is not a vector whose expected
+verdict is a syntax error, read as a `Module` (a fragment as the item,
 expression or declaration it stands for, with `…` standing for omitted
 code, and a block whose parts are headed by a `// file` comment as one
 module per file).
@@ -1018,12 +1045,12 @@ Expected: **accepted** by the grammar. Follows from: Rules 11.1–11.21.
 ### TV 11.2 — One reading *(static)*
 
 ```
-const X = 1 + 2 * 3 - 4;
-const S = #{A, B} | #{C} & #{A, C} - #{C};
+const Sum = 1 + 2 * 3 - 4;
+const Keys = #{A, B} | #{C} & #{A, C} - #{C};
 ```
 
-Expected: **accepted**; `X` is `1 + (2 * 3) - 4` = 3, read
-`(1 + (2 * 3)) - 4`; `S` is `#{A, B} | (#{C} & (#{A, C} - #{C}))` =
+Expected: **accepted**; `Sum` is `1 + (2 * 3) - 4` = 3, read
+`(1 + (2 * 3)) - 4`; `Keys` is `#{A, B} | (#{C} & (#{A, C} - #{C}))` =
 `#{A, B}`. Follows from: Rules 11.14, 11.22.
 
 ### TV 11.3 — A non-ASCII character in code *(static)*
@@ -1291,7 +1318,7 @@ fn f() -> Int { let tap = 1; tap; }
 Expected: **error** — `tap` is a reserved word; it may be a label, not
 a variable. Follows from: Rule 11.5.
 
-### TV 11.27 — One module with every kind of declaration *(static)*
+### TV 11.27 — One module with many kinds of declaration *(static)*
 
 ```
 import std.tap_hold.{tap_or_hold, by_term};
@@ -1306,7 +1333,7 @@ keyset Pad {
   layout { K0 K1; };
 }
 
-hardware pad implements Pad {
+hardware MacroPad implements Pad {
   board: SomeBoard;
   keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); };
   indicator NavInd = led(D9, lit: High);
@@ -1320,7 +1347,7 @@ behavior momentary(l: Layer) involves await, writes {
 
 resident watch { loop { match await { press(other _) => (); }; }; }
 bind NavInd = Nav in layers;
-mapping keep(c, mods) { c; }
+mapping swap(c, mods) { if c == Kb(A) { Kb(B); } else { c; }; }
 
 base main_keys {
   grid { momentary(Nav)  tap_or_hold(tap: A, hold: LCtrl, term: Term, decide: by_term); };
@@ -1328,7 +1355,7 @@ base main_keys {
 layer nav_keys { K1 => B; _ => None; }
 keymap keys(src) = chain layers { Nav => nav_keys(src); } over main_keys(src);
 
-main = Firmware { hardware: pad, keymap: keys };
+main = Firmware { hardware: MacroPad, keymap: keys };
 ```
 
 Expected: **accepted**. Follows from: Rules 11.8–11.20.
@@ -1336,7 +1363,7 @@ Expected: **accepted**. Follows from: Rules 11.8–11.20.
 ### TV 11.28 — A row outside a section *(static)*
 
 ```
-hardware pad {
+hardware Pad {
   board SomeBoard;
 }
 ```
@@ -1455,7 +1482,7 @@ Claude's calls:
 - **Hardware, keyset, board and connector declarations share one
   grammar** of settings, wirings, named parts, sections and rows; the
   spellings of ch. 4's parts are fixed in Rule 11.20's table. A
-  round-robin key is `R(drive: P0, read: P1)`, the host half
+  round-robin key is `RR(drive: P0, read: P1)`, the host half
   `host_half: LeftHalf`, debounce `debounce(press: …, release: …)`.
 - **Constants have upper names**, so a constant in a pattern is never
   read as a variable; host keys stay built-in constants.
@@ -1501,7 +1528,7 @@ Revisions to earlier chapters:
 - **Ch. 3:** the examples of Rules 3.8 and 3.10, and TVs 3.22–3.30,
   rewritten without tuples, with `match await`, and with duration
   fragments as constants.
-- **Ch. 4:** a round-robin key is `R(drive: P0, read: P1)` (TV 4.10);
+- **Ch. 4:** a round-robin key is `RR(drive: P0, read: P1)` (TV 4.10);
   halves are named `LeftHalf` and `RightHalf`; `host_half: detected()`
   (TV 4.14); debounce is a setting; the open questions on the syntax of
   matrix grids and duplex keys are settled.
@@ -1529,6 +1556,30 @@ Revisions to earlier chapters:
 - **README:** the "syntax is illustrative" checklist item is removed.
 - **Implementation order** (`docs/implementation/order.md`): the step-1
   program is written in the final syntax.
+
+*In the consistency review of the whole specification:*
+
+- Decided with the owner: hardware declarations have upper names, like
+  the keysets they are (Rule 11.4); layout names are a namespace of
+  their own (Rule 11.4); a keymap of the first form, a base block and a
+  layer block may write their parameter with its type (Rule 11.18);
+  whatever can be named qualified can be written qualified, including
+  the place of an assignment or `scoped`, the indicator of `bind`, and
+  the names in a test line (Rules 11.13, 11.19, 11.21); arguments
+  without a label come first and fill parameters in order, and named
+  ones follow in any order (Rule 11.12); host-half detection and
+  handedness name unqualified pins, and handedness is spelled
+  `handedness: pin(…)` (Rule 11.20).
+- *Claude's calls:* the operator table allows on durations only what
+  Rule 7.9 defines (no negation, no division); `Int.MIN` is explained
+  with 32-bit values (Rule 7.8); the trailing comma that Rule 11.7
+  allows is in the grammar of expected outputs and mapping parameters;
+  any key form may override its debounce (Rule 4.11); only tapping a
+  behavior, not tapping an output item, is reserved to behaviors (Rule
+  11.9); TV 11.1 excludes `mermaid` blocks and only the vectors whose
+  verdict is a syntax error; the Test vectors section states its
+  defaults; TV 11.27's mapping changes something, so it draws no
+  warning; Rule 11.17's example passes a decision function.
 
 ## Open questions left
 

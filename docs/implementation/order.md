@@ -49,6 +49,7 @@ first target.
 | 7 | 7.1–7.12, 7.13 (function declarations only), 7.14–7.20, 7.26, 7.27 |
 | 8 | 8.1–8.5 |
 | 9 | 9.1, 9.2 |
+| 10 | 10.1, 10.3, 10.5, 10.8–10.14, for one entry module with standard-library imports |
 | 11 | 11.1–11.22, for the constructs of this step |
 
 Notes:
@@ -78,7 +79,7 @@ and seeing this timeline shows that the step works end to end. It is
 written in the syntax of ch. 11 of the specification.
 
 ```
-hardware pad {
+hardware Pad {
   board: SomeBoard;
   keys {
     K0 = direct(D2, active: Low);
@@ -109,7 +110,7 @@ keymap keys {
   E0.ccw => VolumeDown;
 }
 
-main = Firmware { hardware: pad, keymap: keys };
+main = Firmware { hardware: Pad, keymap: keys };
 ```
 
 | t (ms) | input              | expected output                |
@@ -123,13 +124,13 @@ main = Firmware { hardware: pad, keymap: keys };
 | 300    | press KE           | cc{Mute}                       |
 | 340    | release KE         | cc{}                           |
 | 400    | press K2           | kb{CapsLock}                   |
-| 405    | led(CapsLock, on)  | ind(CapsInd, on)               |
+| 405    | led(Caps, on)      | ind(CapsInd, on)               |
 | 430    | release K2         | kb{}                           |
 | 500    | press K3           | bootloader                     |
 
 The times are event timestamps. With eager debounce, they are the
-times the switches moved. Follows from: Rules 3.7–3.9, 3.12, 3.14,
-3.15, 4.12, 4.15, 4.20, 4.24, 4.25, 6.9, 7.7, 8.1. The compiler also
+times the switches moved. Follows from: Rules 3.7–3.9, 3.12–3.15,
+4.12, 4.15, 4.20, 4.24, 4.25, 5.5, 6.9, 7.7, 8.1, 10.11. The compiler also
 accepts the hardware declaration (TV 4.1).
 
 ### Steps 2 and 3: layers and tap-hold
@@ -168,13 +169,17 @@ steps 1–3 unless noted.
 - The `us` host-layout constants (Rule 9.3). They need only step 1 and
   can come at any time.
 - Warnings, the build report and warning control (Rules 6.6, 7.21–7.25,
-  the `unused_layer` warning of 8.10, 8.11). Rule 7.26 lets an
+  the `shadowed_builtin` warning of 7.17, the `unused_layer` warning of
+  8.10, 8.11). Rule 7.26 lets an
   implementation leave them out until then; the burst that Rule 7.23
   defines still sizes the output backlog.
 - Resident behaviors and flow tap (Rules 3.10, 9.8).
 - Claim-change events, output mappings and key overrides (Rules 5.15,
   5.16, 9.9).
-- Test blocks (Rule 6.12).
+- Test blocks (Rules 6.12, 10.15).
+- Programs of several modules and packages: exports, keysets declared
+  apart from hardware, extensions and connectors (Rules 10.2, 10.4,
+  10.6, 10.7, and the parts of 10.8–10.13 that step 1 left out).
 - Hardware beyond the first target: round-robin matrices, split
   keyboards, idle scanning and deep sleep, and entering the bootloader
   on one half or at power-on (Rules 4.7, 4.10, 4.17–4.19, 6.10, 6.11).
@@ -205,3 +210,8 @@ that took the MVP out of the specification:
 - Host-layout constants are not needed in step 1: `us` can come at any
   time, and `jis` comes late, since the owner uses a US host layout and
   a program can write the host key and Shift itself.
+- *Claude's calls, in the consistency review of the specification:*
+  step 1 lists the rules of ch. 10 that a single entry module needs
+  (`main`, the program's keyset, boards, keymap declarations, module
+  order, built-in names and imports), and the rest of ch. 10 is a later
+  item; the step-1 timeline names every rule it follows from.

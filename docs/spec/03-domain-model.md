@@ -242,8 +242,8 @@ The input events are:
 
 - `press(k)` and `release(k)` for a physical key *k*;
 - `step(e, cw)` and `step(e, ccw)` for an encoder *e*;
-- host events: `led(l, on)` and `led(l, off)` for each host LED *l*,
-  `suspend`, and `resume`.
+- host events: `led(l, on)` and `led(l, off)` for each host LED *l*
+  (`Caps`, `Num`, …, Rule 7.3), `suspend`, and `resume`.
 
 Every input event has a timestamp in semantic time. The input events of
 a run form one sequence, totally ordered; how events with the same
@@ -334,8 +334,9 @@ activations it starts (Principle 1.5).
 
 When a press of an input source *s* is not taken by a running activation
 (ch. 5 decides when one takes it), the keymap is applied, once, to *s* and
-to the shared state as left by all earlier events (Rule 3.4); the
-resulting behavior is activated and receives the press.
+to the shared state as it is when the press reaches the keymap (Rule
+3.4; ch. 5 says when that is, Rule 5.5); the resulting behavior is
+activated and receives the press.
 
 The release that matches a press is always delivered to the activation
 that received the press, whatever the shared state is by then; ch. 5 may
@@ -344,7 +345,7 @@ activation has already finished, the release has no effect on it.
 
 An encoder step `step(e, d)` is processed as two consecutive events, a
 press and then a release of the input source `e.d`, both at the step's
-timestamp, with no other event between them. They are handled exactly
+timestamp, with no other input event or timer between them. They are handled exactly
 like a physical key's press and release.
 
 *Consequences:* a key cannot get stuck because the state changed between
@@ -621,9 +622,10 @@ chapter; they are covered in ch. 5.
 
 Vocabulary used in setups (defined in later chapters):
 
-- `tap_or_hold(tap: x, hold: y, term: d)` — a standard-library tap-hold
-  behavior (ch. 9). Here only one case is used: if its key is released
-  before *d* has passed, it taps *x* at the release.
+- `tap_or_hold(tap: x, hold: y, term: d)` — the simple tap-hold of
+  ch. 5's Examples (the standard library's, ch. 9, also takes a decision
+  function). Here only one case is used: if its key is released before
+  *d* has passed, it taps *x* at the release.
 - `hold_lower()` — the behavior of the first example above: `lower` is
   true while its key is held.
 - `intent(key, add: …, suppress: …)` — the key intent constructor of
@@ -803,11 +805,11 @@ so that ending outputs nothing.)
 ### TV 3.12 — Host events produce no output by themselves *(dynamic)*
 
 Setup: `K0 => A`; no behavior waits for host
-events.
+events, and no indicator is bound.
 
 | t (ms) | input                  | expected output |
 |-------:|------------------------|-----------------|
-| 0      | led(CapsLock, on)      | —               |
+| 0      | led(Caps, on)          | —               |
 | 50     | press K0               | kb{A}           |
 | 100    | release K0             | kb{}            |
 
@@ -829,7 +831,7 @@ Follows from: Rules 3.9 (the release reaches a finished activation),
 
 ### TV 3.14 — No input *(dynamic)*
 
-Setup: any program without resident behaviors.
+Setup: any program without resident behaviors or indicators.
 
 | t (ms) | input | expected output |
 |-------:|-------|-----------------|
@@ -894,13 +896,13 @@ Follows from: Rules 3.7, 3.9, 3.12, 3.13, 3.14, 3.15.
 ### TV 3.19 — A resident behavior reacts to a host event *(dynamic)*
 
 Setup: `K0 => A`; a resident behavior that taps
-`CapsLock` whenever `led(CapsLock, on)` arrives (so Caps Lock can never
+`CapsLock` whenever `led(Caps, on)` arrives (so Caps Lock can never
 stay on).
 
 | t (ms) | input                  | expected output          |
 |-------:|------------------------|--------------------------|
-| 0      | led(CapsLock, on)      | kb{CapsLock}, kb{}   |
-| 10     | led(CapsLock, off)     | —                        |
+| 0      | led(Caps, on)          | kb{CapsLock}, kb{}   |
+| 10     | led(Caps, off)         | —                        |
 | 50     | press K0               | kb{A}                    |
 | 100    | release K0             | kb{}                     |
 
@@ -1179,6 +1181,15 @@ Decided with the owner:
   claim ending an item ends (the activation's most recently begun claim
   of it, or none) and that the number of claims an activation holds is
   bounded by Rule 5.17 (see ch. 5's decisions).
+- *In the consistency review of the whole specification (Claude's
+  calls):* Rule 3.9 applies the keymap to the state as it is when the
+  press reaches it, since a deferred press reaches it only when it is let
+  through (Rules 5.5, 8.9); an encoder step's press and release have no
+  input event or timer between them, while claim-change events may come
+  between (Rule 5.15); host LEDs are named by Rule 7.3's `HostLed`
+  (owner); TVs 3.12 and 3.14 exclude indicators, which output at
+  timestamp 0 (Rule 4.25); `tap_or_hold` in the vectors is ch. 5's simple
+  tap-hold, since the library's takes a decision function.
 
 ## Open questions left
 

@@ -43,12 +43,12 @@ The design in a few sentences:
                              ▲                       ▲
                         implements              implements
                              │                       │
-  keyboards/kb36.jobo       kb36                    kb38   (keyboards/kb38.jobo)
+  keyboards/kb36.jobo       Kb36                    Kb38   (keyboards/kb38.jobo)
 
   keymaps/shared.jobo   layers, residents, a keymap over Ortho3x10_6
 
-  entries/e38.jobo      main = Firmware { hardware: kb38, keymap: keys38 };
-                        imports kb38, shared, std.tap_hold, …
+  entries/e38.jobo      main = Firmware { hardware: Kb38, keymap: keys38 };
+                        imports Kb38, shared, std.tap_hold, …
 
   the program of e38 = e38 + every module reachable from it by imports
 ```
@@ -108,7 +108,7 @@ package followed by the path of the file within the package, without the
 file's extension, with directory separators read as dots (for example,
 the file `keymaps/shared.jobo` of the package `mine` is the module
 `mine.keymaps.shared`). Every segment of a module name must be a valid
-name (Rule 11.4). A module consists of imports, which come first, then
+lower name (Rule 11.4). A module consists of imports, which come first, then
 declarations and test blocks, in the order written; an import after a
 declaration or test block is an **error**. The order written is the
 **declaration order** of the module, to which Rules 3.10 and 5.16
@@ -184,8 +184,8 @@ type-checked after them (Rule 7.6).
 
 A declaration marked `export` is exported; every other declaration is
 private to its module. Types, constants, functions, behaviors, shared
-state variables, keysets, hardware declarations, boards, connectors and
-keymap declarations can be exported. Resident behaviors, indicator
+state variables, keysets, hardware declarations, boards, connectors,
+keymap declarations, and base and layer blocks can be exported. Resident behaviors, indicator
 bindings, output mappings, `main` and test blocks cannot; marking them
 is an **error**. Exporting a type exports its variants or fields;
 exporting a keyset exports the names of its keys, encoders, indicators,
@@ -193,8 +193,9 @@ halves and layouts.
 
 An exported declaration writes its types: a function or behavior its
 parameter and result types and its effect list (Rules 7.6, 7.14), a
-constant or shared state variable its type, a keymap declaration the
-types of its parameters. These written types must mention only types
+constant or shared state variable its type, a keymap declaration or a
+base or layer block the types of its parameters (Rules 8.1, 8.5,
+8.6). These written types must mention only types
 that are built in, exported, or generated from an exported keyset; a
 private type in them is an **error**. An export in an entry module is
 allowed but has no use, since nothing can import the module. An exported shared
@@ -225,8 +226,11 @@ to the export *x* of the module imported as *m* (form 1 of Rule 10.3).
 The qualifier *m* is itself a name in scope: two imports of form 1
 whose modules have the same last segment, and a qualifier that is also
 declared in the module or made usable by form 2, are **errors**. A name
-made usable by an import that is also a key, encoder, indicator or
-layout name of a keyset in scope is an **error**.
+made usable by an import that is also a key, encoder or indicator name
+of a keyset in scope is an **error**. Layout names are not in this
+namespace: a layout is named only after `grid` and in a keyset's layout
+declarations (Rule 11.4), so a layout and another declaration may share
+a name.
 
 A keyset is in scope in a module if the module declares it or imports
 it by name (form 2 of Rule 10.3); in the entry module, the program's
@@ -413,7 +417,7 @@ keyset or declares its own:
   under the hardware declaration's own name: the keyset of exactly those
   keys, encoders and indicators, with its layouts and, on a split
   keyboard, the halves its wiring places them on (for example, the
-  hardware `pad` is the keyset `pad`, with types `pad.InputSource`, …).
+  hardware `Pad` is the keyset `Pad`, with types `Pad.InputSource`, …).
 
 A hardware declaration that implements a keyset declares no layouts:
 layouts belong to the keyset. A split hardware declaration implements
@@ -427,7 +431,7 @@ its own shape writes both at once, as earlier chapters did; a keyboard
 of a shared shape writes only the wiring.
 
 *Consequences:* the examples of ch. 4 stay valid: each declares a keyset
-of its own, under the name Rule 10.11 implies for an unnamed declaration. Two keyboards that implement one keyset may wire it
+of its own, under its own name. Two keyboards that implement one keyset may wire it
 differently — one as a matrix, another with direct pins — and a keymap
 for the keyset cannot tell them apart (TV 10.1). A keyboard whose wiring
 forgets a key of its keyset, or adds one, is rejected (TV 10.16).
@@ -457,7 +461,7 @@ footprint changes only the board named in `main`; the hardware
 declaration and the shared keymap are untouched (Rule 4.2; Examples). What the other board
 cannot do — a wireless host on a board without a radio, a connector
 position the board reserves — is found by the checks of ch. 4 when that
-board is named (TVs 10.20, 10.21).
+board is named.
 
 ### Rule 10.11: Entry modules and `main`
 
@@ -578,10 +582,12 @@ The standard library (ch. 9) is the package `std`, with these modules:
 The **built-in names**, usable in every module without an import, are
 the names the language itself defines: its types (`Int`, `Bool`,
 `Duration`, `Set`, `Option`, `Behavior`, `Output`, `KeyIntent`,
-`HostKey`, `Modifier`, `ConsumerControl`, and the program's types of
-Rule 10.8), the constants for host keys, modifiers and consumer controls
-(Rule 7.3), and the vocabulary of chapters 3–8 (`after`, `bootloader`,
-`reset`, `half`, `host`, …). No declaration of the standard library is a
+`HostKey`, `Modifier`, `ConsumerControl`, `HostLed`, `Firmware`, and the
+program's types of Rule 10.8), the constants for host keys, modifiers,
+consumer controls and host LEDs (Rule 7.3), and the vocabulary of
+chapters 3–8 (`bootloader`, `reset`, `half`, `host`, …). The constants
+form the prelude of Rule 7.17, which a module's declarations may
+shadow; the types and the vocabulary cannot be shadowed. No declaration of the standard library is a
 built-in name.
 
 *Reading:* the language's own words are always there; everything written
@@ -589,9 +595,9 @@ in Jobo, the standard library included, is imported.
 
 *Consequences:* a module that uses `tap_or_hold` imports it
 (`import std.tap_hold.{tap_or_hold}`), and a module without that import
-has an unknown name (TV 10.10). Since a user declaration cannot reuse a
-built-in name (Rule 7.17), built-in names never clash with imports or
-declarations. Choosing a host layout is choosing which module to import
+has an unknown name (TV 10.10). A declaration that shadows a built-in
+constant draws a warning and cannot be imported by name (Rule 7.17), so
+a built-in name never changes meaning through an import. Choosing a host layout is choosing which module to import
 (`import std.us` and `us.Plus`; TV 10.11).
 
 ### Rule 10.15: Test blocks in modules
@@ -611,7 +617,8 @@ parameters:
   stated, in place of those `main` names.
 - **In any other module**, a scenario states a keyset *K* and a keymap
   whose parameter has type `K.InputSource`; one that does not is an
-  **error**. It runs a program of its own: its keyset is *K*, so for the
+  **error**. A keymap written in place in such a scenario is over
+  `K.InputSource`. It runs a program of its own: its keyset is *K*, so for the
   run the program's types are *K*'s; its keymap is the one stated; its
   deferral capacity is the one stated or the default of Rule 9.4; and
   its modules are the scenario's module and those reachable from it, in
@@ -661,7 +668,7 @@ own keyset (Rule 10.9); the module is the entry module.
 
 ```
 // package macro, file main.jobo: the module macro.main
-hardware pad {
+hardware Pad {
   board: SomeBoard;
   keys {
     K0 = direct(D2, active: Low);
@@ -685,7 +692,7 @@ keymap keys {
   E0.ccw => VolumeDown;
 }
 
-main = Firmware { hardware: pad, keymap: keys };
+main = Firmware { hardware: Pad, keymap: keys };
 ```
 
 **One keymap for two keyboards of slightly different shapes.** A
@@ -717,12 +724,12 @@ export keyset Ortho3x10_6 {
 // mine/keysets/k38.jobo
 import mine.keysets.ortho.{Ortho3x10_6};
 export keyset K38 extends Ortho3x10_6 {
-  keys { X Y; };
+  keys { XL XR; };
   layout wide {
     L00 L01 L02 L03 L04  R00 R01 R02 R03 R04;
     L10 L11 L12 L13 L14  R10 R11 R12 R13 R14;
     L20 L21 L22 L23 L24  R20 R21 R22 R23 R24;
-    X   _   LT0 LT1 LT2  RT0 RT1 RT2 _   Y;
+    XL  _   LT0 LT1 LT2  RT0 RT1 RT2 _   XR;
   };
 }
 
@@ -747,6 +754,9 @@ export fn hand(k: Ortho3x10_6.PhysicalKey) -> Hand {
   };
 }
 
+layer nav_block(src: Ortho3x10_6.InputSource) { R10 => Left; R11 => Down; …; _ => None; }
+layer sym_block(src: Ortho3x10_6.InputSource) { L10 => N1; L11 => N2; …; _ => None; }
+
 export keymap keys(src: Ortho3x10_6.InputSource,
                    const decide: (InputSource, Observation) -> Verdict) =
   chain layers {
@@ -766,7 +776,7 @@ program's.
 
 ```
 // mine/entries/e36.jobo
-import mine.keyboards.kb36.{kb36};         // hardware kb36 implements Ortho3x10_6
+import mine.keyboards.kb36.{Kb36};         // hardware Kb36 implements Ortho3x10_6
 import mine.keymaps.shared;
 import std.tap_hold.{Observation, Verdict, chordal, permissive, first_decided};
 
@@ -776,24 +786,24 @@ fn decide(me: InputSource, o: Observation) -> Verdict {
 
 keymap keys36(src: InputSource) = shared.keys(src, decide);
 
-main = Firmware { hardware: kb36, board: SomeBoard, keymap: keys36 };
+main = Firmware { hardware: Kb36, board: SomeBoard, keymap: keys36 };
 ```
 
-(`kb36` leaves its board open; see the next example.) The keyboard with
+(`Kb36` leaves its board open; see the next example.) The keyboard with
 two keys more says what they do and which hand presses
 them, and narrows everything else to the shared code:
 
 ```
 // mine/entries/e38.jobo
-import mine.keyboards.kb38.{kb38};         // hardware kb38 implements K38
+import mine.keyboards.kb38.{Kb38};         // hardware Kb38 implements K38
 import mine.keysets.ortho.{Ortho3x10_6};
 import mine.keymaps.shared;
 import std.tap_hold.{Hand, Observation, Verdict, chordal, permissive, first_decided};
 
 fn hand38(k: PhysicalKey) -> Hand {
   match k {
-    X              => LeftHand;
-    Y              => RightHand;
+    XL             => LeftHand;
+    XR             => RightHand;
     Ortho3x10_6(b) => shared.hand(b);
   };
 }
@@ -803,12 +813,12 @@ fn decide(me: InputSource, o: Observation) -> Verdict {
 }
 
 keymap keys38(src: InputSource) = match src {
-  X              => Escape;
-  Y              => Enter;
+  XL             => Escape;
+  XR             => Enter;
   Ortho3x10_6(s) => shared.keys(s, decide);
 };
 
-main = Firmware { hardware: kb38, keymap: keys38, deferral_capacity: 24 };
+main = Firmware { hardware: Kb38, keymap: keys38, deferral_capacity: 24 };
 ```
 
 Both firmwares have the same layers, the same flow-tap resident and the
@@ -823,16 +833,16 @@ leaves its board open; the entry module chooses it.
 // mine/keyboards/kb36.jobo
 import mine.keysets.ortho.{Ortho3x10_6};
 import boards.footprints.{FootprintX};
-export hardware kb36 implements Ortho3x10_6 {
+export hardware Kb36 implements Ortho3x10_6 {
   board: AnyBoardWith(FootprintX);
-  matrix M = matrix(rows: [FootprintX.p0, …], cols: […], diodes: ColToRow);
-  keys { M { L00 L01 …; }; };
+  matrix Mx = matrix(rows: [FootprintX.p0, …], cols: […], diodes: ColToRow);
+  keys { Mx { L00 L01 …; }; };
   indicator Status = led(FootprintX.p9, lit: High);
   …
 }
 
 // mine/entries/e36_wireless.jobo — the same keyboard on another board
-import mine.keyboards.kb36.{kb36};
+import mine.keyboards.kb36.{Kb36};
 import mine.keymaps.shared;
 import boards.wireless.{RadioBoard};        // implements FootprintX
 import std.tap_hold.{Observation, Verdict, chordal, permissive, first_decided};
@@ -843,10 +853,10 @@ fn decide(me: InputSource, o: Observation) -> Verdict {
 
 keymap keys36(src: InputSource) = shared.keys(src, decide);
 
-main = Firmware { hardware: kb36, board: RadioBoard, keymap: keys36 };
+main = Firmware { hardware: Kb36, board: RadioBoard, keymap: keys36 };
 ```
 
-The two entry modules of `kb36` differ only in the board. They repeat
+The two entry modules of `Kb36` differ only in the board. They repeat
 `decide` and `keys36`: an entry module cannot be imported, and a
 decision function over the program's keys cannot be written outside an
 entry module, where those keys are not known (Rule 10.8). Sharing such
@@ -905,9 +915,9 @@ Unless stated, modules are in one package `p`; a vector shows each
 module under a comment with its file. The module `p.keysets` exports
 the keyset `Ortho`, with keys `L0`, `L1`, `R0`, `R1` and one unnamed
 layout `L0 L1 R0 R1`, and the keyset `Ext`, which extends `Ortho` with
-the key `X` and a layout `wide { L0 L1 X R0 R1; }`. The module `p.hw`
-exports the hardware declarations `hwO`, implementing `Ortho` with a
-matrix, and `hwE`, implementing `Ext`, both with fixed boards. Where a
+the key `XL` and a layout `wide { L0 L1 XL R0 R1; }`. The module `p.hw`
+exports the hardware declarations `HwO`, implementing `Ortho` with a
+matrix, and `HwE`, implementing `Ext`, both with fixed boards. Where a
 vector gives a keyset an indicator, its hardware wires it. Vectors are
 read as the [Notation guide](02-notation.md#test-vectors) says.
 
@@ -916,7 +926,7 @@ read as the [Notation guide](02-notation.md#test-vectors) says.
 ```
 // p/hw2.jobo
 import p.keysets.{Ortho};
-export hardware hwO2 implements Ortho {
+export hardware HwO2 implements Ortho {
   board: SomeBoard;
   keys { L0 = direct(D2, active: Low);  L1 = direct(D3, active: Low);
          R0 = direct(D4, active: Low);  R1 = direct(D5, active: Low); };
@@ -930,22 +940,22 @@ export keymap keys(src: Ortho.InputSource) = match src {
 };
 
 // p/e1.jobo
-import p.hw.{hwO};
+import p.hw.{HwO};
 import p.shared;
-main = Firmware { hardware: hwO, keymap: shared.keys };
+main = Firmware { hardware: HwO, keymap: shared.keys };
 
 // p/e2.jobo
-import p.hw2.{hwO2};
+import p.hw2.{HwO2};
 import p.shared;
-main = Firmware { hardware: hwO2, keymap: shared.keys };
+main = Firmware { hardware: HwO2, keymap: shared.keys };
 ```
 
-`hwO` wires `Ortho` as a matrix, `hwO2` with direct pins.
+`HwO` wires `Ortho` as a matrix, `HwO2` with direct pins.
 
 Expected: **accepted**, twice — `p.e1` and `p.e2` are two programs. In
 each, the program's keyset is `Ortho`, so the program's `InputSource`
 is `Ortho.InputSource` and `shared.keys` has the type `main` requires.
-That `p.keysets` and `p.hw` also declare `Ext` and `hwE`, which these
+That `p.keysets` and `p.hw` also declare `Ext` and `HwE`, which these
 programs do not use, is no error.
 
 Follows from: Rules 10.6, 10.8, 10.9, 10.11, 10.12.
@@ -1085,12 +1095,12 @@ Follows from: Rule 10.4.
 
 ```
 // p/e.jobo
-import p.hw.{hwO};
+import p.hw.{HwO};
 keymap keys {
   L0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms, decide: by_term);
   _  => B;
 }
-main = Firmware { hardware: hwO, keymap: keys };
+main = Firmware { hardware: HwO, keymap: keys };
 ```
 
 The entry module has no import from `std.tap_hold`.
@@ -1105,10 +1115,10 @@ Follows from: Rule 10.14.
 
 ```
 // p/e.jobo
-import p.hw.{hwO};
+import p.hw.{HwO};
 import std.us;
 keymap keys { L0 => us.Plus;  L1 => us.Colon;  _ => A; }
-main = Firmware { hardware: hwO, keymap: keys };
+main = Firmware { hardware: HwO, keymap: keys };
 ```
 
 Expected: **accepted** — `us.Plus` is `LShift + Equal` (Rule 9.3).
@@ -1121,29 +1131,29 @@ Follows from: Rules 10.3, 10.14.
 
 ```
 // p/e.jobo
-import p.hw.{hwE};
+import p.hw.{HwE};
 import p.keysets.{Ortho};
 import p.shared;
 keymap keys(src: InputSource) = match src {
-  X        => Escape;
+  XL       => Escape;
   Ortho(s) => shared.keys(s);
 };
-main = Firmware { hardware: hwE, keymap: keys };
+main = Firmware { hardware: HwE, keymap: keys };
 ```
 
 `p.shared` is as in TV 10.1.
 
 Expected: **accepted** — the program's keyset is `Ext`, which extends
-`Ortho`; `X` and `Ortho(s)` together cover every input source of `Ext`,
+`Ortho`; `XL` and `Ortho(s)` together cover every input source of `Ext`,
 and `s` has type `Ortho.InputSource`.
 
 Follows from: Rules 10.7, 10.8, 10.12.
 
 ### TV 10.13 — An extra key forgotten *(static)*
 
-As TV 10.12, without the branch `X => Escape`.
+As TV 10.12, without the branch `XL => Escape`.
 
-Expected: **error** — a non-exhaustive `match`: the input source `X`
+Expected: **error** — a non-exhaustive `match`: the input source `XL`
 of the program's keyset is covered by no branch (Rule 7.15).
 
 Follows from: Rules 10.8, 7.15, 3.8.
@@ -1172,19 +1182,19 @@ Follows from: Rules 10.8, 7.7.
 
 ### TV 10.15 — A shared keymap on a keyboard of another shape *(static)*
 
-`Other` is a keyset unrelated to `Ortho`, implemented by `hwX`, both
+`Other` is a keyset unrelated to `Ortho`, implemented by `HwX`, both
 declared in a module `p.other`.
 
 ```
 // p/e.jobo
-import p.other.{hwX};
+import p.other.{HwX};
 import p.keysets.{Ortho};
 import p.shared;
 keymap keys(src: InputSource) = match src {
   Ortho(s) => shared.keys(s);
   _        => A;
 };
-main = Firmware { hardware: hwX, keymap: keys };
+main = Firmware { hardware: HwX, keymap: keys };
 ```
 
 Expected: **error** — reported at `main`, naming `keys`: the program's
@@ -1198,7 +1208,7 @@ Follows from: Rule 10.8.
 ### TV 10.16 — Hardware that does not match its keyset *(static)*
 
 ```
-export hardware bad implements Ortho {
+export hardware Bad implements Ortho {
   board: SomeBoard;
   keys { L0 = direct(D2, active: Low);  L1 = direct(D3, active: Low);
          R0 = direct(D4, active: Low);  Z  = direct(D5, active: Low); };
@@ -1228,11 +1238,11 @@ Follows from: Rule 10.7.
 ### TV 10.18 — An extra key in no layout *(static)*
 
 ```
-export keyset Ext2 extends Ortho { keys { X; }; }
+export keyset Ext2 extends Ortho { keys { XL; }; }
 ```
 
 Expected: **error** — `Ext2` has layouts (it inherits `Ortho`'s), and
-`X` appears in none of them.
+`XL` appears in none of them.
 
 Follows from: Rules 10.7, 4.8.
 
@@ -1244,27 +1254,27 @@ In a module whose keyset in scope is `Ext`:
 fn f(k: Ext.PhysicalKey) -> Int {
   match k {
     grid Ortho { 1 2 3 4; };
-    X => 5;
+    XL => 5;
   };
 }
 ```
 
 Expected: **accepted** — `Ext` has two layouts, `wide` and the one it
 inherits, which is named `Ortho` after the keyset declaring it; the grid
-covers `L0 L1 R0 R1` and the branch covers `X`.
+covers `L0 L1 R0 R1` and the branch covers `XL`.
 
 Follows from: Rules 10.7, 8.3.
 
 ### TV 10.20 — A board left open but not chosen *(static)*
 
-`hwF` implements `Ortho` and is written against the connector
+`HwF` implements `Ortho` and is written against the connector
 `FootprintX`.
 
 ```
-main = Firmware { hardware: hwF, keymap: keys };
+main = Firmware { hardware: HwF, keymap: keys };
 ```
 
-Expected: **error** — `hwF` leaves its board open, and `main` names
+Expected: **error** — `HwF` leaves its board open, and `main` names
 none. With `board: SomeBoard`, where `SomeBoard` implements
 `FootprintX`, the program is accepted; with a board that does not, it
 is an error.
@@ -1274,24 +1284,24 @@ Follows from: Rule 10.10.
 ### TV 10.21 — A board given for a fixed one *(static)*
 
 ```
-main = Firmware { hardware: hwO, board: OtherBoard, keymap: keys };
+main = Firmware { hardware: HwO, board: OtherBoard, keymap: keys };
 ```
 
-Expected: **error** — `hwO` names its board, so `main` may not.
+Expected: **error** — `HwO` names its board, so `main` may not.
 
 Follows from: Rule 10.10.
 
 ### TV 10.22 — A base keymap named in an extended program *(static)*
 
 ```
-import p.hw.{hwE};
+import p.hw.{HwE};
 import p.shared;
-main = Firmware { hardware: hwE, keymap: shared.keys };
+main = Firmware { hardware: HwE, keymap: shared.keys };
 ```
 
 Expected: **error** — `shared.keys` takes `Ortho.InputSource`, but the
 program's `InputSource` is `Ext`'s: the keymap would give nothing for
-`X`. The entry module writes a keymap over its own input sources, as in
+`XL`. The entry module writes a keymap over its own input sources, as in
 TV 10.12.
 
 Follows from: Rules 10.11, 10.12.
@@ -1316,7 +1326,7 @@ Follows from: Rules 10.13, 4.25.
 
 ```
 keymap keys(src: InputSource, d: Duration) = match src { _ => A; };
-main = Firmware { hardware: hwO, keymap: keys };
+main = Firmware { hardware: HwO, keymap: keys };
 ```
 
 Expected: **error** — the keymap `main` names has a further parameter.
@@ -1343,7 +1353,7 @@ import p.b;
 import p.s.{last};
 bind Ind = last == 2;
 keymap keys { _ => A; }
-main = Firmware { hardware: hwO, keymap: keys };
+main = Firmware { hardware: HwO, keymap: keys };
 ```
 
 `Ortho` is given an indicator `Ind`. The module order is `p.s`, `p.a`,
@@ -1374,7 +1384,7 @@ mapping to_c(c, mods) { if c == Kb(B) { Kb(C); } else { c; }; }
 import p.a;
 import p.b;
 keymap keys { _ => A; }
-main = Firmware { hardware: hwO, keymap: keys };
+main = Firmware { hardware: HwO, keymap: keys };
 ```
 
 | t (ms) | input      | expected output |
@@ -1410,6 +1420,7 @@ Follows from: Rules 10.15, 6.12.
 
 ```
 // p/shared.jobo
+import p.keysets.{Ortho};
 fn helper(k: Ortho.PhysicalKey) -> Int { match k { L0 => 1; _ => 2; }; }
 test helper_inside { assert helper(L0) == 1; }
 
@@ -1500,13 +1511,13 @@ Follows from: Rules 10.1, 11.8.
 extends it with the key `C0`, assigned to no half.
 
 ```
-export hardware one implements Duo {
+export hardware Single implements Duo {
   board: SomeBoard;
   keys { A0 = direct(D2, active: Low);  B0 = direct(D3, active: Low); };
 }
 ```
 
-Expected: **error** (two findings) — `one` is not split, but `Duo`
+Expected: **error** (two findings) — `Single` is not split, but `Duo`
 declares halves (Rule 10.9); and `Duo2` leaves its own key `C0` without a
 half although its base declares halves (Rule 10.7).
 
@@ -1676,6 +1687,25 @@ Revisions to earlier chapters made with this chapter:
 - Ch. 9: Rule 9.1 refers to Rule 10.14; Rules 9.3 and 9.4 name the
   modules and `main`; Rule 9.8 notes that a program's own module can
   start flow tap's resident; `base main` is renamed `base main_keys`.
+- *In the consistency review of the whole specification:*
+  - Decided with the owner: layout names are outside the namespace of
+    Rule 10.5, so importing a keyset does not clash with the layout an
+    extension inherits from it (k38, e38, TV 10.12); hardware
+    declarations have upper names, like the keysets they are (Rule
+    10.9; `Pad`, `Kb36`, `HwO`, …); base and layer blocks can be
+    exported and write their parameter types (Rule 10.4), and the
+    shared keymap example declares its blocks over its keyset; a keymap
+    written in place in a scenario outside an entry module is over the
+    scenario's keyset (Rule 10.15); the built-in constants are a prelude
+    a declaration may shadow, so Rule 10.14's consequence changes;
+    `HostLed` is built in.
+  - *Claude's calls:* module name segments are lower names, as the
+    grammar requires (Rule 10.1); `Firmware` is listed among the
+    built-in types and `after`, a contextual keyword, is not a built-in
+    name (Rule 10.14); TV 10.28's shared module imports the keyset it
+    uses; references that pointed to unrelated vectors are dropped (Rule
+    10.10); keys named `X` and `Y` in the examples are `XL` and `XR`,
+    since `X` and `Y` are host keys.
 
 ## Open questions left
 
