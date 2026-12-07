@@ -102,5 +102,5 @@ Before a chapter goes to review, check:
 - [ ] Examples and test vectors are written in the syntax of ch. 10.
 - [ ] Every notation used is explained in ch. 1's Notation guide or in
       this chapter.
-- [ ] Every term in this chapter's Concepts is in ch. 1's Index of terms,
-      with this chapter as its place.
+- [ ] Every term set in bold in this chapter's Concepts is in ch. 1's
+      Index of terms, with this chapter as its place.

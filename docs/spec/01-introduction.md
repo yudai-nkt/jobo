@@ -457,6 +457,24 @@ None. Principles are checked through the test vectors of later chapters.
     instead of renaming one of them: in each place they are used, what
     is tapped (a claim or a behavior) or what holds the item (the queue
     or braces) tells them apart.
+- *Claude's calls (after the fresh-reader review of the guides):*
+  - Ch. 4's "How to read the rules" and each chapter's vector defaults
+    are normative, since its rules and vectors cannot be read without
+    them.
+  - The index lists every term set in bold in a Concepts entry, not
+    only the first, and *configuration* from ch. 4.
+  - Test vectors were aligned with the guide rather than the guide
+    widened: a row with two inputs became two rows in the order of
+    Rule 3.14, timer rows are marked `(timer)`, and `none` became `—`.
+    Words in parentheses, summary rows and timestamps in a cell are
+    described in the guide; ch. 3 explains its contract columns.
+  - Grammar blocks in ch. 10 are marked `ebnf`, and its list of reserved
+    words `text`, so that TV 10.1's "every other block parses" holds.
+  - Rule 9.11's implied `main` and imports apply to every chapter but
+    ch. 9 (ch. 10's vectors relied on them); Rule 3.6 states that a
+    matrix without diodes is outside the contract, which only its
+    consequences said; Rule 3.13's consequences no longer claim that no
+    late event is ever dropped, which contradicted Rule 3.19.
 
 ## Open questions left
 
