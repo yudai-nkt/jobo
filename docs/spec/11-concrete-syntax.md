@@ -1,7 +1,5 @@
 # 11. Concrete syntax
 
-> Status: draft.
-
 ## Overview
 
 Chapters 3–10 say what a Jobo program means. This chapter says how it

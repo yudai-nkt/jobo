@@ -1,7 +1,5 @@
 # 1. Introduction
 
-> Status: draft.
-
 ## Overview
 
 Jobo is a statically typed programming language for building keyboard

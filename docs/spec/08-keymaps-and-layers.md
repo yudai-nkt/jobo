@@ -1,7 +1,5 @@
 # 8. Keymaps and layers
 
-> Status: draft.
-
 ## Overview
 
 A keymap says which behavior a press starts (Rule 3.8). Chapter 3 made

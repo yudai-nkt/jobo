@@ -1,7 +1,5 @@
 # 2. Notation and reading guide
 
-> Status: draft.
-
 ## Overview
 
 This chapter explains how the specification is written and how to find

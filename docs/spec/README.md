@@ -26,7 +26,7 @@ official formatter produces is described in the non-normative
 | # | File | Topic | Status | PR |
 |--:|------|-------|--------|----|
 | 1 | `01-introduction.md` | Purpose, design principles | approved | [#3](https://github.com/yudai-nkt/jobo/pull/3) |
-| 2 | `02-notation.md` | Normative parts, notation, reading guide, index of terms | in PR | [#16](https://github.com/yudai-nkt/jobo/pull/16) |
+| 2 | `02-notation.md` | Normative parts, notation, reading guide, index of terms | approved | [#16](https://github.com/yudai-nkt/jobo/pull/16) |
 | 3 | `03-domain-model.md` | Physical keys, output items and key intents, events, time, claims and reports, state, keymaps, activations | approved | [#4](https://github.com/yudai-nkt/jobo/pull/4) |
 | 4 | `04-hardware-layer.md` | Hardware declarations, scan methods, layer-boundary contract | approved | [#5](https://github.com/yudai-nkt/jobo/pull/5) |
 | 5 | `05-behavior-semantics.md` | Behaviors as processes, pending/committed, composition, time | approved | [#7](https://github.com/yudai-nkt/jobo/pull/7) |

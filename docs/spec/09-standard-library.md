@@ -1,7 +1,5 @@
 # 9. Standard library
 
-> Status: draft.
-
 ## Overview
 
 Chapters 3–8 deliberately left tap-hold, tap dance, key overrides and

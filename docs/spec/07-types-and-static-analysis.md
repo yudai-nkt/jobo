@@ -1,7 +1,5 @@
 # 7. Types and static analysis
 
-> Status: draft.
-
 ## Overview
 
 Chapters 3–6 used values, functions and types informally: durations,

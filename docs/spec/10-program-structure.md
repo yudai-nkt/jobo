@@ -1,7 +1,5 @@
 # 10. Program structure and modules
 
-> Status: draft.
-
 ## Overview
 
 Earlier chapters described one program as if it were one piece of text:
