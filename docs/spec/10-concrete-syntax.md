@@ -1412,6 +1412,14 @@ Decided with the owner:
   only on exported declarations, so the length matters little.
 - **`&&`, `||`, `!`**, once `!` was no longer used for effects; "not
   in" is `!(x in s)`, with no `!in`.
+- **Grid cells are separated by whitespace** at the top level, the only
+  whitespace-sensitive rule, and operator expressions in a cell need
+  parentheses (Rule 7.3 left both to this chapter). Commas between cells
+  were compared: they would make whitespace meaningless everywhere and
+  let a cell hold any expression, but a row of cells separated by spaces
+  reads more cleanly, the exception is confined to rows, and the cost
+  to a parser, a formatter or a highlighting grammar is small (one
+  restricted production and a check for trivia before `(` and `.`).
 - **A closed operator table.** A program cannot define or overload
   operators: the types a program declares (enumerations and records)
   have no arithmetic the domain needs, and a reader can tell what `a + b`
@@ -1444,9 +1452,6 @@ Claude's calls:
 - **The outcomes of a wait are lower-case keywords** (`press(self)`,
   `after(d)`), not variants: there is no event type, and their forms
   match ch. 2's notation and the scenario lines of tests.
-- **Grid cells are separated by whitespace** at the top level, the only
-  whitespace-sensitive rule, and operator expressions in a cell need
-  parentheses (Rule 7.3 left both to this chapter).
 - **List literals `[…]` only for pins** in hardware declarations, where
   the order of rows and columns matters; this is not a list type.
 - **Hardware, keyset, board and connector declarations share one
