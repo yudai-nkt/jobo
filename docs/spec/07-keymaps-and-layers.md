@@ -995,7 +995,8 @@ from: Rule 7.7.
 
 | t (ms) | input              | expected output |
 |-------:|--------------------|-----------------|
-| 0      | press K0, press K1 | —               |
+| 0      | press K0           | —               |
+| 0      | press K1           | —               |
 | 20     | press K2           | kb{N1}          |
 | 30     | release K2         | kb{}            |
 
@@ -1126,7 +1127,8 @@ from: Rules 7.8, 4.11.
 | t (ms) | input                | expected output |
 |-------:|----------------------|-----------------|
 | 0      | press K0             | —               |
-| 100    | release K0, press K2 | kb{A}           |
+| 100    | release K0           | —               |
+| 100    | press K2             | kb{A}           |
 | 150    | release K2           | kb{}            |
 
 The release comes first (Rule 3.14), so `K0`'s scoped add ends before
@@ -1273,10 +1275,12 @@ Follows from: Rule 7.11.
 
 | t (ms) | input              | expected output |
 |-------:|--------------------|-----------------|
-| 0      | press K0, press K2 | kb{Left}        |
+| 0      | press K0           | —               |
+| 0      | press K2           | kb{Left}        |
 | 10     | release K2         | kb{}            |
 | 20     | release K0         | —               |
-| 30     | press K5, press K2 | kb{A}           |
+| 30     | press K2           | kb{A}           |
+| 30     | press K5           | —               |
 | 40     | release K2         | kb{}            |
 | 50     | release K5         | —               |
 

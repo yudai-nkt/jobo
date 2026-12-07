@@ -604,7 +604,6 @@ so that the key a press of `K2` outputs shows the layer at that press. A
 keymap shown in a static vector lists only the entries that matter; the
 others are as just said.
 
-TVs 5.36–5.39 are test-block vectors.
 
 ### TV 5.1 — An effect kind that does not exist *(static)*
 
@@ -964,7 +963,8 @@ Setup: `K0 => momentary(Nav)`.
 | t (ms) | input                   | expected output |
 |-------:|-------------------------|-----------------|
 | 0      | press K0                | —               |
-| 100    | release K0, press K2    | kb{A}           |
+| 100    | release K0              | —               |
+| 100    | press K2                | kb{A}           |
 | 150    | release K2              | kb{}            |
 
 At 100, the release comes first (Rule 3.14), so K0's scoped write ends
@@ -1045,7 +1045,7 @@ Setup: `K0 => hold_levels(short: A, medium: B, long: C)`.
 | 2000   | press K0   | —                 |
 | 2500   | release K0 | kb{B}, kb{}   |
 | 3000   | press K0   | —                 |
-| 3500   | —          | kb{C}             |
+| 3500   | (timer)    | kb{C}             |
 | 3600   | release K0 | kb{}              |
 
 A release exactly at a timeout comes before it (Rule 4.4): a hold of

@@ -884,7 +884,7 @@ Setup: `K0 => A`.
 
 | t (ms) | input | expected output |
 |-------:|-------|-----------------|
-| —      | none  | —               |
+| —      | —     | —               |
 
 Follows from: Rules 4.2, 4.4, 2.15 (no claim change, no report change).
 
@@ -894,7 +894,8 @@ Setup: `K0 => A`, `K1 => B`.
 
 | t (ms) | input                 | expected output        |
 |-------:|-----------------------|------------------------|
-| 10     | press K1, press K0    | kb{A}, kb{A, B}    |
+| 10     | press K0              | kb{A}                  |
+| 10     | press K1              | kb{A, B}               |
 | 50     | release K0            | kb{B}                  |
 | 60     | release K1            | kb{}                   |
 
@@ -1189,7 +1190,7 @@ the claim at its release; `K1 =>` the same with `B` and 50 ms.
 |-------:|------------|-----------------------|
 | 0      | press K0   | —                     |
 | 50     | press K1   | —                     |
-| 100    | (timers)   | kb{A}, kb{A, B}   |
+| 100    | (timer)    | kb{A}, kb{A, B}   |
 | 150    | release K0 | kb{B}                 |
 | 160    | release K1 | kb{}                  |
 

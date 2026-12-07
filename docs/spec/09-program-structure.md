@@ -490,8 +490,8 @@ whose scope is the program apply when an entry module is compiled, or
 a scenario runs (Rule 9.15). Checking a module that is not an entry
 module builds nothing.
 
-In the examples and test vectors of chapters 2–8, a program written
-without `main` stands for an entry module whose `main` names its
+In the examples and test vectors of every chapter except this one, a
+program written without `main` stands for an entry module whose `main` names its
 hardware declaration and its keymap declaration, and the imports of the
 standard-library declarations the program uses are implied.
 

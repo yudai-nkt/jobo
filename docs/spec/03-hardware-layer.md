@@ -256,7 +256,8 @@ its matrix; in a duplex matrix it also states its direction. A pin is a
 row pin or a column pin of one matrix, not both. A duplex matrix has at
 most one key per row pin, column pin and direction. The contract assumes
 that every switch of a matrix has a diode in series, facing as declared;
-the compiler cannot check this.
+the compiler cannot check this, and a matrix without diodes is outside
+the contract.
 
 *Reading:* rows and columns are two sets of pins; each key sits where a
 row crosses a column. A duplex matrix places up to two keys at each
@@ -427,8 +428,9 @@ is latency of up to *L* between a timestamp and the outputs it causes.
 An implementation waits only while something earlier may still be on its
 way (for instance, while another key's change is still being debounced),
 so with eager debounce on a keyboard that is not split, *L* is about one
-scan period and the wait is negligible. A late event is never dropped (a
-dropped release would leave a key stuck) and never processed with a
+scan period and the wait is negligible. Apart from the events of a link
+that was lost (Rule 3.19), a late event is never dropped (a dropped
+release would leave a key stuck) and never processed with a
 timestamp the behavior layer has already moved past (which would break
 Rule 2.4). Its order relative to other keys' events may differ from the
 physical order, but a key's own press and release are never swapped,
@@ -837,14 +839,29 @@ verdict. Unless stated, the board is `SomeBoard`, whose MCU has pins
 `D0`–`D20` map to `P0`–`P20`; the board wires an on-board LED to `P21`.
 
 **Dynamic vectors** are read as the [Notation guide](01-introduction.md#test-vectors-1) says. Vectors about the
-contract add columns:
+contract use other columns:
 
-- *physical* — what happened at the switch, at physical time;
-- *boundary* — the input event delivered to the behavior layer, with its
-  timestamp in parentheses when it differs from the physical time, and
-  `(at a)` for the physical time *a* of delivery when it matters;
+- *physical* — what happened at the switch, written `120.3: K1 closes`
+  with the physical time in milliseconds. A table with this column has
+  no *t* column: its expected outputs have the timestamp of the row's
+  boundary event, unless the cell gives another (`at 198`, `both at
+  198`).
+- *boundary* — the input events delivered to the behavior layer, in
+  order, with the timestamp in parentheses when it differs from the
+  physical time, and `(at a)` for the physical time *a* of delivery when
+  it matters; `—` if nothing is delivered, `— (discarded)` if what
+  arrived is dropped.
+- *committed output* — beside *delivered*, the outputs the behavior
+  layer commits at the row's timestamp.
 - *delivered* — the report received by the host and the physical time of
-  delivery.
+  delivery; `the same` repeats the committed outputs.
+- *input (in delivered order)* — the input events of one timestamp, in
+  the order the boundary delivers them.
+
+`kb{A..F}` is a keyboard report with the host keys `A` through `F`. A
+cell that allows more than one result says so (`kb{A, B} or kb{B, A},
+see below`), and the text below the table says which results are
+allowed.
 
 Unless stated, the vectors assume a scan period of 1 ms, eager debounce of
 5 ms, clocks with no error (so a timestamp equals the physical time of
@@ -1056,7 +1073,7 @@ vocabulary: released before *term*, it taps).
 | physical | boundary | expected output |
 |---------:|----------|-----------------|
 | 0: K0 closes | press K0 (0) (at 5) | — |
-| 198: K0 opens | release K0 (198) | kb{A}, kb{} at 198 |
+| 198: K0 opens | release K0 (198) | kb{A}, kb{}, both at 198 |
 
 Follows from: Rules 3.11, 3.12, 3.13. (The release arrived at 198, before
 the timer due at 200 could be processed; by the semantics the key was
@@ -1087,7 +1104,7 @@ Physically, K1 closes 0.3 ms before K0 opens, within one scan period.
 | physical | boundary | expected output |
 |---------:|----------|-----------------|
 | 0: K0 closes | press K0 (0) | — |
-| 120.3 K1 closes, 120.6 K0 opens | release K0 (121), press K1 (121) | kb{A}, kb{}, kb{B} |
+| 120.3: K1 closes; 120.6: K0 opens | release K0 (121), press K1 (121) | kb{A}, kb{}, kb{B} |
 | 180: K1 opens | release K1 (180) | kb{} |
 
 Follows from: Rules 3.12, 3.14 (releases first, regardless of declaration
@@ -1244,7 +1261,7 @@ held.
 
 | t (ms) | input | committed output |
 |-------:|-------|------------------|
-| 0      | press K0   | kb{A}, kb{}, and the same every 0.5 ms |
+| 0      | press K0   | kb{A}, kb{}; again every 0.5 ms |
 | 40.2   | release K0 | — (the last committed report is kb{}) |
 
 Expected (properties of the delivered reports, since how often the queue

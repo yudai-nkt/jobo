@@ -615,10 +615,9 @@ Each is a static error; see TV 2.22–2.28, TV 2.30 and TV 2.31.
 
 ## Test vectors
 
-Vectors are read as the [Notation guide](01-introduction.md#test-vectors-1) says. When a row lists several outputs,
-they all have that row's timestamp but are still output one after
-another, in the order listed (`kb{}, kb{A}`): the observable output is
-a sequence, ordered even within one timestamp. "start" in the time
+Vectors are read as the [Notation guide](01-introduction.md#test-vectors-1) says; the outputs of one row are
+ordered, since the observable output is a sequence even within one
+timestamp (Rule 2.15). "start" in the time
 column is the start of the run. Timeout boundaries are not part of this
 chapter; they are covered in ch. 4.
 

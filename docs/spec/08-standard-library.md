@@ -1333,7 +1333,7 @@ otherwise: A, window: 200ms)`.
 
 | t (ms) | input | expected output |
 |-------:|-------|-----------------|
-| —      | none  | —               |
+| —      | —     | —               |
 
 Follows from: Rules 8.6, 8.7 (nothing happens without a press).
 

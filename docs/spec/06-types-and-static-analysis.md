@@ -1339,7 +1339,7 @@ Setup: `behavior slow() { match await { release(self) => tap A; after(5000s) => 
 | t (ms)  | input      | expected output   |
 |--------:|------------|-------------------|
 | 0       | press K0   | —                 |
-| 5000000 | —          | kb{B}, kb{}   |
+| 5000000 | (timer)    | kb{B}, kb{}   |
 | 5000010 | release K0 | —                 |
 
 Expected: the timeout expires after 5000 s (more than 2³² µs, about

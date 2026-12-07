@@ -132,7 +132,7 @@ different names (TV 10.3).
 
 ### Rule 10.3: Tokens, whitespace and comments
 
-```
+```ebnf
 Token        ::= Name | Keyword | Literal | Punct
 Whitespace   ::= (#x20 | #x09 | #x0A | #x0D)+
 LineComment  ::= "//" [^#x0A]*
@@ -176,7 +176,7 @@ contains a block comment works.
 
 ### Rule 10.4: Names
 
-```
+```ebnf
 UpperName ::= [A-Z] NameChar*
 LowerName ::= ([a-z] | "_" NameChar) NameChar*      /* not a reserved word */
 NameChar  ::= [A-Za-z0-9_]
@@ -218,7 +218,7 @@ standard library's hands are named `LeftHalf` and `LeftHand`.
 
 The **reserved words** are:
 
-```
+```text
 as        await     become    behavior  bind      board     chain
 claim     connector const     deferring else      end       export
 extends   false     fn        for       grid      hardware  if
@@ -228,7 +228,7 @@ scoped    self      state     take      tap       test      true
 type      var       while     with
 ```
 
-```
+```ebnf
 Keyword      ::= ReservedWord
 ReservedWord ::= /* one of the words above */
 Label        ::= LowerName | ReservedWord
@@ -263,7 +263,7 @@ it free for record updates or handlers (ch. 9, ch. 5 open questions).
 
 ### Rule 10.6: Literals
 
-```
+```ebnf
 Literal     ::= IntLit | DurationLit | "true" | "false" | "(" ")"
 IntLit      ::= Digit ("_"? Digit)*
 DurationLit ::= IntLit ("us" | "ms" | "s")
@@ -314,7 +314,7 @@ into the next one by accident (TVs 10.6, 10.7).
 
 ### Rule 10.8: Modules and imports
 
-```
+```ebnf
 Module     ::= Import* TopItem*
 TopItem    ::= Annotation* "export"? Declaration | TestBlock
 Import     ::= "import" ModulePath ("." "{" ImportName ("," ImportName)* ","? "}")? ";"
@@ -333,7 +333,7 @@ first by the grammar, an import after a declaration is a syntax error
 
 ### Rule 10.9: Declarations
 
-```
+```ebnf
 Declaration ::= TypeDecl | ConstDecl | StateDecl | FnDecl | BehaviorDecl
               | KeymapDecl | BaseDecl | LayerDecl | ResidentDecl | BindDecl
               | MappingDecl | MainDecl
@@ -400,7 +400,7 @@ names never clash with names in the program.
 
 ### Rule 10.10: Types
 
-```
+```ebnf
 TypeDecl   ::= "type" UpperName "=" (Variants | RecordType) ";"
 Variants   ::= "|"? Variant ("|" Variant)*
 Variant    ::= UpperName ("(" Type ("," Type)* ","? ")")?
@@ -431,7 +431,7 @@ each line starting with `|` (TV 10.8).
 
 ### Rule 10.11: Constants, shared state and `main`
 
-```
+```ebnf
 ConstDecl ::= "const" UpperName (":" Type)? "=" Expr ";"
 StateDecl ::= "state" LowerName ":" Type "=" Expr ";"
 MainDecl  ::= "main" "=" Expr ";"
@@ -450,7 +450,7 @@ pattern (Rule 6.15) without being read as a new variable.
 
 ### Rule 10.12: Functions and behaviors
 
-```
+```ebnf
 FnDecl       ::= "fn" LowerName "(" Params? ")" ("->" Type)? Effects? Block
 BehaviorDecl ::= "behavior" LowerName "(" Params? ")" Effects? Block
 Params       ::= Param ("," Param)* ","?
@@ -492,7 +492,7 @@ lines adds lines without rewriting the first (TV 10.9).
 
 ### Rule 10.13: Blocks and statements
 
-```
+```ebnf
 Block      ::= "{" (Annotation* Stmt ";")* "}"
 Stmt       ::= LetStmt | AssignStmt | ScopedStmt | TapStmt | BecomeStmt
              | ClaimStmt | EndStmt | "take" | ReturnStmt | Expr
@@ -528,7 +528,7 @@ declaration (TV 10.10).
 
 ### Rule 10.14: Expressions and precedence
 
-```
+```ebnf
 Expr        ::= OrExpr
 OrExpr      ::= AndExpr ("||" AndExpr)*
 AndExpr     ::= CmpExpr ("&&" CmpExpr)*
@@ -601,7 +601,7 @@ are rejected (TVs 10.11, 10.12).
 
 ### Rule 10.15: `if`
 
-```
+```ebnf
 IfExpr ::= "if" HeadExpr Block ("else" (IfExpr | Block))?
 ```
 
@@ -623,7 +623,7 @@ for, with no rules of their own (TV 10.13).
 
 ### Rule 10.16: Patterns
 
-```
+```ebnf
 Pattern      ::= OnePattern ("|" OnePattern)*
 OnePattern   ::= "_" | LowerName | Literal | "-" IntLit
                | ValuePath ("(" Pattern ("," Pattern)* ","? ")")?
@@ -651,7 +651,7 @@ up names: `K99` is a key that must exist, `k` is a variable
 
 ### Rule 10.17: `match`, waits and grids
 
-```
+```ebnf
 MatchExpr    ::= "match" HeadExpr MatchBody
 MatchBody    ::= "{" (Annotation* (Branch | Grid) ";")* "}"
 Branch       ::= Pattern ("if" Expr)? "=>" Body
@@ -711,7 +711,7 @@ rows, where the reader sees cells by the spaces between them
 
 ### Rule 10.18: Keymaps, bases, layers and chains
 
-```
+```ebnf
 KeymapDecl ::= "keymap" LowerName (MatchBody | "(" Params ")" "=" Expr ";")
 BaseDecl   ::= "base" LowerName MatchBody
 LayerDecl  ::= "layer" LowerName MatchBody
@@ -736,7 +736,7 @@ expression can, so `over match alpha { … }` needs no parentheses.
 
 ### Rule 10.19: Residents, bindings and mappings
 
-```
+```ebnf
 ResidentDecl ::= "resident" LowerName (Block | "=" Expr ";")
 BindDecl     ::= "bind" UpperName "=" Expr ";"
 MappingDecl  ::= "mapping" LowerName "(" LowerName "," LowerName ")" Block
@@ -753,7 +753,7 @@ by Rule 6.19 and are not written.
 
 ### Rule 10.20: Hardware, keysets, boards and connectors
 
-```
+```ebnf
 HardwareDecl  ::= "hardware" LowerName ("implements" TypePath)? Parts
 KeysetDecl    ::= "keyset" UpperName ("extends" TypePath)? Parts
 BoardDecl     ::= "board" UpperName ("implements" TypePath ("," TypePath)*)? Parts
@@ -812,7 +812,7 @@ production.
 
 ### Rule 10.21: Test blocks
 
-```
+```ebnf
 TestBlock    ::= "test" LowerName "{" (TestItem ";")* "}"
 TestItem     ::= "assert" Expr
                | "keyset" TypePath
@@ -1009,8 +1009,8 @@ test hold_for_shift {
 
 ### TV 10.1 — The examples parse *(static)*
 
-Every code block of chapters 2–10 not marked `text` and not a
-negative example or vector, read as a `Module` (a fragment as the item,
+Every code block of chapters 2–10 not marked `text` or `ebnf` and not
+a negative example or vector, read as a `Module` (a fragment as the item,
 expression or declaration it stands for, with `…` standing for omitted
 code, and a block whose parts are headed by a `// file` comment as one
 module per file).

@@ -45,8 +45,9 @@ of the specification, a guide to reading it, and an index of its terms.
   an informative part explains or illustrates and adds none. Which parts
   are which is stated in the [Notation guide](#normative-and-informative-parts).
 - **Test vector** — a conformance case: a program with the compiler's
-  verdict, or a timed sequence of inputs with the outputs expected
-  (format in the [Notation guide](#test-vectors-1)).
+  verdict, a timed sequence of inputs with the outputs expected, or a
+  test block with whether it passes (format in the
+  [Notation guide](#test-vectors-1)).
 
 ## Rules
 
@@ -491,7 +492,10 @@ implementation must conform to:
   and the appendices of names in ch. 10);
 - the standard library's source in ch. 8, for the meaning of the library
   (Rule 8.3);
-- the test vectors.
+- ch. 4's "How to read the rules", which fixes how the rules of ch. 4
+  are read;
+- the test vectors, each together with the defaults its chapter's Test
+  vectors section states.
 
 Everything else is **informative**: it explains, motivates or
 illustrates, and adds no requirement. This covers each rule's *Reading*
@@ -552,11 +556,12 @@ name and its kind:
   **Accepted** assumes an implementation that leaves out no feature the
   program uses (Rule 6.26).
 - *(dynamic)* — a setup, and a table of timed inputs with the outputs
-  expected.
+  expected (or, where a table cannot show it, the expected outputs in
+  words).
 - *(test block)* — a Jobo test block (Rule 5.12) and whether the test
   passes.
 
-Every vector ends with **Follows from**, naming the rules it checks.
+Every vector names the rules it checks in a **Follows from** line.
 
 **Setups.** A setup shows only what matters to the vector. Each
 chapter's Test vectors section states the defaults its vectors share
@@ -579,10 +584,15 @@ or other moment of interest, in time order:
   encoder step `step(E0, cw)` or `step(E0, ccw)`, a host event
   `led(CapsLock, on)`, `suspend` or `resume`. `(timer)` marks a row
   with no input, where a timer expires; `—` marks a row with no input.
+  Other words in parentheses, such as `(deep sleep)` or `release K1
+  (made up)`, describe what happens at that moment; the vector's setup
+  or its chapter explains them.
 - **expected output** — the output events at that timestamp, in order,
   separated by commas; `—` means none.
 
-Outputs are written as follows:
+A table whose only row is `— | — | —` describes a run with no input at
+all. A row may also summarize several events in words, with a range of
+times (`0–50`). Outputs are written as follows:
 
 | output | means |
 |---|---|
@@ -591,6 +601,8 @@ Outputs are written as follows:
 | `cc{VolumeUp}`, `cc{}` | the consumer report changes likewise |
 | `ind(CapsInd, on)` | an indicator turns on (or `off`) |
 | `bootloader`, `bootloader(RightHalf)`, `reset` | the output events of Rules 5.9 and 5.10 |
+| `kb{A} at 198` | the output has the timestamp given, not the row's |
+| `— (deferred by K0)` | words in parentheses explain the cell and add nothing to it |
 
 A row's outputs are written in the syntax of a test block line
 (Rule 10.21), so a table can be copied into a test block row by row.
@@ -615,13 +627,23 @@ Some chapters add columns (ch. 3's *physical*, *boundary* and
 
 ### Code and diagrams
 
-Code blocks are Jobo in the syntax of ch. 10, and every one of them
-parses (TV 10.1). A code block may leave out declarations that do not
-matter; a block shown in a vector is complete unless it ends with `…`
-(ch. 7 states this for its own vectors). Several files are shown in one
-block as sections that begin with a `// file …` comment (ch. 9).
+Code blocks are Jobo in the syntax of ch. 10, except blocks marked
+`ebnf`, which hold the grammar of ch. 10, and blocks marked `text`,
+which hold diagrams, lists and general forms. TV 10.1 says which blocks
+must parse; a vector whose
+expected verdict is a syntax error is not valid Jobo, by design. A code
+block shows what matters: each chapter's Test vectors section says what
+the rest of a vector's program is, and a program in an example or a
+vector of any chapter but ch. 9 has its `main` and its standard-library
+imports implied (Rule 9.11). Several files are shown in one block as
+sections that begin with a `// file …` comment.
+
+Where code shows the general form of a construct, names with subscripts
+or primes (`b₁; … bₙ;`, `(T₁, …, Tₙ) -> T`, `if c B₁ else B₂`) are
+placeholders, like the italic letters of prose, not Jobo names.
+
 Diagrams are drawn as text, in blocks marked `text`, or as rendered
-diagrams; they illustrate and are not Jobo code.
+diagrams (`mermaid`); they illustrate and are not Jobo code.
 
 ## Reading guide
 
@@ -635,12 +657,12 @@ what each chapter is for and which chapters to read for a purpose.
 | 1 | Principles, this guide, the index of terms | — |
 | 2 | The domain model: keys, events, time, behaviors, state, claims and reports, the keymap | 1 |
 | 3 | The hardware layer and the contract at the boundary between hardware and behavior | 2 |
-| 4 | How behaviors run: waits, deferring, the activation queue, composition, timers | 2 |
-| 5 | Effects, and test blocks | 2, 4 |
-| 6 | Types, the core language, the static checks and their verdicts | 2, 4, 5 |
+| 4 | How behaviors run: waits, deferring, the activation queue, composition, timers | 2, 3 |
+| 5 | Effects, and test blocks | 2–4 |
+| 6 | Types, the core language, the static checks and their verdicts | 2–5 |
 | 7 | Keymaps and layers | 2, 4–6 |
 | 8 | The standard library: tap-hold, combos, one-shot keys and others, written in Jobo | 4–7 |
-| 9 | Modules, packages, keysets and how a program is assembled | 3, 6, 7 |
+| 9 | Modules, packages, keysets and how a program is assembled | 3, 6–8 |
 | 10 | The concrete syntax: the grammar of everything above | 2–9 |
 
 ### Reading paths
@@ -681,14 +703,18 @@ that the two are different terms.
 | Activation | [ch. 2](02-domain-model.md#concepts) |
 | Activation queue | [ch. 4](04-behavior-semantics.md#concepts) |
 | Active layer | [ch. 7](07-keymaps-and-layers.md#concepts) |
+| Adds | [ch. 2](02-domain-model.md#concepts) |
+| Ahead of | [ch. 4](04-behavior-semantics.md#concepts) |
+| Base | [ch. 9](09-program-structure.md#concepts) |
 | Base block | [ch. 7](07-keymaps-and-layers.md#concepts) |
 | Base value | [ch. 5](05-effects.md#concepts) |
 | Become | [ch. 4](04-behavior-semantics.md#concepts) |
 | Behavior | [ch. 2](02-domain-model.md#concepts) |
 | Behavior layer | [ch. 2](02-domain-model.md#concepts) |
 | Behavior parameter | [ch. 5](05-effects.md#concepts) |
+| Behind | [ch. 4](04-behavior-semantics.md#concepts) |
 | Board | [ch. 3](03-hardware-layer.md#concepts) |
-| Build report | [ch. 6](06-types-and-static-analysis.md#concepts) |
+| Build report | [ch. 3](03-hardware-layer.md#concepts), [ch. 6](06-types-and-static-analysis.md#concepts) |
 | Cell | [ch. 10](10-concrete-syntax.md#concepts) |
 | Character | [ch. 10](10-concrete-syntax.md#concepts) |
 | Claim | [ch. 2](02-domain-model.md#concepts) |
@@ -698,20 +724,29 @@ that the two are different terms.
 | Committed | [ch. 4](04-behavior-semantics.md#concepts) |
 | Compile-time evaluable | [ch. 6](06-types-and-static-analysis.md#concepts) |
 | Compile-time parameter | [ch. 6](06-types-and-static-analysis.md#concepts) |
+| Configuration | [ch. 4](04-behavior-semantics.md#how-to-read-the-rules) |
 | Connector | [ch. 3](03-hardware-layer.md#concepts) |
+| Consumer control | [ch. 2](02-domain-model.md#concepts) |
+| Consumer report | [ch. 2](02-domain-model.md#concepts) |
 | Contextual keyword | [ch. 10](10-concrete-syntax.md#concepts) |
 | Core | [ch. 1](#concepts) |
+| Deadline | [ch. 4](04-behavior-semantics.md#concepts) |
 | Debounce | [ch. 3](03-hardware-layer.md#concepts) |
 | Decision function | [ch. 8](08-standard-library.md#concepts) |
 | Deep sleep | [ch. 3](03-hardware-layer.md#concepts) |
 | Deferral capacity | [ch. 4](04-behavior-semantics.md#concepts) |
+| Deferred | [ch. 3](03-hardware-layer.md#concepts) |
+| Deferred events | [ch. 4](04-behavior-semantics.md#concepts) |
 | Deferring | [ch. 4](04-behavior-semantics.md#concepts) |
+| Deferring wait | [ch. 4](04-behavior-semantics.md#concepts) |
 | Delivered report | [ch. 3](03-hardware-layer.md#concepts) |
 | Delivery bound | [ch. 3](03-hardware-layer.md#concepts) |
 | Delivery rate | [ch. 3](03-hardware-layer.md#concepts) |
 | Dependency | [ch. 9](09-program-structure.md#concepts) |
+| Direct pin | [ch. 3](03-hardware-layer.md#concepts) |
 | Doc comment | [ch. 10](10-concrete-syntax.md#concepts) |
 | Duration | [ch. 2](02-domain-model.md#concepts) |
+| Eager | [ch. 3](03-hardware-layer.md#concepts) |
 | Effect | [ch. 2](02-domain-model.md#concepts), [ch. 5](05-effects.md#concepts) |
 | Effect kind | [ch. 5](05-effects.md#concepts) |
 | Effect list | [ch. 5](05-effects.md#concepts) |
@@ -736,6 +771,8 @@ that the two are different terms.
 | Host | [ch. 2](02-domain-model.md#concepts) |
 | Host connection | [ch. 3](03-hardware-layer.md#concepts) |
 | Host event | [ch. 2](02-domain-model.md#concepts) |
+| Host half | [ch. 3](03-hardware-layer.md#concepts) |
+| Host key | [ch. 2](02-domain-model.md#concepts) |
 | Host state | [ch. 3](03-hardware-layer.md#concepts) |
 | Host-layout constant | [ch. 2](02-domain-model.md#concepts), [ch. 8](08-standard-library.md#concepts) |
 | Idle scanning | [ch. 3](03-hardware-layer.md#concepts) |
@@ -749,39 +786,49 @@ that the two are different terms.
 | Item | [ch. 4](04-behavior-semantics.md#concepts) (what one step processes), [ch. 10](10-concrete-syntax.md#concepts) (an entry inside braces; a different term) |
 | Key intent | [ch. 2](02-domain-model.md#concepts) |
 | Keyboard | [ch. 2](02-domain-model.md#concepts) |
+| Keyboard report | [ch. 2](02-domain-model.md#concepts) |
 | Keymap | [ch. 2](02-domain-model.md#concepts) |
 | Keymap declaration | [ch. 7](07-keymaps-and-layers.md#concepts) |
 | Keymap entry | [ch. 7](07-keymaps-and-layers.md#concepts) |
 | Keyset | [ch. 9](09-program-structure.md#concepts) |
 | Label | [ch. 10](10-concrete-syntax.md#concepts) |
+| Late event | [ch. 3](03-hardware-layer.md#concepts) |
 | Layer block | [ch. 7](07-keymaps-and-layers.md#concepts) |
 | Layer chain | [ch. 7](07-keymaps-and-layers.md#concepts) |
 | Layer set | [ch. 7](07-keymaps-and-layers.md#concepts) |
+| Layer-boundary contract | [ch. 3](03-hardware-layer.md#concepts) |
 | Layout | [ch. 3](03-hardware-layer.md#concepts) |
+| Lets them through | [ch. 4](04-behavior-semantics.md#concepts) |
 | Lingering | [ch. 8](08-standard-library.md#concepts) |
+| Link | [ch. 3](03-hardware-layer.md#concepts) |
+| Matrix | [ch. 3](03-hardware-layer.md#concepts) |
 | Microcontroller | [ch. 3](03-hardware-layer.md#concepts) |
+| Modifier | [ch. 2](02-domain-model.md#concepts) |
 | Module | [ch. 9](09-program-structure.md#concepts) |
 | Module order | [ch. 9](09-program-structure.md#concepts) |
 | Momentary layer, toggle, layer-tap, tri-layer | [ch. 7](07-keymaps-and-layers.md#concepts) |
 | Narrowing pattern | [ch. 9](09-program-structure.md#concepts) |
 | Normative | [ch. 1](#concepts) |
-| Observable behavior | [ch. 1](#concepts) |
+| Observable behavior | [ch. 1](#concepts), see also *Observable output* |
 | Observable output | [ch. 2](02-domain-model.md#concepts) |
 | Observation | [ch. 8](08-standard-library.md#concepts) |
 | Output delivery bound | [ch. 3](03-hardware-layer.md#concepts) |
 | Output event | [ch. 2](02-domain-model.md#concepts) |
 | Output item | [ch. 2](02-domain-model.md#concepts) |
 | Output mapping | [ch. 4](04-behavior-semantics.md#concepts) |
+| Own input source | [ch. 4](04-behavior-semantics.md#concepts) |
 | Package | [ch. 9](09-program-structure.md#concepts) |
 | Pending | [ch. 4](04-behavior-semantics.md#concepts) |
 | Performed effects | [ch. 5](05-effects.md#concepts) |
 | Physical key | [ch. 2](02-domain-model.md#concepts) |
 | Physical time | [ch. 3](03-hardware-layer.md#concepts) |
 | Pin reference | [ch. 3](03-hardware-layer.md#concepts) |
+| Pins | [ch. 3](03-hardware-layer.md#concepts) |
 | Place | [ch. 10](10-concrete-syntax.md#concepts) |
 | Plain write | [ch. 5](05-effects.md#concepts) |
 | Primitive type | [ch. 6](06-types-and-static-analysis.md#concepts) |
 | Principle | [ch. 1](#concepts) |
+| Private | [ch. 9](09-program-structure.md#concepts) |
 | Production | [ch. 10](10-concrete-syntax.md#concepts) |
 | Program | [ch. 9](09-program-structure.md#concepts) |
 | Program's keyset | [ch. 9](09-program-structure.md#concepts) |
@@ -789,20 +836,27 @@ that the two are different terms.
 | Pure | [ch. 5](05-effects.md#concepts) |
 | Reaction | [ch. 4](04-behavior-semantics.md#concepts) |
 | Record | [ch. 6](06-types-and-static-analysis.md#concepts) |
+| Remote wakeup | [ch. 3](03-hardware-layer.md#concepts) |
 | Replay | [ch. 4](04-behavior-semantics.md#concepts) |
 | Report | [ch. 2](02-domain-model.md#concepts) |
+| Report capacity | [ch. 3](03-hardware-layer.md#concepts) |
 | Reserved word | [ch. 10](10-concrete-syntax.md#concepts) |
 | Resident behavior | [ch. 2](02-domain-model.md#concepts) |
+| Resolution | [ch. 3](03-hardware-layer.md#concepts) |
+| Round-robin matrix | [ch. 3](03-hardware-layer.md#concepts) |
 | Run | [ch. 2](02-domain-model.md#concepts) |
 | Saturation | [ch. 6](06-types-and-static-analysis.md#concepts) |
 | Scan | [ch. 3](03-hardware-layer.md#concepts) |
 | Scan method | [ch. 3](03-hardware-layer.md#concepts) |
+| Scan period | [ch. 3](03-hardware-layer.md#concepts) |
 | Scoped add | [ch. 7](07-keymaps-and-layers.md#concepts) |
 | Scoped write | [ch. 5](05-effects.md#concepts) |
 | Semantic time | [ch. 2](02-domain-model.md#concepts) |
 | Shared state | [ch. 2](02-domain-model.md#concepts) |
 | Standard library | [ch. 8](08-standard-library.md#concepts) |
 | Step | [ch. 4](04-behavior-semantics.md#concepts) |
+| Step time | [ch. 4](04-behavior-semantics.md#concepts) |
+| Suppresses | [ch. 2](02-domain-model.md#concepts) |
 | Syntax error | [ch. 10](10-concrete-syntax.md#concepts) |
 | Take | [ch. 4](04-behavior-semantics.md#concepts) |
 | Tap | [ch. 2](02-domain-model.md#concepts) (a claim made and ended at once), [ch. 4](04-behavior-semantics.md#concepts) (of a behavior; a different term) |
