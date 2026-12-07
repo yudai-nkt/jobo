@@ -510,8 +510,8 @@ or arrays.
 
 *Consequences:* with Rules 7.8 and 7.9, user code has no run-time
 errors: no overflow, no division by zero, no index out of range, no
-container that is full (TV 7.17). Lists with a capacity in their type
-can be added later without changing existing programs.
+container that is full (TV 7.17). Lists can be added later without changing existing programs (Open
+questions).
 
 ### Rule 7.12: Equality
 
@@ -2165,9 +2165,9 @@ accepted. Follows from: Rules 7.17, 10.5.
     so the standard library's host-layout constants need no privilege
     (Rule 7.17; TVs 7.56, 7.57). Likewise a key, encoder or indicator
     of a keyset declared in another module never hides a built-in: it
-    is written qualified, as `Pad.Z` (Rules 7.17, 10.5; TV 7.61). A local variable never read draws
-    `unused_variable` unless its name begins with `_`, which catches a
-    key name written in lower case (Rule 7.21; TV 7.58). The list of
+    is written qualified, as `Pad.Z` (Rules 7.17, 10.5; TV 7.61). A
+    local variable never read draws `unused_variable` unless its name
+    begins with `_`, which catches a key name written in lower case (Rule 7.21; TV 7.58). The list of
     coercion sites is part of Rule 7.7 and includes behavior arguments,
     `return`, chain entries and typed initializers (TV 7.60).
     `bootloader(…)` and `reset()` have no type (Rules 6.9, 7.7).
@@ -2184,6 +2184,19 @@ accepted. Follows from: Rules 7.17, 10.5.
     other names; TV 7.48 compares two key intents; TV 7.21 names where
     `when_key` comes from; the examples take the presses Rule 5.14
     requires and use the library's `chordal`.
+- *After the consistency review, a look at the whole language for
+  missing features:* the owner asked whether lists, parametric
+  polymorphism, traits or functors would remove boilerplate across the
+  chapters. Lists of the kind in the Open questions would: a tap dance
+  as a list of steps, a leader key or a set of combos as a table passed
+  to one library behavior, a sequence of taps as one behavior. The owner
+  uses none of these today, so they are left for a later revision.
+  Parametric polymorphism and traits help library authors more than
+  keymap authors, and every place they would fill has a fixed rule
+  written so it can be read as their special case later (Rules 7.1,
+  7.6, 7.7). Functors are not needed: every module is already written
+  against the program's keyset as an abstract type, which the entry
+  module fixes once (Rule 10.8), and a program has one keyset.
 
 ## Open questions left
 
@@ -2196,9 +2209,26 @@ accepted. Follows from: Rules 7.17, 10.5.
   appendix); hexadecimal literals are left open there.
 - Writing a function over keys as a grid in the shape of a layout:
   settled in ch. 8 (Rule 8.3).
-- Generics, traits, lists with a capacity, wrapping operators, `inout`
-  parameters, dividing durations, closures over compile-time values:
-  each can be added later without changing existing programs. The
+- Lists. The design considered after the consistency review (see
+  Decisions): `List<T>` is a compile-time type (Rule 7.18), and every
+  list a run can hold is a subsequence of a list written in the
+  program, so its greatest length is known at compile time and it fits
+  a fixed-size representation. The operations only take elements away:
+  `for x in xs`, `size(xs)`, the patterns `[]`, `[x]` and `[x, ..rest]`,
+  and filtering `[x for x in xs if c]`, whose elements are those of
+  `xs`. None can fail, and no generics are needed, since a length is
+  never part of a type. List elements become coercion sites (Rule 7.7),
+  and a parameter of type `List<Behavior>` is named in an effect list
+  as a behavior parameter is (Rule 6.3). With them, a tap dance is
+  `dance([Escape, CapsLock, F12], window: 200ms)`, a leader key and a
+  set of combos are tables passed to one library behavior, and a
+  sequence of taps is `macro([H, E, L, L, O])`. String literals turned
+  into key intents through host-layout constants (ch. 9) would follow.
+  Lists that grow at run time, such as a history of outputs, would need
+  a capacity in their type and are a separate question.
+- Generics, traits, wrapping operators, `inout` parameters, dividing
+  durations, closures over compile-time values: each can be added later
+  without changing existing programs. The
   operator table is closed until then (Rule 11.14); with traits, it
   would be read as their built-in implementations.
 - Values whose size is decided at run time, and running out of memory as
