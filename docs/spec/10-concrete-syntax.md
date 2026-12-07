@@ -316,6 +316,7 @@ into the next one by accident (TVs 10.6, 10.7).
 
 ```
 Module     ::= Import* TopItem*
+TopItem    ::= Annotation* "export"? Declaration | TestBlock
 Import     ::= "import" ModulePath ("." "{" ImportName ("," ImportName)* ","? "}")? ";"
 ModulePath ::= LowerName ("." LowerName)*
 ImportName ::= Name
@@ -323,7 +324,8 @@ ImportName ::= Name
 
 *Reading:* a file starts with its imports, `import std.us;` or
 `import std.tap_hold.{Hand, tap_or_hold};`, and then has its top-level
-items: declarations and test blocks (`TopItem`, Rule 10.9).
+items: declarations (Rule 10.9), each optionally marked `export` and
+preceded by annotations, and test blocks (Rule 10.21).
 
 *Consequences:* the forms are those of Rule 9.3. Since imports come
 first by the grammar, an import after a declaration is a syntax error
@@ -332,7 +334,6 @@ first by the grammar, an import after a declaration is a syntax error
 ### Rule 10.9: Declarations
 
 ```
-TopItem     ::= Annotation* "export"? Declaration | TestBlock
 Declaration ::= TypeDecl | ConstDecl | StateDecl | FnDecl | BehaviorDecl
               | KeymapDecl | BaseDecl | LayerDecl | ResidentDecl | BindDecl
               | MappingDecl | MainDecl
@@ -351,8 +352,8 @@ comment next to it.
 
 Which declarations may be marked `export` is Rule 9.4's.
 
-*Reading:* a file is a list of declarations, each optionally marked
-`export` and preceded by annotations such as `@expect(unreachable)`.
+*Reading:* a declaration is one of the kinds listed, each with its own
+rule below; annotations such as `@expect(unreachable)` stand before it.
 
 *Consequences:* warnings are named only inside annotations, so warning
 names never clash with names in the program.
