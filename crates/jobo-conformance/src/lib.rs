@@ -3,9 +3,11 @@
 
 pub mod num;
 pub mod spec;
+pub mod table;
 
 pub use num::{Kind, SpecNum};
 pub use spec::{SpecVector, read_spec};
+pub use table::{Row, Table};
 
 use std::fmt;
 

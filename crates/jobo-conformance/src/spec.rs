@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
+use crate::table::{Table, parse_table};
 use crate::{Error, Kind, SpecNum};
 
 /// A test vector as the specification states it.
@@ -14,6 +15,8 @@ pub struct SpecVector {
     pub kind: Kind,
     /// The rules of the vector's Follows-from line, ranges expanded.
     pub follows_from: Vec<SpecNum>,
+    /// A dynamic vector's table, if it has one.
+    pub table: Option<Table>,
     /// The chapter file, as given to [`parse_chapter`].
     pub file: String,
     /// The line of the vector's heading, counting from 1.
@@ -89,17 +92,33 @@ pub fn parse_chapter(text: &str, file: &str) -> Result<Vec<SpecVector>, Error> {
         if !seen.insert(id) {
             return Err(at(&format!("TV {id} appears twice")));
         }
+        let table = if kind == Kind::Dynamic {
+            first_table(body)
+        } else {
+            None
+        };
         vectors.push(SpecVector {
             id,
             title,
             kind,
             follows_from,
+            table,
             file: file.to_string(),
             line,
         });
         i = end;
     }
     Ok(vectors)
+}
+
+/// The first block of consecutive lines starting with `|`, parsed.
+fn first_table(body: &[&str]) -> Option<Table> {
+    let start = body.iter().position(|l| l.trim_start().starts_with('|'))?;
+    let len = body[start..]
+        .iter()
+        .take_while(|l| l.trim_start().starts_with('|'))
+        .count();
+    Some(parse_table(&body[start..start + len]))
 }
 
 /// Parses `5.6 — Title *(dynamic)*`.
