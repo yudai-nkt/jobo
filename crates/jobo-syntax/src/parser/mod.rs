@@ -21,10 +21,12 @@ pub(crate) const MAX_DEPTH: u32 = 256;
 /// The stack the parser runs on. Measured in a debug build, every shape of
 /// nesting at `MAX_DEPTH` uses less than a quarter of it
 /// (`deep_nesting_of_every_kind`).
+#[cfg(not(target_family = "wasm"))]
 pub(crate) const PARSER_STACK: usize = 64 << 20;
 
 /// Runs `f` on a thread with `PARSER_STACK` bytes of stack, so that the
 /// depth the parser accepts does not depend on the caller's stack.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn on_parser_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
@@ -35,6 +37,14 @@ pub(crate) fn on_parser_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
             .join()
             .unwrap_or_else(|e| std::panic::resume_unwind(e))
     })
+}
+
+/// On wasm there are no threads: the parser runs on the caller's stack,
+/// whose size the build of the wasm module sets: it must hold
+/// `MAX_DEPTH` levels of nesting.
+#[cfg(target_family = "wasm")]
+pub(crate) fn on_parser_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    f()
 }
 
 pub(crate) struct Parser<'a> {
