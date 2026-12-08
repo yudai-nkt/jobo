@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
 
+use crate::case::error_markers;
 use crate::examples::{ExampleBlock, example_blocks};
 use crate::lists::{Implemented, load_lists};
 use crate::{Case, Error, Kind, SpecNum, Verdict, load_cases};
@@ -13,8 +14,8 @@ use crate::{Case, Error, Kind, SpecNum, Verdict, load_cases};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckOutcome {
     pub verdict: Verdict,
-    /// The line of the first diagnostic, for an error.
-    pub first_error_line: Option<u32>,
+    /// The lines of the diagnostics, in the order they were reported.
+    pub error_lines: Vec<u32>,
     /// The names of the warnings reported.
     pub warnings: Vec<String>,
     /// What to show when a case fails: the diagnostics, briefly.
@@ -156,16 +157,24 @@ fn run_case(
         }
         (None, None) => unreachable!("validated when loaded"),
     };
-    Ok(compare(expect, &outcome))
+    let marked = case
+        .program
+        .as_deref()
+        .map(error_markers)
+        .unwrap_or_default();
+    Ok(compare(expect, &marked, &outcome))
 }
 
-fn compare(expect: &crate::StaticExpect, got: &CheckOutcome) -> CaseResult {
-    let describe = |verdict: Verdict, line: Option<u32>| match (verdict, line) {
-        (Verdict::Error, Some(l)) => format!("error at line {l}"),
-        (v, _) => format!("{v:?}").to_lowercase(),
+/// Compares an outcome with a case: the verdict, the warnings, and for an
+/// error the lines marked `//~ error`: the first diagnostic is on the
+/// first marked line, and every marked line has a diagnostic.
+fn compare(expect: &crate::StaticExpect, marked: &[u32], got: &CheckOutcome) -> CaseResult {
+    let describe = |verdict: Verdict, lines: &[u32]| match verdict {
+        Verdict::Error if !lines.is_empty() => format!("errors on lines {lines:?}"),
+        v => format!("{v:?}").to_lowercase(),
     };
-    let expected = describe(expect.verdict, expect.error_line);
-    let actual = describe(got.verdict, got.first_error_line);
+    let expected = describe(expect.verdict, marked);
+    let actual = describe(got.verdict, &got.error_lines);
     let notes = if got.notes.is_empty() {
         String::new()
     } else {
@@ -174,7 +183,9 @@ fn compare(expect: &crate::StaticExpect, got: &CheckOutcome) -> CaseResult {
     if got.verdict != expect.verdict {
         return CaseResult::Failed(format!("expected {expected}, got {actual}{notes}"));
     }
-    if expect.error_line.is_some() && expect.error_line != got.first_error_line {
+    let lines_match = marked.first() == got.error_lines.first()
+        && marked.iter().all(|l| got.error_lines.contains(l));
+    if !marked.is_empty() && !lines_match {
         return CaseResult::Failed(format!("expected {expected}, got {actual}{notes}"));
     }
     let mut want = expect.warnings.clone();

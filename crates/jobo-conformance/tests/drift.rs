@@ -28,7 +28,6 @@ fn static_case() -> (String, Case) {
             verdict: Verdict::Accepted,
             warnings: vec![],
             findings: None,
-            error_line: None,
         }),
         runs: None,
         test_block: None,

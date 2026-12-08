@@ -14,7 +14,7 @@ impl Checker for Fake {
     fn check_program(&self, program: &str) -> CheckOutcome {
         self.0
             .iter()
-            .find(|(p, _)| program.trim() == *p)
+            .find(|(p, _)| program.trim() == p.trim())
             .map(|(_, o)| o.clone())
             .unwrap_or_else(|| panic!("no outcome for {program:?}"))
     }
@@ -26,7 +26,7 @@ impl Checker for Fake {
 fn error_at(line: u32) -> CheckOutcome {
     CheckOutcome {
         verdict: Verdict::Error,
-        first_error_line: Some(line),
+        error_lines: vec![line],
         warnings: vec![],
         notes: vec![format!("line {line}: something")],
     }
@@ -53,7 +53,17 @@ fn suite(name: &str, implemented: &str, cases: &[(&str, &str)]) -> PathBuf {
     root
 }
 
-const ERROR_CASE: &str = "id = \"11.6\"\nkind = \"static\"\nfollows_from = [\"11.7\"]\nprogram = \"bad\"\n[static]\nverdict = \"error\"\nerror_line = 3\n";
+const ERROR_CASE: &str =
+    "id = \"11.6\"\nkind = \"static\"\nfollows_from = [\"11.7\"]\n[static]\nverdict = \"error\"\n";
+/// The program of ERROR_CASE: the error is marked on line 3.
+const ERROR_PROGRAM: &str = "a\nb\nbad  //~ error\n";
+
+fn error_case() -> [(&'static str, &'static str); 2] {
+    [
+        ("ch11/tv-11-06.toml", ERROR_CASE),
+        ("ch11/tv-11-06.jobo", ERROR_PROGRAM),
+    ]
+}
 
 fn only(root: &Path, fake: Fake) -> CaseResult {
     let report = run_suite(root, &fake).unwrap();
@@ -63,26 +73,30 @@ fn only(root: &Path, fake: Fake) -> CaseResult {
 
 #[test]
 fn passes_when_verdict_and_line_match() {
-    let root = suite("pass", "\"11.7\"", &[("ch11/tv-11-06.toml", ERROR_CASE)]);
+    let root = suite("pass", "\"11.7\"", &error_case());
     assert_eq!(
-        only(&root, Fake(vec![("bad", error_at(3))])),
+        only(&root, Fake(vec![(ERROR_PROGRAM, error_at(3))])),
         CaseResult::Passed
     );
 }
 
 #[test]
 fn fails_on_wrong_line() {
-    let root = suite("line", "\"11.7\"", &[("ch11/tv-11-06.toml", ERROR_CASE)]);
-    match only(&root, Fake(vec![("bad", error_at(4))])) {
-        CaseResult::Failed(m) => assert!(m.contains("line 3") && m.contains("line 4"), "{m}"),
+    let root = suite("line", "\"11.7\"", &error_case());
+    match only(&root, Fake(vec![(ERROR_PROGRAM, error_at(4))])) {
+        CaseResult::Failed(m) => assert!(m.contains("[3]") && m.contains("[4]"), "{m}"),
         r => panic!("{r:?}"),
     }
 }
 
 #[test]
 fn fails_on_wrong_verdict() {
-    let case = "id = \"11.2\"\nkind = \"static\"\nfollows_from = [\"11.14\"]\nprogram = \"ok\"\n[static]\nverdict = \"accepted\"\n";
-    let root = suite("verdict", "\"11.14\"", &[("ch11/tv-11-02.toml", case)]);
+    let case = "id = \"11.2\"\nkind = \"static\"\nfollows_from = [\"11.14\"]\n[static]\nverdict = \"accepted\"\n";
+    let root = suite(
+        "verdict",
+        "\"11.14\"",
+        &[("ch11/tv-11-02.toml", case), ("ch11/tv-11-02.jobo", "ok\n")],
+    );
     match only(&root, Fake(vec![("ok", error_at(1))])) {
         CaseResult::Failed(m) => assert!(m.contains("accepted") && m.contains("something"), "{m}"),
         r => panic!("{r:?}"),
@@ -91,8 +105,12 @@ fn fails_on_wrong_verdict() {
 
 #[test]
 fn skips_unimplemented_rules() {
-    let case = "id = \"11.10\"\nkind = \"static\"\nfollows_from = [\"11.13\", \"7.5\"]\nprogram = \"ok\"\n[static]\nverdict = \"accepted\"\n";
-    let root = suite("skip", "\"11.13\"", &[("ch11/tv-11-10.toml", case)]);
+    let case = "id = \"11.10\"\nkind = \"static\"\nfollows_from = [\"11.13\", \"7.5\"]\n[static]\nverdict = \"accepted\"\n";
+    let root = suite(
+        "skip",
+        "\"11.13\"",
+        &[("ch11/tv-11-10.toml", case), ("ch11/tv-11-10.jobo", "ok\n")],
+    );
     match only(&root, Fake(vec![])) {
         CaseResult::Skipped(m) => assert!(m.contains("7.5"), "{m}"),
         r => panic!("{r:?}"),
@@ -101,15 +119,16 @@ fn skips_unimplemented_rules() {
 
 #[test]
 fn skips_dynamic_and_findings() {
-    let dynamic =
-        "id = \"5.6\"\nkind = \"dynamic\"\nfollows_from = []\nprogram = \"p\"\n[[runs]]\n";
-    let findings = "id = \"4.3\"\nkind = \"static\"\nfollows_from = []\nprogram = \"p\"\n[static]\nverdict = \"error\"\nfindings = 2\n";
+    let dynamic = "id = \"5.6\"\nkind = \"dynamic\"\nfollows_from = []\n[[runs]]\n";
+    let findings = "id = \"4.3\"\nkind = \"static\"\nfollows_from = []\n[static]\nverdict = \"error\"\nfindings = 2\n";
     let root = suite(
         "kinds",
         "",
         &[
             ("ch05/tv-5-06.toml", dynamic),
+            ("ch05/tv-5-06.jobo", "p\n"),
             ("ch04/tv-4-03.toml", findings),
+            ("ch04/tv-4-03.jobo", "p  //~ error\n"),
         ],
     );
     let report = run_suite(&root, &Fake(vec![])).unwrap();
@@ -121,29 +140,82 @@ fn skips_dynamic_and_findings() {
     );
 }
 
+fn load_error(name: &str, files: &[(&str, &str)]) -> String {
+    let root = suite(name, "", files);
+    run_suite(&root, &Fake(vec![])).unwrap_err().message
+}
+
 #[test]
-fn error_line_only_on_errors() {
-    let c: Case = toml::from_str("id = \"11.2\"\nkind = \"static\"\nfollows_from = []\nprogram = \"p\"\n[static]\nverdict = \"accepted\"\nerror_line = 2\n").unwrap();
-    assert!(c.validate().is_err());
+fn error_cases_need_a_marker() {
+    let m = load_error(
+        "nomark",
+        &[
+            ("ch11/tv-11-06.toml", ERROR_CASE),
+            ("ch11/tv-11-06.jobo", "bad\n"),
+        ],
+    );
+    assert!(m.contains("//~ error"), "{m}");
+}
+
+#[test]
+fn markers_only_on_errors() {
+    let case =
+        "id = \"11.2\"\nkind = \"static\"\nfollows_from = []\n[static]\nverdict = \"accepted\"\n";
+    let m = load_error(
+        "accmark",
+        &[
+            ("ch11/tv-11-02.toml", case),
+            ("ch11/tv-11-02.jobo", "x  //~ error\n"),
+        ],
+    );
+    assert!(m.contains("//~ error"), "{m}");
+}
+
+#[test]
+fn program_file_is_required() {
+    let m = load_error("noprog", &[("ch11/tv-11-06.toml", ERROR_CASE)]);
+    assert!(m.contains("tv-11-06.jobo"), "{m}");
+}
+
+#[test]
+fn program_without_case_is_an_error() {
+    let m = load_error("orphan", &[("ch11/tv-11-09.jobo", "x\n")]);
+    assert!(m.contains("tv-11-09.jobo"), "{m}");
+}
+
+#[test]
+fn every_marked_line_needs_an_error() {
+    let program = "a  //~ error\nb\nc  //~ error\n";
+    let root = suite(
+        "twomarks",
+        "\"11.7\"",
+        &[
+            ("ch11/tv-11-06.toml", ERROR_CASE),
+            ("ch11/tv-11-06.jobo", program),
+        ],
+    );
+    match only(&root, Fake(vec![(program, error_at(1))])) {
+        CaseResult::Failed(m) => assert!(m.contains('3'), "{m}"),
+        r => panic!("{r:?}"),
+    }
 }
 
 #[test]
 fn program_xor_spec_examples() {
-    let both: Case = toml::from_str("id = \"11.1\"\nkind = \"static\"\nfollows_from = []\nprogram = \"p\"\n[spec_examples]\n[static]\nverdict = \"accepted\"\n").unwrap();
-    assert!(both.validate().is_err());
-    let neither: Case = toml::from_str(
-        "id = \"11.1\"\nkind = \"static\"\nfollows_from = []\n[static]\nverdict = \"accepted\"\n",
-    )
-    .unwrap();
-    assert!(neither.validate().is_err());
+    let both = "id = \"11.1\"\nkind = \"static\"\nfollows_from = []\n[spec_examples]\n[static]\nverdict = \"accepted\"\n";
+    let m = load_error(
+        "both",
+        &[("ch11/tv-11-01.toml", both), ("ch11/tv-11-01.jobo", "x\n")],
+    );
+    assert!(m.contains("spec_examples"), "{m}");
     let examples: Case = toml::from_str("id = \"11.1\"\nkind = \"static\"\nfollows_from = []\n[[spec_examples.exclude]]\nid = \"11.3\"\nreason = \"r\"\n[static]\nverdict = \"accepted\"\n").unwrap();
     examples.validate().unwrap();
 }
 
 #[test]
 fn report_counts_per_chapter() {
-    let root = suite("report", "\"11.7\"", &[("ch11/tv-11-06.toml", ERROR_CASE)]);
-    let report = run_suite(&root, &Fake(vec![("bad", error_at(3))])).unwrap();
+    let root = suite("report", "\"11.7\"", &error_case());
+    let report = run_suite(&root, &Fake(vec![(ERROR_PROGRAM, error_at(3))])).unwrap();
     let text = report.to_string();
     assert!(
         text.lines()

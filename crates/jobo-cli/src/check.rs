@@ -80,7 +80,10 @@ impl Checker for SyntaxChecker {
             } else {
                 Verdict::Error
             },
-            first_error_line: diagnostics.first().map(|d| positions.at(d.span.start).0),
+            error_lines: diagnostics
+                .iter()
+                .map(|d| positions.at(d.span.start).0)
+                .collect(),
             warnings: vec![],
             notes: diagnostics
                 .iter()
@@ -116,7 +119,7 @@ impl Checker for SyntaxChecker {
             } else {
                 Verdict::Error
             },
-            first_error_line: None,
+            error_lines: vec![],
             warnings: vec![],
             notes,
         }

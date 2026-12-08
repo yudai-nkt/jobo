@@ -12,6 +12,7 @@ for why.
 ```
 conformance/
   chNN/tv-N-MM.toml      one case per vector (TV 5.6 → ch05/tv-5-06.toml)
+  chNN/tv-N-MM.jobo      the case's complete program
   pending.toml           vectors that have no case file yet
   drift-allowlist.toml   dynamic vectors whose table the drift check cannot read
   implemented.toml       rules implemented so far, mirroring docs/implementation/order.md
@@ -26,9 +27,6 @@ implemented. A vector's id leaves `pending.toml` when its file is added.
 id = "5.6"
 kind = "dynamic"                              # static | dynamic | test-block
 follows_from = ["5.5", "5.6", "5.7", "5.10"]  # the vector's Follows-from line
-program = """
-…complete program…
-"""
 
 [[runs]]                                      # one run per table of the vector
 [[runs.rows]]
@@ -41,17 +39,28 @@ input = "release K1"
 outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
 ```
 
-- `program` is **complete**: the chapter's test-vector defaults and the
-  vector's setup are expanded (hardware, keyset, keymap entries the vector
-  does not show, library imports).
+- The program is in the `.jobo` file of the same name, and it is
+  **complete**: the chapter's test-vector defaults and the vector's setup
+  are expanded (hardware, keyset, keymap entries the vector does not
+  show, library imports), so that it is checked as the specification
+  means it.
+- **Expected errors are marked in the program**, with a comment
+  `//~ error` at the end of each line on which an error is expected:
+
+  ```
+  const D2 = 200m;  //~ error
+  ```
+
+  The first diagnostic must be on the first marked line, and every marked
+  line must have one, so that a mistake elsewhere in the expanded program
+  cannot pass for the error the vector is about. A case whose verdict is
+  `error` marks at least one line; any other case marks none. The marker
+  is a comment, so the program means what the vector's code means.
 - A **static** case has a `[static]` table: `verdict` (`accepted`,
   `warning` or `error`), `warnings` (names of the expected warnings),
-  `findings` (the number of findings, where the vector states it), and,
-  for an error, `error_line`: the line of the program on which the first
-  diagnostic is reported. Stating it keeps a mistake elsewhere in the
-  complete program from passing for the error the vector is about.
-- TV 11.1 ("the examples parse") has `[spec_examples]` instead of
-  `program`: its program is every code block of chapters 3–11, as the
+  and `findings` (the number of findings, where the vector states it).
+- TV 11.1 ("the examples parse") has `[spec_examples]` and no `.jobo`
+  file: its program is every code block of chapters 3–11, as the
   vector says. `[[spec_examples.exclude]]` entries name the vectors whose
   verdict is a syntax error, each with a `reason`.
 - A **dynamic** case has `runs`, one for each table of the vector, in
@@ -77,7 +86,7 @@ A case runs when every rule on its `follows_from` line is listed in
 rule is missing, when it is dynamic (the runner for dynamic cases comes
 with the interpreter) or a test block, or when it states `findings`
 (checked once semantic analysis exists). A case that runs **passes** when
-the verdict, the warnings and, if stated, `error_line` match. The command
+the verdict, the warnings and the marked error lines match. The command
 prints each failure and skip, then the counts per chapter, and exits with
 1 if any case failed. CI runs it.
 

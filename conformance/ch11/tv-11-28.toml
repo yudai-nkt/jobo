@@ -1,27 +1,6 @@
 id = "11.28"
 kind = "static"
 follows_from = ["11.20"]
-program = '''
-import std.mcu;
-
-hardware Pad {
-  board SomeBoard;
-}
-
-board SomeBoard {
-  mcu: mcu.HostSim;
-  pins {
-    D0 = P0; D1 = P1; D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6;
-    D7 = P7; D8 = P8; D9 = P9; D10 = P10; D11 = P11; D12 = P12; D13 = P13;
-    D14 = P14; D15 = P15; D16 = P16; D17 = P17; D18 = P18; D19 = P19; D20 = P20;
-  };
-}
-
-keymap keys { _ => A; }
-
-main = Firmware { hardware: Pad, keymap: keys };
-'''
 
 [static]
 verdict = "error"
-error_line = 4
