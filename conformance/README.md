@@ -30,11 +30,12 @@ program = """
 …complete program…
 """
 
-[[rows]]
+[[runs]]                                      # one run per table of the vector
+[[runs.rows]]
 t = "0"
 input = "press K0"
 
-[[rows]]
+[[runs.rows]]
 t = "70"
 input = "release K1"
 outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
@@ -46,7 +47,9 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
 - A **static** case has a `[static]` table: `verdict` (`accepted`,
   `warning` or `error`), `warnings` (names of the expected warnings), and
   `findings` (the number of findings, where the vector states it).
-- A **dynamic** case has `rows`: `t` in milliseconds of semantic time
+- A **dynamic** case has `runs`, one for each table of the vector, in
+  order (a few vectors have a second, independent run after "Then,
+  separately:"). Each run has `rows`: `t` in milliseconds of semantic time
   (fractions allowed), `input` (left out for a timer or a moment with no
   input), and `outputs` (left out for none). Inputs and outputs use the
   syntax of a test-block line (Rule 11.21), as the specification's tables
@@ -69,9 +72,11 @@ It reports, and CI fails on:
   pending and present;
 - a case whose `kind` or `follows_from` differs from the vector's heading
   or Follows-from line;
-- a dynamic case whose rows differ from the specification's table (words
-  in parentheses removed), and a table the check cannot read that is not
-  on the allowlist, or an allowlist entry no longer needed.
+- a dynamic case whose number of runs differs from the vector's number of
+  tables, or whose rows differ from the table's (words in parentheses
+  removed); and a table the check cannot read (time ranges, extra
+  columns, inputs or outputs stated in words) that is not on the
+  allowlist, or an allowlist entry no longer needed.
 
 It does not compare programs: the specification shows fragments, so a
 case's complete program is checked by review.

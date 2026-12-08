@@ -15,8 +15,9 @@ pub struct SpecVector {
     pub kind: Kind,
     /// The rules of the vector's Follows-from line, ranges expanded.
     pub follows_from: Vec<SpecNum>,
-    /// A dynamic vector's table, if it has one.
-    pub table: Option<Table>,
+    /// A dynamic vector's tables, one per run, in order; empty for other
+    /// kinds and for a dynamic vector that states its outputs in words.
+    pub tables: Vec<Table>,
     /// The chapter file, as given to [`parse_chapter`].
     pub file: String,
     /// The line of the vector's heading, counting from 1.
@@ -92,17 +93,17 @@ pub fn parse_chapter(text: &str, file: &str) -> Result<Vec<SpecVector>, Error> {
         if !seen.insert(id) {
             return Err(at(&format!("TV {id} appears twice")));
         }
-        let table = if kind == Kind::Dynamic {
-            first_table(body)
+        let tables = if kind == Kind::Dynamic {
+            all_tables(body)
         } else {
-            None
+            Vec::new()
         };
         vectors.push(SpecVector {
             id,
             title,
             kind,
             follows_from,
-            table,
+            tables,
             file: file.to_string(),
             line,
         });
@@ -111,14 +112,30 @@ pub fn parse_chapter(text: &str, file: &str) -> Result<Vec<SpecVector>, Error> {
     Ok(vectors)
 }
 
-/// The first block of consecutive lines starting with `|`, parsed.
-fn first_table(body: &[&str]) -> Option<Table> {
-    let start = body.iter().position(|l| l.trim_start().starts_with('|'))?;
-    let len = body[start..]
-        .iter()
-        .take_while(|l| l.trim_start().starts_with('|'))
-        .count();
-    Some(parse_table(&body[start..start + len]))
+/// Every block of consecutive lines starting with `|` outside fenced code
+/// blocks, parsed. Each is one run.
+fn all_tables(body: &[&str]) -> Vec<Table> {
+    let mut tables = Vec::new();
+    let mut in_code = false;
+    let mut k = 0;
+    while k < body.len() {
+        let line = body[k].trim_start();
+        if line.starts_with("```") {
+            in_code = !in_code;
+            k += 1;
+            continue;
+        }
+        if in_code || !line.starts_with('|') {
+            k += 1;
+            continue;
+        }
+        let start = k;
+        while k < body.len() && body[k].trim_start().starts_with('|') {
+            k += 1;
+        }
+        tables.push(parse_table(&body[start..k]));
+    }
+    tables
 }
 
 /// Parses `5.6 — Title *(dynamic)*`.
@@ -327,6 +344,33 @@ mod tests {
         let text = "### TV 3.1 — a *(static)*\nFollows from: Rule 3.1.\n\
                     ### TV 3.1 — b *(static)*\nFollows from: Rule 3.1.\n";
         assert!(parse_chapter(text, "x.md").is_err());
+    }
+
+    #[test]
+    fn every_table_is_a_run() {
+        // TV 5.3 has two tables, the second after "Then, separately:".
+        assert_eq!(find("5.3").tables.len(), 2);
+        assert_eq!(find("5.6").tables.len(), 1);
+        assert!(find("7.60").tables.is_empty());
+    }
+
+    #[test]
+    fn tables_inside_code_blocks_are_ignored() {
+        let text = "### TV 3.2 — a *(dynamic)*\n\n```\ntype T =\n  | A\n  | B;\n```\n\n\
+                    | t (ms) | input | expected output |\n|---:|---|---|\n| 0 | press K0 | kb{A} |\n\n\
+                    Follows from: Rule 3.8.\n";
+        let v = parse_chapter(text, "x.md").unwrap();
+        assert_eq!(v[0].tables.len(), 1);
+        assert!(matches!(&v[0].tables[0], crate::Table::Rows(r) if r.len() == 1));
+    }
+
+    #[test]
+    fn follows_from_wrapped_across_lines() {
+        // TV 5.3: "Rules 5.3, 5.4 (the release …),\n5.10, 5.11."
+        assert_eq!(
+            nums(&find("5.3").follows_from),
+            ["5.3", "5.4", "5.10", "5.11"]
+        );
     }
 
     #[test]

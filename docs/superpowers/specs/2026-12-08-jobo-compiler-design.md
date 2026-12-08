@@ -270,8 +270,9 @@ number (`conformance/ch05/tv-5-06.toml`). Each file holds:
 - for a static vector, the expected `verdict` (`accepted`, `warning` or
   `error`), the names of expected warnings, and, where the vector states
   it, the number of findings;
-- for a dynamic vector, `rows`: timestamp in milliseconds (fractions
-  allowed), input, and expected outputs, written in the syntax of a test
+- for a dynamic vector, `runs`, one per table of the vector, each with
+  `rows`: timestamp in milliseconds (fractions allowed), input, and
+  expected outputs, written in the syntax of a test
   block line (Rule 11.21), so that the parser of that syntax is shared;
 - for a test-block vector, whether the test passes.
 

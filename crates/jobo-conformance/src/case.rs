@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::table::Row;
+use crate::table::Run;
 use crate::{Error, Kind, SpecNum};
 
 /// The compiler's verdict on a program (ch. 2, static vectors).
@@ -52,7 +52,8 @@ pub struct Case {
     pub program: String,
     #[serde(rename = "static")]
     pub static_expect: Option<StaticExpect>,
-    pub rows: Option<Vec<Row>>,
+    /// The runs of a dynamic case, one per table of the vector.
+    pub runs: Option<Vec<Run>>,
     pub test_block: Option<TestBlockExpect>,
 }
 
@@ -65,14 +66,14 @@ impl Case {
         }
         let (s, r, b) = (
             self.static_expect.is_some(),
-            self.rows.is_some(),
+            self.runs.is_some(),
             self.test_block.is_some(),
         );
         match self.kind {
             Kind::Static if !(s && !r && !b) => {
                 fail("a static case has a [static] table and nothing else")
             }
-            Kind::Dynamic if !(r && !s && !b) => fail("a dynamic case has `rows` and nothing else"),
+            Kind::Dynamic if !(r && !s && !b) => fail("a dynamic case has `runs` and nothing else"),
             Kind::TestBlock if !(b && !s && !r) => {
                 fail("a test-block case has a [test_block] table and nothing else")
             }
@@ -154,11 +155,12 @@ program = """
 main = Firmware { hardware: Pad, keymap: keys };
 """
 
-[[rows]]
+[[runs]]
+[[runs.rows]]
 t = "0"
 input = "press K0"
 
-[[rows]]
+[[runs.rows]]
 t = "70"
 input = "release K1"
 outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
@@ -183,7 +185,7 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
     fn parses_dynamic_case() {
         let c: Case = toml::from_str(EXAMPLE).unwrap();
         c.validate().unwrap();
-        assert_eq!(c.rows.unwrap()[1].outputs.len(), 3);
+        assert_eq!(c.runs.unwrap()[0].rows[1].outputs.len(), 3);
     }
 
     #[test]

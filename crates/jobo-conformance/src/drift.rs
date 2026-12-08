@@ -6,7 +6,7 @@ use std::fmt;
 use std::path::Path;
 
 use crate::lists::{Allowlist, Pending, load_lists};
-use crate::table::{Row, Table};
+use crate::table::{Row, Run, Table};
 use crate::{Case, Error, Kind, SpecNum, SpecVector, load_cases, read_spec};
 
 /// One disagreement between the specification and the suite.
@@ -33,9 +33,17 @@ pub enum Drift {
         spec: Vec<SpecNum>,
         case: Vec<SpecNum>,
     },
-    /// Row `row` (from 0) differs; `None` where one side has no such row.
+    /// The specification has `spec` tables, the case `case` runs.
+    RunsMismatch {
+        id: SpecNum,
+        spec: usize,
+        case: usize,
+    },
+    /// Row `row` of run `run` (both from 0) differs; `None` where one side
+    /// has no such row.
     RowsMismatch {
         id: SpecNum,
+        run: usize,
         row: usize,
         spec: Option<Row>,
         case: Option<Row>,
@@ -60,6 +68,7 @@ impl Drift {
             Drift::UnknownVector { id, .. }
             | Drift::KindMismatch { id, .. }
             | Drift::FollowsFromMismatch { id, .. }
+            | Drift::RunsMismatch { id, .. }
             | Drift::RowsMismatch { id, .. }
             | Drift::UnparseableNotAllowed { id, .. } => *id,
         }
@@ -114,14 +123,20 @@ impl fmt::Display for Drift {
                     list(case)
                 )
             }
+            Drift::RunsMismatch { id, spec, case } => write!(
+                f,
+                "TV {id}: {spec} table(s) in the specification, {case} run(s) in the case"
+            ),
             Drift::RowsMismatch {
                 id,
+                run,
                 row,
                 spec,
                 case,
             } => write!(
                 f,
-                "TV {id}: row {} is `{}` in the specification, `{}` in the case",
+                "TV {id}: run {} row {} is `{}` in the specification, `{}` in the case",
+                run + 1,
                 row + 1,
                 show_row(spec),
                 show_row(case)
@@ -185,38 +200,71 @@ pub fn check(
                 case: case.follows_from.clone(),
             });
         }
-        match &v.table {
-            Some(Table::Rows(spec_rows)) => {
-                let case_rows = case.rows.as_deref().unwrap_or(&[]);
-                for k in 0..spec_rows.len().max(case_rows.len()) {
-                    let (s, c) = (spec_rows.get(k), case_rows.get(k));
-                    if s != c {
-                        drifts.push(Drift::RowsMismatch {
-                            id: v.id,
-                            row: k,
-                            spec: s.cloned(),
-                            case: c.cloned(),
-                        });
-                    }
-                }
-            }
-            Some(Table::Unparseable(reason)) if !allowed.contains(&v.id) => {
-                drifts.push(Drift::UnparseableNotAllowed {
-                    id: v.id,
-                    reason: reason.clone(),
-                });
-            }
-            _ => {}
+        if v.kind == Kind::Dynamic {
+            compare_runs(
+                v,
+                case.runs.as_deref().unwrap_or(&[]),
+                &allowed,
+                &mut drifts,
+            );
         }
     }
     for e in &allow.entry {
-        let needed = matches!(by_id.get(&e.id), Some(v) if v.kind == Kind::Dynamic && matches!(v.table, Some(Table::Unparseable(_))));
+        let needed = matches!(by_id.get(&e.id), Some(v) if v.tables.iter().any(|t| matches!(t, Table::Unparseable(_))));
         if !needed {
             drifts.push(Drift::StaleAllowEntry(e.id));
         }
     }
     drifts.sort_by_key(Drift::id);
     drifts
+}
+
+/// Compares a dynamic vector's tables with a case's runs.
+fn compare_runs(v: &SpecVector, runs: &[Run], allowed: &HashSet<SpecNum>, drifts: &mut Vec<Drift>) {
+    let unparseable: Vec<&String> = v
+        .tables
+        .iter()
+        .filter_map(|t| match t {
+            Table::Unparseable(reason) => Some(reason),
+            Table::Rows(_) => None,
+        })
+        .collect();
+    if !unparseable.is_empty() {
+        if !allowed.contains(&v.id) {
+            let reason = unparseable
+                .iter()
+                .map(|r| r.as_str())
+                .collect::<Vec<_>>()
+                .join("; ");
+            drifts.push(Drift::UnparseableNotAllowed { id: v.id, reason });
+        }
+        return;
+    }
+    if v.tables.len() != runs.len() {
+        drifts.push(Drift::RunsMismatch {
+            id: v.id,
+            spec: v.tables.len(),
+            case: runs.len(),
+        });
+        return;
+    }
+    for (r, (table, run)) in v.tables.iter().zip(runs).enumerate() {
+        let Table::Rows(spec_rows) = table else {
+            continue;
+        };
+        for k in 0..spec_rows.len().max(run.rows.len()) {
+            let (s, c) = (spec_rows.get(k), run.rows.get(k));
+            if s != c {
+                drifts.push(Drift::RowsMismatch {
+                    id: v.id,
+                    run: r,
+                    row: k,
+                    spec: s.cloned(),
+                    case: c.cloned(),
+                });
+            }
+        }
+    }
 }
 
 /// Reads the specification and the suite, and checks them.

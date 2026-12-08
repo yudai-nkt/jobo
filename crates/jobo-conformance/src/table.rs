@@ -15,6 +15,15 @@ pub struct Row {
     pub outputs: Vec<String>,
 }
 
+/// One run of a dynamic case: its rows, in time order. A vector with
+/// several tables has one run per table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Run {
+    #[serde(default)]
+    pub rows: Vec<Row>,
+}
+
 /// A dynamic vector's table, or why it cannot be read as rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Table {
@@ -66,6 +75,14 @@ pub fn parse_table(lines: &[&str]) -> Table {
         } else {
             split_outputs(&r[2])
         };
+        if let Some(i) = &input
+            && !is_input_event(i)
+        {
+            return Table::Unparseable(format!("input {i:?}"));
+        }
+        if let Some(o) = outputs.iter().find(|o| !is_output_event(o)) {
+            return Table::Unparseable(format!("output {o:?}"));
+        }
         rows.push(Row {
             t: r[0].clone(),
             input,
@@ -82,6 +99,63 @@ fn cells(line: &str) -> Vec<String> {
     let inner = inner.strip_prefix('|').unwrap_or(inner);
     let inner = inner.strip_suffix('|').unwrap_or(inner);
     inner.split('|').map(|c| c.trim().to_string()).collect()
+}
+
+/// `press K0`, `release K0`, `step(E0, cw)`, `led(Caps, on)`, `suspend`:
+/// a name with an optional argument list, and an optional second name.
+fn is_input_event(s: &str) -> bool {
+    if !s.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        return false;
+    }
+    let rest = skip_name(s);
+    let rest = skip_group(rest, '(', ')').unwrap_or(rest);
+    match rest.strip_prefix(' ') {
+        None => rest.is_empty(),
+        Some(second) => !second.is_empty() && skip_name(second).is_empty(),
+    }
+}
+
+/// `kb{LShift, A}`, `cc{}`, `ind(CapsInd, on)`, `bootloader`, `reset`,
+/// optionally followed by ` at <t>`: a name with an optional `{…}` or
+/// `(…)` group.
+fn is_output_event(s: &str) -> bool {
+    let (event, at) = match s.split_once(" at ") {
+        Some((e, t)) => (e, Some(t)),
+        None => (s, None),
+    };
+    if !event.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        return false;
+    }
+    let rest = skip_name(event);
+    let rest = skip_group(rest, '{', '}')
+        .or_else(|| skip_group(rest, '(', ')'))
+        .unwrap_or(rest);
+    rest.is_empty() && at.is_none_or(is_decimal)
+}
+
+/// Skips a name of letters, digits, `_` and `.`.
+fn skip_name(s: &str) -> &str {
+    s.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+}
+
+/// Skips a balanced group opened by `open` at the start of `s`; `None` if
+/// `s` does not start with one.
+fn skip_group(s: &str, open: char, close: char) -> Option<&str> {
+    if !s.starts_with(open) {
+        return None;
+    }
+    let mut depth = 0;
+    for (k, c) in s.char_indices() {
+        if c == open {
+            depth += 1;
+        } else if c == close {
+            depth -= 1;
+            if depth == 0 {
+                return Some(&s[k + c.len_utf8()..]);
+            }
+        }
+    }
+    None
 }
 
 fn is_decimal(s: &str) -> bool {
@@ -165,10 +239,23 @@ mod tests {
     }
 
     fn rows_of(id: &str) -> Vec<Row> {
-        match spec_vector(id).table {
+        match spec_vector(id).tables.into_iter().next() {
             Some(Table::Rows(rows)) => rows,
             other => panic!("TV {id}: {other:?}"),
         }
+    }
+
+    fn first_table(id: &str) -> Table {
+        spec_vector(id).tables.into_iter().next().unwrap()
+    }
+
+    fn one_row(input: &str, output: &str) -> Table {
+        let row = format!("| 0 | {input} | {output} |");
+        parse_table(&[
+            "| t (ms) | input | expected output |",
+            "|---:|---|---|",
+            &row,
+        ])
     }
 
     #[test]
@@ -213,18 +300,12 @@ mod tests {
 
     #[test]
     fn extra_columns_are_unparseable() {
-        assert!(matches!(
-            spec_vector("4.28").table,
-            Some(Table::Unparseable(_))
-        ));
+        assert!(matches!(first_table("4.28"), Table::Unparseable(_)));
     }
 
     #[test]
     fn time_ranges_are_unparseable() {
-        assert!(matches!(
-            spec_vector("9.6").table,
-            Some(Table::Unparseable(_))
-        ));
+        assert!(matches!(first_table("9.6"), Table::Unparseable(_)));
     }
 
     #[test]
@@ -248,7 +329,36 @@ mod tests {
     }
 
     #[test]
-    fn static_vectors_have_no_table() {
-        assert_eq!(spec_vector("7.60").table, None);
+    fn words_in_outputs_are_unparseable() {
+        // TV 4.30: "kb{A}, kb{}; again every 0.5 ms"
+        assert!(matches!(first_table("4.30"), Table::Unparseable(_)));
+        assert!(matches!(
+            one_row("press K0", "kb{A}, then nothing"),
+            Table::Unparseable(_)
+        ));
+        assert!(matches!(
+            one_row("K0 goes down", "—"),
+            Table::Unparseable(_)
+        ));
+    }
+
+    #[test]
+    fn event_shapes_parse() {
+        assert!(matches!(
+            one_row("step(E0, cw)", "cc{VolumeUp}, cc{}"),
+            Table::Rows(_)
+        ));
+        assert!(matches!(
+            one_row("led(Caps, on)", "ind(CapsInd, on)"),
+            Table::Rows(_)
+        ));
+        assert!(matches!(
+            one_row("suspend", "bootloader(RightHalf), reset"),
+            Table::Rows(_)
+        ));
+        assert!(matches!(
+            one_row("press K0", "kb{A} at 198"),
+            Table::Rows(_)
+        ));
     }
 }

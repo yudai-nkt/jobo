@@ -4,7 +4,9 @@ use std::path::PathBuf;
 
 use jobo_conformance::drift::{Drift, check, check_tree};
 use jobo_conformance::lists::{AllowEntry, Allowlist, Pending};
-use jobo_conformance::{Case, Kind, Row, SpecNum, SpecVector, StaticExpect, Verdict, read_spec};
+use jobo_conformance::{
+    Case, Kind, Row, Run, SpecNum, SpecVector, StaticExpect, Verdict, read_spec,
+};
 
 fn n(s: &str) -> SpecNum {
     s.parse().unwrap()
@@ -26,7 +28,7 @@ fn static_case() -> (String, Case) {
             warnings: vec![],
             findings: None,
         }),
-        rows: None,
+        runs: None,
         test_block: None,
     };
     ("ch03/tv-3-01.toml".into(), case)
@@ -48,10 +50,12 @@ fn dynamic_case() -> (String, Case) {
         boundary_only: false,
         program: "program".into(),
         static_expect: None,
-        rows: Some(vec![
-            row("0", "press K0", &["kb{A}"]),
-            row("30", "release K0", &["kb{}"]),
-        ]),
+        runs: Some(vec![Run {
+            rows: vec![
+                row("0", "press K0", &["kb{A}"]),
+                row("30", "release K0", &["kb{}"]),
+            ],
+        }]),
         test_block: None,
     };
     ("ch03/tv-3-02.toml".into(), case)
@@ -164,7 +168,7 @@ fn kind_mismatch_is_reported() {
 #[test]
 fn changed_row_is_reported() {
     let (path, mut case) = dynamic_case();
-    case.rows.as_mut().unwrap()[1].outputs = vec!["kb{A}".into()];
+    case.runs.as_mut().unwrap()[0].rows[1].outputs = vec!["kb{A}".into()];
     let d = check(
         &fixture_spec(),
         &[static_case(), (path, case)],
@@ -175,6 +179,7 @@ fn changed_row_is_reported() {
         d,
         vec![Drift::RowsMismatch {
             id: n("3.2"),
+            run: 0,
             row: 1,
             spec: Some(row("30", "release K0", &["kb{}"])),
             case: Some(row("30", "release K0", &["kb{A}"])),
@@ -185,7 +190,9 @@ fn changed_row_is_reported() {
 #[test]
 fn extra_row_is_reported() {
     let (path, mut case) = dynamic_case();
-    case.rows.as_mut().unwrap().push(row("40", "press K0", &[]));
+    case.runs.as_mut().unwrap()[0]
+        .rows
+        .push(row("40", "press K0", &[]));
     let d = check(
         &fixture_spec(),
         &[static_case(), (path, case)],
@@ -196,9 +203,31 @@ fn extra_row_is_reported() {
         d,
         vec![Drift::RowsMismatch {
             id: n("3.2"),
+            run: 0,
             row: 2,
             spec: None,
             case: Some(row("40", "press K0", &[]))
+        }]
+    );
+}
+
+#[test]
+fn run_count_mismatch_is_reported() {
+    let (path, mut case) = dynamic_case();
+    let extra = case.runs.as_ref().unwrap()[0].clone();
+    case.runs.as_mut().unwrap().push(extra);
+    let d = check(
+        &fixture_spec(),
+        &[static_case(), (path, case)],
+        &pending(&["3.3"]),
+        &allow(&[]),
+    );
+    assert_eq!(
+        d,
+        vec![Drift::RunsMismatch {
+            id: n("3.2"),
+            spec: 1,
+            case: 2
         }]
     );
 }
