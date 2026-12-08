@@ -1,7 +1,9 @@
 //! The lexer: source text to tokens and trivia (Rules 11.2–11.6).
 
-use crate::token::PUNCTS;
+pub mod token;
+
 use crate::{Code, Comment, Diagnostic, Keyword, Span, Token, TokenKind};
+use token::PUNCTS;
 
 /// `Int.MAX` (Rule 7.8).
 pub const INT_MAX: u64 = (1 << 31) - 1;

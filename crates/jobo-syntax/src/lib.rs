@@ -6,13 +6,12 @@ mod lexer;
 mod parser;
 mod sexpr;
 mod span;
-mod token;
 
 pub use diag::{Code, Diagnostic};
+pub use lexer::token::{Comment, Keyword, Punct, Token, TokenKind};
 pub use lexer::{DURATION_MAX, INT_MAX, LexOptions, Lexed, lex};
 pub use sexpr::{sexpr_expr, sexpr_pattern, sexpr_type};
 pub use span::{LineIndex, Span};
-pub use token::{Comment, Keyword, Punct, Token, TokenKind};
 
 pub use parser::fragment::{FragmentKind, parse_fragment};
 
