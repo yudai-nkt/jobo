@@ -6,6 +6,291 @@ use crate::ast::*;
 use crate::{Code, Keyword, Punct, TokenKind};
 
 impl Parser<'_> {
+    // ---- Modules and imports (Rule 11.8) ----
+
+    /// `Module ::= Import* TopItem*`
+    pub(crate) fn parse_module(&mut self) -> Module {
+        let mut module = Module::default();
+        while self.at_kw(Keyword::Import) {
+            if let Some(i) = self.parse_import() {
+                module.imports.push(i);
+            }
+        }
+        while !self.at_eof() {
+            let t = self.peek();
+            if t.kind == TokenKind::Punct(Punct::Semi) {
+                self.bump();
+                self.error(
+                    Code::ExtraSemicolon,
+                    t.span,
+                    "unexpected `;`: no item ends here",
+                );
+                continue;
+            }
+            if t.kind == TokenKind::Keyword(Keyword::Import) {
+                self.error(
+                    Code::ImportAfterDeclaration,
+                    t.span,
+                    "imports come before every declaration of the module",
+                );
+                if let Some(i) = self.parse_import() {
+                    module.imports.push(i);
+                }
+                continue;
+            }
+            if t.kind == TokenKind::Ellipsis && self.ellipsis {
+                self.bump();
+                self.eat(Punct::Semi);
+                module.items.push(TopItem::Elided(t.span));
+                continue;
+            }
+            let start = self.pos;
+            let before = self.diag_count();
+            if let Some(item) = self.parse_top_item() {
+                module.items.push(item);
+            }
+            if self.diag_count() > before {
+                self.recover_top(start);
+            }
+        }
+        module
+    }
+
+    /// After an error in a top-level item, skips to where the next one can
+    /// start: past a `;` or a closing `}` at the item's level, or to a word
+    /// that begins a declaration.
+    fn recover_top(&mut self, start: usize) {
+        if self.pos == start {
+            self.bump();
+        }
+        let mut depth = 0i32;
+        loop {
+            match self.kind() {
+                TokenKind::Eof => return,
+                TokenKind::Punct(
+                    Punct::LBrace | Punct::HashBrace | Punct::LParen | Punct::LBracket,
+                ) => depth += 1,
+                TokenKind::Punct(Punct::RParen | Punct::RBracket) => depth = (depth - 1).max(0),
+                TokenKind::Punct(Punct::RBrace) => {
+                    depth -= 1;
+                    self.bump();
+                    if depth <= 0 {
+                        // The item's own braces closed: a `;` may follow.
+                        if depth == 0 {
+                            self.eat(Punct::Semi);
+                        }
+                        return;
+                    }
+                    continue;
+                }
+                TokenKind::Punct(Punct::Semi) if depth <= 0 => {
+                    self.bump();
+                    return;
+                }
+                TokenKind::Keyword(k) if depth <= 0 && starts_declaration(k) => return,
+                TokenKind::Punct(Punct::At) if depth <= 0 => return,
+                _ => {}
+            }
+            self.bump();
+        }
+    }
+
+    /// `Import ::= "import" ModulePath ("." "{" ImportName,* "}")? ";"`
+    fn parse_import(&mut self) -> Option<Import> {
+        let start = self.bump().span;
+        let mut path = vec![self.parse_cased_name(false, "a module")?];
+        let mut names = None;
+        while self.eat(Punct::Dot) {
+            if self.eat(Punct::LBrace) {
+                names = Some(self.parse_list(Punct::RBrace, |p| p.parse_name("a name")));
+                break;
+            }
+            path.push(self.parse_cased_name(false, "a module")?);
+        }
+        let span = start.to(self.prev_span());
+        self.expect_semi();
+        Some(Import { path, names, span })
+    }
+
+    /// The `;` that ends a declaration ending with an expression (Rule 11.7).
+    pub(crate) fn expect_semi(&mut self) {
+        if !self.eat(Punct::Semi) {
+            let at = self.prev_span().end_point();
+            let found = self.peek();
+            let message = format!("expected `;`, found {}", self.describe(found));
+            self.error(Code::MissingSemicolon, at, message);
+        }
+    }
+
+    // ---- Declarations (Rule 11.9) ----
+
+    /// `TopItem ::= Annotation* "export"? Declaration | TestBlock`
+    fn parse_top_item(&mut self) -> Option<TopItem> {
+        let doc = self.doc_before();
+        let start = self.peek().span;
+        let annotations = self.parse_annotations();
+        let export = self.eat_kw(Keyword::Export);
+        let kind = self.parse_decl_kind()?;
+        if !matches!(kind, DeclKind::Main { .. }) {
+            self.reject_promote(&annotations);
+        }
+        Some(TopItem::Decl(Box::new(Decl {
+            annotations,
+            export,
+            doc,
+            kind,
+            span: start.to(self.prev_span()),
+        })))
+    }
+
+    fn parse_decl_kind(&mut self) -> Option<DeclKind> {
+        let t = self.peek();
+        let kind = match t.kind {
+            TokenKind::Keyword(Keyword::Type) => self.parse_type_decl()?,
+            TokenKind::Keyword(Keyword::Const) => {
+                self.bump();
+                let name = self.parse_cased_name(true, "a constant")?;
+                let ty = self.eat(Punct::Colon).then(|| self.parse_type());
+                self.expect(Punct::Eq);
+                let value = self.parse_expr();
+                self.expect_semi();
+                DeclKind::Const { name, ty, value }
+            }
+            TokenKind::Keyword(Keyword::State) => {
+                self.bump();
+                let name = self.parse_cased_name(false, "a shared state variable")?;
+                self.expect(Punct::Colon);
+                let ty = self.parse_type();
+                self.expect(Punct::Eq);
+                let value = self.parse_expr();
+                self.expect_semi();
+                DeclKind::State { name, ty, value }
+            }
+            TokenKind::Keyword(Keyword::Main) => {
+                self.bump();
+                self.expect(Punct::Eq);
+                let value = self.parse_expr();
+                self.expect_semi();
+                DeclKind::Main { value }
+            }
+            TokenKind::Keyword(Keyword::Fn) => {
+                self.bump();
+                let name = self.parse_cased_name(false, "a function")?;
+                self.expect(Punct::LParen);
+                let params = self.parse_params();
+                let ret = self.eat(Punct::Arrow).then(|| self.parse_type());
+                let effects = self.parse_effects();
+                let body = self.parse_block();
+                DeclKind::Fn {
+                    name,
+                    params,
+                    ret,
+                    effects,
+                    body,
+                }
+            }
+            TokenKind::Keyword(Keyword::Behavior) => {
+                self.bump();
+                let name = self.parse_cased_name(false, "a behavior")?;
+                self.expect(Punct::LParen);
+                let params = self.parse_params();
+                let effects = self.parse_effects();
+                let body = self.parse_block();
+                DeclKind::Behavior {
+                    name,
+                    params,
+                    effects,
+                    body,
+                }
+            }
+            _ => {
+                let message = format!("expected a declaration, found {}", self.describe(t));
+                self.error(Code::UnexpectedToken, t.span, message);
+                return None;
+            }
+        };
+        Some(kind)
+    }
+
+    /// `TypeDecl ::= "type" UpperName "=" (Variants | RecordType) ";"`
+    fn parse_type_decl(&mut self) -> Option<DeclKind> {
+        self.bump();
+        let name = self.parse_cased_name(true, "a type")?;
+        self.expect(Punct::Eq);
+        let body = if self.eat(Punct::LBrace) {
+            TypeBody::Record(self.parse_list(Punct::RBrace, |p| {
+                let doc = p.doc_before();
+                let label = p.parse_label()?;
+                p.expect(Punct::Colon);
+                Some(Field {
+                    doc,
+                    label,
+                    ty: p.parse_type(),
+                })
+            }))
+        } else {
+            let mut variants = Vec::new();
+            let mut first = true;
+            loop {
+                let mut doc = self.doc_before();
+                let bar = self.eat(Punct::Bar);
+                if !bar && !first {
+                    break;
+                }
+                if bar && doc.is_none() {
+                    doc = self.doc_before();
+                }
+                first = false;
+                let Some(vname) = self.parse_cased_name(true, "a variant") else {
+                    break;
+                };
+                let fields = if self.eat(Punct::LParen) {
+                    self.parse_list(Punct::RParen, |p| Some(p.parse_type()))
+                } else {
+                    vec![]
+                };
+                variants.push(Variant {
+                    doc,
+                    name: vname,
+                    fields,
+                });
+            }
+            TypeBody::Variants(variants)
+        };
+        self.expect_semi();
+        Some(DeclKind::Type { name, body })
+    }
+
+    /// `Effects ::= "involves" Effect ("," Effect)*`
+    fn parse_effects(&mut self) -> Option<Vec<Name>> {
+        let kw = self.peek();
+        if !self.eat_kw(Keyword::Involves) {
+            return None;
+        }
+        let mut effects = Vec::new();
+        loop {
+            let t = self.peek();
+            match t.kind {
+                TokenKind::Keyword(Keyword::Await | Keyword::Claim) | TokenKind::LowerName => {
+                    self.bump();
+                    effects.push(self.name_of(t));
+                }
+                _ => break,
+            }
+            if !self.eat(Punct::Comma) {
+                break;
+            }
+        }
+        if effects.is_empty() {
+            self.error(
+                Code::EmptyEffects,
+                kw.span,
+                "`involves` needs at least one effect; a declaration without it is pure",
+            );
+        }
+        Some(effects)
+    }
+
     // ---- Annotations (Rule 11.9) ----
 
     /// `Annotation*`
@@ -30,10 +315,28 @@ impl Parser<'_> {
         if self.expect(Punct::LParen) {
             args = self.parse_list(Punct::RParen, |p| p.parse_cased_name(false, "a warning"));
         }
+        if !name.text.is_empty() && name.text != "expect" && name.text != "promote" {
+            let message = format!(
+                "unknown annotation `@{}`: the annotations are `@expect` and `@promote`",
+                name.text
+            );
+            self.error(Code::UnknownAnnotation, name.span, message);
+        }
         Annotation {
             name,
             args,
             span: at.span.to(self.prev_span()),
+        }
+    }
+
+    /// `@promote` is allowed only on `main` (Rule 11.9).
+    pub(crate) fn reject_promote(&mut self, annotations: &[Annotation]) {
+        for a in annotations.iter().filter(|a| a.name.text == "promote") {
+            self.error(
+                Code::PromoteNotOnMain,
+                a.span,
+                "`@promote` is allowed only on `main`: promotions are build settings of the program",
+            );
         }
     }
 
@@ -138,11 +441,6 @@ impl Parser<'_> {
         })
     }
 
-    /// The doc comments directly before the current token (Rule 11.3).
-    pub(crate) fn doc_before(&self) -> Option<crate::Span> {
-        None
-    }
-
     // ---- Until Task 4 ----
 
     pub(crate) fn parse_match(&mut self) -> Expr {
@@ -164,4 +462,28 @@ impl Parser<'_> {
         );
         self.error_expr()
     }
+}
+
+/// A reserved word that begins a top-level item.
+fn starts_declaration(k: Keyword) -> bool {
+    matches!(
+        k,
+        Keyword::Type
+            | Keyword::Const
+            | Keyword::State
+            | Keyword::Fn
+            | Keyword::Behavior
+            | Keyword::Keymap
+            | Keyword::Resident
+            | Keyword::Bind
+            | Keyword::Mapping
+            | Keyword::Main
+            | Keyword::Hardware
+            | Keyword::Keyset
+            | Keyword::Board
+            | Keyword::Connector
+            | Keyword::Test
+            | Keyword::Export
+            | Keyword::Import
+    )
 }

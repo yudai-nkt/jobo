@@ -14,6 +14,7 @@ pub(crate) const MAX_DEPTH: u32 = 256;
 pub(crate) struct Parser<'a> {
     src: &'a str,
     tokens: Vec<Token>,
+    comments: Vec<crate::Comment>,
     pos: usize,
     diags: Vec<Diagnostic>,
     depth: u32,
@@ -34,6 +35,7 @@ impl<'a> Parser<'a> {
         Parser {
             src,
             tokens: lexed.tokens,
+            comments: lexed.comments,
             pos: 0,
             diags: lexed.diagnostics,
             depth: 0,
@@ -255,6 +257,20 @@ impl<'a> Parser<'a> {
             self.error(Code::UnexpectedToken, t.span, message);
             None
         }
+    }
+
+    /// The doc comments directly before the current token, ignoring other
+    /// trivia, as one span (Rule 11.3).
+    pub(crate) fn doc_before(&self) -> Option<Span> {
+        let start = self.peek().span.start;
+        let after = self.prev_span().end;
+        let docs: Vec<Span> = self
+            .comments
+            .iter()
+            .filter(|c| c.doc && c.span.start >= after && c.span.end <= start)
+            .map(|c| c.span)
+            .collect();
+        Some(docs.first()?.to(*docs.last()?))
     }
 
     // ---- Errors and recovery ----

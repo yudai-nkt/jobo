@@ -252,6 +252,7 @@ impl Parser<'_> {
             }
             TokenKind::Punct(Punct::At) => {
                 let annotation = self.parse_annotation();
+                self.reject_promote(std::slice::from_ref(&annotation));
                 self.expect(Punct::LParen);
                 let inner = self.nested(|p| p.parse_expr());
                 self.expect(Punct::RParen);
@@ -396,6 +397,7 @@ impl Parser<'_> {
         let items = self.nested(|p| {
             p.parse_items(|p| {
                 let annotations = p.parse_annotations();
+                p.reject_promote(&annotations);
                 let stmt = p.parse_stmt();
                 Some(Item { annotations, stmt })
             })

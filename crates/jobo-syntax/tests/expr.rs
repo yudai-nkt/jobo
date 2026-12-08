@@ -32,7 +32,7 @@ fn not_in_reads_prefix_first() {
 
 #[test]
 fn tv_11_12_chained() {
-    assert_eq!(codes("0 < n < 10"), [Code::ChainedComparison]);
+    assert_eq!(expr_codes("0 < n < 10"), [Code::ChainedComparison]);
 }
 
 #[test]
@@ -52,7 +52,7 @@ fn record_literal() {
 
 #[test]
 fn tv_11_20_list() {
-    assert_eq!(codes("[D0, D1]"), [Code::ListOutsideHardware]);
+    assert_eq!(expr_codes("[D0, D1]"), [Code::ListOutsideHardware]);
 }
 
 #[test]
@@ -71,40 +71,40 @@ fn tv_11_7_line_breaks() {
 
 #[test]
 fn block_value_and_statements() {
-    accepts(
+    expr_accepts(
         "{ var total = 0; let step: Int = 1; total += step; scoped layers |= #{l}; shared.layers := #{}; return; }",
     );
-    accepts("{ tap A; become LShift; claim Backspace; end Backspace; take; return 1; }");
-    accepts("{}");
+    expr_accepts("{ tap A; become LShift; claim Backspace; end Backspace; take; return 1; }");
+    expr_accepts("{}");
 }
 
 #[test]
 fn tv_11_6_missing_semicolon() {
     assert_eq!(
-        first_error("{\n  { (); }\n  tap A;\n}"),
+        expr_first_error("{\n  { (); }\n  tap A;\n}"),
         (Code::MissingSemicolon, 2)
     );
 }
 
 #[test]
 fn extra_semicolon() {
-    assert_eq!(codes("{ a;; }"), [Code::ExtraSemicolon]);
+    assert_eq!(expr_codes("{ a;; }"), [Code::ExtraSemicolon]);
 }
 
 #[test]
 fn not_a_place() {
-    assert_eq!(codes("{ f(x) := 1; }"), [Code::NotAPlace]);
-    assert_eq!(codes("{ K0 := 1; }"), [Code::NotAPlace]);
+    assert_eq!(expr_codes("{ f(x) := 1; }"), [Code::NotAPlace]);
+    assert_eq!(expr_codes("{ K0 := 1; }"), [Code::NotAPlace]);
 }
 
 #[test]
 fn tv_11_26_reserved() {
-    assert_eq!(codes("{ let tap = 1; tap; }")[0], Code::ReservedWord);
+    assert_eq!(expr_codes("{ let tap = 1; tap; }")[0], Code::ReservedWord);
 }
 
 #[test]
 fn else_if() {
-    accepts("if a { 1; } else if b { 2; } else { 3; }");
+    expr_accepts("if a { 1; } else if b { 2; } else { 3; }");
 }
 
 #[test]
@@ -116,21 +116,21 @@ fn negative_literal_and_unit() {
 
 #[test]
 fn annotated_paren() {
-    accepts("@expect(unreachable) (x)");
+    expr_accepts("@expect(unreachable) (x)");
 }
 
 #[test]
 fn anon_fn() {
-    accepts("fn (k: HostKey) -> Bool { true; }");
-    accepts("fn () { (); }");
+    expr_accepts("fn (k: HostKey) -> Bool { true; }");
+    expr_accepts("fn () { (); }");
 }
 
 #[test]
 fn loops() {
-    accepts("for i in 0..8 { total += i; }");
-    accepts("for k in ks { (); }");
-    accepts("while n < 3 { n += 1; }");
-    accepts("loop { (); }");
+    expr_accepts("for i in 0..8 { total += i; }");
+    expr_accepts("for k in ks { (); }");
+    expr_accepts("while n < 3 { n += 1; }");
+    expr_accepts("loop { (); }");
 }
 
 #[test]
@@ -146,10 +146,10 @@ fn head_expression_ends_before_brace() {
 #[test]
 fn deep_nesting() {
     let src = "(".repeat(100_000);
-    assert!(codes(&src).contains(&Code::NestingTooDeep));
+    assert!(expr_codes(&src).contains(&Code::NestingTooDeep));
 }
 
 #[test]
 fn unclosed_paren() {
-    assert!(!codes("f(a, b").is_empty());
+    assert!(!expr_codes("f(a, b").is_empty());
 }

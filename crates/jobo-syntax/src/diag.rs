@@ -42,6 +42,14 @@ pub enum Code {
     WrongCase,
     /// Nesting deeper than the parser allows.
     NestingTooDeep,
+    /// An annotation other than `expect` and `promote` (Rule 11.9).
+    UnknownAnnotation,
+    /// `@promote` on something other than `main` (Rule 11.9).
+    PromoteNotOnMain,
+    /// An import after a top-level item (Rule 11.8).
+    ImportAfterDeclaration,
+    /// `involves` with no effect (Rule 11.12).
+    EmptyEffects,
 }
 
 impl Code {
@@ -64,6 +72,10 @@ impl Code {
             Code::ReservedWord => "reserved_word",
             Code::WrongCase => "wrong_case",
             Code::NestingTooDeep => "nesting_too_deep",
+            Code::UnknownAnnotation => "unknown_annotation",
+            Code::PromoteNotOnMain => "promote_not_on_main",
+            Code::ImportAfterDeclaration => "import_after_declaration",
+            Code::EmptyEffects => "empty_effects",
         }
     }
 }
