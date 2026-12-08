@@ -249,7 +249,6 @@ fn stale_allowlist_entry_is_reported() {
 }
 
 #[test]
-#[ignore = "needs the suite's list files (Task 6)"]
 fn real_tree_reads() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     check_tree(&root.join("docs/spec"), &root.join("conformance")).unwrap();

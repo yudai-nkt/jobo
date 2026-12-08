@@ -1,10 +1,63 @@
 //! The `jobo` command.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
+
+use jobo_conformance::drift::check_tree;
+use jobo_conformance::read_spec;
 
 const USAGE: &str = "usage: jobo conformance <drift|list-vectors> [--root DIR]";
 
 fn main() -> ExitCode {
-    eprintln!("{USAGE}");
-    ExitCode::from(2)
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match run(&args) {
+        Ok(code) => code,
+        Err(message) => {
+            eprintln!("jobo: {message}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run(args: &[String]) -> Result<ExitCode, String> {
+    let (command, rest) = match args {
+        [group, command, rest @ ..] if group == "conformance" => (command.as_str(), rest),
+        _ => return Err(USAGE.into()),
+    };
+    let root = parse_root(rest)?;
+    let spec_dir = root.join("docs/spec");
+    match command {
+        "list-vectors" => {
+            for v in read_spec(&spec_dir).map_err(|e| e.message)? {
+                println!("{}", v.id);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "drift" => {
+            let drifts = check_tree(&spec_dir, &root.join("conformance")).map_err(|e| e.message)?;
+            for d in &drifts {
+                println!("{d}");
+            }
+            println!(
+                "{} drift{}",
+                drifts.len(),
+                if drifts.len() == 1 { "" } else { "s" }
+            );
+            Ok(if drifts.is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            })
+        }
+        _ => Err(USAGE.into()),
+    }
+}
+
+/// Reads `--root DIR`; the default is the current directory.
+fn parse_root(args: &[String]) -> Result<PathBuf, String> {
+    match args {
+        [] => Ok(PathBuf::from(".")),
+        [flag, dir] if flag == "--root" => Ok(PathBuf::from(dir)),
+        _ => Err(USAGE.into()),
+    }
 }

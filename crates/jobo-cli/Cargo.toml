@@ -10,6 +10,7 @@ name = "jobo"
 path = "src/main.rs"
 
 [dependencies]
+jobo-conformance.workspace = true
 
 [lints]
 workspace = true

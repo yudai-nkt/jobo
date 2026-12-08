@@ -27,6 +27,9 @@ dependencies = [
 [[package]]
 name = "jobo-cli"
 version = "0.1.0"
+dependencies = [
+ "jobo-conformance",
+]
 
 [[package]]
 name = "jobo-conformance"

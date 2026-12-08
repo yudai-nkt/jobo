@@ -18,3 +18,5 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
+      - name: Drift between the conformance suite and the specification
+        run: cargo run -q -p jobo-cli -- conformance drift

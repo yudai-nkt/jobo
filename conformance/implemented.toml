@@ -1,0 +1,3 @@
+# The rules implemented so far, mirroring docs/implementation/order.md.
+# A case runs when every rule on its follows_from line is listed here.
+rules = []
