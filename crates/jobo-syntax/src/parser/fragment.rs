@@ -57,18 +57,18 @@ fn read_as(src: &str, kind: FragmentKind) -> Vec<Diagnostic> {
             p.parse_module();
         }
         FragmentKind::Items => {
-            p.parse_items_in(false, |p| {
+            p.parse_items_in(false, &mut |p| {
                 let annotations = p.parse_annotations();
                 let stmt = p.parse_stmt();
                 Some((annotations, stmt))
             });
         }
         FragmentKind::MatchItems => {
-            p.parse_items_in(false, |p| p.parse_match_item());
+            p.parse_items_in(false, &mut |p| p.parse_match_item());
         }
         FragmentKind::Parts => {
             p.in_hardware = true;
-            p.parse_items_in(false, |p| p.parse_part(false));
+            p.parse_items_in(false, &mut |p| p.parse_part(false));
         }
         FragmentKind::Expr => {
             p.parse_expr();

@@ -358,8 +358,11 @@ impl<'a> Parser<'a> {
     /// Parses the items of braces already opened, up to and including the
     /// closing `}`: each item ends with `;` (Rule 11.7). `item` parses one
     /// item without its `;`.
-    pub(crate) fn parse_items<T>(&mut self, item: impl FnMut(&mut Self) -> Option<T>) -> Vec<T> {
-        self.parse_items_in(true, item)
+    pub(crate) fn parse_items<T>(
+        &mut self,
+        mut item: impl FnMut(&mut Self) -> Option<T>,
+    ) -> Vec<T> {
+        self.parse_items_in(true, &mut item)
     }
 
     /// Like `parse_items`, but for items that run to the end of the input
@@ -367,7 +370,9 @@ impl<'a> Parser<'a> {
     pub(crate) fn parse_items_in<T>(
         &mut self,
         braced: bool,
-        mut item: impl FnMut(&mut Self) -> Option<T>,
+        // `dyn`, so that the loop is compiled once per item type rather
+        // than once per call site (build size, e.g. for a browser build).
+        item: &mut dyn FnMut(&mut Self) -> Option<T>,
     ) -> Vec<T> {
         let mut items = Vec::new();
         loop {
@@ -436,14 +441,14 @@ impl<'a> Parser<'a> {
         &mut self,
         close: Punct,
         what: &str,
-        elem: impl FnMut(&mut Self) -> Option<T>,
+        mut elem: impl FnMut(&mut Self) -> Option<T>,
     ) -> Vec<T> {
         if self.at(close) {
             let t = self.peek();
             let message = format!("expected {what}, found {}", self.describe(t));
             self.error(Code::UnexpectedToken, t.span, message);
         }
-        self.parse_list(close, elem)
+        self.parse_list_dyn(close, &mut elem)
     }
 
     /// Parses `open elem (, elem)* ,? close`, allowing a trailing comma
@@ -452,6 +457,15 @@ impl<'a> Parser<'a> {
         &mut self,
         close: Punct,
         mut elem: impl FnMut(&mut Self) -> Option<T>,
+    ) -> Vec<T> {
+        self.parse_list_dyn(close, &mut elem)
+    }
+
+    /// The loop of `parse_list`, compiled once per element type.
+    fn parse_list_dyn<T>(
+        &mut self,
+        close: Punct,
+        elem: &mut dyn FnMut(&mut Self) -> Option<T>,
     ) -> Vec<T> {
         let mut out = Vec::new();
         while !self.at(close) && !self.at_eof() {
