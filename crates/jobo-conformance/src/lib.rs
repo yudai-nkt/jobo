@@ -1,6 +1,12 @@
 //! The conformance suite: test vectors of the specification, case files,
 //! and the drift check between them.
 
+pub mod num;
+pub mod spec;
+
+pub use num::{Kind, SpecNum};
+pub use spec::{SpecVector, read_spec};
+
 use std::fmt;
 
 /// An error reading the specification or the suite, with a message that
