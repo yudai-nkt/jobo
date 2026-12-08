@@ -6,6 +6,8 @@ blocked = [
     "tmk_core",     # GPL-2.0
     "vial-kb",      # GPL-2.0 (Vial's GitHub organization)
     "kanata",       # LGPL-3.0: static linking into one firmware binary binds it too
+    "chibios",      # RT/NIL kernels GPL-3.0; covers its site, whose reference
+                    # documentation embeds source listings
 ]
 
 # Hosts that serve documentation only. Reading it is fine; copying its text

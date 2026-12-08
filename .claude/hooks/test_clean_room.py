@@ -39,6 +39,13 @@ class Blocked(unittest.TestCase):
         self.assertBlocked("WebFetch", {"url": "https://github.com/vial-kb/vial-qmk", "prompt": "x"})
         self.assertBlocked("WebFetch", {"url": "https://github.com/jtroo/kanata/blob/main/src/kanata/mod.rs", "prompt": "x"})
 
+    def test_chibios_source_and_site(self):
+        # Its RT kernel is GPL-3.0, and its generated reference documentation
+        # embeds source listings, so no ChibiOS host is a documentation host.
+        self.assertBlocked("WebFetch", {"url": "https://github.com/ChibiOS/ChibiOS/blob/master/os/rt/src/chschd.c", "prompt": "x"})
+        self.assertBlocked("WebFetch", {"url": "https://www.chibios.org/dokuwiki/doku.php", "prompt": "x"})
+        self.assertBlocked("Bash", {"command": "svn checkout https://svn.osdn.net/svnroot/chibios/trunk"})
+
     def test_case_insensitive(self):
         self.assertBlocked("WebFetch", {"url": "https://GitHub.com/QMK/QMK_Firmware", "prompt": "x"})
 

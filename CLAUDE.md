@@ -11,6 +11,10 @@ specification (`docs/spec/`), never from copyleft keyboard firmware.
   LGPL): not on GitHub or any other code host, not in a local checkout,
   not through a raw-file URL, an API or a clone. This includes the
   documentation files inside their source repositories.
+- **Never read ChibiOS at all**, source or site: its RT and NIL kernels
+  are GPL-3.0, and its reference documentation embeds source listings.
+  Jobo's scheduling comes from its specification (ch. 5) and the
+  synchronous-language literature, not from an RTOS kernel.
 - **Documentation on its own host may be read**, for behavior and ideas
   (currently docs.qmk.fm). Never copy its text, or its code examples, into
   this repository, not even reworded closely. Describe behavior in Jobo's
@@ -31,4 +35,8 @@ This is enforced in two places:
   covered. The hook catches mistakes; it cannot catch everything, so the
   rules above are what bind.
 - `deny.toml` makes `cargo-deny` reject any dependency without a
-  permissive license. CI runs it, along with the hook's tests.
+  permissive license, Jobo's own crates included. CI runs it, along
+  with the hook's tests.
+
+Jobo itself is licensed under MIT OR Apache-2.0 (`LICENSE-MIT`,
+`LICENSE-APACHE`).
