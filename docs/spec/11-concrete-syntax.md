@@ -139,7 +139,7 @@ BlockComment ::= "/*" (BlockComment | CommentText)* "*/"
 CommentText  ::= /* any characters that do not start "/*" or "*/" */
 Punct        ::= "{" | "}" | "(" | ")" | "[" | "]" | "#{"
                | "," | ";" | ":" | "." | ".." | "=>" | "->" | "@"
-               | "=" | ":=" | "+=" | "-=" | "|=" | "&="
+               | "=" | ":=" | "|="
                | "==" | "!=" | "<" | "<=" | ">" | ">="
                | "+" | "-" | "*" | "/" | "%" | "!" | "&&" | "||" | "|" | "&"
 ```
@@ -502,9 +502,8 @@ Block      ::= "{" (Annotation* Stmt ";")* "}"
 Stmt       ::= LetStmt | AssignStmt | ScopedStmt | TapStmt | BecomeStmt
              | ClaimStmt | EndStmt | "take" | ReturnStmt | Expr
 LetStmt    ::= ("let" | "var") LowerName (":" Type)? "=" Expr
-AssignStmt ::= Place AssignOp Expr
+AssignStmt ::= Place ":=" Expr
 Place      ::= LowerName ("." Label)*
-AssignOp   ::= ":=" | "+=" | "-=" | "|=" | "&="
 ScopedStmt ::= "scoped" Place (":=" | "|=") Expr
 TapStmt    ::= "tap" Expr
 BecomeStmt ::= "become" Expr
@@ -516,11 +515,12 @@ ReturnStmt ::= "return" Expr?
 A block evaluates its items in order; its value is the value of its
 last item if that item is an expression, and `()` otherwise (including
 an empty block). `let` declares a local variable that is never assigned
-again; `var` declares one that may be (Rule 7.5). `x op= e`, for `op`
-one of `+`, `-`, `|`, `&`, means `x := x op e`. `scoped x := e` is a
-scoped write (Rule 6.7) and `scoped x |= s` a scoped add (Rule 8.8). An
-assignment is recognized by its operator: the parser reads an
-expression and, if an assignment operator follows, requires the
+again; `var` declares one that may be (Rule 7.5). There is no compound
+assignment: a variable is updated by writing the new value out,
+`total := total + i;`. `scoped x := e` is a scoped write (Rule 6.7) and
+`scoped x |= s` a scoped add (Rule 8.8), which is not an abbreviation
+of an assignment. An assignment is recognized by its operator: the
+parser reads an expression and, if `:=` follows, requires the
 expression to be a place. The first name of a place is a local variable,
 a parameter, a shared state variable, or the qualifier of a module
 imported in form 1 (Rule 10.3), so `shared.layers := #{};` writes the
@@ -1139,7 +1139,7 @@ Expected: **error** — a function's body is a block:
 fn sum_to_eight() -> Int {
   var total = 0;
   let step = 1;
-  for i in 0..8 { total += i * step; };
+  for i in 0..8 { total := total + i * step; };
   total;
 }
 ```
@@ -1428,6 +1428,13 @@ Decided with the owner:
   carrying state, since Jobo has neither recursion nor shadowing, and
   value semantics (Rule 7.5) already removes the aliasing that makes
   mutation hazardous.
+- **No compound assignment** (`+=`, `-=`, `|=`, `&=`), decided in the
+  review of the first implementation (December 2026). Updating a `var`
+  is written out, `total := total + i;`, so that changing a variable
+  stays a little more work to write than declaring a new one, which
+  nudges a program toward `let`, as `mut` does in Rust. `|=` remains
+  only in the scoped add `scoped x |= s` (Rule 8.8), whose meaning is
+  its own, not `x := x | s`.
 - **`deferring`** stays (`defer` means "run at scope exit" in Go, Swift
   and Zig).
 - **`involves` for effect lists**, over `!`, Unison's `->{…}` (no arrow
