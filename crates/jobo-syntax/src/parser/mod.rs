@@ -13,8 +13,11 @@ use crate::ast::Name;
 use crate::{Code, Diagnostic, Keyword, LexOptions, Punct, Span, Token, TokenKind, lex};
 
 /// Nesting deeper than this is reported instead of parsed, so that no
-/// input can overflow the stack.
-pub(crate) const MAX_DEPTH: u32 = 256;
+/// input can overflow the stack. Counted per recursive production (a
+/// block inside a block counts twice). Measured in a debug build, every
+/// shape of nesting at this depth fits in half of a 2 MiB thread stack
+/// (`deep_nesting_of_every_kind`); no realistic program comes near it.
+pub(crate) const MAX_DEPTH: u32 = 64;
 
 pub(crate) struct Parser<'a> {
     src: &'a str,

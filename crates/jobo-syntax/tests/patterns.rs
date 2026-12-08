@@ -34,8 +34,13 @@ fn record_pattern() {
 #[test]
 fn tv_11_21_record_in_head() {
     accepts("fn f() -> Int { match (Tap { count: 1 }) { Tap { count } => count; }; }");
-    assert!(
-        !codes("fn g() -> Int { match Tap { count: 1 } { Tap { count } => count; }; }").is_empty()
+    assert_eq!(
+        codes("fn g() -> Int { match Tap { count: 1 } { Tap { count } => count; }; }"),
+        [Code::RecordInHead]
+    );
+    assert_eq!(
+        codes("fn h() { while Pos { x: 1 } == p { (); }; }"),
+        [Code::RecordInHead]
     );
 }
 

@@ -135,10 +135,35 @@ impl Parser<'_> {
                 e = self.parse_field(e);
             } else if self.at(Punct::LBrace) && !self.no_record && type_path(&e).is_some() {
                 e = self.parse_record(e);
+            } else if self.at(Punct::LBrace)
+                && self.no_record
+                && type_path(&e).is_some()
+                && self.label_at(1)
+                && self.peek_at(2).kind == TokenKind::Punct(Punct::Colon)
+            {
+                e = self.record_in_head(e);
             } else {
                 return e;
             }
         }
+    }
+
+    /// `match Tap { count: 1 } { … }`: the brace would begin the body, but
+    /// `count:` cannot start a branch. Reports the record and reads it, to
+    /// recover (Rule 11.14). Kept out of `parse_postfix` so that its frame,
+    /// on the stack once per nesting level, stays small.
+    #[inline(never)]
+    #[cold]
+    fn record_in_head(&mut self, path: Expr) -> Expr {
+        let start = path.span;
+        let e = self.parse_record(path);
+        let text = self.src[start.start as usize..e.span.end as usize].to_string();
+        self.error(
+            Code::RecordInHead,
+            e.span,
+            format!("a record literal here would be read as the start of the body; write it in parentheses: `({text})`"),
+        );
+        e
     }
 
     pub(crate) fn parse_call(&mut self, callee: Expr) -> Expr {

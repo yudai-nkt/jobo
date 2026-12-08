@@ -205,3 +205,27 @@ fn recovery_does_not_stop_at_parentheses() {
         [Code::UnexpectedToken, Code::WrongCase]
     );
 }
+
+#[test]
+fn deep_nesting_of_every_kind() {
+    // Each shape nests a different chain of parser functions; none may
+    // overflow the stack before the depth limit stops it.
+    let n = 100_000;
+    let shapes = [
+        format!("fn f() {{ {} }}", "{ ".repeat(n)),
+        format!("fn f() {{ {} }}", "if a { ".repeat(n)),
+        format!("const A = {};", "!".repeat(n)),
+        format!("const A = {};", "-(".repeat(n)),
+        format!("const A = {};", "f(".repeat(n)),
+        format!("const A = {};", "#{".repeat(n)),
+        format!("const A = {};", "match a { _ => ".repeat(n)),
+        format!("fn f(x: Int) {{ match x {{ {} }}; }}", "(".repeat(n)),
+        format!("const A: {} = 1;", "Option<".repeat(n)),
+        format!("const A: {} = 1;", "(".repeat(n)),
+        format!("hardware H {{ {} }}", "keys { ".repeat(n)),
+        format!("fn f() {{ {} }}", "match await { press(self) => ".repeat(n)),
+    ];
+    for src in &shapes {
+        assert!(codes(src).contains(&Code::NestingTooDeep), "{}", &src[..40]);
+    }
+}
