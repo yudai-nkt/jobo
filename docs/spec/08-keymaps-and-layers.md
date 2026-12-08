@@ -339,7 +339,7 @@ that refers to writes (Rule 6.7).
 
 *Reading:* a scoped add puts layers into the set while its owner lives
 and takes them out when it ends, without touching what anyone else put
-there. Unlike `|=` without `scoped`, a second scoped add by the same behavior
+there. Unlike `x := x | s`, a second scoped add by the same behavior
 does not accumulate: it replaces the first, as a second scoped write
 does (TV 8.41). To hold two layers, add both in one set.
 
