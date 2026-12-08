@@ -1,0 +1,39 @@
+# cargo-deny configuration: https://embarkstudios.github.io/cargo-deny/
+#
+# The runtime is linked into every user's firmware, a single binary, so a
+# copyleft dependency would bind every firmware built with Jobo. Only
+# permissive licenses are allowed. See CLAUDE.md, "Clean room".
+
+[graph]
+all-features = true
+
+[licenses]
+# Permissive licenses only. GPL, LGPL, AGPL, MPL and other copyleft
+# licenses are not listed and are therefore rejected.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.9
+# The list is a policy, not an inventory: entries no dependency uses yet stay.
+unused-allowed-license = "allow"
+
+# The workspace's own crates are not published (`publish = false`).
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+# Path dependencies between the workspace's own crates are not wildcards.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

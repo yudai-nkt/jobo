@@ -1,8 +1,18 @@
 {
   "checksums": [
     {
-      "id": "github_release/github.com/suzuki-shunsuke/pinact/v5.0.2/pinact_darwin_amd64.tar.gz",
-      "checksum": "8FB6A0EE87B59BC2778371527C58A46073D5E289919BBD1C2559EFF7EFEB74E3",
+      "id": "github_release/github.com/EmbarkStudios/cargo-deny/0.22.3/cargo-deny-0.22.3-aarch64-apple-darwin.tar.gz",
+      "checksum": "BE9BF38764D7B87998A27CD1897E507161BD6AC18FCA12609CB292B6853BA4C9",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/EmbarkStudios/cargo-deny/0.22.3/cargo-deny-0.22.3-aarch64-unknown-linux-musl.tar.gz",
+      "checksum": "7058ED596D0C395C793F8B9DA2A5F9C1701BCF80988BEAD0E3774B30FC15B68D",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/EmbarkStudios/cargo-deny/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "F035CDAE94653BA549241B4EF9E442B35649E9F7F5C1EE462381571763A9FF8C",
       "algorithm": "sha256"
     },
     {

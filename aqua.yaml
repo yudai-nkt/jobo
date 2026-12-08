@@ -6,10 +6,11 @@ checksum:
   enabled: true
   require_checksum: true
   supported_envs:
-  - darwin
+  - darwin/arm64 # cargo-deny publishes no x86_64-apple-darwin binary
   - linux
 registries:
 - type: standard
   ref: v4.598.0 # renovate: depName=aquaproj/aqua-registry
 packages:
 - name: suzuki-shunsuke/pinact@v5.0.2
+- name: EmbarkStudios/cargo-deny@0.22.3
