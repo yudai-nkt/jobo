@@ -1,10 +1,12 @@
 //! The conformance suite: test vectors of the specification, case files,
 //! and the drift check between them.
 
+pub mod case;
 pub mod num;
 pub mod spec;
 pub mod table;
 
+pub use case::{Case, StaticExpect, TestBlockExpect, Verdict, load_cases};
 pub use num::{Kind, SpecNum};
 pub use spec::{SpecVector, read_spec};
 pub use table::{Row, Table};
