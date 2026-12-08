@@ -144,7 +144,7 @@ fn is_chapter_dir(name: &str) -> bool {
 mod tests {
     use super::*;
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     const EXAMPLE: &str = r#"
 id = "5.6"
@@ -173,7 +173,7 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
         dir
     }
 
-    fn write(dir: &PathBuf, rel: &str, text: &str) {
+    fn write(dir: &Path, rel: &str, text: &str) {
         let path = dir.join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
