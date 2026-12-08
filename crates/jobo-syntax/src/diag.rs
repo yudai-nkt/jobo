@@ -20,6 +20,28 @@ pub enum Code {
     LiteralTooLarge,
     /// A character that starts no token (Rule 11.2).
     UnexpectedChar,
+    /// A token the grammar does not allow here.
+    UnexpectedToken,
+    /// An item not ended by `;` (Rule 11.7).
+    MissingSemicolon,
+    /// A `;` where no item ends (Rule 11.7).
+    ExtraSemicolon,
+    /// Braces not closed by the end of the file.
+    UnclosedDelimiter,
+    /// `a < b < c` (Rule 11.14).
+    ChainedComparison,
+    /// A list literal outside a hardware declaration (Rule 11.14).
+    ListOutsideHardware,
+    /// A record literal in a head expression (Rule 11.14).
+    RecordInHead,
+    /// An assignment to something that is not a place (Rule 11.13).
+    NotAPlace,
+    /// A reserved word used as a name (Rule 11.5).
+    ReservedWord,
+    /// A name of the wrong case for what it names (Rule 11.4).
+    WrongCase,
+    /// Nesting deeper than the parser allows.
+    NestingTooDeep,
 }
 
 impl Code {
@@ -31,6 +53,17 @@ impl Code {
             Code::BadLiteral => "bad_literal",
             Code::LiteralTooLarge => "literal_too_large",
             Code::UnexpectedChar => "unexpected_char",
+            Code::UnexpectedToken => "unexpected_token",
+            Code::MissingSemicolon => "missing_semicolon",
+            Code::ExtraSemicolon => "extra_semicolon",
+            Code::UnclosedDelimiter => "unclosed_delimiter",
+            Code::ChainedComparison => "chained_comparison",
+            Code::ListOutsideHardware => "list_outside_hardware",
+            Code::RecordInHead => "record_in_head",
+            Code::NotAPlace => "not_a_place",
+            Code::ReservedWord => "reserved_word",
+            Code::WrongCase => "wrong_case",
+            Code::NestingTooDeep => "nesting_too_deep",
         }
     }
 }
