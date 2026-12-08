@@ -1,0 +1,88 @@
+# Conformance suite
+
+The specification's test vectors (`docs/spec/`) are written for readers:
+a vector shows only what matters, against defaults its chapter states in
+prose. This directory restates them for machines, one file per vector,
+each complete. See the
+[compiler design, §6](../docs/superpowers/specs/2026-12-08-jobo-compiler-design.md)
+for why.
+
+## Layout
+
+```
+conformance/
+  chNN/tv-N-MM.toml      one case per vector (TV 5.6 → ch05/tv-5-06.toml)
+  pending.toml           vectors that have no case file yet
+  drift-allowlist.toml   dynamic vectors whose table the drift check cannot read
+  implemented.toml       rules implemented so far, mirroring docs/implementation/order.md
+```
+
+Case files are added step by step, as the steps of `order.md` are
+implemented. A vector's id leaves `pending.toml` when its file is added.
+
+## Case files
+
+```toml
+id = "5.6"
+kind = "dynamic"                              # static | dynamic | test-block
+follows_from = ["5.5", "5.6", "5.7", "5.10"]  # the vector's Follows-from line
+program = """
+…complete program…
+"""
+
+[[runs]]                                      # one run per table of the vector
+[[runs.rows]]
+t = "0"
+input = "press K0"
+
+[[runs.rows]]
+t = "70"
+input = "release K1"
+outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
+```
+
+- `program` is **complete**: the chapter's test-vector defaults and the
+  vector's setup are expanded (hardware, keyset, keymap entries the vector
+  does not show, library imports).
+- A **static** case has a `[static]` table: `verdict` (`accepted`,
+  `warning` or `error`), `warnings` (names of the expected warnings), and
+  `findings` (the number of findings, where the vector states it).
+- A **dynamic** case has `runs`, one for each table of the vector, in
+  order (a few vectors have a second, independent run after "Then,
+  separately:"). Each run has `rows`: `t` in milliseconds of semantic time
+  (fractions allowed), `input` (left out for a timer or a moment with no
+  input), and `outputs` (left out for none). Inputs and outputs use the
+  syntax of a test-block line (Rule 11.21), as the specification's tables
+  do. A row the specification states only in words (a range of times,
+  ch. 4's extra columns) is written out as the events it stands for.
+- A **test-block** case has a `[test_block]` table with `passes`.
+- `boundary_only = true` marks a ch. 4 vector run only at the layer
+  boundary (design §6.3).
+
+## Drift check
+
+```sh
+cargo run -q -p jobo-cli -- conformance drift
+```
+
+It compares two texts: the specification's vectors and the suite's
+files. It does not run anything; a program whose output differs from a
+case's expectations is a failing test, reported by the case runner, not
+a drift. It prints one line per drift and a count, and CI fails on any
+drift:
+
+| Drift (`drift.rs`) | Message | Meaning | Usual fix |
+|---|---|---|---|
+| `MissingCase` | `TV 5.6: no case file and not pending` | The specification has the vector, but the suite has neither its file nor a pending entry | Add the case file, or list the id in `pending.toml` |
+| `UnknownVector` | `TV 5.99: ch05/tv-5-99.toml names a vector the specification does not have` | A case file for a vector that does not exist (removed or renumbered) | Delete or rename the file |
+| `PendingButPresent` | `TV 5.6: pending, but its case file exists` | The id is still pending although its file was added | Remove the id from `pending.toml` |
+| `PendingUnknown` | `TV 5.99: pending, but the specification does not have it` | A pending entry for a vector that does not exist | Remove the id from `pending.toml` |
+| `KindMismatch` | `TV 5.6: kind is Dynamic in the specification, Static in the case` | The case's `kind` disagrees with the vector's heading | Fix `kind` |
+| `FollowsFromMismatch` | `TV 5.6: follows from [5.5, 5.6] in the specification, [5.5] in the case` | The case's `follows_from` disagrees with the vector's Follows-from line | Copy the line again |
+| `RunsMismatch` | `TV 5.3: 2 table(s) in the specification, 1 run(s) in the case` | A dynamic case has a different number of runs from the vector's tables | Add or remove `[[runs]]` |
+| `RowsMismatch` | ``TV 5.6: run 1 row 3 is `70 \| release K1 \| kb{}` in the specification, `…` in the case`` | A row's time, input or outputs differ from the table, or one side has an extra row (`(no row)`) | Fix the case, or the specification if the vector changed |
+| `UnparseableNotAllowed` | `TV 9.6: table cannot be checked (time "0–50") and is not on the allowlist` | The vector's table uses a time range, extra columns, or events in words, so its rows cannot be compared | Write the rows out in the case and add an allowlist entry with the reason |
+| `StaleAllowEntry` | `TV 5.6: allowlist entry is no longer needed` | An allowlist entry for a vector that is missing, not dynamic, or whose tables can now be read | Remove the entry |
+
+It does not compare programs: the specification shows fragments, so a
+case's complete program is checked by review.

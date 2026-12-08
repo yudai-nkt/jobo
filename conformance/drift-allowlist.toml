@@ -1,0 +1,8 @@
+# Dynamic vectors whose table the drift check cannot read (time ranges,
+# extra columns), each with the reason. An entry is needed only once the
+# vector has a case file; the check reports entries that are no longer
+# needed.
+#
+# [[entry]]
+# id = "9.6"
+# reason = "a row spans a range of times"
