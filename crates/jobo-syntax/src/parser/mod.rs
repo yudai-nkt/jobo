@@ -12,12 +12,30 @@ mod test_block;
 use crate::ast::Name;
 use crate::{Code, Diagnostic, Keyword, LexOptions, Punct, Span, Token, TokenKind, lex};
 
-/// Nesting deeper than this is reported instead of parsed, so that no
-/// input can overflow the stack. Counted per recursive production (a
-/// block inside a block counts twice). Measured in a debug build, every
-/// shape of nesting at this depth fits in half of a 2 MiB thread stack
-/// (`deep_nesting_of_every_kind`); no realistic program comes near it.
-pub(crate) const MAX_DEPTH: u32 = 64;
+/// A syntax tree deeper than this is reported instead of built, so that
+/// no input can overflow the stack, in the parser or in any recursive walk
+/// of the tree. Counted per level of the tree: a nested block, an operand
+/// of a chain (`a + b + c` is two levels deep), a call or field of a chain.
+pub(crate) const MAX_DEPTH: u32 = 256;
+
+/// The stack the parser runs on. Measured in a debug build, every shape of
+/// nesting at `MAX_DEPTH` uses less than a quarter of it
+/// (`deep_nesting_of_every_kind`).
+pub(crate) const PARSER_STACK: usize = 64 << 20;
+
+/// Runs `f` on a thread with `PARSER_STACK` bytes of stack, so that the
+/// depth the parser accepts does not depend on the caller's stack.
+pub(crate) fn on_parser_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("jobo-parser".into())
+            .stack_size(PARSER_STACK)
+            .spawn_scoped(scope, f)
+            .expect("spawning the parser thread")
+            .join()
+            .unwrap_or_else(|e| std::panic::resume_unwind(e))
+    })
+}
 
 pub(crate) struct Parser<'a> {
     src: &'a str,
@@ -35,6 +53,11 @@ pub(crate) struct Parser<'a> {
     pub(crate) in_hardware: bool,
     /// `…` is accepted where the examples of the specification use it.
     pub(crate) ellipsis: bool,
+    /// The token at which a list literal may begin: an argument or a
+    /// setting value in a hardware declaration (Rule 11.14).
+    pub(crate) list_at: Option<usize>,
+    /// Set when a list was read at `list_at`.
+    pub(crate) list_used: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -51,6 +74,8 @@ impl<'a> Parser<'a> {
             no_record: false,
             in_hardware: false,
             ellipsis: opts.ellipsis,
+            list_at: None,
+            list_used: false,
         }
     }
 
@@ -403,6 +428,22 @@ impl<'a> Parser<'a> {
             self.recover();
         }
         items
+    }
+
+    /// Like `parse_list`, for a list the grammar requires to have at least
+    /// one element (`A ("," A)*`).
+    pub(crate) fn parse_list1<T>(
+        &mut self,
+        close: Punct,
+        what: &str,
+        elem: impl FnMut(&mut Self) -> Option<T>,
+    ) -> Vec<T> {
+        if self.at(close) {
+            let t = self.peek();
+            let message = format!("expected {what}, found {}", self.describe(t));
+            self.error(Code::UnexpectedToken, t.span, message);
+        }
+        self.parse_list(close, elem)
     }
 
     /// Parses `open elem (, elem)* ,? close`, allowing a trailing comma

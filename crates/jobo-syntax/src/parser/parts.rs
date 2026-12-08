@@ -19,7 +19,9 @@ impl Parser<'_> {
         let name = self.parse_cased_name(true, what)?;
         let kind = match kw.kind {
             TokenKind::Keyword(Keyword::Hardware) => {
-                let implements = self.eat_kw(Keyword::Implements).then(|| self.parse_type());
+                let implements = self
+                    .eat_kw(Keyword::Implements)
+                    .then(|| self.parse_type_path_type());
                 let parts = self.parse_parts(true);
                 DeclKind::Hardware {
                     name,
@@ -28,7 +30,9 @@ impl Parser<'_> {
                 }
             }
             TokenKind::Keyword(Keyword::Keyset) => {
-                let extends = self.eat_kw(Keyword::Extends).then(|| self.parse_type());
+                let extends = self
+                    .eat_kw(Keyword::Extends)
+                    .then(|| self.parse_type_path_type());
                 let parts = self.parse_parts(true);
                 DeclKind::Keyset {
                     name,
@@ -39,9 +43,9 @@ impl Parser<'_> {
             TokenKind::Keyword(Keyword::Board) => {
                 let mut implements = Vec::new();
                 if self.eat_kw(Keyword::Implements) {
-                    implements.push(self.parse_type());
+                    implements.push(self.parse_type_path_type());
                     while self.eat(Punct::Comma) {
-                        implements.push(self.parse_type());
+                        implements.push(self.parse_type_path_type());
                     }
                 }
                 let parts = self.parse_parts(true);
@@ -90,7 +94,7 @@ impl Parser<'_> {
             self.bump();
             PartKind::Setting {
                 label,
-                value: self.parse_expr(),
+                value: self.parse_list_value(),
             }
         } else if is_name(start.kind) && next == TokenKind::Punct(Punct::Eq) {
             self.bump();

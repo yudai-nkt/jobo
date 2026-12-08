@@ -30,6 +30,14 @@ impl Parser<'_> {
                 form: KeymapForm::Match { param, body },
             });
         }
+        if params.is_empty() {
+            let span = open.to(self.prev_span());
+            self.error(
+                Code::UnexpectedToken,
+                span,
+                "a keymap of the form `keymap k(…) = …;` has a parameter",
+            );
+        }
         self.expect(Punct::Eq);
         let value = self.parse_expr();
         self.expect_semi();

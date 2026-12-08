@@ -33,6 +33,10 @@ const ORDER: [FragmentKind; 7] = [
 /// reading without a syntax error; if there is none, the diagnostics of
 /// reading it as a module.
 pub fn parse_fragment(src: &str) -> Result<FragmentKind, Vec<Diagnostic>> {
+    super::on_parser_stack(|| fragment_on_stack(src))
+}
+
+fn fragment_on_stack(src: &str) -> Result<FragmentKind, Vec<Diagnostic>> {
     let mut module_diags = Vec::new();
     for kind in ORDER {
         let diags = read_as(src, kind);

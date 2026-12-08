@@ -29,23 +29,27 @@ pub struct Parse<T> {
 
 /// Parses one expression, the whole of `src`.
 pub fn parse_expr(src: &str) -> Parse<ast::Expr> {
-    let mut p = Parser::new(src, LexOptions::default());
-    let tree = p.parse_expr();
-    p.expect_eof("the end of the expression");
-    Parse {
-        tree,
-        diagnostics: p.finish(),
-    }
+    parser::on_parser_stack(|| {
+        let mut p = Parser::new(src, LexOptions::default());
+        let tree = p.parse_expr();
+        p.expect_eof("the end of the expression");
+        Parse {
+            tree,
+            diagnostics: p.finish(),
+        }
+    })
 }
 
 /// Parses a module (Rule 11.8).
 pub fn parse_module(src: &str) -> Parse<ast::Module> {
-    let mut p = Parser::new(src, LexOptions::default());
-    let tree = p.parse_module();
-    Parse {
-        tree,
-        diagnostics: p.finish(),
-    }
+    parser::on_parser_stack(|| {
+        let mut p = Parser::new(src, LexOptions::default());
+        let tree = p.parse_module();
+        Parse {
+            tree,
+            diagnostics: p.finish(),
+        }
+    })
 }
 
 /// Parses a module from bytes: a file that is not UTF-8 is a syntax error

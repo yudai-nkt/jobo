@@ -46,10 +46,19 @@ impl Parser<'_> {
             }
             let start = self.pos;
             let before = self.diag_count();
-            if let Some(item) = self.parse_top_item() {
+            let item = self.parse_top_item();
+            // Recover only from an item that did not reach its end: one
+            // that ended with its `;` or `}` despite an error (a name of
+            // the wrong case) leaves nothing to skip.
+            let ended = item.is_some()
+                && matches!(
+                    self.tokens[self.pos.saturating_sub(1)].kind,
+                    TokenKind::Punct(Punct::Semi | Punct::RBrace)
+                );
+            if let Some(item) = item {
                 module.items.push(item);
             }
-            if self.diag_count() > before {
+            if self.diag_count() > before && !ended {
                 self.recover_top(start);
             }
         }
@@ -89,6 +98,13 @@ impl Parser<'_> {
                     return;
                 }
                 TokenKind::Keyword(k) if depth <= 0 && starts_declaration(k) => return,
+                TokenKind::LowerName
+                    if depth <= 0
+                        && (self.at_word("base") || self.at_word("layer"))
+                        && self.peek_at(1).kind == TokenKind::LowerName =>
+                {
+                    return;
+                }
                 TokenKind::Punct(Punct::At) if depth <= 0 => return,
                 _ => {}
             }
@@ -103,7 +119,7 @@ impl Parser<'_> {
         let mut names = None;
         while self.eat(Punct::Dot) {
             if self.eat(Punct::LBrace) {
-                names = Some(self.parse_list(Punct::RBrace, |p| p.parse_name("a name")));
+                names = Some(self.parse_list1(Punct::RBrace, "a name", |p| p.parse_name("a name")));
                 break;
             }
             path.push(self.parse_cased_name(false, "a module")?);
@@ -267,7 +283,7 @@ impl Parser<'_> {
                     break;
                 };
                 let fields = if self.eat(Punct::LParen) {
-                    self.parse_list(Punct::RParen, |p| Some(p.parse_type()))
+                    self.parse_list1(Punct::RParen, "a type", |p| Some(p.parse_type()))
                 } else {
                     vec![]
                 };
@@ -300,6 +316,15 @@ impl Parser<'_> {
                 _ => break,
             }
             if !self.eat(Punct::Comma) {
+                break;
+            }
+            if !matches!(
+                self.kind(),
+                TokenKind::Keyword(Keyword::Await | Keyword::Claim) | TokenKind::LowerName
+            ) {
+                let t = self.peek();
+                let message = format!("expected an effect after `,`, found {}", self.describe(t));
+                self.error(Code::UnexpectedToken, t.span, message);
                 break;
             }
         }
@@ -335,7 +360,9 @@ impl Parser<'_> {
             });
         let mut args = Vec::new();
         if self.expect(Punct::LParen) {
-            args = self.parse_list(Punct::RParen, |p| p.parse_cased_name(false, "a warning"));
+            args = self.parse_list1(Punct::RParen, "a warning", |p| {
+                p.parse_cased_name(false, "a warning")
+            });
         }
         if !name.text.is_empty() && name.text != "expect" && name.text != "promote" {
             let message = format!(
@@ -394,7 +421,7 @@ impl Parser<'_> {
             match self.parse_type_path() {
                 Some(path) => {
                     let args = if self.eat(Punct::Lt) {
-                        self.parse_list(Punct::Gt, |p| Some(p.parse_type()))
+                        self.parse_list1(Punct::Gt, "a type", |p| Some(p.parse_type()))
                     } else {
                         vec![]
                     };
@@ -409,6 +436,20 @@ impl Parser<'_> {
         };
         self.leave();
         ty
+    }
+
+    /// A `TypePath` where a type path, not any type, is written (after
+    /// `implements` and `extends`).
+    pub(crate) fn parse_type_path_type(&mut self) -> Type {
+        let start = self.peek().span;
+        match self.parse_type_path() {
+            Some(path) => Type::Path {
+                path,
+                args: vec![],
+                span: start.to(self.prev_span()),
+            },
+            None => Type::Error(start),
+        }
     }
 
     /// `TypePath ::= (Name ".")* UpperName`

@@ -37,7 +37,9 @@ impl Parser<'_> {
                 if self.at(Punct::LBrace) {
                     TestItem::KeymapBody(self.parse_match_body())
                 } else {
-                    TestItem::KeymapName(self.parse_value_path("a keymap")?)
+                    let place = self.parse_value_path("a keymap")?;
+                    self.check_place(&place);
+                    TestItem::KeymapName(place)
                 }
             }
             TokenKind::LowerName if self.at_word("assert") => {
@@ -232,13 +234,21 @@ impl Parser<'_> {
             kind: ExprKind::Name(self.name_of(t)),
             span: t.span,
         };
+        let mut levels = 0;
         while self.at(Punct::Dot)
             && matches!(
                 self.peek_at(1).kind,
                 TokenKind::UpperName | TokenKind::LowerName
             )
         {
+            if !self.enter() {
+                break;
+            }
+            levels += 1;
             e = self.parse_field(e);
+        }
+        for _ in 0..levels {
+            self.leave();
         }
         Some(e)
     }

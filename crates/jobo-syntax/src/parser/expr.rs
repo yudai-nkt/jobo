@@ -75,10 +75,16 @@ impl Parser<'_> {
     fn parse_binary(&mut self, min: u8) -> Expr {
         let mut lhs = self.parse_prefix();
         let mut prev_cmp = false;
+        // Each operand of a chain is one more level of the tree.
+        let mut levels = 0;
         while let Some((op, prec)) = self.binop() {
             if prec < min {
                 break;
             }
+            if !self.enter() {
+                break;
+            }
+            levels += 1;
             let op_tok = self.bump();
             if prec == 3 && prev_cmp {
                 self.error(
@@ -98,6 +104,9 @@ impl Parser<'_> {
                 span,
             );
             prev_cmp = prec == 3;
+        }
+        for _ in 0..levels {
+            self.leave();
         }
         lhs
     }
@@ -128,7 +137,18 @@ impl Parser<'_> {
     /// `PostfixExpr`, and a record literal after a type path.
     fn parse_postfix(&mut self) -> Expr {
         let mut e = self.parse_primary();
+        // Each call or field of a chain is one more level of the tree.
+        let mut levels = 0;
         loop {
+            let postfix = self.at(Punct::LParen)
+                || self.at(Punct::Dot)
+                || (self.at(Punct::LBrace) && type_path(&e).is_some());
+            if postfix {
+                if !self.enter() {
+                    break;
+                }
+                levels += 1;
+            }
             if self.at(Punct::LParen) {
                 e = self.parse_call(e);
             } else if self.at(Punct::Dot) {
@@ -143,9 +163,13 @@ impl Parser<'_> {
             {
                 e = self.record_in_head(e);
             } else {
-                return e;
+                break;
             }
         }
+        for _ in 0..levels {
+            self.leave();
+        }
+        e
     }
 
     /// `match Tap { count: 1 } { … }`: the brace would begin the body, but
@@ -188,10 +212,29 @@ impl Parser<'_> {
         } else {
             None
         };
-        Arg {
-            label,
-            value: self.parse_expr(),
+        let value = if self.in_hardware {
+            self.parse_list_value()
+        } else {
+            self.parse_expr()
+        };
+        Arg { label, value }
+    }
+
+    /// An argument or setting value in a hardware declaration, where a
+    /// list literal may stand as the whole value (Rule 11.14).
+    pub(crate) fn parse_list_value(&mut self) -> Expr {
+        let saved = (self.list_at.replace(self.pos), self.list_used);
+        self.list_used = false;
+        let e = self.parse_expr();
+        if self.list_used && !matches!(e.kind, ExprKind::List(_)) {
+            self.error(
+                Code::ListOutsideHardware,
+                e.span,
+                "a list literal is the whole argument or setting value, not an operand",
+            );
         }
+        (self.list_at, self.list_used) = saved;
+        e
     }
 
     pub(crate) fn parse_field(&mut self, base: Expr) -> Expr {
@@ -259,11 +302,13 @@ impl Parser<'_> {
             }
             TokenKind::Punct(Punct::LBracket) => {
                 self.bump();
-                if !self.in_hardware {
+                if self.list_at == Some(self.pos - 1) {
+                    self.list_used = true;
+                } else {
                     self.error(
                         Code::ListOutsideHardware,
                         t.span,
-                        "a list literal is allowed only in a hardware, keyset, board or connector declaration",
+                        "a list literal is allowed only as an argument or a setting value in a hardware, keyset, board or connector declaration",
                     );
                 }
                 let elems =
@@ -419,6 +464,7 @@ impl Parser<'_> {
                 span: open.span,
             };
         }
+        let in_hardware = std::mem::replace(&mut self.in_hardware, false);
         let items = self.nested(|p| {
             p.parse_items(|p| {
                 let annotations = p.parse_annotations();
@@ -427,6 +473,7 @@ impl Parser<'_> {
                 Some(Item { annotations, stmt })
             })
         });
+        self.in_hardware = in_hardware;
         self.leave();
         Block {
             items,
@@ -530,7 +577,7 @@ impl Parser<'_> {
     }
 
     /// `Place ::= LowerName ("." Label)*` (Rule 11.13).
-    fn check_place(&mut self, e: &Expr) {
+    pub(crate) fn check_place(&mut self, e: &Expr) {
         if !is_place(e) {
             self.error(
                 Code::NotAPlace,
@@ -544,7 +591,7 @@ impl Parser<'_> {
 fn is_place(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Name(n) => !n.is_upper(),
-        ExprKind::Field { expr, .. } => is_place(expr),
+        ExprKind::Field { expr, name } => !name.is_upper() && is_place(expr),
         _ => false,
     }
 }

@@ -146,7 +146,7 @@ impl Parser<'_> {
             );
         }
         let kind = if self.eat(Punct::LParen) {
-            let args = self.parse_list(Punct::RParen, |p| Some(p.parse_pattern()));
+            let args = self.parse_list1(Punct::RParen, "a pattern", |p| Some(p.parse_pattern()));
             PatternKind::Path {
                 path,
                 args: Some(args),
@@ -487,21 +487,40 @@ impl Parser<'_> {
         }
         let mut e = self.parse_primary();
         // `CellExpr ::= CellPrimary (Args | "." (Name | Label))*`, with no
-        // trivia before the `(` or `.`.
+        // trivia before the `(` or `.`, nor between the `.` and its name:
+        // trivia anywhere at the top level of a row separates cells.
+        let mut levels = 0;
+        let mut ok = true;
         loop {
             let next = self.peek();
             if next.trivia_before {
                 break;
             }
-            if next.kind == TokenKind::Punct(Punct::LParen) {
-                e = self.parse_call(e);
-            } else if next.kind == TokenKind::Punct(Punct::Dot) {
-                e = self.parse_field(e);
-            } else {
+            let call = next.kind == TokenKind::Punct(Punct::LParen);
+            let field = next.kind == TokenKind::Punct(Punct::Dot);
+            if !call && !field {
                 break;
             }
+            if field && self.peek_at(1).trivia_before {
+                let at = self.peek_at(1).span;
+                self.grid_cell_error(row_start, at);
+                ok = false;
+                break;
+            }
+            if !self.enter() {
+                break;
+            }
+            levels += 1;
+            e = if call {
+                self.parse_call(e)
+            } else {
+                self.parse_field(e)
+            };
         }
-        Some(Cell::Expr(e))
+        for _ in 0..levels {
+            self.leave();
+        }
+        ok.then_some(Cell::Expr(e))
     }
 
     fn grid_cell_error(&mut self, row_start: Span, at: Span) {

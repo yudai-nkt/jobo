@@ -106,3 +106,13 @@ fn conformance_run_on_repo() {
         String::from_utf8_lossy(&out.stdout)
     );
 }
+
+#[test]
+fn check_is_linear_in_errors() {
+    // Important 2: 20 000 errors must not take quadratic time.
+    let f = temp_file("many", ";\n".repeat(20_000).as_bytes());
+    let start = std::time::Instant::now();
+    let out = jobo(&["check", f.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+}
