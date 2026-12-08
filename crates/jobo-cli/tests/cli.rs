@@ -51,3 +51,58 @@ fn drift_reports_a_missing_root() {
 fn unknown_subcommand_exits_2() {
     assert_eq!(jobo(&["frobnicate"]).status.code(), Some(2));
 }
+
+/// A file with `bytes` in a fresh temporary directory.
+fn temp_file(name: &str, bytes: &[u8]) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("jobo-cli-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("main.jobo");
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+#[test]
+fn check_accepts() {
+    let f = temp_file("accepts", b"const A1 = 1;\n");
+    let out = jobo(&["check", f.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("accepted"));
+}
+
+#[test]
+fn check_reports_line() {
+    let f = temp_file("line", b"const A = 1;\nconst D2 = 200m;\n");
+    let out = jobo(&["check", f.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains(":2:12: error[bad_literal]"), "{stdout}");
+}
+
+#[test]
+fn check_invalid_utf8() {
+    let f = temp_file("utf8", b"const A = 1;\n\xff\n");
+    let out = jobo(&["check", f.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains(":2:1: error[invalid_utf8]"), "{stdout}");
+}
+
+#[test]
+fn check_missing_file() {
+    let out = jobo(&["check", "/nonexistent/main.jobo"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("/nonexistent/main.jobo"));
+}
+
+#[test]
+fn conformance_run_on_repo() {
+    let root = repo_root();
+    let out = jobo(&["conformance", "run", "--root", root.to_str().unwrap()]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+}

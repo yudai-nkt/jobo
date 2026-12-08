@@ -22,11 +22,13 @@ fn static_case() -> (String, Case) {
         kind: Kind::Static,
         follows_from: vec![n("3.8")],
         boundary_only: false,
-        program: "program".into(),
+        program: Some("program".into()),
+        spec_examples: None,
         static_expect: Some(StaticExpect {
             verdict: Verdict::Accepted,
             warnings: vec![],
             findings: None,
+            error_line: None,
         }),
         runs: None,
         test_block: None,
@@ -48,7 +50,8 @@ fn dynamic_case() -> (String, Case) {
         kind: Kind::Dynamic,
         follows_from: vec![n("3.13"), n("3.14")],
         boundary_only: false,
-        program: "program".into(),
+        program: Some("program".into()),
+        spec_examples: None,
         static_expect: None,
         runs: Some(vec![Run {
             rows: vec![

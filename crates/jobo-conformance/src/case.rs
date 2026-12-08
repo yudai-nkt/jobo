@@ -28,6 +28,28 @@ pub struct StaticExpect {
     pub warnings: Vec<String>,
     /// The number of findings, where the vector states it.
     pub findings: Option<u32>,
+    /// The line of the first diagnostic, for an error: so that a mistake
+    /// elsewhere in the complete program cannot pass for the error the
+    /// vector is about.
+    #[serde(default)]
+    pub error_line: Option<u32>,
+}
+
+/// TV 11.1's program: every code block of the specification, as the
+/// vector says, except those of the vectors listed here.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecExamples {
+    #[serde(default)]
+    pub exclude: Vec<Excluded>,
+}
+
+/// A vector whose code blocks TV 11.1 leaves out, with the reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Excluded {
+    pub id: SpecNum,
+    pub reason: String,
 }
 
 /// What a test-block case expects.
@@ -49,7 +71,9 @@ pub struct Case {
     pub boundary_only: bool,
     /// A complete program, with the chapter's defaults and the vector's
     /// setup expanded.
-    pub program: String,
+    pub program: Option<String>,
+    /// Instead of `program`: the code blocks of the specification (TV 11.1).
+    pub spec_examples: Option<SpecExamples>,
     #[serde(rename = "static")]
     pub static_expect: Option<StaticExpect>,
     /// The runs of a dynamic case, one per table of the vector.
@@ -61,8 +85,18 @@ impl Case {
     /// Checks that the case has exactly the expectation its kind needs.
     pub fn validate(&self) -> Result<(), Error> {
         let fail = |m: &str| Err(Error::new(format!("case {}: {m}", self.id)));
-        if self.program.trim().is_empty() {
-            return fail("empty program");
+        match (&self.program, &self.spec_examples) {
+            (Some(p), None) if p.trim().is_empty() => return fail("empty program"),
+            (Some(_), None) => {}
+            (None, Some(_)) if self.kind == Kind::Static => {}
+            (None, Some(_)) => return fail("`spec_examples` is only for a static case"),
+            _ => return fail("a case has either `program` or `spec_examples`"),
+        }
+        if let Some(s) = &self.static_expect
+            && s.error_line.is_some()
+            && s.verdict != Verdict::Error
+        {
+            return fail("`error_line` is only for the verdict `error`");
         }
         let (s, r, b) = (
             self.static_expect.is_some(),

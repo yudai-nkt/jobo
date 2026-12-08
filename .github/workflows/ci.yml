@@ -53,3 +53,5 @@ jobs:
         run: cargo test --workspace
       - name: Drift between the conformance suite and the specification
         run: cargo run -q -p jobo-cli -- conformance drift
+      - name: Conformance cases
+        run: cargo run -q -p jobo-cli -- conformance run

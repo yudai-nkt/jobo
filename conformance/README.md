@@ -45,8 +45,15 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
   vector's setup are expanded (hardware, keyset, keymap entries the vector
   does not show, library imports).
 - A **static** case has a `[static]` table: `verdict` (`accepted`,
-  `warning` or `error`), `warnings` (names of the expected warnings), and
-  `findings` (the number of findings, where the vector states it).
+  `warning` or `error`), `warnings` (names of the expected warnings),
+  `findings` (the number of findings, where the vector states it), and,
+  for an error, `error_line`: the line of the program on which the first
+  diagnostic is reported. Stating it keeps a mistake elsewhere in the
+  complete program from passing for the error the vector is about.
+- TV 11.1 ("the examples parse") has `[spec_examples]` instead of
+  `program`: its program is every code block of chapters 3–11, as the
+  vector says. `[[spec_examples.exclude]]` entries name the vectors whose
+  verdict is a syntax error, each with a `reason`.
 - A **dynamic** case has `runs`, one for each table of the vector, in
   order (a few vectors have a second, independent run after "Then,
   separately:"). Each run has `rows`: `t` in milliseconds of semantic time
@@ -58,6 +65,24 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
 - A **test-block** case has a `[test_block]` table with `passes`.
 - `boundary_only = true` marks a ch. 4 vector run only at the layer
   boundary (design §6.3).
+
+## Running the cases
+
+```sh
+cargo run -q -p jobo-cli -- conformance run
+```
+
+A case runs when every rule on its `follows_from` line is listed in
+`implemented.toml`. It is **skipped**, with the reason printed, when a
+rule is missing, when it is dynamic (the runner for dynamic cases comes
+with the interpreter) or a test block, or when it states `findings`
+(checked once semantic analysis exists). A case that runs **passes** when
+the verdict, the warnings and, if stated, `error_line` match. The command
+prints each failure and skip, then the counts per chapter, and exits with
+1 if any case failed. CI runs it.
+
+Until semantic analysis exists, a program's verdict is the parser's:
+accepted when it has no syntax error.
 
 ## Drift check
 
