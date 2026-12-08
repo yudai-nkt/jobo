@@ -46,7 +46,9 @@ def on_documentation_host(word: str, hosts: list[str]) -> bool:
 
 def offending_word(word: str, blocked: list[str], hosts: list[str]) -> bool:
     """Whether one word names a location of blocked source."""
-    w = word.strip("'\"`()[]{}<>,;").lower()
+    # Quotes, brackets and sentence punctuation around a word are not part
+    # of the location it names.
+    w = word.strip("'\"`()[]{}<>,;").rstrip(".:!?").lower()
     if not any(name in w for name in blocked):
         return False
     if "://" in w or w.startswith(("github.com", "raw.githubusercontent.com", "gitlab.com")):

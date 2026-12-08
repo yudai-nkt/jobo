@@ -91,6 +91,7 @@ class Allowed(unittest.TestCase):
     def test_bash_word_in_text(self):
         # A name in prose, such as a commit message, is not access to the source.
         self.assertAllowed("Bash", {"command": "git commit -m 'docs: QMK docs may be read, its source may not'"})
+        self.assertAllowed("Bash", {"command": "git commit -m 'chore: add ChibiOS. Also kanata: and QMK?'"})
 
     def test_bash_docs_host_in_text(self):
         self.assertAllowed("Bash", {"command": "echo 'Use only docs.qmk.fm, issue discussions'"})
