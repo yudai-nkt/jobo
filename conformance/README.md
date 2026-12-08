@@ -65,18 +65,24 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
 cargo run -q -p jobo-cli -- conformance drift
 ```
 
-It reports, and CI fails on:
+It compares two texts: the specification's vectors and the suite's
+files. It does not run anything; a program whose output differs from a
+case's expectations is a failing test, reported by the case runner, not
+a drift. It prints one line per drift and a count, and CI fails on any
+drift:
 
-- a vector with neither a case file nor a pending entry, a case or pending
-  entry for a vector the specification does not have, and a vector both
-  pending and present;
-- a case whose `kind` or `follows_from` differs from the vector's heading
-  or Follows-from line;
-- a dynamic case whose number of runs differs from the vector's number of
-  tables, or whose rows differ from the table's (words in parentheses
-  removed); and a table the check cannot read (time ranges, extra
-  columns, inputs or outputs stated in words) that is not on the
-  allowlist, or an allowlist entry no longer needed.
+| Drift (`drift.rs`) | Message | Meaning | Usual fix |
+|---|---|---|---|
+| `MissingCase` | `TV 5.6: no case file and not pending` | The specification has the vector, but the suite has neither its file nor a pending entry | Add the case file, or list the id in `pending.toml` |
+| `UnknownVector` | `TV 5.99: ch05/tv-5-99.toml names a vector the specification does not have` | A case file for a vector that does not exist (removed or renumbered) | Delete or rename the file |
+| `PendingButPresent` | `TV 5.6: pending, but its case file exists` | The id is still pending although its file was added | Remove the id from `pending.toml` |
+| `PendingUnknown` | `TV 5.99: pending, but the specification does not have it` | A pending entry for a vector that does not exist | Remove the id from `pending.toml` |
+| `KindMismatch` | `TV 5.6: kind is Dynamic in the specification, Static in the case` | The case's `kind` disagrees with the vector's heading | Fix `kind` |
+| `FollowsFromMismatch` | `TV 5.6: follows from [5.5, 5.6] in the specification, [5.5] in the case` | The case's `follows_from` disagrees with the vector's Follows-from line | Copy the line again |
+| `RunsMismatch` | `TV 5.3: 2 table(s) in the specification, 1 run(s) in the case` | A dynamic case has a different number of runs from the vector's tables | Add or remove `[[runs]]` |
+| `RowsMismatch` | ``TV 5.6: run 1 row 3 is `70 \| release K1 \| kb{}` in the specification, `…` in the case`` | A row's time, input or outputs differ from the table, or one side has an extra row (`(no row)`) | Fix the case, or the specification if the vector changed |
+| `UnparseableNotAllowed` | `TV 9.6: table cannot be checked (time "0–50") and is not on the allowlist` | The vector's table uses a time range, extra columns, or events in words, so its rows cannot be compared | Write the rows out in the case and add an allowlist entry with the reason |
+| `StaleAllowEntry` | `TV 5.6: allowlist entry is no longer needed` | An allowlist entry for a vector that is missing, not dynamic, or whose tables can now be read | Remove the entry |
 
 It does not compare programs: the specification shows fragments, so a
 case's complete program is checked by review.
