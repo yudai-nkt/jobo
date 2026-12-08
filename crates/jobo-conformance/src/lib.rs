@@ -2,6 +2,8 @@
 //! and the drift check between them.
 
 pub mod case;
+pub mod drift;
+pub mod lists;
 pub mod num;
 pub mod spec;
 pub mod table;
