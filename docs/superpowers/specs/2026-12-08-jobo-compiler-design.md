@@ -170,6 +170,17 @@ call; names may change):
 
 ### 5.2 Runtime
 
+In this document, the **runtime** is a Rust library that implements the
+core of the semantics; it is not a separate program or virtual machine.
+Whatever the device artifact turns out to be (§4.4), the library is
+built into it:
+
+| Artifact (open) | Where the runtime goes |
+|---|---|
+| A single native binary from generated Rust | Linked with the generated code into the firmware |
+| An interpreter on the device plus the program as data | Built into the firmware with the interpreter |
+| WASM on WAMR | Native on the device, or compiled into the WASM module (Rust targets `wasm32`) |
+
 The runtime owns, for one run:
 
 - the activation queue and each activation's place (Rule 5.2), the at
