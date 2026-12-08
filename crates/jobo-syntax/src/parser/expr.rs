@@ -86,6 +86,20 @@ impl Parser<'_> {
             }
             levels += 1;
             let op_tok = self.bump();
+            let next = self.peek();
+            if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Inter)
+                && next.kind == TokenKind::Punct(Punct::Eq)
+                && !next.trivia_before
+            {
+                // `x += e`: read as `x + e`, after reporting it.
+                self.bump();
+                let o = op.as_str();
+                self.error(
+                    Code::UnexpectedToken,
+                    op_tok.span.to(next.span),
+                    format!("there is no compound assignment (Rule 11.13): write `x := x {o} e`"),
+                );
+            }
             if prec == 3 && prev_cmp {
                 self.error(
                     Code::ChainedComparison,
@@ -556,14 +570,19 @@ impl Parser<'_> {
             }
             _ => {
                 let e = self.parse_expr();
-                let op = match self.kind() {
-                    TokenKind::Punct(Punct::ColonEq) => AssignOp::Set,
-                    TokenKind::Punct(Punct::PlusEq) => AssignOp::Add,
-                    TokenKind::Punct(Punct::MinusEq) => AssignOp::Sub,
-                    TokenKind::Punct(Punct::BarEq) => AssignOp::Union,
-                    TokenKind::Punct(Punct::AmpEq) => AssignOp::Inter,
+                match self.kind() {
+                    TokenKind::Punct(Punct::ColonEq) => {}
+                    TokenKind::Punct(Punct::BarEq) => {
+                        let t = self.peek();
+                        self.error(
+                            Code::UnexpectedToken,
+                            t.span,
+                            "`|=` is only the scoped add `scoped x |= s` (Rule 8.8); to change a variable, write `x := x | s`",
+                        );
+                    }
                     _ => return Stmt::Expr(e),
-                };
+                }
+                let op = AssignOp::Set;
                 self.bump();
                 self.check_place(&e);
                 let value = self.parse_expr();

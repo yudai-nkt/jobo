@@ -3,7 +3,7 @@ import std.mcu;
 fn sum_to_eight() -> Int {
   var total = 0;
   let step = 1;
-  for i in 0..8 { total += i * step; };
+  for i in 0..8 { total := total + i * step; };
   total;
 }
 

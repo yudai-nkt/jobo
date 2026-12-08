@@ -227,11 +227,10 @@ pub struct Item {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssignOp {
+    /// `:=`
     Set,
-    Add,
-    Sub,
+    /// `|=`, only in a scoped add (Rule 8.8).
     Union,
-    Inter,
 }
 
 #[derive(Debug, Clone, PartialEq)]

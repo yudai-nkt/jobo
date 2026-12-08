@@ -151,3 +151,21 @@ fn line_index_crlf_and_chars() {
     assert_eq!(li.line_col(src.find('x').unwrap() as u32), (3, 5));
     assert_eq!(li.line_col(0), (1, 1));
 }
+
+#[test]
+fn no_compound_assignment_tokens() {
+    // `|=` stays for the scoped add; `+=`, `-=` and `&=` are two tokens.
+    assert_eq!(
+        kinds("+=")[..2],
+        [TokenKind::Punct(Punct::Plus), TokenKind::Punct(Punct::Eq)]
+    );
+    assert_eq!(
+        kinds("-=")[..2],
+        [TokenKind::Punct(Punct::Minus), TokenKind::Punct(Punct::Eq)]
+    );
+    assert_eq!(
+        kinds("&=")[..2],
+        [TokenKind::Punct(Punct::Amp), TokenKind::Punct(Punct::Eq)]
+    );
+    assert_eq!(kinds("|=")[0], TokenKind::Punct(Punct::BarEq));
+}

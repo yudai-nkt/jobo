@@ -72,7 +72,7 @@ fn tv_11_7_line_breaks() {
 #[test]
 fn block_value_and_statements() {
     expr_accepts(
-        "{ var total = 0; let step: Int = 1; total += step; scoped layers |= #{l}; shared.layers := #{}; return; }",
+        "{ var total = 0; let step: Int = 1; total := total + step; scoped layers |= #{l}; shared.layers := #{}; return; }",
     );
     expr_accepts("{ tap A; become LShift; claim Backspace; end Backspace; take; return 1; }");
     expr_accepts("{}");
@@ -127,9 +127,9 @@ fn anon_fn() {
 
 #[test]
 fn loops() {
-    expr_accepts("for i in 0..8 { total += i; }");
+    expr_accepts("for i in 0..8 { total := total + i; }");
     expr_accepts("for k in ks { (); }");
-    expr_accepts("while n < 3 { n += 1; }");
+    expr_accepts("while n < 3 { n := n + 1; }");
     expr_accepts("loop { (); }");
 }
 
@@ -152,4 +152,22 @@ fn deep_nesting() {
 #[test]
 fn unclosed_paren() {
     assert!(!expr_codes("f(a, b").is_empty());
+}
+
+#[test]
+fn no_compound_assignment() {
+    // Rule 11.13: assignment is `:=` only.
+    for src in ["{ total += 1; }", "{ total -= 1; }", "{ s &= t; }"] {
+        let d = jobo_syntax::parse_expr(src).diagnostics;
+        assert!(!d.is_empty(), "{src}");
+        assert!(
+            d[0].message.contains("compound assignment"),
+            "{src}: {}",
+            d[0].message
+        );
+    }
+    let d = jobo_syntax::parse_expr("{ layers |= #{l}; }").diagnostics;
+    assert!(!d.is_empty());
+    assert!(d[0].message.contains("scoped"), "{}", d[0].message);
+    expr_accepts("{ scoped layers |= #{l}; scoped mode := Win; }");
 }

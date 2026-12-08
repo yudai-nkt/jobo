@@ -134,10 +134,7 @@ pub enum Punct {
     At,
     Eq,
     ColonEq,
-    PlusEq,
-    MinusEq,
     BarEq,
-    AmpEq,
     EqEq,
     NotEq,
     Lt,
@@ -157,16 +154,13 @@ pub enum Punct {
 }
 
 /// Longest first, so that the first match is the longest token.
-pub(crate) const PUNCTS: [(&str, Punct); 37] = [
+pub(crate) const PUNCTS: [(&str, Punct); 34] = [
     ("#{", Punct::HashBrace),
     ("..", Punct::DotDot),
     ("=>", Punct::FatArrow),
     ("->", Punct::Arrow),
     (":=", Punct::ColonEq),
-    ("+=", Punct::PlusEq),
-    ("-=", Punct::MinusEq),
     ("|=", Punct::BarEq),
-    ("&=", Punct::AmpEq),
     ("==", Punct::EqEq),
     ("!=", Punct::NotEq),
     ("<=", Punct::LtEq),
