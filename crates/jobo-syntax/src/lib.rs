@@ -14,6 +14,8 @@ pub use sexpr::{sexpr_expr, sexpr_pattern, sexpr_type};
 pub use span::{LineIndex, Span};
 pub use token::{Comment, Keyword, Punct, Token, TokenKind};
 
+pub use parser::fragment::{FragmentKind, parse_fragment};
+
 use parser::Parser;
 
 /// A parse result: the tree, and the syntax errors found, in source order.

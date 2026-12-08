@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use jobo_conformance::Verdict;
 use jobo_conformance::examples::ExampleBlock;
 use jobo_conformance::run::{CheckOutcome, Checker};
-use jobo_syntax::{Diagnostic, LineIndex, parse_bytes, parse_module};
+use jobo_syntax::{Diagnostic, LineIndex, parse_bytes, parse_fragment, parse_module};
 
 /// The 1-based line and column of a byte offset, also in a file that is
 /// not UTF-8 (where the column counts bytes after the last valid text).
@@ -76,12 +76,35 @@ impl Checker for SyntaxChecker {
         }
     }
 
-    fn check_examples(&self, _blocks: &[ExampleBlock]) -> CheckOutcome {
+    /// TV 11.1: each block is read as a fragment (`parse_fragment`); any
+    /// block that no reading accepts fails the case, with a note naming
+    /// it and its first diagnostic.
+    fn check_examples(&self, blocks: &[ExampleBlock]) -> CheckOutcome {
+        let mut notes = Vec::new();
+        for b in blocks {
+            if let Err(diagnostics) = parse_fragment(&b.text) {
+                let vector = b.vector.map(|v| format!(" (TV {v})")).unwrap_or_default();
+                let first = diagnostics.first().map_or(String::from("no reading"), |d| {
+                    let (line, col) = position(b.text.as_bytes(), d.span.start);
+                    format!(
+                        "line {}:{col}: error[{}]: {}",
+                        b.line + line as usize - 1,
+                        d.code,
+                        d.message
+                    )
+                });
+                notes.push(format!("docs/spec/{}:{}{vector}: {first}", b.file, b.line));
+            }
+        }
         CheckOutcome {
-            verdict: Verdict::Error,
+            verdict: if notes.is_empty() {
+                Verdict::Accepted
+            } else {
+                Verdict::Error
+            },
             first_error_line: None,
             warnings: vec![],
-            notes: vec!["reading the specification's examples is not implemented yet".into()],
+            notes,
         }
     }
 }

@@ -3,7 +3,7 @@
 
 use super::Parser;
 use crate::ast::*;
-use crate::{Code, Keyword, Punct};
+use crate::{Code, Keyword, Punct, TokenKind};
 
 impl Parser<'_> {
     /// `KeymapDecl ::= "keymap" LowerName (BlockParam? MatchBody | "(" Params ")" "=" Expr ";")`
@@ -145,6 +145,10 @@ impl Parser<'_> {
         if self.expect(Punct::LBrace) {
             entries = self.nested(|p| {
                 p.parse_items(|p| {
+                    if p.ellipsis && p.kind() == TokenKind::Ellipsis {
+                        p.bump();
+                        return None;
+                    }
                     let name = p.parse_cased_name(true, "a layer")?;
                     p.expect(Punct::FatArrow);
                     Some((name, p.parse_expr()))

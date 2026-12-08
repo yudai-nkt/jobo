@@ -258,6 +258,11 @@ impl Parser<'_> {
                     doc = self.doc_before();
                 }
                 first = false;
+                if self.ellipsis && self.kind() == TokenKind::Ellipsis {
+                    // `Layer0 | … | Layer39` in the specification's examples.
+                    self.bump();
+                    continue;
+                }
                 let Some(vname) = self.parse_cased_name(true, "a variant") else {
                     break;
                 };

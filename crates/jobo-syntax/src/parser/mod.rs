@@ -3,6 +3,7 @@
 
 mod decl;
 mod expr;
+pub(crate) mod fragment;
 mod item;
 mod parts;
 mod pattern;
@@ -329,14 +330,24 @@ impl<'a> Parser<'a> {
     /// Parses the items of braces already opened, up to and including the
     /// closing `}`: each item ends with `;` (Rule 11.7). `item` parses one
     /// item without its `;`.
-    pub(crate) fn parse_items<T>(
+    pub(crate) fn parse_items<T>(&mut self, item: impl FnMut(&mut Self) -> Option<T>) -> Vec<T> {
+        self.parse_items_in(true, item)
+    }
+
+    /// Like `parse_items`, but for items that run to the end of the input
+    /// (`braced` false), as in a fragment of the specification's examples.
+    pub(crate) fn parse_items_in<T>(
         &mut self,
+        braced: bool,
         mut item: impl FnMut(&mut Self) -> Option<T>,
     ) -> Vec<T> {
         let mut items = Vec::new();
         loop {
-            if self.at(Punct::RBrace) {
+            if braced && self.at(Punct::RBrace) {
                 self.bump();
+                break;
+            }
+            if !braced && self.at_eof() {
                 break;
             }
             if self.at_eof() {
@@ -367,7 +378,10 @@ impl<'a> Parser<'a> {
             if self.eat(Punct::Semi) {
                 continue;
             }
-            if self.ellipsis && self.tokens[self.pos.saturating_sub(1)].kind == TokenKind::Ellipsis
+            // An elided item `…` may stand without its `;`.
+            if self.ellipsis
+                && self.pos > start
+                && self.tokens[self.pos - 1].kind == TokenKind::Ellipsis
             {
                 continue;
             }
@@ -397,6 +411,14 @@ impl<'a> Parser<'a> {
     ) -> Vec<T> {
         let mut out = Vec::new();
         while !self.at(close) && !self.at_eof() {
+            if self.ellipsis && self.kind() == TokenKind::Ellipsis {
+                // `…` for omitted elements, in the specification's examples.
+                self.bump();
+                if !self.eat(Punct::Comma) {
+                    break;
+                }
+                continue;
+            }
             let start = self.pos;
             if let Some(x) = elem(self) {
                 out.push(x);

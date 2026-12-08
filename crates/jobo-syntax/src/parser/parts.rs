@@ -76,7 +76,7 @@ impl Parser<'_> {
     }
 
     /// `Part`, told apart by its first tokens in the order Rule 11.20 gives.
-    fn parse_part(&mut self, top: bool) -> Option<Part> {
+    pub(crate) fn parse_part(&mut self, top: bool) -> Option<Part> {
         let annotations = self.parse_annotations();
         self.reject_promote(&annotations);
         let start = self.peek();
