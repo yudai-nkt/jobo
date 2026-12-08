@@ -53,6 +53,7 @@ impl Parser<'_> {
                 self.recover_top(start);
             }
         }
+        self.check_test_names(&module);
         module
     }
 
@@ -128,6 +129,9 @@ impl Parser<'_> {
     fn parse_top_item(&mut self) -> Option<TopItem> {
         let doc = self.doc_before();
         let start = self.peek().span;
+        if self.at_kw(Keyword::Test) {
+            return self.parse_test_block().map(TopItem::Test);
+        }
         let annotations = self.parse_annotations();
         let export = self.eat_kw(Keyword::Export);
         let kind = self.parse_decl_kind()?;
@@ -204,6 +208,9 @@ impl Parser<'_> {
                 }
             }
             TokenKind::Keyword(Keyword::Keymap) => self.parse_keymap_decl()?,
+            TokenKind::Keyword(
+                Keyword::Hardware | Keyword::Keyset | Keyword::Board | Keyword::Connector,
+            ) => self.parse_hardware_like()?,
             TokenKind::Keyword(Keyword::Resident) => self.parse_resident_decl()?,
             TokenKind::Keyword(Keyword::Bind) => self.parse_bind_decl(),
             TokenKind::Keyword(Keyword::Mapping) => self.parse_mapping_decl()?,

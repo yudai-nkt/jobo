@@ -4,7 +4,9 @@
 mod decl;
 mod expr;
 mod item;
+mod parts;
 mod pattern;
+mod test_block;
 
 use crate::ast::Name;
 use crate::{Code, Diagnostic, Keyword, LexOptions, Punct, Span, Token, TokenKind, lex};

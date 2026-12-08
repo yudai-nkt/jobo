@@ -56,6 +56,10 @@ pub enum Code {
     OutcomeSubject,
     /// A branch whose body declares a variable (Rule 11.17).
     LetInBranch,
+    /// A row directly in a hardware, keyset, board or connector declaration (Rule 11.20).
+    RowOutsideSection,
+    /// Two test blocks of one name in a module (Rule 11.21).
+    DuplicateTest,
 }
 
 impl Code {
@@ -85,6 +89,8 @@ impl Code {
             Code::GridCell => "grid_cell",
             Code::OutcomeSubject => "outcome_subject",
             Code::LetInBranch => "let_in_branch",
+            Code::RowOutsideSection => "row_outside_section",
+            Code::DuplicateTest => "duplicate_test",
         }
     }
 }
