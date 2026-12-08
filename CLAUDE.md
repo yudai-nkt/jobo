@@ -40,3 +40,28 @@ This is enforced in two places:
 
 Jobo itself is licensed under MIT OR Apache-2.0 (`LICENSE-MIT`,
 `LICENSE-APACHE`).
+
+## Code size and the browser
+
+The compiler may later run in a browser, built for `wasm32`. Code in the
+compiler's crates (`jobo-syntax` now; `jobo-sema`, `jobo-ir` and
+`jobo-interp` as they come) is written so that this stays possible and
+the build stays small. The tooling crates (`jobo-conformance`,
+`jobo-cli`) are exempt.
+
+- **No code-generating macros.** No `macro_rules!` or procedural macros
+  that expand to long code; `derive` of the standard traits is fine where
+  it is used.
+- **Generics that are compiled once.** A generic function called from
+  many places with different closures is compiled once per closure. Take
+  `&mut dyn FnMut` (or `&dyn Fn`) in such helpers, as the parser's item
+  and list loops do, unless the call is on a measured hot path.
+- **Few and small dependencies**, none with heavy build-time code
+  generation, in these crates.
+- **Only what `wasm32-unknown-unknown` has.** No threads, processes,
+  files or clocks in the compiler's core; where the native build needs
+  one (the parser's big-stack thread), keep a `cfg(target_family =
+  "wasm")` path without it.
+
+CI builds `jobo-syntax` for `wasm32-unknown-unknown`; add each new
+compiler crate to that step when it is created.
