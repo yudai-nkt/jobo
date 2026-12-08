@@ -50,6 +50,12 @@ pub enum Code {
     ImportAfterDeclaration,
     /// `involves` with no effect (Rule 11.12).
     EmptyEffects,
+    /// A grid cell that is not a gap or a cell expression (Rule 11.17).
+    GridCell,
+    /// An outcome with more than one argument (Rule 11.17).
+    OutcomeSubject,
+    /// A branch whose body declares a variable (Rule 11.17).
+    LetInBranch,
 }
 
 impl Code {
@@ -76,6 +82,9 @@ impl Code {
             Code::PromoteNotOnMain => "promote_not_on_main",
             Code::ImportAfterDeclaration => "import_after_declaration",
             Code::EmptyEffects => "empty_effects",
+            Code::GridCell => "grid_cell",
+            Code::OutcomeSubject => "outcome_subject",
+            Code::LetInBranch => "let_in_branch",
         }
     }
 }

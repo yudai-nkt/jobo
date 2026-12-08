@@ -1,8 +1,10 @@
 //! The recursive-descent parser. Each production of ch. 11 is one
 //! function, named after it (`parse_wait_branch` for `WaitBranch`).
 
+mod decl;
 mod expr;
 mod item;
+mod pattern;
 
 use crate::ast::Name;
 use crate::{Code, Diagnostic, Keyword, LexOptions, Punct, Span, Token, TokenKind, lex};
@@ -84,12 +86,10 @@ impl<'a> Parser<'a> {
     }
 
     /// A lower name with this text: a contextual keyword (Rule 11.5).
-    #[allow(dead_code)] // used from Task 4 on
     pub(crate) fn at_word(&self, word: &str) -> bool {
         self.word_at(0, word)
     }
 
-    #[allow(dead_code)] // used from Task 4 on
     pub(crate) fn word_at(&self, n: usize, word: &str) -> bool {
         let t = self.peek_at(n);
         t.kind == TokenKind::LowerName && self.text(t) == word
@@ -134,7 +134,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    #[allow(dead_code)] // used from Task 4 on
     pub(crate) fn eat_word(&mut self, word: &str) -> bool {
         if self.at_word(word) {
             self.bump();
@@ -164,17 +163,6 @@ impl<'a> Parser<'a> {
             let message = format!("expected {what}, found {}", self.describe(t));
             self.error(Code::UnexpectedToken, t.span, message);
         }
-    }
-
-    #[allow(dead_code)] // used from Task 4 on
-    pub(crate) fn expect_word(&mut self, word: &str) -> bool {
-        if self.eat_word(word) {
-            return true;
-        }
-        let found = self.peek();
-        let message = format!("expected `{word}`, found {}", self.describe(found));
-        self.error(Code::UnexpectedToken, found.span, message);
-        false
     }
 
     pub(crate) fn describe(&self, t: Token) -> String {

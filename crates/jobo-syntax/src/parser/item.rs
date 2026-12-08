@@ -203,6 +203,16 @@ impl Parser<'_> {
                     body,
                 }
             }
+            TokenKind::Keyword(Keyword::Keymap) => self.parse_keymap_decl()?,
+            TokenKind::Keyword(Keyword::Resident) => self.parse_resident_decl()?,
+            TokenKind::Keyword(Keyword::Bind) => self.parse_bind_decl(),
+            TokenKind::Keyword(Keyword::Mapping) => self.parse_mapping_decl()?,
+            TokenKind::LowerName
+                if (self.at_word("base") || self.at_word("layer"))
+                    && self.peek_at(1).kind == TokenKind::LowerName =>
+            {
+                self.parse_block_decl()?
+            }
             _ => {
                 let message = format!("expected a declaration, found {}", self.describe(t));
                 self.error(Code::UnexpectedToken, t.span, message);
@@ -439,28 +449,6 @@ impl Parser<'_> {
             name,
             ty,
         })
-    }
-
-    // ---- Until Task 4 ----
-
-    pub(crate) fn parse_match(&mut self) -> Expr {
-        let t = self.bump();
-        self.error(
-            Code::UnexpectedToken,
-            t.span,
-            "`match` is not supported yet",
-        );
-        self.error_expr()
-    }
-
-    pub(crate) fn parse_chain(&mut self) -> Expr {
-        let t = self.bump();
-        self.error(
-            Code::UnexpectedToken,
-            t.span,
-            "`chain` is not supported yet",
-        );
-        self.error_expr()
     }
 }
 
