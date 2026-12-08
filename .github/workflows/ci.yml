@@ -24,6 +24,21 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+  clean-room:
+    name: Dependency licenses and the clean room hook
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: aquaproj/aqua-installer@c4b4103e24fc1a5271e45efb5e80190c7871362a # v4.2.0
+        with:
+          aqua_version: v2.66.1
+      - name: Dependencies have permissive licenses
+        run: cargo-deny check licenses bans sources
+      - name: Clean room hook tests
+        run: python3 -m unittest discover -s .claude/hooks
+
   check:
     runs-on: ubuntu-latest
     steps:
