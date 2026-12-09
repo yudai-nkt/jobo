@@ -129,9 +129,10 @@ fn standard_library_imports() {
 
 #[test]
 fn key_names_need_a_program_keyset() {
+    // Both the type `InputSource` and the key `K0` are unknown.
     assert_eq!(
         found("fn f(s: InputSource) -> Bool { s == Key(K0); }"),
-        [(1, "unknown_name")]
+        [(1, "unknown_name"), (1, "unknown_name")]
     );
     let src = with_hardware(
         "fn f(s: InputSource) -> Bool { s == Key(K0); }\nkeymap keys { E0.cw => A; }",

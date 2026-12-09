@@ -7,6 +7,7 @@ mod diag;
 mod features;
 mod names;
 mod stdlib;
+mod types;
 
 pub use diag::{Code, DiagKind, Diagnostic, Immutable};
 pub use features::Feature;
@@ -65,7 +66,9 @@ fn analyze(parse: Parse<ast::Module>) -> Analysis {
     }
     let mut errors = Vec::new();
     let gate = features::gate(&parse.tree, &mut errors);
-    let (_table, _resolutions) = names::resolve(&parse.tree, &gate, &mut errors);
+    let (table, _resolutions) = names::resolve(&parse.tree, &gate, &mut errors);
+    let mut tys = types::Types::default();
+    let _info = types::lower_all(&parse.tree, &gate, &table, &mut tys, &mut errors);
     Analysis {
         syntax: Vec::new(),
         errors,

@@ -47,6 +47,19 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
             quoted(&mut out, own);
             out.push_str(" already has an entry in this keymap (Rule 7.17)");
         }
+        DiagKind::RecursiveType => {
+            quoted(&mut out, own);
+            out.push_str(" contains itself; a value of it would have no bounded size (Rule 7.2)");
+        }
+        DiagKind::NotEnumerable => {
+            quoted(&mut out, own);
+            out.push_str(
+                " is not an enumerable type, so it cannot be the element type of a set (Rule 7.11)",
+            );
+        }
+        DiagKind::TypeArguments => {
+            out.push_str("only `Set` and `Option` take a type argument, exactly one (Rule 7.1)")
+        }
     }
     out
 }

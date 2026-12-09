@@ -19,6 +19,9 @@ pub enum Code {
     Shadowing,
     AssignToImmutable,
     DuplicateEntry,
+    RecursiveType,
+    NotEnumerable,
+    TypeArguments,
 }
 
 impl Code {
@@ -33,6 +36,9 @@ impl Code {
             Code::Shadowing => "shadowing",
             Code::AssignToImmutable => "assign_to_immutable",
             Code::DuplicateEntry => "duplicate_entry",
+            Code::RecursiveType => "recursive_type",
+            Code::NotEnumerable => "not_enumerable",
+            Code::TypeArguments => "type_arguments",
         }
     }
 }
@@ -60,6 +66,9 @@ impl Diagnostic {
             DiagKind::Shadowing { .. } => Code::Shadowing,
             DiagKind::AssignToImmutable { .. } => Code::AssignToImmutable,
             DiagKind::DuplicateEntry { .. } => Code::DuplicateEntry,
+            DiagKind::RecursiveType => Code::RecursiveType,
+            DiagKind::NotEnumerable => Code::NotEnumerable,
+            DiagKind::TypeArguments => Code::TypeArguments,
         }
     }
 
@@ -92,6 +101,13 @@ pub enum DiagKind {
     AssignToImmutable { what: Immutable },
     /// A second keymap entry for one input source (Rule 7.17).
     DuplicateEntry { first: Span },
+    /// A type that contains itself (Rule 7.2): its name is the span.
+    RecursiveType,
+    /// `Set<T>` of a type that is not enumerable (Rule 7.11): `T` is the
+    /// span.
+    NotEnumerable,
+    /// A type given the wrong number of type arguments: the span.
+    TypeArguments,
 }
 
 /// What an assignment's place is, when it cannot be assigned.

@@ -72,6 +72,8 @@ pub(crate) struct UserType {
     pub decl: DeclId,
     /// The variants' names, for an enumeration.
     pub variants: Vec<String>,
+    /// Some variant carries values (it is then not enumerable, Rule 7.11).
+    pub has_values: bool,
     pub is_record: bool,
 }
 
@@ -224,6 +226,7 @@ fn declare(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut
                     }
                     TypeBody::Record(_) => (Vec::new(), true),
                 };
+                let has_values = matches!(body, TypeBody::Variants(vs) if vs.iter().any(|v| !v.fields.is_empty()));
                 for (k, v) in variants.iter().enumerate() {
                     table
                         .variants
@@ -235,6 +238,7 @@ fn declare(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut
                     name: name.text.clone(),
                     decl: id,
                     variants,
+                    has_values,
                     is_record,
                 });
                 (name, Entity::Type(t))
