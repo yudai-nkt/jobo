@@ -1,0 +1,7 @@
+// The standard library's module `std.behaviors` (ch. 9).
+//
+// `linger` (Rule 9.7) comes with a later step of
+// docs/implementation/order.md.
+
+// Rule 9.2: the behavior whose code is empty.
+export behavior noop() { }

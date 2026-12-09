@@ -2,7 +2,12 @@
 //! modules, names, types and coercions (plan 3a), on the tree that
 //! `jobo-syntax` builds.
 
+// Used by name resolution (plan 3a, Task 5).
+#[allow(dead_code)]
+mod builtins;
 mod diag;
+#[allow(dead_code)]
+mod stdlib;
 
 pub use diag::{Code, DiagKind, Diagnostic};
 use jobo_syntax::{Parse, Span, ast};
