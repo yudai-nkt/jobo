@@ -6,8 +6,8 @@ mod builtins;
 mod diag;
 mod features;
 mod infer;
+mod modules;
 mod names;
-mod stdlib;
 mod types;
 
 pub use diag::{Code, DiagKind, Diagnostic, Immutable, TypeDesc};
@@ -46,18 +46,41 @@ impl Analysis {
     }
 }
 
-/// Checks a module given as text.
-pub fn check(src: &str) -> Analysis {
-    analyze(jobo_syntax::parse_module(src))
+/// Gives the source of the modules a program imports. The compiler reads
+/// no files and knows no module's contents: the caller provides them
+/// (the CLI from the `std/` directory, a browser from its own store).
+pub trait Loader {
+    /// The source of the module at `path` (`["std", "behaviors"]`), or
+    /// `None` if there is no such module.
+    fn load(&self, path: &[&str]) -> Option<String>;
+}
+
+/// A loader over modules given as text, by dotted path
+/// (`("std.behaviors", "export behavior noop() { }")`).
+pub struct Modules<'a>(pub &'a [(&'a str, &'a str)]);
+
+impl Loader for Modules<'_> {
+    fn load(&self, path: &[&str]) -> Option<String> {
+        let key = path.join(".");
+        self.0
+            .iter()
+            .find(|(p, _)| *p == key)
+            .map(|(_, src)| String::from(*src))
+    }
+}
+
+/// Checks a module given as text; imported modules come from `loader`.
+pub fn check(src: &str, loader: &dyn Loader) -> Analysis {
+    analyze(jobo_syntax::parse_module(src), loader)
 }
 
 /// Checks a module given as bytes: a file that is not UTF-8 is a syntax
 /// error (Rule 11.2).
-pub fn check_bytes(bytes: &[u8]) -> Analysis {
-    analyze(jobo_syntax::parse_bytes(bytes))
+pub fn check_bytes(bytes: &[u8], loader: &dyn Loader) -> Analysis {
+    analyze(jobo_syntax::parse_bytes(bytes), loader)
 }
 
-fn analyze(parse: Parse<ast::Module>) -> Analysis {
+fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     if !parse.diagnostics.is_empty() {
         // Error nodes would only cause follow-on diagnostics.
         return Analysis {
@@ -66,8 +89,8 @@ fn analyze(parse: Parse<ast::Module>) -> Analysis {
         };
     }
     let mut errors = Vec::new();
-    let gate = features::gate(&parse.tree, &mut errors);
-    let (table, resolutions) = names::resolve(&parse.tree, &gate, &mut errors);
+    let gate = features::gate(&parse.tree, false, &mut errors);
+    let (table, resolutions) = names::resolve(&parse.tree, &gate, loader, &mut errors);
     let mut tys = types::Types::default();
     let info = types::lower_all(&parse.tree, &gate, &table, &mut tys, &mut errors);
     let mut cx = infer::Ctx::new(

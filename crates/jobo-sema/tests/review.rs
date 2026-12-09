@@ -1,7 +1,8 @@
 //! Findings of the final review of plan 3a, each pinned.
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
-use jobo_sema::check;
+mod common;
+use common::check;
 
 fn found(src: &str) -> Vec<(u32, &'static str)> {
     let index = jobo_syntax::LineIndex::new(src);

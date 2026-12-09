@@ -2,7 +2,8 @@
 //! the construct, and nothing else follows from it.
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
-use jobo_sema::check;
+mod common;
+use common::check;
 
 /// The (line, code) of every diagnostic of `src`.
 fn found(src: &str) -> Vec<(u32, &'static str)> {

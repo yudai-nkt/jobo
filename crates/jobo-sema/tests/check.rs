@@ -1,6 +1,7 @@
 //! The entry point: syntax first, then the semantic passes.
 
-use jobo_sema::check;
+mod common;
+use common::check;
 
 #[test]
 fn syntax_errors_stop_the_analysis() {

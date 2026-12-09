@@ -3,6 +3,7 @@
 //! Checking a program is `jobo_sema::check`: parsing, then semantic
 //! analysis.
 
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use jobo_conformance::Verdict;
@@ -49,11 +50,45 @@ impl<'a> Positions<'a> {
     }
 }
 
+/// The standard library as a directory of `.jobo` files: module
+/// `std.a.b` is the file `a/b.jobo` in it.
+pub struct StdDir(pub PathBuf);
+
+impl StdDir {
+    /// `--std DIR`, else `$JOBO_STD`, else the repository's `std/`.
+    pub fn locate(flag: Option<&Path>) -> StdDir {
+        if let Some(dir) = flag {
+            return StdDir(dir.to_path_buf());
+        }
+        if let Some(dir) = std::env::var_os("JOBO_STD") {
+            return StdDir(PathBuf::from(dir));
+        }
+        StdDir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std"))
+    }
+}
+
+impl jobo_sema::Loader for StdDir {
+    fn load(&self, path: &[&str]) -> Option<String> {
+        let [first, rest @ ..] = path else {
+            return None;
+        };
+        if *first != "std" || rest.is_empty() {
+            return None;
+        }
+        let mut file = self.0.clone();
+        for part in rest {
+            file.push(part);
+        }
+        file.set_extension("jobo");
+        std::fs::read_to_string(file).ok()
+    }
+}
+
 /// `jobo check <file>`: exit 0 when accepted, 1 on any error, 2 when the
 /// file cannot be read.
-pub fn check_file(file: &str) -> Result<ExitCode, String> {
+pub fn check_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
-    let analysis = jobo_sema::check_bytes(&bytes);
+    let analysis = jobo_sema::check_bytes(&bytes, std_dir);
     let positions = Positions::new(&bytes);
     // A file that is not UTF-8 has one diagnostic, which quotes nothing.
     let text = String::from_utf8_lossy(&bytes);
@@ -71,12 +106,13 @@ pub fn check_file(file: &str) -> Result<ExitCode, String> {
     }
 }
 
-/// The checker of this stage: the parser and semantic analysis.
-pub struct FrontEndChecker;
+/// The checker of this stage: the parser and semantic analysis, with the
+/// standard library from a directory.
+pub struct FrontEndChecker(pub StdDir);
 
 impl Checker for FrontEndChecker {
     fn check_program(&self, program: &str) -> CheckOutcome {
-        let diagnostics = jobo_sema::check(program).lines(program);
+        let diagnostics = jobo_sema::check(program, &self.0).lines(program);
         let positions = Positions::new(program.as_bytes());
         CheckOutcome {
             verdict: if diagnostics.is_empty() {

@@ -1,7 +1,8 @@
 //! Coercions at their sites (Rules 7.7, 7.19, 3.7).
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
-use jobo_sema::check;
+mod common;
+use common::check;
 
 fn found(src: &str) -> Vec<(u32, &'static str)> {
     let index = jobo_syntax::LineIndex::new(src);

@@ -213,7 +213,7 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::FunctionValue => "a function used as a value (Rule 7.13)",
         Feature::Export => "`export` (Rule 10.4)",
         Feature::UserImport => "importing a module outside the standard library (Rule 10.3)",
-        Feature::StdLibrary => "this part of the standard library",
+        Feature::Imported => "what this import brings in",
         Feature::Annotation => "an annotation (Rule 7.25)",
         Feature::Keyset => "a keyset declaration (Rules 10.6, 10.7)",
         Feature::ClaimChange => "a claim-change outcome, `began` or `ended` (Rule 5.15)",

@@ -1,0 +1,37 @@
+// The standard library's module `std.us` (docs/spec/09-standard-library.md,
+// Rule 9.3, and ch. 11's appendix of host-layout constant names).
+// Generated from the chapter's tables; keep the two in step. Host keys are
+// qualified, since several constants are named like host keys (Rule 7.17).
+
+export const Exclamation: KeyIntent = LShift + HostKey.N1;  // !
+export const Minus: KeyIntent = intent(HostKey.Minus, suppress: #{LShift, RShift});  // -
+export const At: KeyIntent = LShift + HostKey.N2;  // @
+export const Underscore: KeyIntent = LShift + HostKey.Minus;  // _
+export const Hash: KeyIntent = LShift + HostKey.N3;  // #
+export const Equal: KeyIntent = intent(HostKey.Equal, suppress: #{LShift, RShift});  // =
+export const Dollar: KeyIntent = LShift + HostKey.N4;  // $
+export const Plus: KeyIntent = LShift + HostKey.Equal;  // +
+export const Percent: KeyIntent = LShift + HostKey.N5;  // %
+export const LeftBracket: KeyIntent = intent(HostKey.LeftBracket, suppress: #{LShift, RShift});  // [
+export const Caret: KeyIntent = LShift + HostKey.N6;  // ^
+export const LeftBrace: KeyIntent = LShift + HostKey.LeftBracket;  // {
+export const Ampersand: KeyIntent = LShift + HostKey.N7;  // &
+export const RightBracket: KeyIntent = intent(HostKey.RightBracket, suppress: #{LShift, RShift});  // ]
+export const Asterisk: KeyIntent = LShift + HostKey.N8;  // *
+export const RightBrace: KeyIntent = LShift + HostKey.RightBracket;  // }
+export const LeftParen: KeyIntent = LShift + HostKey.N9;  // (
+export const Backslash: KeyIntent = intent(HostKey.Backslash, suppress: #{LShift, RShift});  // \
+export const RightParen: KeyIntent = LShift + HostKey.N0;  // )
+export const Bar: KeyIntent = LShift + HostKey.Backslash;  // |
+export const Semicolon: KeyIntent = intent(HostKey.Semicolon, suppress: #{LShift, RShift});  // ;
+export const Grave: KeyIntent = intent(HostKey.Grave, suppress: #{LShift, RShift});  // `
+export const Colon: KeyIntent = LShift + HostKey.Semicolon;  // :
+export const Tilde: KeyIntent = LShift + HostKey.Grave;  // ~
+export const Quote: KeyIntent = intent(HostKey.Quote, suppress: #{LShift, RShift});  // '
+export const Comma: KeyIntent = intent(HostKey.Comma, suppress: #{LShift, RShift});  // ,
+export const DoubleQuote: KeyIntent = LShift + HostKey.Quote;  // "
+export const Less: KeyIntent = LShift + HostKey.Comma;  // <
+export const Period: KeyIntent = intent(HostKey.Period, suppress: #{LShift, RShift});  // .
+export const Slash: KeyIntent = intent(HostKey.Slash, suppress: #{LShift, RShift});  // /
+export const Greater: KeyIntent = LShift + HostKey.Period;  // >
+export const Question: KeyIntent = LShift + HostKey.Slash;  // ?

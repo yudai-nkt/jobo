@@ -460,7 +460,7 @@ impl Resolver<'_> {
 fn is_qualifier(e: Entity) -> bool {
     matches!(
         e,
-        Entity::BuiltinType(_) | Entity::Type(_) | Entity::Keyset(_) | Entity::StdModule(_)
+        Entity::BuiltinType(_) | Entity::Type(_) | Entity::Keyset(_) | Entity::Module(_)
     )
 }
 

@@ -1,7 +1,8 @@
 //! Names and scopes (Rules 7.5, 7.17, 10.3, 10.5, 10.14, 8.2, 11.16).
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
-use jobo_sema::check;
+mod common;
+use common::check;
 
 /// The (line, code) of every diagnostic of `src`.
 fn found(src: &str) -> Vec<(u32, &'static str)> {

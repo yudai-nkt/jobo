@@ -72,9 +72,11 @@ merged:
 - Diagnostics: `Diagnostic { span, kind: DiagKind }`, `code()`,
   `render(src)`; `Code` names are snake_case and stable.
 - The standard library is a Jobo package in the repository's top-level
-  `std/` directory (`std/behaviors.jobo`, `std/mcu.jobo`), not in a Rust
-  crate; `jobo-sema` embeds its files with `include_str!` (the browser
-  build reads no files). Whether ch. 9 stays in the language
+  `std/` directory, not in a Rust crate. *(Changed in review:)* the
+  compiler does not embed it: `jobo_sema::check` takes a `Loader` that
+  gives imported modules' sources (the CLI reads `std/`; a browser gives
+  its own), and knows no module's contents. `std.mcu` stays the
+  implementation's (Rule 10.10; issue #28). Whether ch. 9 stays in the language
   specification is an open question for a separate pull request; this
   layout serves either answer, so no drift check against ch. 9 is added.
 - Clean room (`CLAUDE.md`): never read QMK, TMK, Vial, kanata or ChibiOS

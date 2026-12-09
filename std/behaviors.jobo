@@ -1,7 +1,19 @@
-// The standard library's module `std.behaviors` (ch. 9).
-//
-// `linger` (Rule 9.7) comes with a later step of
-// docs/implementation/order.md.
+// The standard library's module `std.behaviors` (docs/spec/09-standard-library.md,
+// Rules 9.2, 9.7). Generated from the chapter's code; keep the two in step.
 
-// Rule 9.2: the behavior whose code is empty.
 export behavior noop() { }
+
+export behavior linger(now x: Option<Output>, retap r: Behavior,
+                       otherwise o: Behavior, window w: Duration) involves await, claim, r, o {
+  match await {
+    release(self)  => ();
+    press(other _) => { tap_some(x); tap o; };      // interrupted while still held
+  };
+  tap_some(x);
+  match await {
+    press(self)               => { take; become r; };
+    press(other _) | after(w) => tap o;
+  };
+}
+
+fn tap_some(x: Option<Output>) involves claim { match x { Some(y) => tap y; None => (); }; }

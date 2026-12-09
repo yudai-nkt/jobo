@@ -2,7 +2,8 @@
 //! 7.19, 11.12, 11.14).
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
-use jobo_sema::check;
+mod common;
+use common::check;
 
 fn found(src: &str) -> Vec<(u32, &'static str)> {
     let index = jobo_syntax::LineIndex::new(src);

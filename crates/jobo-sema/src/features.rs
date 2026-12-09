@@ -7,7 +7,6 @@ use jobo_syntax::Span;
 use jobo_syntax::ast::*;
 
 use crate::diag::{DiagKind, Diagnostic};
-use crate::stdlib::{BEHAVIORS_LEFT_OUT, StdModule, std_module};
 
 /// A construct of a later step of `docs/implementation/order.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,8 +41,8 @@ pub enum Feature {
     Export,
     /// An import of a module outside the standard library (Rule 10.3).
     UserImport,
-    /// A standard-library module or declaration of a later step.
-    StdLibrary,
+    /// An imported declaration that uses a feature of a later step.
+    Imported,
     /// `@expect`, `@promote` (Rule 7.25).
     Annotation,
     /// A `keyset` declaration (Rules 10.6, 10.7).
@@ -69,21 +68,17 @@ pub(crate) struct Gate {
     pub import: Vec<bool>,
 }
 
-pub(crate) fn gate(module: &Module, out: &mut Vec<Diagnostic>) -> Gate {
+/// `imported`: the module is one the program imports, whose `export`s
+/// are what makes it usable; in the entry module, `export` is left out
+/// (Rule 10.4 comes with several user modules).
+pub(crate) fn gate(module: &Module, imported: bool, out: &mut Vec<Diagnostic>) -> Gate {
     let mut g = Gate::default();
     for import in &module.imports {
         let path: Vec<&str> = import.path.iter().map(|n| n.text.as_str()).collect();
-        let left_out = match std_module(&path) {
-            _ if path.first() != Some(&"std") => Some(Feature::UserImport),
-            Some(StdModule::LeftOut(_)) => Some(Feature::StdLibrary),
-            Some(StdModule::Behaviors) => import
-                .names
-                .iter()
-                .flatten()
-                .any(|n| BEHAVIORS_LEFT_OUT.contains(&n.text.as_str()))
-                .then_some(Feature::StdLibrary),
-            _ => None,
-        };
+        // One entry module with standard-library imports (order.md's
+        // step 1); what an imported declaration uses is noted when it is
+        // loaded (`modules`).
+        let left_out = (path.first() != Some(&"std")).then_some(Feature::UserImport);
         if let Some(feature) = left_out {
             report(out, import.span, feature);
         }
@@ -93,6 +88,7 @@ pub(crate) fn gate(module: &Module, out: &mut Vec<Diagnostic>) -> Gate {
         let mut walk = Walk {
             out: &mut *out,
             found: false,
+            imported,
         };
         let declaration = match item {
             TopItem::Test(t) => {
@@ -117,6 +113,7 @@ struct Walk<'a> {
     out: &'a mut Vec<Diagnostic>,
     /// A left-out construct was found in the current declaration.
     found: bool,
+    imported: bool,
 }
 
 impl Walk<'_> {
@@ -142,7 +139,7 @@ impl Walk<'_> {
             self.report(d.span, feature);
             return true;
         }
-        if d.export {
+        if d.export && !self.imported {
             self.report(d.span, Feature::Export);
         }
         match &d.kind {

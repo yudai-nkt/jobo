@@ -10,10 +10,11 @@ use std::collections::HashMap;
 use jobo_syntax::Span;
 use jobo_syntax::ast::{self, DeclKind, TopItem, TypeBody};
 
+use crate::Loader;
 use crate::builtins::{self, BuiltinType, Constant, Limit, Vocab};
 use crate::diag::{DiagKind, Diagnostic};
-use crate::features::Gate;
-use crate::stdlib::{self, StdModule};
+use crate::features::{Feature, Gate};
+use crate::modules::{self, Imported, ModuleRef};
 
 pub(crate) use keyset::KeysetInfo;
 
@@ -54,11 +55,14 @@ pub(crate) enum Entity {
     Constant(Constant),
     Limit(Limit),
     Vocab(Vocab),
-    /// A behavior of `std.behaviors`, by index into its items.
-    StdBehavior(u32),
+    /// A declaration of an imported module: the module, its item.
+    Imported(u32, u32),
+    /// An imported declaration of a later step (Rule 7.26), not yet
+    /// reported where it is used.
+    LeftOut,
     /// An MCU description of `std.mcu`, by index into `MCUS`.
     Mcu(u32),
-    StdModule(StdModule),
+    Module(ModuleRef),
     Local(LocalId),
     /// Left out (Rule 7.26), or already reported: nothing more is said.
     Error,
@@ -101,15 +105,15 @@ pub(crate) struct ModuleTable {
     /// they were declared.
     pub names: HashMap<String, (Entity, Span)>,
     /// Module aliases of `import std.mcu;`.
-    pub aliases: HashMap<String, StdModule>,
+    pub aliases: HashMap<String, ModuleRef>,
     pub types: Vec<UserType>,
     /// Unqualified variant names, with every type that has one.
     pub variants: HashMap<String, Vec<(TypeId, u32)>>,
     pub keysets: Vec<KeysetInfo>,
     /// The keyset of the hardware that `main` names.
     pub program_keyset: Option<KeysetId>,
-    /// `std.behaviors`, parsed.
-    pub std_behaviors: ast::Module,
+    /// The modules the loader gave.
+    pub imported: Vec<Imported>,
 }
 
 /// The entity of every name expression and pattern, by span, and the
@@ -134,7 +138,7 @@ impl ModuleTable {
             return Some(Lookup::Found(e));
         }
         if let Some(m) = self.aliases.get(name) {
-            return Some(Lookup::Found(Entity::StdModule(*m)));
+            return Some(Lookup::Found(Entity::Module(*m)));
         }
         if let Some(vs) = self.variants.get(name) {
             return Some(match vs.as_slice() {
@@ -165,24 +169,24 @@ impl ModuleTable {
                 Some(Entity::Variant(t, i as u32))
             }
             Entity::Keyset(k) => self.keysets[k.0 as usize].member(k, name),
-            Entity::StdModule(StdModule::Mcu) => stdlib::MCUS
+            Entity::Module(ModuleRef::Mcu) => modules::MCUS
                 .iter()
                 .position(|m| *m == name)
                 .map(|i| Entity::Mcu(i as u32)),
-            Entity::StdModule(StdModule::Behaviors) => {
-                self.std_behavior(name).map(Entity::StdBehavior)
+            Entity::Module(ModuleRef::Loaded(m)) => {
+                let module = &self.imported[m as usize];
+                let item = module.export(name)?;
+                // A declaration of a later step: reported where it is
+                // imported or used, then nothing more (Rule 7.26).
+                Some(if module.left_out(item) {
+                    Entity::LeftOut
+                } else {
+                    Entity::Imported(m, item)
+                })
             }
             Entity::Error => Some(Entity::Error),
             _ => None,
         }
-    }
-
-    /// The index of an exported behavior of `std.behaviors`.
-    pub(crate) fn std_behavior(&self, name: &str) -> Option<u32> {
-        self.std_behaviors.items.iter().position(|item| {
-            matches!(item, TopItem::Decl(d)
-                if d.export && matches!(&d.kind, DeclKind::Behavior { name: n, .. } if n.text == name))
-        }).map(|i| i as u32)
     }
 }
 
@@ -198,14 +202,12 @@ pub(crate) enum Lookup {
 pub(crate) fn resolve(
     module: &ast::Module,
     gate: &Gate,
+    loader: &dyn Loader,
     out: &mut Vec<Diagnostic>,
 ) -> (ModuleTable, Resolutions) {
-    let mut table = ModuleTable {
-        std_behaviors: jobo_syntax::parse_module(stdlib::BEHAVIORS).tree,
-        ..ModuleTable::default()
-    };
+    let mut table = ModuleTable::default();
     declare(module, gate, &mut table, out);
-    import(module, gate, &mut table, out);
+    import(module, gate, loader, &mut table, out);
     table.program_keyset = keyset::program_keyset(module, &table);
     let res = scope::resolve_bodies(module, gate, &table, out);
     (table, res)
@@ -316,10 +318,16 @@ fn add_name(table: &mut ModuleTable, name: &ast::Name, entity: Entity, out: &mut
     table.names.insert(name.text.clone(), (entity, name.span));
 }
 
-/// Standard-library imports (Rules 10.3, 10.14). An imported name that
-/// the module also declares, or that another import brings in, is an
-/// error at the import (Rule 10.5).
-fn import(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut Vec<Diagnostic>) {
+/// Imports (Rules 10.3, 10.14). An imported name that the module also
+/// declares, or that another import brings in, is an error at the import
+/// (Rule 10.5).
+fn import(
+    module: &ast::Module,
+    gate: &Gate,
+    loader: &dyn Loader,
+    table: &mut ModuleTable,
+    out: &mut Vec<Diagnostic>,
+) {
     for (i, imp) in module.imports.iter().enumerate() {
         let path: Vec<&str> = imp.path.iter().map(|n| n.text.as_str()).collect();
         let last = imp.path.last().expect("an import has a path");
@@ -341,9 +349,26 @@ fn import(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut 
             }
             continue;
         }
-        let Some(m) = stdlib::std_module(&path) else {
-            out.push(Diagnostic::new(imp.span, DiagKind::UnknownModule));
-            continue;
+        let m = if path == ["std", "mcu"] {
+            ModuleRef::Mcu
+        } else {
+            match modules::load(loader, &path) {
+                Some(loaded) => {
+                    table.imported.push(loaded);
+                    ModuleRef::Loaded(table.imported.len() as u32 - 1)
+                }
+                None => {
+                    out.push(Diagnostic::new(imp.span, DiagKind::UnknownModule));
+                    // Its names were reported with it.
+                    for n in imp.names.iter().flatten().chain([last]) {
+                        table
+                            .names
+                            .entry(n.text.clone())
+                            .or_insert((Entity::Error, n.span));
+                    }
+                    continue;
+                }
+            }
         };
         match &imp.names {
             None => {
@@ -351,10 +376,21 @@ fn import(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut 
             }
             Some(names) => {
                 for n in names {
-                    let entity = table.qualified(Entity::StdModule(m), &n.text);
-                    let Some(entity) = entity else {
-                        out.push(Diagnostic::new(n.span, DiagKind::UnknownName));
-                        continue;
+                    let entity = match table.qualified(Entity::Module(m), &n.text) {
+                        Some(Entity::LeftOut) => {
+                            out.push(Diagnostic::new(
+                                n.span,
+                                DiagKind::LeftOut {
+                                    feature: Feature::Imported,
+                                },
+                            ));
+                            Entity::Error
+                        }
+                        Some(e) => e,
+                        None => {
+                            out.push(Diagnostic::new(n.span, DiagKind::UnknownName));
+                            continue;
+                        }
                     };
                     if let Some(&(_, first)) = table.names.get(&n.text) {
                         out.push(Diagnostic::new(n.span, DiagKind::DuplicateName { first }));

@@ -8,8 +8,7 @@ use crate::builtins::{Constant, HOST_FIELDS, Limit, Vocab};
 use crate::diag::DiagKind;
 use crate::features::Feature;
 use crate::names::{Entity, TypeId};
-use crate::types::Ty;
-use crate::types::TyId;
+use crate::types::{Ty, TyId, lower_builtin};
 
 impl Body {
     /// The type of `e`.
@@ -252,7 +251,35 @@ impl Body {
                 let v = cx.fresh();
                 cx.intern(Ty::Option(v))
             }
-            Entity::Fn(_) | Entity::Behavior(_) | Entity::Base(_) | Entity::StdBehavior(_) => {
+            Entity::Imported(m, i) => {
+                let decl = cx.table.imported[m as usize].decl(i).map(|d| &d.kind);
+                match decl {
+                    Some(DeclKind::Const { ty: Some(t), .. }) => lower_builtin(cx.types, t),
+                    Some(DeclKind::Fn { .. } | DeclKind::Behavior { .. }) => {
+                        cx.report(
+                            span,
+                            DiagKind::LeftOut {
+                                feature: Feature::FunctionValue,
+                            },
+                        );
+                        cx.error_ty()
+                    }
+                    _ => {
+                        cx.report(span, DiagKind::NotAValue);
+                        cx.error_ty()
+                    }
+                }
+            }
+            Entity::LeftOut => {
+                cx.report(
+                    span,
+                    DiagKind::LeftOut {
+                        feature: Feature::Imported,
+                    },
+                );
+                cx.error_ty()
+            }
+            Entity::Fn(_) | Entity::Behavior(_) | Entity::Base(_) => {
                 cx.report(
                     span,
                     DiagKind::LeftOut {
@@ -375,10 +402,15 @@ impl Body {
                 DeclTy::Callable { params, ret } => Some((params, ret)),
                 _ => None,
             },
-            Entity::StdBehavior(_) => {
-                // `std.behaviors` offers behaviors without parameters.
-                let ret = cx.intern(Ty::Behavior);
-                Some((Vec::new(), ret))
+            Entity::Imported(m, i) => imported_signature(cx, m, i, callee.span),
+            Entity::LeftOut => {
+                cx.report(
+                    callee.span,
+                    DiagKind::LeftOut {
+                        feature: Feature::Imported,
+                    },
+                );
+                None
             }
             Entity::Variant(t, i) => {
                 let params = cx.info.defs[t.0 as usize].variants[i as usize]
@@ -1066,4 +1098,41 @@ fn op_rule(cx: &mut Ctx, op: BinOp, l: TyId, r: TyId, result: TyId, span: Span) 
         }
     }
     true
+}
+
+/// The signature of an imported function or behavior, from its written
+/// types (an exported declaration writes them, Rule 7.6).
+fn imported_signature(cx: &mut Ctx, m: u32, i: u32, span: Span) -> Option<(Vec<ParamTy>, TyId)> {
+    let (params, ret) = match cx.table.imported[m as usize].decl(i).map(|d| &d.kind) {
+        Some(DeclKind::Behavior { params, .. }) => (params, None),
+        Some(DeclKind::Fn { params, ret, .. }) => (params, ret.as_ref()),
+        _ => {
+            cx.report(span, DiagKind::NotAValue);
+            return None;
+        }
+    };
+    let params = params
+        .iter()
+        .map(|p| ParamTy {
+            label: p.label.as_ref().unwrap_or(&p.name).text.clone(),
+            // The parameter is in another module's text.
+            name_span: span,
+            ty: match &p.ty {
+                Some(t) => lower_builtin(cx.types, t),
+                None => cx.error_ty(),
+            },
+        })
+        .collect::<Vec<_>>();
+    let ret = match ret {
+        Some(t) => lower_builtin(cx.types, t),
+        None if matches!(
+            cx.table.imported[m as usize].decl(i).map(|d| &d.kind),
+            Some(DeclKind::Behavior { .. })
+        ) =>
+        {
+            cx.intern(Ty::Behavior)
+        }
+        None => cx.intern(Ty::Unit),
+    };
+    Some((params, ret))
 }
