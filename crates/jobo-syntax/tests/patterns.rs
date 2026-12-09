@@ -1,6 +1,6 @@
 mod common;
 use common::*;
-use jobo_syntax::{Code, parse_expr, sexpr_expr};
+use jobo_syntax::{Code, parse_expr};
 
 fn sexpr(src: &str) -> String {
     let p = parse_expr(src);

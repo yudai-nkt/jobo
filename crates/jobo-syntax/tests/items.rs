@@ -1,7 +1,7 @@
 mod common;
 use common::*;
 use jobo_syntax::ast::{DeclKind, TopItem};
-use jobo_syntax::{Code, parse_bytes, parse_module, sexpr_type};
+use jobo_syntax::{Code, parse_bytes, parse_module};
 
 fn decl_type(src: &str) -> String {
     let p = parse_module(src);

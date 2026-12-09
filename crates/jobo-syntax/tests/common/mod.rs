@@ -1,7 +1,12 @@
 //! Helpers shared by the parser tests.
 #![allow(dead_code)]
 
-use jobo_syntax::{Code, Diagnostic, LineIndex, parse_expr, parse_module, sexpr_expr};
+pub mod sexpr;
+// Each test binary uses some of these.
+#[allow(unused_imports)]
+pub use sexpr::{sexpr_expr, sexpr_pattern, sexpr_type};
+
+use jobo_syntax::{Code, Diagnostic, LineIndex, parse_expr, parse_module};
 
 fn codes_of(d: Vec<Diagnostic>) -> Vec<Code> {
     d.into_iter().map(|d| d.code).collect()
