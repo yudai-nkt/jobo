@@ -1,0 +1,199 @@
+//! Running the cases: selection by implemented rules (design §6.2) and
+//! comparison of the checker's outcome with each case's expectations.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::Path;
+
+use crate::case::error_markers;
+use crate::examples::{ExampleBlock, example_blocks};
+use crate::lists::{Implemented, load_lists};
+use crate::{Case, Error, Kind, SpecNum, Verdict, load_cases};
+
+/// What the implementation says about one program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckOutcome {
+    pub verdict: Verdict,
+    /// The lines of the diagnostics, in the order they were reported.
+    pub error_lines: Vec<u32>,
+    /// The names of the warnings reported.
+    pub warnings: Vec<String>,
+    /// What to show when a case fails: the diagnostics, briefly.
+    pub notes: Vec<String>,
+}
+
+/// The implementation under test.
+pub trait Checker {
+    fn check_program(&self, program: &str) -> CheckOutcome;
+    /// TV 11.1: every block must be accepted by the grammar.
+    fn check_examples(&self, blocks: &[ExampleBlock]) -> CheckOutcome;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CaseResult {
+    Passed,
+    Failed(String),
+    Skipped(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Report {
+    pub results: Vec<(SpecNum, CaseResult)>,
+}
+
+impl Report {
+    pub fn failed(&self) -> usize {
+        self.results
+            .iter()
+            .filter(|(_, r)| matches!(r, CaseResult::Failed(_)))
+            .count()
+    }
+}
+
+impl fmt::Display for Report {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (id, r) in &self.results {
+            match r {
+                CaseResult::Failed(m) => writeln!(f, "TV {id}: FAILED — {m}")?,
+                CaseResult::Skipped(m) => writeln!(f, "TV {id}: skipped — {m}")?,
+                CaseResult::Passed => {}
+            }
+        }
+        let mut per: BTreeMap<u8, [usize; 3]> = BTreeMap::new();
+        for (id, r) in &self.results {
+            let c = per.entry(id.chapter).or_default();
+            match r {
+                CaseResult::Passed => c[0] += 1,
+                CaseResult::Failed(_) => c[1] += 1,
+                CaseResult::Skipped(_) => c[2] += 1,
+            }
+        }
+        writeln!(
+            f,
+            "{:<8}{:>7}{:>7}{:>8}",
+            "chapter", "passed", "failed", "skipped"
+        )?;
+        let mut total = [0; 3];
+        for (ch, c) in &per {
+            writeln!(
+                f,
+                "{:<8}{:>7}{:>7}{:>8}",
+                format!("ch{ch:02}"),
+                c[0],
+                c[1],
+                c[2]
+            )?;
+            for k in 0..3 {
+                total[k] += c[k];
+            }
+        }
+        writeln!(
+            f,
+            "{:<8}{:>7}{:>7}{:>8}",
+            "total", total[0], total[1], total[2]
+        )
+    }
+}
+
+/// Runs every case of the suite under `root` (the repository root).
+pub fn run_suite(root: &Path, checker: &dyn Checker) -> Result<Report, Error> {
+    let dir = root.join("conformance");
+    let (_, _, implemented) = load_lists(&dir)?;
+    let mut report = Report::default();
+    for (_, case) in load_cases(&dir)? {
+        let result = run_case(&case, &implemented, checker, root)?;
+        report.results.push((case.id, result));
+    }
+    report.results.sort_by_key(|(id, _)| *id);
+    Ok(report)
+}
+
+fn run_case(
+    case: &Case,
+    implemented: &Implemented,
+    checker: &dyn Checker,
+    root: &Path,
+) -> Result<CaseResult, Error> {
+    let missing: Vec<String> = case
+        .follows_from
+        .iter()
+        .filter(|r| !implemented.rules.contains(r))
+        .map(|r| r.to_string())
+        .collect();
+    if !missing.is_empty() {
+        return Ok(CaseResult::Skipped(format!(
+            "needs rules not implemented yet: {}",
+            missing.join(", ")
+        )));
+    }
+    let expect = match (case.kind, &case.static_expect) {
+        (Kind::Dynamic, _) => {
+            return Ok(CaseResult::Skipped(
+                "the runner for dynamic cases comes in plan 5".into(),
+            ));
+        }
+        (Kind::TestBlock, _) => {
+            return Ok(CaseResult::Skipped("test blocks are a later item".into()));
+        }
+        (Kind::Static, Some(e)) => e,
+        (Kind::Static, None) => unreachable!("validated when loaded"),
+    };
+    if expect.findings.is_some() {
+        return Ok(CaseResult::Skipped(
+            "finding counts are checked from plan 3".into(),
+        ));
+    }
+    let outcome = match (&case.program, &case.spec_examples) {
+        (Some(program), _) => checker.check_program(program),
+        (None, Some(examples)) => {
+            let blocks: Vec<ExampleBlock> = example_blocks(&root.join("docs/spec"))?
+                .into_iter()
+                .filter(|b| {
+                    !b.vector
+                        .is_some_and(|v| examples.exclude.iter().any(|e| e.id == v))
+                })
+                .collect();
+            checker.check_examples(&blocks)
+        }
+        (None, None) => unreachable!("validated when loaded"),
+    };
+    let marked = case
+        .program
+        .as_deref()
+        .map(error_markers)
+        .unwrap_or_default();
+    Ok(compare(expect, &marked, &outcome))
+}
+
+/// Compares an outcome with a case: the verdict, the warnings, and for an
+/// error the lines marked `//~ error`: the first diagnostic is on the
+/// first marked line, and every marked line has a diagnostic.
+fn compare(expect: &crate::StaticExpect, marked: &[u32], got: &CheckOutcome) -> CaseResult {
+    let describe = |verdict: Verdict, lines: &[u32]| match verdict {
+        Verdict::Error if !lines.is_empty() => format!("errors on lines {lines:?}"),
+        v => format!("{v:?}").to_lowercase(),
+    };
+    let expected = describe(expect.verdict, marked);
+    let actual = describe(got.verdict, &got.error_lines);
+    let notes = if got.notes.is_empty() {
+        String::new()
+    } else {
+        format!("\n    {}", got.notes.join("\n    "))
+    };
+    if got.verdict != expect.verdict {
+        return CaseResult::Failed(format!("expected {expected}, got {actual}{notes}"));
+    }
+    let lines_match = marked.first() == got.error_lines.first()
+        && marked.iter().all(|l| got.error_lines.contains(l));
+    if !marked.is_empty() && !lines_match {
+        return CaseResult::Failed(format!("expected {expected}, got {actual}{notes}"));
+    }
+    let mut want = expect.warnings.clone();
+    let mut have = got.warnings.clone();
+    want.sort();
+    have.sort();
+    if want != have {
+        return CaseResult::Failed(format!("expected warnings {want:?}, got {have:?}{notes}"));
+    }
+    CaseResult::Passed
+}

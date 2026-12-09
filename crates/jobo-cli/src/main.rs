@@ -3,10 +3,14 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+mod check;
+
 use jobo_conformance::drift::check_tree;
 use jobo_conformance::read_spec;
+use jobo_conformance::run::run_suite;
 
-const USAGE: &str = "usage: jobo conformance <drift|list-vectors> [--root DIR]";
+const USAGE: &str =
+    "usage: jobo check <file>\n       jobo conformance <drift|list-vectors|run> [--root DIR]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -20,6 +24,11 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[String]) -> Result<ExitCode, String> {
+    if let [command, file] = args
+        && command == "check"
+    {
+        return check::check_file(file);
+    }
     let (command, rest) = match args {
         [group, command, rest @ ..] if group == "conformance" => (command.as_str(), rest),
         _ => return Err(USAGE.into()),
@@ -44,6 +53,15 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 if drifts.len() == 1 { "" } else { "s" }
             );
             Ok(if drifts.is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            })
+        }
+        "run" => {
+            let report = run_suite(&root, &check::SyntaxChecker).map_err(|e| e.message)?;
+            print!("{report}");
+            Ok(if report.failed() == 0 {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::from(1)

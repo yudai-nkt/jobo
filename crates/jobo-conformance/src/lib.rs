@@ -3,12 +3,17 @@
 
 pub mod case;
 pub mod drift;
+pub mod examples;
 pub mod lists;
 pub mod num;
+pub mod run;
 pub mod spec;
 pub mod table;
 
-pub use case::{Case, StaticExpect, TestBlockExpect, Verdict, load_cases};
+pub use case::{
+    Case, Excluded, SpecExamples, StaticExpect, TestBlockExpect, Verdict, error_markers,
+    load_cases, program_path,
+};
 pub use num::{Kind, SpecNum};
 pub use spec::{SpecVector, read_spec};
 pub use table::{Row, Run, Table};

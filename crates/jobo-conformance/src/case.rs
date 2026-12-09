@@ -30,6 +30,23 @@ pub struct StaticExpect {
     pub findings: Option<u32>,
 }
 
+/// TV 11.1's program: every code block of the specification, as the
+/// vector says, except those of the vectors listed here.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecExamples {
+    #[serde(default)]
+    pub exclude: Vec<Excluded>,
+}
+
+/// A vector whose code blocks TV 11.1 leaves out, with the reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Excluded {
+    pub id: SpecNum,
+    pub reason: String,
+}
+
 /// What a test-block case expects.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,8 +65,12 @@ pub struct Case {
     #[serde(default)]
     pub boundary_only: bool,
     /// A complete program, with the chapter's defaults and the vector's
-    /// setup expanded.
-    pub program: String,
+    /// setup expanded. It is not in the TOML file: it is read from the
+    /// `.jobo` file of the same name next to it.
+    #[serde(skip)]
+    pub program: Option<String>,
+    /// Instead of `program`: the code blocks of the specification (TV 11.1).
+    pub spec_examples: Option<SpecExamples>,
     #[serde(rename = "static")]
     pub static_expect: Option<StaticExpect>,
     /// The runs of a dynamic case, one per table of the vector.
@@ -61,8 +82,29 @@ impl Case {
     /// Checks that the case has exactly the expectation its kind needs.
     pub fn validate(&self) -> Result<(), Error> {
         let fail = |m: &str| Err(Error::new(format!("case {}: {m}", self.id)));
-        if self.program.trim().is_empty() {
-            return fail("empty program");
+        match (&self.program, &self.spec_examples) {
+            (Some(p), None) if p.trim().is_empty() => return fail("empty program"),
+            (Some(_), None) => {}
+            (None, Some(_)) if self.kind == Kind::Static => {}
+            (None, Some(_)) => return fail("`spec_examples` is only for a static case"),
+            (None, None) => {
+                return fail(&format!("its program goes in {}", program_path(self.id)));
+            }
+            (Some(_), Some(_)) => {
+                return fail("a case with `spec_examples` has no program file");
+            }
+        }
+        let marked = self
+            .program
+            .as_deref()
+            .map(error_markers)
+            .unwrap_or_default();
+        let error_verdict = matches!(&self.static_expect, Some(e) if e.verdict == Verdict::Error);
+        if error_verdict && self.program.is_some() && marked.is_empty() {
+            return fail("an error case marks each line with an expected error `//~ error`");
+        }
+        if !error_verdict && !marked.is_empty() {
+            return fail("`//~ error` marks an expected error; this case expects none");
         }
         let (s, r, b) = (
             self.static_expect.is_some(),
@@ -90,8 +132,29 @@ pub fn expected_path(id: SpecNum) -> String {
     )
 }
 
+/// The lines (1-based) of `program` marked `//~ error`: the lines on which
+/// the case expects an error.
+pub fn error_markers(program: &str) -> Vec<u32> {
+    program
+        .lines()
+        .enumerate()
+        .filter(|(_, l)| {
+            l.split("//~")
+                .skip(1)
+                .any(|rest| rest.split_whitespace().next() == Some("error"))
+        })
+        .map(|(i, _)| i as u32 + 1)
+        .collect()
+}
+
+/// The path of the program of the case for `id`.
+pub fn program_path(id: SpecNum) -> String {
+    expected_path(id).replace(".toml", ".jobo")
+}
+
 /// Loads every case under `dir/chNN/`, with its path relative to `dir`,
-/// sorted by path.
+/// sorted by path. Each case's program is read from the `.jobo` file of
+/// the same name; a `.jobo` file without its case is an error.
 pub fn load_cases(dir: &Path) -> Result<Vec<(String, Case)>, Error> {
     let io = |p: &Path, e: std::io::Error| Error::new(format!("{}: {e}", p.display()));
     let mut cases = Vec::new();
@@ -104,13 +167,25 @@ pub fn load_cases(dir: &Path) -> Result<Vec<(String, Case)>, Error> {
         for file in fs::read_dir(entry.path()).map_err(|e| io(&entry.path(), e))? {
             let file = file.map_err(|e| io(&entry.path(), e))?;
             let file_name = file.file_name().to_string_lossy().into_owned();
+            if let Some(stem) = file_name.strip_suffix(".jobo") {
+                if !entry.path().join(format!("{stem}.toml")).exists() {
+                    return Err(Error::new(format!(
+                        "{name}/{file_name}: a program without its case file ({stem}.toml)"
+                    )));
+                }
+                continue;
+            }
             if !file_name.ends_with(".toml") {
                 continue;
             }
             let rel = format!("{name}/{file_name}");
             let text = fs::read_to_string(file.path()).map_err(|e| io(&file.path(), e))?;
-            let case: Case =
+            let mut case: Case =
                 toml::from_str(&text).map_err(|e| Error::new(format!("{rel}: {e}")))?;
+            let program = file.path().with_extension("jobo");
+            if program.exists() {
+                case.program = Some(fs::read_to_string(&program).map_err(|e| io(&program, e))?);
+            }
             case.validate()
                 .map_err(|e| Error::new(format!("{rel}: {}", e.message)))?;
             let expected = expected_path(case.id);
@@ -151,9 +226,6 @@ mod tests {
 id = "5.6"
 kind = "dynamic"
 follows_from = ["5.5", "5.6", "5.7", "5.10"]
-program = """
-main = Firmware { hardware: Pad, keymap: keys };
-"""
 
 [[runs]]
 [[runs.rows]]
@@ -181,43 +253,54 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
         fs::write(path, text).unwrap();
     }
 
+    const PROGRAM: &str = "main = Firmware { hardware: Pad, keymap: keys };\n";
+
+    fn with_program(text: &str, program: &str) -> Case {
+        let mut c: Case = toml::from_str(text).unwrap();
+        c.program = Some(program.into());
+        c
+    }
+
     #[test]
     fn parses_dynamic_case() {
-        let c: Case = toml::from_str(EXAMPLE).unwrap();
+        let c = with_program(EXAMPLE, PROGRAM);
         c.validate().unwrap();
         assert_eq!(c.runs.unwrap()[0].rows[1].outputs.len(), 3);
     }
 
     #[test]
     fn static_case_needs_static_section() {
-        let c: Case =
-            toml::from_str("id = \"7.1\"\nkind = \"static\"\nfollows_from = []\nprogram = \"x\"\n")
-                .unwrap();
+        let c = with_program("id = \"7.1\"\nkind = \"static\"\nfollows_from = []\n", "x");
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn static_case_with_expectation_is_valid() {
-        let text = "id = \"7.1\"\nkind = \"static\"\nfollows_from = [\"7.1\"]\nprogram = \"x\"\n\
+        let text = "id = \"7.1\"\nkind = \"static\"\nfollows_from = [\"7.1\"]\n\
                     [static]\nverdict = \"warning\"\nwarnings = [\"shadowed_builtin\"]\n";
-        let c: Case = toml::from_str(text).unwrap();
+        let c = with_program(text, "x");
         c.validate().unwrap();
         assert_eq!(c.static_expect.unwrap().verdict, Verdict::Warning);
     }
 
     #[test]
     fn empty_program_is_invalid() {
-        let c: Case = toml::from_str(&EXAMPLE.replace(
-            "program = \"\"\"\nmain = Firmware { hardware: Pad, keymap: keys };\n\"\"\"",
-            "program = \"\"",
-        ))
-        .unwrap();
+        let c = with_program(EXAMPLE, "  \n");
         assert!(c.validate().is_err());
     }
 
     #[test]
     fn unknown_field_is_rejected() {
         assert!(toml::from_str::<Case>(&format!("expect = 1\n{EXAMPLE}")).is_err());
+        // The program lives in its own file.
+        assert!(toml::from_str::<Case>(&format!("program = \"x\"\n{EXAMPLE}")).is_err());
+    }
+
+    #[test]
+    fn markers() {
+        let program = "a\nb  //~ error\nc //~error\nd //~ warning\n";
+        assert_eq!(error_markers(program), [2, 3]);
+        assert_eq!(error_markers("/* x  //~ error\n"), [1]);
     }
 
     #[test]
@@ -233,6 +316,7 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
     fn loads_cases_and_ignores_top_level_files() {
         let dir = temp_dir("loads");
         write(&dir, "ch05/tv-5-06.toml", EXAMPLE);
+        write(&dir, "ch05/tv-5-06.jobo", PROGRAM);
         write(&dir, "pending.toml", "vectors = []\n");
         let cases = load_cases(&dir).unwrap();
         assert_eq!(cases.len(), 1);
@@ -243,6 +327,7 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
     fn misnamed_file_is_an_error() {
         let dir = temp_dir("misnamed");
         write(&dir, "ch05/tv-5-07.toml", EXAMPLE);
+        write(&dir, "ch05/tv-5-07.jobo", PROGRAM);
         let err = load_cases(&dir).unwrap_err();
         assert!(
             err.message.contains("tv-5-07") && err.message.contains("tv-5-06"),
@@ -254,7 +339,9 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
     fn duplicate_id_is_an_error() {
         let dir = temp_dir("duplicate");
         write(&dir, "ch05/tv-5-06.toml", EXAMPLE);
+        write(&dir, "ch05/tv-5-06.jobo", PROGRAM);
         write(&dir, "ch05/tv-5-06b.toml", EXAMPLE);
+        write(&dir, "ch05/tv-5-06b.jobo", PROGRAM);
         assert!(load_cases(&dir).is_err());
     }
 }

@@ -1,0 +1,77 @@
+id = "11.1"
+kind = "static"
+follows_from = ["11.1", "11.2", "11.3", "11.4", "11.5", "11.6", "11.7", "11.8", "11.9", "11.10", "11.11", "11.12", "11.13", "11.14", "11.15", "11.16", "11.17", "11.18", "11.19", "11.20", "11.21"]
+
+# The program is every code block of chapters 3–11, as the vector says.
+# Left out: the vectors whose expected verdict is a syntax error.
+
+[[spec_examples.exclude]]
+id = "11.3"
+reason = "non-ASCII character in code (Rule 11.2)"
+
+[[spec_examples.exclude]]
+id = "11.5"
+reason = "`200m` is not a literal (Rule 11.6)"
+
+[[spec_examples.exclude]]
+id = "11.6"
+reason = "missing `;` after an inner `}` (Rule 11.7)"
+
+[[spec_examples.exclude]]
+id = "11.9"
+reason = "a function body that is not a block (Rule 11.12)"
+
+[[spec_examples.exclude]]
+id = "11.12"
+reason = "chained comparison (Rule 11.14)"
+
+[[spec_examples.exclude]]
+id = "11.15"
+reason = "an operator in a grid cell (Rule 11.17)"
+
+[[spec_examples.exclude]]
+id = "11.18"
+reason = "wrong case in a declaration (Rule 11.4)"
+
+[[spec_examples.exclude]]
+id = "11.20"
+reason = "a list literal outside hardware (Rule 11.14)"
+
+[[spec_examples.exclude]]
+id = "11.21"
+reason = "a record literal in a head expression (Rule 11.14)"
+
+[[spec_examples.exclude]]
+id = "11.22"
+reason = "two test blocks of one name (Rule 11.21)"
+
+[[spec_examples.exclude]]
+id = "11.23"
+reason = "an unknown annotation (Rule 11.9)"
+
+[[spec_examples.exclude]]
+id = "11.24"
+reason = "`@promote` not on `main` (Rule 11.9)"
+
+[[spec_examples.exclude]]
+id = "11.25"
+reason = "an unclosed block comment (Rule 11.3)"
+
+[[spec_examples.exclude]]
+id = "11.26"
+reason = "a reserved word as a name (Rule 11.5)"
+
+[[spec_examples.exclude]]
+id = "11.28"
+reason = "a row outside a section (Rule 11.20)"
+
+[[spec_examples.exclude]]
+id = "11.29"
+reason = "an outcome with two subjects (Rule 11.17)"
+
+[[spec_examples.exclude]]
+id = "10.32"
+reason = "an import after a declaration (Rule 11.8)"
+
+[static]
+verdict = "accepted"
