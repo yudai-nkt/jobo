@@ -61,7 +61,7 @@ pub struct Case {
     pub id: SpecNum,
     pub kind: Kind,
     pub follows_from: Vec<SpecNum>,
-    /// Rules the complete program relies on beyond the vector's
+    /// Rules the program relies on beyond the vector's
     /// Follows-from line (a keymap that calls `tap_or_hold` needs Rule
     /// 9.6). The case runs when these are implemented too. The drift
     /// check does not compare them.
@@ -70,8 +70,9 @@ pub struct Case {
     /// Run only the parts stated at the layer boundary (design §6.3).
     #[serde(default)]
     pub boundary_only: bool,
-    /// A complete program, with the chapter's defaults and the vector's
-    /// setup expanded. It is not in the TOML file: it is read from the
+    /// The vector's program: a module, or a complete program with the
+    /// chapter's defaults and the vector's setup expanded (see the
+    /// suite's README). It is not in the TOML file: it is read from the
     /// `.jobo` file of the same name next to it.
     #[serde(skip)]
     pub program: Option<String>,

@@ -3,7 +3,7 @@
 The specification's test vectors (`docs/spec/`) are written for readers:
 a vector shows only what matters, against defaults its chapter states in
 prose. This directory restates them for machines, one file per vector,
-each complete. See the
+each self-contained. See the
 [compiler design, §6](../docs/superpowers/specs/2026-12-08-jobo-compiler-design.md)
 for why.
 
@@ -12,7 +12,7 @@ for why.
 ```
 conformance/
   chNN/tv-N-MM.toml      one case per vector (TV 5.6 → ch05/tv-5-06.toml)
-  chNN/tv-N-MM.jobo      the case's complete program
+  chNN/tv-N-MM.jobo      the case's program: a module, or a complete program
   pending.toml           vectors that have no case file yet
   drift-allowlist.toml   dynamic vectors whose table the drift check cannot read
   implemented.toml       rules implemented so far, mirroring docs/implementation/order.md
@@ -49,11 +49,29 @@ input = "release K1"
 outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
 ```
 
-- The program is in the `.jobo` file of the same name, and it is
-  **complete**: the chapter's test-vector defaults and the vector's setup
-  are expanded (hardware, keyset, keymap entries the vector does not
-  show, library imports), so that it is checked as the specification
-  means it.
+- The program is in the `.jobo` file of the same name. It takes one of
+  two forms, both checked as the specification means them (Rule 10.11):
+  - **A module**, without `main`: the vector's code with its library
+    imports written out. A module that is not an entry module is checked
+    on its own, with the checks of Rule 7.20 whose scope is a module or
+    smaller, so its verdict is the vector's.
+  - **A complete program**, with `main`: the chapter's test-vector
+    defaults and the vector's setup are expanded (hardware, keymap
+    entries the vector does not show, library imports).
+
+  A case is a module unless the vector needs a program to mean what it
+  says:
+  - the vector is dynamic or a test block, which runs on hardware and a
+    keymap;
+  - its code has a keymap, a base or layer block, a binding, a hardware
+    declaration, a test block or `main`;
+  - its check is one whose scope is the program or the keymap, such as
+    the behaviors the keymap can start (Rule 5.14);
+  - it names keys, or uses the program's types `PhysicalKey`,
+    `InputSource` or `Half`, directly or through an outcome that binds
+    an input source. In a module these need a keyset declaration or
+    Rule 10.8, which step 1 does not have yet, so such cases are
+    complete programs until then.
 - **Expected errors are marked in the program**, with a comment
   `//~ error` at the end of each line on which an error is expected:
 
@@ -93,7 +111,7 @@ cargo run -q -p jobo-cli -- conformance run
 
 A case runs when every rule on its `follows_from` line, and every rule in
 its `needs`, is listed in `implemented.toml`. `needs` lists the rules the
-complete program relies on beyond the vector's Follows-from line: a
+case's program relies on beyond the vector's Follows-from line: a
 vector about coercions whose keymap calls `tap_or_hold` needs Rule 9.6,
 one that declares `state` needs Rule 3.6. The drift check does not
 compare `needs`. It is **skipped**, with the reason printed, when a
@@ -133,4 +151,4 @@ drift:
 | `StaleAllowEntry` | `TV 5.6: allowlist entry is no longer needed` | An allowlist entry for a vector that is missing, not dynamic, or whose tables can now be read | Remove the entry |
 
 It does not compare programs: the specification shows fragments, so a
-case's complete program is checked by review.
+case's program is checked by review.
