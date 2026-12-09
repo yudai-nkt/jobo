@@ -1,0 +1,7 @@
+id = "7.16"
+kind = "static"
+follows_from = ["7.8", "7.9", "7.10"]
+
+[static]
+verdict = "warning"
+warnings = ["constant_saturation", "constant_saturation"]
