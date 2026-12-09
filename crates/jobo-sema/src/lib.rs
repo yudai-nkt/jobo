@@ -4,13 +4,17 @@
 
 mod builtins;
 mod diag;
+mod effects;
 mod features;
+mod graph;
 mod infer;
 mod modules;
 mod names;
+mod program;
 mod types;
+mod walk;
 
-pub use diag::{Code, DiagKind, Diagnostic, Immutable, TypeDesc};
+pub use diag::{Code, DiagKind, Diagnostic, Effect, EffectKind, Immutable, Place, TypeDesc};
 pub use features::Feature;
 pub use jobo_diag::Severity;
 use jobo_syntax::{Parse, Span, ast};
@@ -118,22 +122,37 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         };
     }
     let mut errors = Vec::new();
-    let gate = features::gate(&parse.tree, false, &mut errors);
-    let (table, resolutions) = names::resolve(&parse.tree, &gate, loader, &mut errors);
-    let mut tys = types::Types::default();
-    let info = types::lower_all(&parse.tree, &gate, &table, &mut tys, &mut errors);
-    let mut cx = infer::Ctx::new(
-        &parse.tree,
-        &gate,
-        &table,
-        &resolutions,
-        &info,
-        &mut tys,
-        &mut errors,
-    );
-    infer::infer_all(&mut cx);
+    with_program(&parse.tree, loader, &mut errors, &mut |program, errors| {
+        effects::check(program, errors);
+    });
     Analysis {
         syntax: Vec::new(),
         semantic: errors,
     }
+}
+
+/// Names and types `module`, then gives the typed program to `passes`.
+fn with_program(
+    module: &ast::Module,
+    loader: &dyn Loader,
+    errors: &mut Vec<Diagnostic>,
+    passes: &mut dyn FnMut(&program::Program, &mut Vec<Diagnostic>),
+) {
+    let gate = features::gate(module, false, errors);
+    let (table, resolutions) = names::resolve(module, &gate, loader, errors);
+    let mut tys = types::Types::default();
+    let info = types::lower_all(module, &gate, &table, &mut tys, errors);
+    let mut cx = infer::Ctx::new(module, &gate, &table, &resolutions, &info, &mut tys, errors);
+    infer::infer_all(&mut cx);
+    let typed = cx.finish();
+    let program = program::Program {
+        module,
+        gate: &gate,
+        table: &table,
+        res: &resolutions,
+        info: &info,
+        types: &tys,
+        typed: &typed,
+    };
+    passes(&program, errors);
 }

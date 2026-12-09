@@ -38,6 +38,10 @@ pub enum Code {
     NotAValue,
     MissingField,
     NoType,
+    UnknownEffect,
+    EffectNotListed,
+    EffectNotAllowedHere,
+    AfterBootloader,
 }
 
 impl Code {
@@ -70,6 +74,10 @@ impl Code {
             Code::NotAValue => "not_a_value",
             Code::MissingField => "missing_field",
             Code::NoType => "no_type",
+            Code::UnknownEffect => "unknown_effect",
+            Code::EffectNotListed => "effect_not_listed",
+            Code::EffectNotAllowedHere => "effect_not_allowed_here",
+            Code::AfterBootloader => "after_bootloader",
         }
     }
 }
@@ -107,6 +115,10 @@ impl DiagKind {
             DiagKind::NotAValue => Code::NotAValue,
             DiagKind::MissingField => Code::MissingField,
             DiagKind::NoType => Code::NoType,
+            DiagKind::UnknownEffect => Code::UnknownEffect,
+            DiagKind::EffectNotListed { .. } => Code::EffectNotListed,
+            DiagKind::EffectNotAllowedHere { .. } => Code::EffectNotAllowedHere,
+            DiagKind::AfterBootloader => Code::AfterBootloader,
         }
     }
 
@@ -206,6 +218,62 @@ pub enum DiagKind {
     /// `bootloader(…)` or `reset()` where a value is wanted: they have no
     /// type (Rule 7.7). The span is the name.
     NoType,
+    /// A name in an effect list that is not an effect kind, a behavior
+    /// parameter or a parameter of function type (Rule 6.1): the span.
+    UnknownEffect,
+    /// Code that performs an effect its declaration's effect list does
+    /// not contain (Rule 6.4).
+    EffectNotListed { effect: Effect },
+    /// An effect where it may not occur (Rule 6.5).
+    EffectNotAllowedHere { effect: EffectKind, place: Place },
+    /// A statement after `bootloader(…)` or `reset()` in its block (Rule
+    /// 6.9): the statement is the span.
+    AfterBootloader,
+}
+
+/// An effect kind (Rule 6.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EffectKind {
+    Await,
+    Claim,
+    Reads,
+    Writes,
+    Host,
+    System,
+}
+
+impl EffectKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EffectKind::Await => "await",
+            EffectKind::Claim => "claim",
+            EffectKind::Reads => "reads",
+            EffectKind::Writes => "writes",
+            EffectKind::Host => "host",
+            EffectKind::System => "system",
+        }
+    }
+}
+
+/// What an effect list may name (Rule 6.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    Kind(EffectKind),
+    /// The effects of the argument for a parameter: its name.
+    Param {
+        name: Span,
+    },
+}
+
+/// Code whose effects Rule 6.5 restricts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// A function: never `await` or `system`.
+    Function,
+    /// The keymap or a base block: nothing.
+    Keymap,
+    /// An indicator binding: nothing.
+    Binding,
 }
 
 /// A type, as a message names it.

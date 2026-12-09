@@ -3,7 +3,7 @@
 use jobo_diag::Span;
 use jobo_diag::text::{quoted, slice};
 
-use super::{DiagKind, Immutable, TypeDesc};
+use super::{DiagKind, Effect, Immutable, Place, TypeDesc};
 use crate::features::Feature;
 
 pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
@@ -113,6 +113,38 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::NotAValue => {
             quoted(out, own);
             out.push_str(" is not a value");
+        }
+        DiagKind::UnknownEffect => {
+            quoted(out, own);
+            out.push_str(" is not an effect kind (`await`, `claim`, `reads`, `writes`, `host`, `system`), a behavior parameter or a parameter of function type (Rule 6.1)");
+        }
+        DiagKind::EffectNotListed { effect } => {
+            out.push_str("this performs ");
+            match effect {
+                Effect::Kind(k) => quoted(out, k.as_str()),
+                Effect::Param { name } => {
+                    out.push_str("the effects of ");
+                    quoted(out, slice(src, *name));
+                }
+            }
+            out.push_str(", which the effect list does not contain (Rule 6.4)");
+        }
+        DiagKind::EffectNotAllowedHere { effect, place } => {
+            out.push_str(match place {
+                Place::Function => "a function cannot perform ",
+                Place::Keymap => "the keymap performs no effects, and this performs ",
+                Place::Binding => "an indicator binding performs no effects, and this performs ",
+            });
+            quoted(out, effect.as_str());
+            out.push_str(match place {
+                Place::Function => {
+                    ": only a behavior waits, enters the bootloader or resets (Rule 6.5)"
+                }
+                Place::Keymap | Place::Binding => "; it may call only pure functions (Rule 6.5)",
+            });
+        }
+        DiagKind::AfterBootloader => {
+            out.push_str("nothing may follow `bootloader(…)` or `reset()` in its block (Rule 6.9)")
         }
     }
 }

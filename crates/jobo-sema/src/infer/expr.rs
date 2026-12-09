@@ -11,8 +11,14 @@ use crate::names::{Entity, TypeId};
 use crate::types::{Ty, TyId, lower_builtin};
 
 impl Body {
-    /// The type of `e`.
+    /// The type of `e`, recorded for the later passes.
     pub(crate) fn expr(&mut self, cx: &mut Ctx, e: &Expr) -> TyId {
+        let t = self.expr_inner(cx, e);
+        self.exprs.push((e.span, t));
+        t
+    }
+
+    fn expr_inner(&mut self, cx: &mut Ctx, e: &Expr) -> TyId {
         match &e.kind {
             ExprKind::Int(_) => cx.intern(Ty::Int),
             ExprKind::Duration(_) => cx.intern(Ty::Duration),
@@ -128,6 +134,7 @@ impl Body {
                 || matches!(cx.types.get(w), Ty::Option(i) if cx.shallow(*i) == behavior);
             if fits {
                 self.action_args(cx, args);
+                self.exprs.push((e.span, want));
                 return want;
             }
         }
@@ -136,6 +143,17 @@ impl Body {
             self.site(t, want, e.span);
             return t;
         }
+        let t = self.expr_at_inner(cx, e, want);
+        if t == want {
+            self.exprs.push((e.span, want));
+        }
+        t
+    }
+
+    /// `expr_at` for a wanted type already determined. Returns `want`
+    /// when the expression takes the site's type inward; otherwise the
+    /// expression's own type, recorded where it was typed.
+    fn expr_at_inner(&mut self, cx: &mut Ctx, e: &Expr, want: TyId) -> TyId {
         match &e.kind {
             ExprKind::If {
                 cond,
@@ -640,6 +658,7 @@ impl Body {
     pub(crate) fn expr_stmt(&mut self, cx: &mut Ctx, e: &Expr) {
         if let Some(args) = self.as_action(cx, e) {
             self.action_args(cx, args);
+            cx.typed.actions.insert(e.span);
             return;
         }
         match &e.kind {

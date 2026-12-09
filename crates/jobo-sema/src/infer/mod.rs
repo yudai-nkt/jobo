@@ -44,6 +44,21 @@ enum DeclState {
     Done(DeclTy),
 }
 
+/// What typing leaves for the later passes.
+#[derive(Debug, Default)]
+pub(crate) struct Typed {
+    /// The type of each expression typed, by span, with no variable left.
+    pub exprs: HashMap<Span, TyId>,
+    /// The type of each parameter and local variable.
+    pub locals: HashMap<LocalId, TyId>,
+    /// What each declaration gives, for those typed.
+    pub decls: HashMap<u32, DeclTy>,
+    /// The calls of `bootloader(…)` and `reset()` typed as statements:
+    /// they perform the effect (Rule 6.9). Elsewhere they stand for a
+    /// behavior, or are a type error.
+    pub actions: std::collections::HashSet<Span>,
+}
+
 pub(crate) struct Ctx<'a> {
     pub module: &'a Module,
     pub gate: &'a Gate,
@@ -55,6 +70,7 @@ pub(crate) struct Ctx<'a> {
     /// The binding of each inference variable.
     vars: Vec<Option<TyId>>,
     decls: HashMap<u32, DeclState>,
+    pub typed: Typed,
 }
 
 /// A position whose type a written type fixes (Rule 7.7).
@@ -102,6 +118,8 @@ pub(crate) struct Body {
     /// The element types of set literals typed without a site, checked to
     /// be enumerable at the end (Rule 7.11).
     sets: Vec<(TyId, Span)>,
+    /// The type of each expression typed, recorded at the end.
+    exprs: Vec<(Span, TyId)>,
 }
 
 /// Types every declaration that is not left out.
@@ -143,7 +161,18 @@ impl<'a> Ctx<'a> {
             out,
             vars: Vec::new(),
             decls: HashMap::new(),
+            typed: Typed::default(),
         }
+    }
+
+    /// Ends typing: what the later passes read.
+    pub(crate) fn finish(mut self) -> Typed {
+        for (d, state) in std::mem::take(&mut self.decls) {
+            if let DeclState::Done(t) = state {
+                self.typed.decls.insert(d, t);
+            }
+        }
+        self.typed
     }
 
     pub(crate) fn intern(&mut self, ty: Ty) -> TyId {
@@ -468,6 +497,15 @@ impl Body {
         }
         if let Some(r) = self.ret {
             cx.ground(r);
+        }
+        for (l, t) in std::mem::take(&mut self.locals) {
+            let t = cx.zonk(t);
+            cx.typed.locals.insert(l, t);
+        }
+        for (span, t) in std::mem::take(&mut self.exprs) {
+            cx.ground(t);
+            let t = cx.zonk(t);
+            cx.typed.exprs.insert(span, t);
         }
         for (elem, span) in std::mem::take(&mut self.sets) {
             let t = cx.zonk(elem);
