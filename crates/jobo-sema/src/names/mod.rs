@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use jobo_syntax::Span;
 use jobo_syntax::ast::{self, DeclKind, TopItem, TypeBody};
 
-use crate::builtins::{self, BuiltinType, Constant, Vocab};
+use crate::builtins::{self, BuiltinType, Constant, Limit, Vocab};
 use crate::diag::{DiagKind, Diagnostic};
 use crate::features::Gate;
 use crate::stdlib::{self, StdModule};
@@ -52,6 +52,7 @@ pub(crate) enum Entity {
     Indicator(KeysetId, u32),
     BuiltinType(BuiltinType),
     Constant(Constant),
+    Limit(Limit),
     Vocab(Vocab),
     /// A behavior of `std.behaviors`, by index into its items.
     StdBehavior(u32),
@@ -64,11 +65,8 @@ pub(crate) enum Entity {
 }
 
 /// A user-defined type.
-// Read by typing (plan 3a, Tasks 6-7).
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub(crate) struct UserType {
-    pub name: String,
     pub decl: DeclId,
     /// The variants' names, for an enumeration.
     pub variants: Vec<String>,
@@ -156,7 +154,9 @@ impl ModuleTable {
     /// a declaration of a std module.
     pub(crate) fn qualified(&self, base: Entity, name: &str) -> Option<Entity> {
         match base {
-            Entity::BuiltinType(t) => builtins::constant_of(t, name).map(Entity::Constant),
+            Entity::BuiltinType(t) => builtins::constant_of(t, name)
+                .map(Entity::Constant)
+                .or_else(|| builtins::limit(t, name).map(Entity::Limit)),
             Entity::Type(t) => {
                 let i = self.types[t.0 as usize]
                     .variants
@@ -235,7 +235,6 @@ fn declare(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut
                         .push((t, k as u32));
                 }
                 table.types.push(UserType {
-                    name: name.text.clone(),
                     decl: id,
                     variants,
                     has_values,
@@ -280,6 +279,7 @@ fn declare(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut
     }
     // A declaration must not reuse a key, encoder or indicator name of a
     // keyset in scope (Rule 7.17).
+    let mut clashes = Vec::new();
     for ks in &table.keysets {
         for member in ks.members() {
             if let Some(&(_, span)) = table.names.get(&member.text) {
@@ -287,7 +287,14 @@ fn declare(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut
                     span,
                     DiagKind::DuplicateName { first: member.span },
                 ));
+                clashes.push(member.text.clone());
             }
+        }
+    }
+    // The reported declaration means nothing more.
+    for name in clashes {
+        if let Some(entry) = table.names.get_mut(&name) {
+            entry.0 = Entity::Error;
         }
     }
 }

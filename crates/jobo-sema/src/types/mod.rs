@@ -13,7 +13,7 @@ use crate::builtins::BuiltinType;
 use crate::diag::{DiagKind, Diagnostic};
 use crate::names::{Entity, KeysetId, Lookup, ModuleTable, TypeId};
 
-pub(crate) use decls::lower_all;
+pub(crate) use decls::{TypeInfo, lower_all};
 
 /// A type, by index into [`Types`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -36,13 +36,14 @@ pub(crate) enum Ty {
     InputSource(KeysetId),
     Half(KeysetId),
     Behavior,
+    /// `bootloader(…)` and `reset()`, which have no type (Rule 7.7).
+    Action,
     Enum(TypeId),
     Record(TypeId),
     Set(TyId),
     Option(TyId),
     Fn(Vec<TyId>, TyId),
-    /// An inference variable (Task 7).
-    #[allow(dead_code)]
+    /// An inference variable.
     Var(u32),
     /// Already reported: nothing more is said about it.
     Error,

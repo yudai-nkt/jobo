@@ -7,8 +7,6 @@ use jobo_syntax::ast::{self, Cell, DeclKind, ExprKind, PartKind, TopItem, Type};
 use super::{DeclId, Entity, KeysetId, ModuleTable};
 
 /// The names one keyset defines.
-// Read by typing (plan 3a, Tasks 6-7).
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub(crate) struct KeysetInfo {
     pub name: String,

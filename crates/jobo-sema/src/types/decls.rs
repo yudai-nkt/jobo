@@ -28,8 +28,6 @@ pub(crate) struct TypeInfo {
     pub annotations: HashMap<Span, TyId>,
 }
 
-// Used by typing (plan 3a, Task 7).
-#[allow(dead_code)]
 impl TypeInfo {
     /// Rule 7.12: every type but `Behavior`, function types and types
     /// that contain either.

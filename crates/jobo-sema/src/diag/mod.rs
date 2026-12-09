@@ -3,6 +3,7 @@
 mod render;
 
 use jobo_syntax::Span;
+use jobo_syntax::ast::BinOp;
 
 use crate::features::Feature;
 
@@ -22,6 +23,20 @@ pub enum Code {
     RecursiveType,
     NotEnumerable,
     TypeArguments,
+    TypeMismatch,
+    UndeterminedType,
+    AmbiguousField,
+    UnknownField,
+    NoEquality,
+    BadOperands,
+    NoHalves,
+    PositionalAfterNamed,
+    DuplicateArgument,
+    MissingArgument,
+    UnknownArgument,
+    TooManyArguments,
+    NotAValue,
+    MissingField,
 }
 
 impl Code {
@@ -39,6 +54,20 @@ impl Code {
             Code::RecursiveType => "recursive_type",
             Code::NotEnumerable => "not_enumerable",
             Code::TypeArguments => "type_arguments",
+            Code::TypeMismatch => "type_mismatch",
+            Code::UndeterminedType => "undetermined_type",
+            Code::AmbiguousField => "ambiguous_field",
+            Code::UnknownField => "unknown_field",
+            Code::NoEquality => "no_equality",
+            Code::BadOperands => "bad_operands",
+            Code::NoHalves => "no_halves",
+            Code::PositionalAfterNamed => "positional_after_named",
+            Code::DuplicateArgument => "duplicate_argument",
+            Code::MissingArgument => "missing_argument",
+            Code::UnknownArgument => "unknown_argument",
+            Code::TooManyArguments => "too_many_arguments",
+            Code::NotAValue => "not_a_value",
+            Code::MissingField => "missing_field",
         }
     }
 }
@@ -69,6 +98,20 @@ impl Diagnostic {
             DiagKind::RecursiveType => Code::RecursiveType,
             DiagKind::NotEnumerable => Code::NotEnumerable,
             DiagKind::TypeArguments => Code::TypeArguments,
+            DiagKind::TypeMismatch { .. } => Code::TypeMismatch,
+            DiagKind::UndeterminedType => Code::UndeterminedType,
+            DiagKind::AmbiguousField => Code::AmbiguousField,
+            DiagKind::UnknownField => Code::UnknownField,
+            DiagKind::NoEquality { .. } => Code::NoEquality,
+            DiagKind::BadOperands { .. } => Code::BadOperands,
+            DiagKind::NoHalves => Code::NoHalves,
+            DiagKind::PositionalAfterNamed => Code::PositionalAfterNamed,
+            DiagKind::DuplicateArgument => Code::DuplicateArgument,
+            DiagKind::MissingArgument { .. } => Code::MissingArgument,
+            DiagKind::UnknownArgument => Code::UnknownArgument,
+            DiagKind::TooManyArguments => Code::TooManyArguments,
+            DiagKind::NotAValue => Code::NotAValue,
+            DiagKind::MissingField => Code::MissingField,
         }
     }
 
@@ -108,6 +151,79 @@ pub enum DiagKind {
     NotEnumerable,
     /// A type given the wrong number of type arguments: the span.
     TypeArguments,
+    /// An expression or pattern of one type where another is required.
+    TypeMismatch { expected: TypeDesc, found: TypeDesc },
+    /// Nothing determines this parameter's or variable's type, or more
+    /// than one type would do (Rule 7.6): its name is the span.
+    UndeterminedType,
+    /// A field that several record types have, on a value whose type
+    /// nothing else determines (Rule 7.6): the field is the span.
+    AmbiguousField,
+    /// A field the value's type does not have: the field is the span.
+    UnknownField,
+    /// `==` or `!=` on a type without equality (Rule 7.12).
+    NoEquality { ty: TypeDesc },
+    /// An operator applied to operands it does not take.
+    BadOperands {
+        op: BinOp,
+        left: TypeDesc,
+        right: TypeDesc,
+    },
+    /// `half` on a keyset that declares no halves (Rule 7.4).
+    NoHalves,
+    /// A positional argument after a named one (Rule 11.12).
+    PositionalAfterNamed,
+    /// An argument for a parameter that already has one.
+    DuplicateArgument,
+    /// A parameter without an argument: `param` is its name.
+    MissingArgument { param: Span },
+    /// A named argument for no parameter of that name.
+    UnknownArgument,
+    /// More positional arguments than parameters.
+    TooManyArguments,
+    /// A name that is not a value used as one (a type, a module, a
+    /// keyset, `host` alone, ...): the span.
+    NotAValue,
+    /// A record literal without a value for one of its fields.
+    MissingField,
+}
+
+/// A type, as a message names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypeDesc {
+    Bool,
+    Int,
+    Duration,
+    Unit,
+    HostKey,
+    Modifier,
+    ConsumerControl,
+    KeyIntent,
+    Output,
+    HostLed,
+    Firmware,
+    Behavior,
+    /// A keyset's type; `keyset` is the keyset's name.
+    PhysicalKey {
+        keyset: Span,
+    },
+    InputSource {
+        keyset: Span,
+    },
+    Half {
+        keyset: Span,
+    },
+    /// A user-defined type: `name` is its declaration's name.
+    Named {
+        name: Span,
+    },
+    Set(Box<TypeDesc>),
+    Option(Box<TypeDesc>),
+    Fn(Vec<TypeDesc>, Box<TypeDesc>),
+    /// `bootloader(...)` and `reset()`, which have no type (Rule 7.7).
+    NoType,
+    /// Not determined yet.
+    Unknown,
 }
 
 /// What an assignment's place is, when it cannot be assigned.

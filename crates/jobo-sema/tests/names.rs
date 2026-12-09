@@ -63,7 +63,9 @@ fn tv_7_27_ambiguous_variant() {
 
 #[test]
 fn tv_7_28_a_key_declared_twice() {
-    let src = with_hardware("keymap keys {\n  K0 => A;\n  K0 => B;\n  K1 => C;\n}");
+    let src = with_hardware(
+        "keymap keys {\n  K0 => bootloader();\n  K0 => bootloader();\n  K1 => bootloader();\n}",
+    );
     assert_eq!(found(&src), [(15, "duplicate_entry")]);
 }
 
@@ -78,7 +80,7 @@ fn tv_11_10_let_and_var() {
 #[test]
 fn tv_11_14_unknown_key_in_a_pattern() {
     let src = with_hardware(
-        "fn f(s: InputSource) -> Int {\n  match s { K0 => 0; K9 => 9; _ => 1; };\n}\nkeymap keys { K0 => A; }",
+        "fn f(s: InputSource) -> Int {\n  match s { K0 => 0; K9 => 9; _ => 1; };\n}\nkeymap keys { K0 => bootloader(); }",
     );
     assert_eq!(found(&src), [(14, "unknown_name")]);
 }
@@ -92,7 +94,7 @@ fn tv_11_17_misspelled_variant() {
 #[test]
 fn duplicate_declarations() {
     assert_eq!(found("const A = 1;\nconst A = 2;"), [(2, "duplicate_name")]);
-    let src = with_hardware("const K0 = 1;\nkeymap keys { K0 => A; }");
+    let src = with_hardware("const K0 = 1;\nkeymap keys { K0 => bootloader(); }");
     assert_eq!(found(&src), [(13, "duplicate_name")]);
 }
 
@@ -113,8 +115,8 @@ fn a_module_shadows_a_prelude_constant() {
 
 #[test]
 fn standard_library_imports() {
-    assert_eq!(found("import std.behaviors.{noop};\nconst B = noop;"), []);
-    assert_eq!(found("const B = noop;"), [(1, "unknown_name")]);
+    assert_eq!(found("import std.behaviors.{noop};\nconst B = noop();"), []);
+    assert_eq!(found("const B = noop();"), [(1, "unknown_name")]);
     assert_eq!(found("import std.nope;"), [(1, "unknown_module")]);
     assert_eq!(found("import std.behaviors.{nope};"), [(1, "unknown_name")]);
     assert_eq!(
@@ -135,7 +137,7 @@ fn key_names_need_a_program_keyset() {
         [(1, "unknown_name"), (1, "unknown_name")]
     );
     let src = with_hardware(
-        "fn f(s: InputSource) -> Bool { s == Key(K0); }\nkeymap keys { E0.cw => A; }",
+        "fn f(s: InputSource) -> Bool { s == Key(K0); }\nkeymap keys { E0.cw => bootloader(); }",
     );
     assert_eq!(found(&src), []);
 }

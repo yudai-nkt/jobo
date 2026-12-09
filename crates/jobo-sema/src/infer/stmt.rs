@@ -1,0 +1,136 @@
+//! Blocks and statements: a block's value is its last expression's
+//! (Rule 11.15); `let`, `var`, assignment, `claim`, `return`.
+
+use jobo_syntax::Span;
+use jobo_syntax::ast::*;
+
+use super::{Body, Ctx};
+use crate::names::Entity;
+use crate::types::{Ty, TyId};
+
+impl Body {
+    /// The type of a block: its last expression's, or `()`.
+    pub(crate) fn block(&mut self, cx: &mut Ctx, b: &Block) -> TyId {
+        let mut last = None;
+        for (i, item) in b.items.iter().enumerate() {
+            let is_last = i + 1 == b.items.len();
+            match &item.stmt {
+                Stmt::Expr(e) if is_last => last = Some(self.expr(cx, e)),
+                s => self.stmt(cx, s),
+            }
+        }
+        last.unwrap_or_else(|| cx.intern(Ty::Unit))
+    }
+
+    /// A block at a coercion site: its value is one (Rule 7.7).
+    pub(crate) fn block_at(&mut self, cx: &mut Ctx, b: &Block, want: TyId) {
+        let n = b.items.len();
+        for (i, item) in b.items.iter().enumerate() {
+            match &item.stmt {
+                Stmt::Expr(e) if i + 1 == n => {
+                    self.expr_at(cx, e, want);
+                }
+                s => self.stmt(cx, s),
+            }
+        }
+        let ends_in_value = matches!(
+            b.items.last().map(|i| &i.stmt),
+            Some(Stmt::Expr(_) | Stmt::Return(..))
+        );
+        if !ends_in_value {
+            let unit = cx.intern(Ty::Unit);
+            self.site(
+                unit,
+                want,
+                Span::new(b.span.end as usize - 1, b.span.end as usize),
+            );
+        }
+    }
+
+    /// A branch body's value and where it is, if it has one.
+    pub(crate) fn stmt_value(&mut self, cx: &mut Ctx, s: &Stmt) -> Option<(TyId, Span)> {
+        match s {
+            Stmt::Expr(e) => Some((self.expr(cx, e), e.span)),
+            _ => {
+                self.stmt(cx, s);
+                None
+            }
+        }
+    }
+
+    /// A branch body at a coercion site (a keymap entry).
+    pub(crate) fn stmt_at(&mut self, cx: &mut Ctx, s: &Stmt, want: TyId) {
+        match s {
+            Stmt::Expr(e) => {
+                self.expr_at(cx, e, want);
+            }
+            _ => self.stmt(cx, s),
+        }
+    }
+
+    pub(crate) fn stmt(&mut self, cx: &mut Ctx, s: &Stmt) {
+        match s {
+            Stmt::Let {
+                name, ty, value, ..
+            } => {
+                let t = match ty {
+                    Some(t) => {
+                        let want = cx.annotation(t);
+                        self.expr_at(cx, value, want);
+                        if let Some(l) = cx.local_of(name) {
+                            self.written.insert(l);
+                        }
+                        want
+                    }
+                    None => self.expr(cx, value),
+                };
+                if let Some(l) = cx.local_of(name) {
+                    self.locals.insert(l, t);
+                }
+            }
+            Stmt::Assign { place, value, .. } => {
+                let p = self.expr(cx, place);
+                // A coercion site only when the variable's type is written.
+                let written = match &place.kind {
+                    ExprKind::Name(n) => match cx.entity(n.span) {
+                        Entity::Local(l) => self.written.contains(&l),
+                        _ => false,
+                    },
+                    _ => false,
+                };
+                if written {
+                    self.expr_at(cx, value, p);
+                } else {
+                    let v = self.expr(cx, value);
+                    cx.expect(value.span, p, v);
+                }
+            }
+            Stmt::Claim(e) | Stmt::End(e) => {
+                // A claim's value is an output (Rule 7.3).
+                let out = cx.intern(Ty::Output);
+                self.expr_at(cx, e, out);
+            }
+            Stmt::Return(e, span) => {
+                let value = e.as_ref().map(|e| (self.expr(cx, e), e.span));
+                if let Some(ret) = self.ret {
+                    match value {
+                        Some((t, at)) => self.site(t, ret, at),
+                        None => {
+                            let unit = cx.intern(Ty::Unit);
+                            self.site(unit, ret, *span);
+                        }
+                    }
+                }
+            }
+            Stmt::Expr(e) => {
+                self.expr(cx, e);
+            }
+            // Left out (Rule 7.26), or nothing to type.
+            Stmt::Tap(_)
+            | Stmt::Become(_)
+            | Stmt::Scoped { .. }
+            | Stmt::Take(_)
+            | Stmt::Elided(_) => {}
+        }
+    }
+}

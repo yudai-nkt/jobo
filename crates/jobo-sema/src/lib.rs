@@ -5,11 +5,12 @@
 mod builtins;
 mod diag;
 mod features;
+mod infer;
 mod names;
 mod stdlib;
 mod types;
 
-pub use diag::{Code, DiagKind, Diagnostic, Immutable};
+pub use diag::{Code, DiagKind, Diagnostic, Immutable, TypeDesc};
 pub use features::Feature;
 use jobo_syntax::{Parse, Span, ast};
 
@@ -66,9 +67,19 @@ fn analyze(parse: Parse<ast::Module>) -> Analysis {
     }
     let mut errors = Vec::new();
     let gate = features::gate(&parse.tree, &mut errors);
-    let (table, _resolutions) = names::resolve(&parse.tree, &gate, &mut errors);
+    let (table, resolutions) = names::resolve(&parse.tree, &gate, &mut errors);
     let mut tys = types::Types::default();
-    let _info = types::lower_all(&parse.tree, &gate, &table, &mut tys, &mut errors);
+    let info = types::lower_all(&parse.tree, &gate, &table, &mut tys, &mut errors);
+    let mut cx = infer::Ctx::new(
+        &parse.tree,
+        &gate,
+        &table,
+        &resolutions,
+        &info,
+        &mut tys,
+        &mut errors,
+    );
+    infer::infer_all(&mut cx);
     Analysis {
         syntax: Vec::new(),
         errors,

@@ -1,7 +1,8 @@
 //! Semantic errors as English text, with `push_str` only.
 
-use super::{DiagKind, Diagnostic, Immutable};
+use super::{DiagKind, Diagnostic, Immutable, TypeDesc};
 use crate::features::Feature;
+use jobo_syntax::Span;
 
 pub(super) fn render(d: &Diagnostic, src: &str) -> String {
     let mut out = String::new();
@@ -60,8 +61,130 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
         DiagKind::TypeArguments => {
             out.push_str("only `Set` and `Option` take a type argument, exactly one (Rule 7.1)")
         }
+        DiagKind::TypeMismatch {
+            ref expected,
+            ref found,
+        } => {
+            out.push_str("expected ");
+            desc(&mut out, src, expected);
+            out.push_str(", found ");
+            desc(&mut out, src, found);
+        }
+        DiagKind::UndeterminedType => {
+            out.push_str("nothing determines the type of ");
+            quoted(&mut out, own);
+            out.push_str("; write it (Rule 7.6)");
+        }
+        DiagKind::AmbiguousField => {
+            out.push_str("several record types have the field ");
+            quoted(&mut out, own);
+            out.push_str("; write the type of the value (Rule 7.6)");
+        }
+        DiagKind::UnknownField => {
+            out.push_str("this value has no field ");
+            quoted(&mut out, own);
+        }
+        DiagKind::NoEquality { ref ty } => {
+            desc(&mut out, src, ty);
+            out.push_str(" values cannot be compared (Rule 7.12)");
+        }
+        DiagKind::BadOperands {
+            op,
+            ref left,
+            ref right,
+        } => {
+            quoted(&mut out, op.as_str());
+            out.push_str(" does not take ");
+            desc(&mut out, src, left);
+            out.push_str(" and ");
+            desc(&mut out, src, right);
+        }
+        DiagKind::NoHalves => out.push_str("`half` needs a keyset that declares halves (Rule 7.4)"),
+        DiagKind::PositionalAfterNamed => {
+            out.push_str("a positional argument cannot follow a named one (Rule 11.12)")
+        }
+        DiagKind::DuplicateArgument => out.push_str("this parameter already has an argument"),
+        DiagKind::MissingArgument { param } => {
+            out.push_str("no argument for the parameter ");
+            quoted(&mut out, slice(src, param));
+        }
+        DiagKind::UnknownArgument => {
+            out.push_str("there is no parameter ");
+            quoted(&mut out, own);
+        }
+        DiagKind::TooManyArguments => out.push_str("more arguments than parameters"),
+        DiagKind::MissingField => out.push_str("a field of this record has no value"),
+        DiagKind::NotAValue => {
+            quoted(&mut out, own);
+            out.push_str(" is not a value");
+        }
     }
     out
+}
+
+fn slice(src: &str, span: Span) -> &str {
+    src.get(span.start as usize..span.end as usize)
+        .unwrap_or("")
+}
+
+/// A type in backquotes.
+fn desc(out: &mut String, src: &str, t: &TypeDesc) {
+    out.push('`');
+    desc_inner(out, src, t);
+    out.push('`');
+}
+
+fn desc_inner(out: &mut String, src: &str, t: &TypeDesc) {
+    let simple = match t {
+        TypeDesc::Bool => "Bool",
+        TypeDesc::Int => "Int",
+        TypeDesc::Duration => "Duration",
+        TypeDesc::Unit => "()",
+        TypeDesc::HostKey => "HostKey",
+        TypeDesc::Modifier => "Modifier",
+        TypeDesc::ConsumerControl => "ConsumerControl",
+        TypeDesc::KeyIntent => "KeyIntent",
+        TypeDesc::Output => "Output",
+        TypeDesc::HostLed => "HostLed",
+        TypeDesc::Firmware => "Firmware",
+        TypeDesc::Behavior => "Behavior",
+        TypeDesc::NoType => "an action without a type",
+        TypeDesc::Unknown => "_",
+        TypeDesc::PhysicalKey { keyset }
+        | TypeDesc::InputSource { keyset }
+        | TypeDesc::Half { keyset } => {
+            out.push_str(slice(src, *keyset));
+            out.push('.');
+            match t {
+                TypeDesc::PhysicalKey { .. } => "PhysicalKey",
+                TypeDesc::InputSource { .. } => "InputSource",
+                _ => "Half",
+            }
+        }
+        TypeDesc::Named { name } => slice(src, *name),
+        TypeDesc::Set(inner) | TypeDesc::Option(inner) => {
+            out.push_str(if matches!(t, TypeDesc::Set(_)) {
+                "Set<"
+            } else {
+                "Option<"
+            });
+            desc_inner(out, src, inner);
+            ">"
+        }
+        TypeDesc::Fn(params, ret) => {
+            out.push('(');
+            for (i, p) in params.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                desc_inner(out, src, p);
+            }
+            out.push_str(") -> ");
+            desc_inner(out, src, ret);
+            ""
+        }
+    };
+    out.push_str(simple);
 }
 
 fn quoted(out: &mut String, text: &str) {
@@ -84,6 +207,7 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::TestBlock => "a test block (Rule 6.12)",
         Feature::AnonymousFunction => "an anonymous function (Rule 7.13)",
         Feature::FunctionType => "a function type (Rule 7.13)",
+        Feature::FunctionValue => "a function used as a value (Rule 7.13)",
         Feature::Export => "`export` (Rule 10.4)",
         Feature::UserImport => "importing a module outside the standard library (Rule 10.3)",
         Feature::StdLibrary => "this part of the standard library",

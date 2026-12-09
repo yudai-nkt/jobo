@@ -320,6 +320,23 @@ pub(crate) fn constant(name: &str) -> Option<Constant> {
     index(HOST_LEDS, name).map(|i| Constant::HostLed(i as u8))
 }
 
+/// `Int.MIN`, `Int.MAX` and `Duration.MAX` (Rules 7.8, 7.9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Limit {
+    IntMin,
+    IntMax,
+    DurationMax,
+}
+
+pub(crate) fn limit(ty: BuiltinType, name: &str) -> Option<Limit> {
+    match (ty, name) {
+        (BuiltinType::Int, "MIN") => Some(Limit::IntMin),
+        (BuiltinType::Int, "MAX") => Some(Limit::IntMax),
+        (BuiltinType::Duration, "MAX") => Some(Limit::DurationMax),
+        _ => None,
+    }
+}
+
 /// The constant named `name` among the values of one built-in type, for
 /// qualified names such as `HostKey.Comma` (Rule 7.17).
 pub(crate) fn constant_of(ty: BuiltinType, name: &str) -> Option<Constant> {
@@ -385,8 +402,6 @@ pub(crate) fn vocab(name: &str) -> Option<Vocab> {
 }
 
 /// The fields of `host` (Rule 4.24), all `Bool`.
-// Read by typing (plan 3a, Tasks 6-7).
-#[allow(dead_code)]
 pub(crate) const HOST_FIELDS: [&str; 6] = [
     "num_lock",
     "caps_lock",
