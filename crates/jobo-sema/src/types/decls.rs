@@ -149,100 +149,192 @@ fn reaches(
 
 /// Lowers every written type of a declaration outside a type
 /// declaration: annotations of constants, parameters, results and
-/// local variables.
+/// local variables, wherever they are in a body.
 fn annotations(d: &Decl, l: &mut Lowerer, out: &mut HashMap<Span, TyId>) {
-    let mut put = |l: &mut Lowerer, t: &Type| {
-        let ty = l.lower(t);
-        out.insert(type_span(t), ty);
-    };
+    let mut w = Annotations { l, out };
     match &d.kind {
         DeclKind::Const { ty, value, .. } => {
             if let Some(t) = ty {
-                put(l, t);
+                w.put(t);
             }
-            expr_lets(value, l, &mut put);
+            w.expr(value);
         }
         DeclKind::Fn {
             params, ret, body, ..
         } => {
-            params
-                .iter()
-                .filter_map(|p| p.ty.as_ref())
-                .for_each(|t| put(l, t));
+            w.params(params);
             if let Some(t) = ret {
-                put(l, t);
+                w.put(t);
             }
-            block_lets(body, l, &mut put);
+            w.block(body);
         }
         DeclKind::Behavior { params, body, .. } => {
-            params
-                .iter()
-                .filter_map(|p| p.ty.as_ref())
-                .for_each(|t| put(l, t));
-            block_lets(body, l, &mut put);
+            w.params(params);
+            w.block(body);
         }
         DeclKind::Keymap { form, .. } => match form {
-            KeymapForm::Match { param, .. } => param
-                .iter()
-                .filter_map(|p| p.ty.as_ref())
-                .for_each(|t| put(l, t)),
-            KeymapForm::Expr { params, .. } => params
-                .iter()
-                .filter_map(|p| p.ty.as_ref())
-                .for_each(|t| put(l, t)),
+            KeymapForm::Match { param, body } => {
+                w.params(param.as_slice());
+                w.match_body(body);
+            }
+            KeymapForm::Expr { params, value } => {
+                w.params(params);
+                w.expr(value);
+            }
         },
-        DeclKind::Base { param, .. } => param
+        DeclKind::Base { param, body, .. } => {
+            w.params(param.as_slice());
+            w.match_body(body);
+        }
+        DeclKind::Bind { target, value } => {
+            w.expr(target);
+            w.expr(value);
+        }
+        DeclKind::Main { value } => w.expr(value),
+        _ => {}
+    }
+}
+
+struct Annotations<'a, 'b> {
+    l: &'a mut Lowerer<'b>,
+    out: &'a mut HashMap<Span, TyId>,
+}
+
+impl Annotations<'_, '_> {
+    fn put(&mut self, t: &Type) {
+        let ty = self.l.lower(t);
+        self.out.insert(type_span(t), ty);
+    }
+
+    fn params(&mut self, params: &[Param]) {
+        params
             .iter()
             .filter_map(|p| p.ty.as_ref())
-            .for_each(|t| put(l, t)),
-        _ => {}
+            .for_each(|t| self.put(t));
     }
-}
 
-type Put<'a> = dyn FnMut(&mut Lowerer, &Type) + 'a;
-
-fn block_lets(b: &Block, l: &mut Lowerer, put: &mut Put) {
-    for item in &b.items {
-        if let Stmt::Let { ty, value, .. } = &item.stmt {
-            if let Some(t) = ty {
-                put(l, t);
-            }
-            expr_lets(value, l, put);
-        } else if let Stmt::Expr(e) = &item.stmt {
-            expr_lets(e, l, put);
+    fn block(&mut self, b: &Block) {
+        for item in &b.items {
+            self.stmt(&item.stmt);
         }
     }
-}
 
-/// The `let`s in blocks nested in an expression.
-fn expr_lets(e: &Expr, l: &mut Lowerer, put: &mut Put) {
-    match &e.kind {
-        ExprKind::Block(b) | ExprKind::Loop(b) => block_lets(b, l, put),
-        ExprKind::If {
-            then, otherwise, ..
-        } => {
-            block_lets(then, l, put);
-            if let Some(o) = otherwise {
-                expr_lets(o, l, put);
+    fn stmt(&mut self, s: &Stmt) {
+        match s {
+            Stmt::Let { ty, value, .. } => {
+                if let Some(t) = ty {
+                    self.put(t);
+                }
+                self.expr(value);
+            }
+            Stmt::Assign { place, value, .. } | Stmt::Scoped { place, value, .. } => {
+                self.expr(place);
+                self.expr(value);
+            }
+            Stmt::Tap(e) | Stmt::Become(e) | Stmt::Claim(e) | Stmt::End(e) | Stmt::Expr(e) => {
+                self.expr(e)
+            }
+            Stmt::Return(Some(e), _) => self.expr(e),
+            Stmt::Return(None, _) | Stmt::Take(_) | Stmt::Elided(_) => {}
+        }
+    }
+
+    fn match_body(&mut self, body: &MatchBody) {
+        for item in &body.items {
+            match &item.kind {
+                MatchItemKind::Branch(b) => {
+                    if let Some(g) = &b.guard {
+                        self.expr(g);
+                    }
+                    self.stmt(&b.body);
+                }
+                MatchItemKind::Grid(g) => {
+                    for cell in g.rows.iter().flatten() {
+                        if let Cell::Expr(e) = cell {
+                            self.expr(e);
+                        }
+                    }
+                }
+                MatchItemKind::Elided(_) => {}
             }
         }
-        ExprKind::While { body, .. } | ExprKind::For { body, .. } => block_lets(body, l, put),
-        ExprKind::Match { body, .. } => {
-            for item in &body.items {
-                if let MatchItemKind::Branch(b) = &item.kind
-                    && let Stmt::Expr(e) = &b.body
-                {
-                    expr_lets(e, l, put);
+    }
+
+    fn expr(&mut self, e: &Expr) {
+        match &e.kind {
+            ExprKind::Binary { lhs, rhs, .. } => {
+                self.expr(lhs);
+                self.expr(rhs);
+            }
+            ExprKind::Prefix { expr, .. }
+            | ExprKind::Field { expr, .. }
+            | ExprKind::Annotated { expr, .. } => self.expr(expr),
+            ExprKind::Call { callee, args } => {
+                self.expr(callee);
+                args.iter().for_each(|a| self.expr(&a.value));
+            }
+            ExprKind::Set(xs) | ExprKind::List(xs) => xs.iter().for_each(|x| self.expr(x)),
+            ExprKind::Record { fields, .. } => fields.iter().for_each(|(_, v)| self.expr(v)),
+            ExprKind::Block(b) | ExprKind::Loop(b) => self.block(b),
+            ExprKind::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                self.expr(cond);
+                self.block(then);
+                if let Some(o) = otherwise {
+                    self.expr(o);
                 }
             }
-        }
-        ExprKind::Wait { branches, .. } => {
-            for b in branches {
-                if let Stmt::Expr(e) = &b.body {
-                    expr_lets(e, l, put);
+            ExprKind::Match { head, body } => {
+                self.expr(head);
+                self.match_body(body);
+            }
+            ExprKind::Wait { branches, .. } => {
+                for b in branches {
+                    for o in &b.outcomes {
+                        if let Outcome::After(d) = o {
+                            self.expr(d);
+                        }
+                    }
+                    if let Some(g) = &b.guard {
+                        self.expr(g);
+                    }
+                    self.stmt(&b.body);
                 }
             }
+            ExprKind::While { cond, body } => {
+                self.expr(cond);
+                self.block(body);
+            }
+            ExprKind::For {
+                start, end, body, ..
+            } => {
+                self.expr(start);
+                if let Some(end) = end {
+                    self.expr(end);
+                }
+                self.block(body);
+            }
+            ExprKind::Chain {
+                head,
+                entries,
+                over,
+            } => {
+                self.expr(head);
+                entries.iter().for_each(|(_, v)| self.expr(v));
+                self.expr(over);
+            }
+            ExprKind::AnonFn { .. }
+            | ExprKind::Int(_)
+            | ExprKind::Duration(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Unit
+            | ExprKind::Name(_)
+            | ExprKind::SelfValue
+            | ExprKind::Elided
+            | ExprKind::Error => {}
         }
-        _ => {}
     }
 }

@@ -252,7 +252,9 @@ fn declare(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut
                 (name, Entity::Hardware(id))
             }
             DeclKind::Keyset { name, .. } => {
-                keysets.push((i, d.as_ref()));
+                if !gated {
+                    keysets.push((i, d.as_ref()));
+                }
                 (name, Entity::Error)
             }
             DeclKind::Board { name, .. } => (name, Entity::Board(id)),

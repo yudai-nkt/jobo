@@ -22,6 +22,18 @@ impl Body {
         last.unwrap_or_else(|| cx.intern(Ty::Unit))
     }
 
+    /// A block whose value is not used: every item is a statement.
+    pub(crate) fn block_unit(&mut self, cx: &mut Ctx, b: &Block) {
+        for item in &b.items {
+            self.stmt(cx, &item.stmt);
+        }
+    }
+
+    /// A branch body whose value is not used.
+    pub(crate) fn stmt_unit(&mut self, cx: &mut Ctx, s: &Stmt) {
+        self.stmt(cx, s);
+    }
+
     /// A block at a coercion site: its value is one (Rule 7.7).
     pub(crate) fn block_at(&mut self, cx: &mut Ctx, b: &Block, want: TyId) {
         let n = b.items.len();
@@ -82,7 +94,11 @@ impl Body {
                         }
                         want
                     }
-                    None => self.expr(cx, value),
+                    None => {
+                        let t = self.expr(cx, value);
+                        self.origins.push((t, name.span));
+                        t
+                    }
                 };
                 if let Some(l) = cx.local_of(name) {
                     self.locals.insert(l, t);
@@ -122,9 +138,7 @@ impl Body {
                     }
                 }
             }
-            Stmt::Expr(e) => {
-                self.expr(cx, e);
-            }
+            Stmt::Expr(e) => self.expr_stmt(cx, e),
             // Left out (Rule 7.26), or nothing to type.
             Stmt::Tap(_)
             | Stmt::Become(_)

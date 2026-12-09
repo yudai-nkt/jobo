@@ -114,6 +114,10 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
         }
         DiagKind::TooManyArguments => out.push_str("more arguments than parameters"),
         DiagKind::MissingField => out.push_str("a field of this record has no value"),
+        DiagKind::NoType => {
+            quoted(&mut out, own);
+            out.push_str(" has no type: it stands for a behavior where a `Behavior` is expected, or as a statement (Rule 7.7)");
+        }
         DiagKind::NotAValue => {
             quoted(&mut out, own);
             out.push_str(" is not a value");
@@ -148,7 +152,6 @@ fn desc_inner(out: &mut String, src: &str, t: &TypeDesc) {
         TypeDesc::HostLed => "HostLed",
         TypeDesc::Firmware => "Firmware",
         TypeDesc::Behavior => "Behavior",
-        TypeDesc::NoType => "an action without a type",
         TypeDesc::Unknown => "_",
         TypeDesc::PhysicalKey { keyset }
         | TypeDesc::InputSource { keyset }
@@ -212,7 +215,8 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::UserImport => "importing a module outside the standard library (Rule 10.3)",
         Feature::StdLibrary => "this part of the standard library",
         Feature::Annotation => "an annotation (Rule 7.25)",
-        Feature::KeysetExtension => "a keyset extension (Rule 10.7)",
+        Feature::Keyset => "a keyset declaration (Rules 10.6, 10.7)",
+        Feature::ClaimChange => "a claim-change outcome, `began` or `ended` (Rule 5.15)",
         Feature::SplitHalves => "a split keyboard (Rule 4.10)",
         Feature::RoundRobin => "a round-robin matrix (Rule 4.7)",
     }

@@ -148,5 +148,5 @@ fn equality_does_not_coerce() {
 fn a_consumer_control_takes_no_modifier() {
     // The type part of TV 7.41: `+` coerces its right operand to
     // `KeyIntent`, and a consumer control does not coerce to one.
-    assert_eq!(found("const X = LShift + Mute;"), [(1, "bad_operands")]);
+    assert_eq!(found("const X = LShift + Mute;"), [(1, "type_mismatch")]);
 }

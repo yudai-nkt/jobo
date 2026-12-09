@@ -46,8 +46,10 @@ pub enum Feature {
     StdLibrary,
     /// `@expect`, `@promote` (Rule 7.25).
     Annotation,
-    /// `extends` (Rule 10.7).
-    KeysetExtension,
+    /// A `keyset` declaration (Rules 10.6, 10.7).
+    Keyset,
+    /// `began` and `ended` outcomes (Rule 5.15).
+    ClaimChange,
     /// Split halves (Rule 4.10).
     SplitHalves,
     /// Round-robin matrices (Rule 4.7).
@@ -133,6 +135,7 @@ impl Walk<'_> {
             DeclKind::Resident { .. } => Some(Feature::Resident),
             DeclKind::Layer { .. } => Some(Feature::LayerBlock),
             DeclKind::Mapping { .. } => Some(Feature::Mapping),
+            DeclKind::Keyset { .. } => Some(Feature::Keyset),
             _ => None,
         };
         if let Some(feature) = whole {
@@ -187,19 +190,14 @@ impl Walk<'_> {
                 self.expr(target);
                 self.expr(value);
             }
-            DeclKind::Keyset { extends, parts, .. } => {
-                if let Some(t) = extends {
-                    self.report(type_span(t), Feature::KeysetExtension);
-                }
-                self.parts(parts);
-            }
             DeclKind::Hardware { parts, .. }
             | DeclKind::Board { parts, .. }
             | DeclKind::Connector { parts, .. } => self.parts(parts),
             DeclKind::State { .. }
             | DeclKind::Resident { .. }
             | DeclKind::Layer { .. }
-            | DeclKind::Mapping { .. } => {}
+            | DeclKind::Mapping { .. }
+            | DeclKind::Keyset { .. } => {}
         }
         false
     }
@@ -345,6 +343,10 @@ impl Walk<'_> {
                             self.report(e.span, Feature::Defer);
                             return;
                         }
+                        if matches!(o, Outcome::Began(_) | Outcome::Ended(_)) {
+                            self.report(e.span, Feature::ClaimChange);
+                            return;
+                        }
                         if let Outcome::After(d) = o {
                             self.expr(d);
                         }
@@ -388,11 +390,4 @@ impl Walk<'_> {
 fn is_call_to(e: &Expr, name: &str) -> bool {
     matches!(&e.kind, ExprKind::Call { callee, .. }
         if matches!(&callee.kind, ExprKind::Name(n) if n.text == name))
-}
-
-fn type_span(t: &Type) -> Span {
-    match t {
-        Type::Path { span, .. } | Type::Fn { span, .. } => *span,
-        Type::Unit(span) | Type::Error(span) => *span,
-    }
 }

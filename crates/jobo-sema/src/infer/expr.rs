@@ -39,6 +39,7 @@ impl Body {
                     let t = self.expr(cx, x);
                     cx.expect(x.span, elem, t);
                 }
+                self.sets.push((elem, e.span));
                 cx.intern(Ty::Set(elem))
             }
             ExprKind::Record { path, fields } => self.record(cx, e.span, path, fields),
@@ -49,14 +50,17 @@ impl Body {
                 otherwise,
             } => {
                 self.condition(cx, cond);
-                let t = self.block(cx, then);
                 match otherwise {
                     Some(o) => {
+                        let t = self.block(cx, then);
                         let u = self.expr(cx, o);
                         cx.expect(o.span, t, u);
                         t
                     }
-                    None => cx.intern(Ty::Unit),
+                    None => {
+                        self.block_unit(cx, then);
+                        cx.intern(Ty::Unit)
+                    }
                 }
             }
             ExprKind::Match { head, body } => {
@@ -65,12 +69,12 @@ impl Body {
             }
             ExprKind::Wait { branches, .. } => self.wait(cx, branches),
             ExprKind::Loop(b) => {
-                self.block(cx, b);
+                self.block_unit(cx, b);
                 cx.intern(Ty::Unit)
             }
             ExprKind::While { cond, body } => {
                 self.condition(cx, cond);
-                self.block(cx, body);
+                self.block_unit(cx, body);
                 cx.intern(Ty::Unit)
             }
             ExprKind::For {
@@ -100,7 +104,7 @@ impl Body {
                 if let Some(l) = cx.local_of(var) {
                     self.locals.insert(l, elem);
                 }
-                self.block(cx, body);
+                self.block_unit(cx, body);
                 cx.intern(Ty::Unit)
             }
             // Left out (Rule 7.26) or reported: nothing more.
@@ -117,6 +121,17 @@ impl Body {
     /// is passed inward: into the branches of an `if`, a `match` or a
     /// block, and into the components of a construction.
     pub(crate) fn expr_at(&mut self, cx: &mut Ctx, e: &Expr, want: TyId) -> TyId {
+        if let Some(args) = self.as_action(cx, e) {
+            // At a `Behavior` site they stand for a behavior (Rule 7.7).
+            let behavior = cx.intern(Ty::Behavior);
+            let w = cx.shallow(want);
+            let fits = w == behavior
+                || matches!(cx.types.get(w), Ty::Option(i) if cx.shallow(*i) == behavior);
+            if fits {
+                self.action_args(cx, args);
+                return want;
+            }
+        }
         if cx.has_var(want) {
             let t = self.expr(cx, e);
             self.site(t, want, e.span);
@@ -140,12 +155,22 @@ impl Body {
             ExprKind::Match { head, body } => {
                 let h = self.expr(cx, head);
                 for item in &body.items {
-                    if let MatchItemKind::Branch(b) = &item.kind {
-                        self.pattern(cx, &b.pattern, h);
-                        if let Some(g) = &b.guard {
-                            self.condition(cx, g);
+                    match &item.kind {
+                        MatchItemKind::Branch(b) => {
+                            self.pattern(cx, &b.pattern, h);
+                            if let Some(g) = &b.guard {
+                                self.condition(cx, g);
+                            }
+                            self.stmt_at(cx, &b.body, want);
                         }
-                        self.stmt_at(cx, &b.body, want);
+                        MatchItemKind::Grid(g) => {
+                            for cell in g.rows.iter().flatten() {
+                                if let Cell::Expr(e) = cell {
+                                    self.expr_at(cx, e, want);
+                                }
+                            }
+                        }
+                        MatchItemKind::Elided(_) => {}
                     }
                 }
                 want
@@ -287,6 +312,13 @@ impl Body {
 
     fn binary(&mut self, cx: &mut Ctx, span: Span, op: BinOp, lhs: &Expr, rhs: &Expr) -> TyId {
         let l = self.expr(cx, lhs);
+        // `m + x`: the right operand is a coercion site of type
+        // `KeyIntent` (Rules 3.12, 7.7).
+        if op == BinOp::Add && matches!(cx.types.get(cx.shallow(l)), Ty::Modifier) {
+            let ki = cx.intern(Ty::KeyIntent);
+            self.expr_at(cx, rhs, ki);
+            return ki;
+        }
         let r = self.expr(cx, rhs);
         match op {
             BinOp::Or | BinOp::And => {
@@ -532,11 +564,10 @@ impl Body {
                 cx.intern(Ty::KeyIntent)
             }
             Vocab::Bootloader | Vocab::Reset => {
-                // Rule 6.9's arguments are checked with effects (plan 3b).
-                for a in args {
-                    self.expr(cx, &a.value);
-                }
-                cx.intern(Ty::Action)
+                // No type (Rule 7.7): here a value is wanted.
+                cx.report(callee, DiagKind::NoType);
+                self.action_args(cx, args);
+                cx.error_ty()
             }
             Vocab::None | Vocab::Host => {
                 cx.report(callee, DiagKind::NotAValue);
@@ -544,6 +575,89 @@ impl Body {
                     self.expr(cx, &a.value);
                 }
                 cx.error_ty()
+            }
+        }
+    }
+
+    /// Rule 6.9's arguments are checked with effects (plan 3b).
+    fn action_args(&mut self, cx: &mut Ctx, args: &[Arg]) {
+        for a in args {
+            self.expr(cx, &a.value);
+        }
+    }
+
+    /// `bootloader(…)` or `reset()`, which have no type: the arguments
+    /// if `e` is one.
+    fn as_action<'e>(&self, cx: &Ctx, e: &'e Expr) -> Option<&'e [Arg]> {
+        match &e.kind {
+            ExprKind::Call { callee, args }
+                if matches!(
+                    cx.entity(callee.span),
+                    Entity::Vocab(Vocab::Bootloader | Vocab::Reset)
+                ) =>
+            {
+                Some(args)
+            }
+            _ => None,
+        }
+    }
+
+    /// `e` as a statement, whose value is not used: `bootloader(…)` and
+    /// `reset()` may stand there, also as branches of an `if`, a `match`
+    /// or a wait in that position.
+    pub(crate) fn expr_stmt(&mut self, cx: &mut Ctx, e: &Expr) {
+        if let Some(args) = self.as_action(cx, e) {
+            self.action_args(cx, args);
+            return;
+        }
+        match &e.kind {
+            ExprKind::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                self.condition(cx, cond);
+                self.block_unit(cx, then);
+                if let Some(o) = otherwise {
+                    self.expr_stmt(cx, o);
+                }
+            }
+            ExprKind::Block(b) => self.block_unit(cx, b),
+            ExprKind::Match { head, body } => {
+                let h = self.expr(cx, head);
+                for item in &body.items {
+                    match &item.kind {
+                        MatchItemKind::Branch(b) => {
+                            self.pattern(cx, &b.pattern, h);
+                            if let Some(g) = &b.guard {
+                                self.condition(cx, g);
+                            }
+                            self.stmt_unit(cx, &b.body);
+                        }
+                        MatchItemKind::Grid(g) => {
+                            for cell in g.rows.iter().flatten() {
+                                if let Cell::Expr(e) = cell {
+                                    self.expr(cx, e);
+                                }
+                            }
+                        }
+                        MatchItemKind::Elided(_) => {}
+                    }
+                }
+            }
+            ExprKind::Wait { branches, .. } => {
+                for b in branches {
+                    for o in &b.outcomes {
+                        self.outcome(cx, o);
+                    }
+                    if let Some(g) = &b.guard {
+                        self.condition(cx, g);
+                    }
+                    self.stmt_unit(cx, &b.body);
+                }
+            }
+            _ => {
+                self.expr(cx, e);
             }
         }
     }
@@ -611,6 +725,15 @@ impl Body {
                 }
                 if let Some((t, span)) = self.stmt_value(cx, &b.body) {
                     cx.expect(span, result, t);
+                }
+            }
+            // A grid's cells are the values for the keys (Rule 8.3).
+            if let MatchItemKind::Grid(g) = &item.kind {
+                for cell in g.rows.iter().flatten() {
+                    if let Cell::Expr(e) = cell {
+                        let t = self.expr(cx, e);
+                        cx.expect(e.span, result, t);
+                    }
                 }
             }
         }

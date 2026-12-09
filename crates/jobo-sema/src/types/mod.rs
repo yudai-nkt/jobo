@@ -36,8 +36,6 @@ pub(crate) enum Ty {
     InputSource(KeysetId),
     Half(KeysetId),
     Behavior,
-    /// `bootloader(…)` and `reset()`, which have no type (Rule 7.7).
-    Action,
     Enum(TypeId),
     Record(TypeId),
     Set(TyId),

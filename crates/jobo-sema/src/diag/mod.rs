@@ -37,6 +37,7 @@ pub enum Code {
     TooManyArguments,
     NotAValue,
     MissingField,
+    NoType,
 }
 
 impl Code {
@@ -68,6 +69,7 @@ impl Code {
             Code::TooManyArguments => "too_many_arguments",
             Code::NotAValue => "not_a_value",
             Code::MissingField => "missing_field",
+            Code::NoType => "no_type",
         }
     }
 }
@@ -112,6 +114,7 @@ impl Diagnostic {
             DiagKind::TooManyArguments => Code::TooManyArguments,
             DiagKind::NotAValue => Code::NotAValue,
             DiagKind::MissingField => Code::MissingField,
+            DiagKind::NoType => Code::NoType,
         }
     }
 
@@ -186,6 +189,9 @@ pub enum DiagKind {
     NotAValue,
     /// A record literal without a value for one of its fields.
     MissingField,
+    /// `bootloader(…)` or `reset()` where a value is wanted: they have no
+    /// type (Rule 7.7). The span is the name.
+    NoType,
 }
 
 /// A type, as a message names it.
@@ -220,8 +226,6 @@ pub enum TypeDesc {
     Set(Box<TypeDesc>),
     Option(Box<TypeDesc>),
     Fn(Vec<TypeDesc>, Box<TypeDesc>),
-    /// `bootloader(...)` and `reset()`, which have no type (Rule 7.7).
-    NoType,
     /// Not determined yet.
     Unknown,
 }

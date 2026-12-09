@@ -99,6 +99,9 @@ pub(crate) struct Body {
     origins: Vec<(TyId, Span)>,
     /// The result type of the function being typed.
     ret: Option<TyId>,
+    /// The element types of set literals typed without a site, checked to
+    /// be enumerable at the end (Rule 7.11).
+    sets: Vec<(TyId, Span)>,
 }
 
 /// Types every declaration that is not left out.
@@ -235,6 +238,23 @@ impl<'a> Ctx<'a> {
         }
     }
 
+    /// Replaces every undetermined variable in `ty` by the error type.
+    pub(crate) fn ground(&mut self, ty: TyId) {
+        let ty = self.shallow(ty);
+        match self.types.get(ty).clone() {
+            Ty::Var(v) => {
+                let e = self.error_ty();
+                self.vars[v as usize] = Some(e);
+            }
+            Ty::Set(t) | Ty::Option(t) => self.ground(t),
+            Ty::Fn(ps, r) => {
+                ps.iter().for_each(|p| self.ground(*p));
+                self.ground(r);
+            }
+            _ => {}
+        }
+    }
+
     fn bind(&mut self, v: u32, ty: TyId) -> bool {
         if self.occurs(v, ty) {
             return false;
@@ -277,7 +297,6 @@ impl<'a> Ctx<'a> {
             Ty::HostLed => TypeDesc::HostLed,
             Ty::Firmware => TypeDesc::Firmware,
             Ty::Behavior => TypeDesc::Behavior,
-            Ty::Action => TypeDesc::NoType,
             Ty::PhysicalKey(k) => TypeDesc::PhysicalKey { keyset: keyset(*k) },
             Ty::InputSource(k) => TypeDesc::InputSource { keyset: keyset(*k) },
             Ty::Half(k) => TypeDesc::Half { keyset: keyset(*k) },
@@ -322,10 +341,14 @@ impl<'a> Ctx<'a> {
             return DeclTy::Other;
         };
         let t = match &decl.kind {
-            DeclKind::Const { ty, value, .. } => constant(self, ty.as_ref(), value),
+            DeclKind::Const { name, ty, value } => constant(self, name, ty.as_ref(), value),
             DeclKind::Fn {
-                params, ret, body, ..
-            } => function(self, params, ret.as_ref(), body),
+                name,
+                params,
+                ret,
+                body,
+                ..
+            } => function(self, name, params, ret.as_ref(), body),
             DeclKind::Behavior { params, body, .. } => behavior(self, params, body),
             DeclKind::Base { param, body, .. } => base(self, param.as_ref(), body),
             _ => DeclTy::Other,
@@ -339,7 +362,10 @@ impl<'a> Ctx<'a> {
         let span = crate::types::type_span(t);
         match self.info.annotations.get(&span) {
             Some(&ty) => ty,
-            None => self.error_ty(),
+            None => {
+                debug_assert!(false, "a written type that was not lowered");
+                self.error_ty()
+            }
         }
     }
 
@@ -383,12 +409,19 @@ impl Body {
     /// Declares the parameters, each of its written type or a variable to
     /// be determined by the body.
     fn params(&mut self, cx: &mut Ctx, params: &[Param]) -> Vec<ParamTy> {
+        self.params_or(cx, params, None)
+    }
+
+    /// Like `params`, but a parameter without a written type has type
+    /// `default` when given (a keymap's or base block's input source).
+    fn params_or(&mut self, cx: &mut Ctx, params: &[Param], default: Option<TyId>) -> Vec<ParamTy> {
         params
             .iter()
             .map(|p| {
-                let ty = match &p.ty {
-                    Some(t) => cx.annotation(t),
-                    None => {
+                let ty = match (&p.ty, default) {
+                    (Some(t), _) => cx.annotation(t),
+                    (None, Some(d)) => d,
+                    (None, None) => {
                         let v = cx.fresh();
                         self.origins.push((v, p.name.span));
                         v
@@ -413,21 +446,41 @@ impl Body {
     /// Ends the declaration: deferred constraints, then coercion sites,
     /// then what is still undetermined.
     fn finish(mut self, cx: &mut Ctx) {
-        self.solve_deferred(cx);
+        // Fields are guessed from records only after the coercion sites
+        // have decided what they can (a site may determine the type).
+        self.solve_deferred(cx, false);
         let sites = std::mem::take(&mut self.sites);
         coerce::check_sites(cx, &mut self, sites);
-        self.solve_deferred(cx);
+        self.solve_deferred(cx, true);
         self.report_leftovers(cx);
+        // Parameters, the result, then locals, in that order: a type
+        // that one of them shares is reported once, at the first.
         for (v, span) in std::mem::take(&mut self.origins) {
             if cx.has_var(v) {
                 cx.report(span, DiagKind::UndeterminedType);
-                let e = cx.error_ty();
-                cx.unify(v, e);
+                cx.ground(v);
+            }
+        }
+        // Nothing undetermined leaves the declaration (Rule 7.6: its
+        // types do not depend on how it is used).
+        for t in self.locals.values().copied().collect::<Vec<_>>() {
+            cx.ground(t);
+        }
+        if let Some(r) = self.ret {
+            cx.ground(r);
+        }
+        for (elem, span) in std::mem::take(&mut self.sets) {
+            let t = cx.zonk(elem);
+            if !cx.is_error(t)
+                && !cx.has_var(t)
+                && !crate::types::is_enumerable(cx.types, cx.table, t)
+            {
+                cx.report(span, DiagKind::NotEnumerable);
             }
         }
     }
 
-    fn solve_deferred(&mut self, cx: &mut Ctx) {
+    fn solve_deferred(&mut self, cx: &mut Ctx, guess: bool) {
         loop {
             let before = self.deferred.len();
             let pending = std::mem::take(&mut self.deferred);
@@ -439,7 +492,7 @@ impl Body {
             if self.deferred.len() == before {
                 // A field on an undetermined type: one record with every
                 // field asked for determines it (Rule 7.6).
-                if !self.guess_records(cx) {
+                if !guess || !self.guess_records(cx) {
                     break;
                 }
             }
@@ -513,7 +566,7 @@ impl Body {
     }
 }
 
-fn constant(cx: &mut Ctx, ty: Option<&Type>, value: &Expr) -> DeclTy {
+fn constant(cx: &mut Ctx, name: &Name, ty: Option<&Type>, value: &Expr) -> DeclTy {
     let mut b = Body::default();
     let t = match ty {
         Some(t) => {
@@ -521,14 +574,25 @@ fn constant(cx: &mut Ctx, ty: Option<&Type>, value: &Expr) -> DeclTy {
             b.expr_at(cx, value, want);
             want
         }
-        None => b.expr(cx, value),
+        None => {
+            let t = b.expr(cx, value);
+            b.origins.push((t, name.span));
+            t
+        }
     };
     b.finish(cx);
+    cx.ground(t);
     let t = cx.zonk(t);
     DeclTy::Value(t)
 }
 
-fn function(cx: &mut Ctx, params: &[Param], ret: Option<&Type>, body: &Block) -> DeclTy {
+fn function(
+    cx: &mut Ctx,
+    name: &Name,
+    params: &[Param],
+    ret: Option<&Type>,
+    body: &Block,
+) -> DeclTy {
     let mut b = Body::default();
     let params = b.params(cx, params);
     let ret = match ret {
@@ -540,6 +604,7 @@ fn function(cx: &mut Ctx, params: &[Param], ret: Option<&Type>, body: &Block) ->
         }
         None => {
             let r = cx.fresh();
+            b.origins.push((r, name.span));
             b.ret = Some(r);
             let t = b.block(cx, body);
             cx.expect(body.span, r, t);
@@ -561,7 +626,7 @@ fn function(cx: &mut Ctx, params: &[Param], ret: Option<&Type>, body: &Block) ->
 fn behavior(cx: &mut Ctx, params: &[Param], body: &Block) -> DeclTy {
     let mut b = Body::default();
     let params = b.params(cx, params);
-    b.block(cx, body);
+    b.block_unit(cx, body);
     b.finish(cx);
     let params = params
         .into_iter()
@@ -578,11 +643,21 @@ fn behavior(cx: &mut Ctx, params: &[Param], body: &Block) -> DeclTy {
 /// 8.5): its entries are coercion sites of type `Behavior`.
 fn base(cx: &mut Ctx, param: Option<&Param>, body: &MatchBody) -> DeclTy {
     let mut b = Body::default();
-    let params = b.params(cx, param.map(std::slice::from_ref).unwrap_or(&[]));
-    let head = match params.first() {
-        Some(p) => p.ty,
-        None => cx.program_input_source(),
-    };
+    let source = cx.program_input_source();
+    let mut params = b.params_or(
+        cx,
+        param.map(std::slice::from_ref).unwrap_or(&[]),
+        Some(source),
+    );
+    if params.is_empty() {
+        // Written without one, it takes the input source implicitly.
+        params.push(ParamTy {
+            label: String::new(),
+            name_span: body.span,
+            ty: source,
+        });
+    }
+    let head = params[0].ty;
     let behavior = cx.intern(Ty::Behavior);
     b.match_entries(cx, body, head, behavior);
     b.finish(cx);
@@ -605,7 +680,8 @@ fn keymap(cx: &mut Ctx, form: &KeymapForm) {
     let behavior = cx.intern(Ty::Behavior);
     match form {
         KeymapForm::Match { param, body } => {
-            let params = b.params(cx, param.as_slice());
+            let source = cx.program_input_source();
+            let params = b.params_or(cx, param.as_slice(), Some(source));
             let head = match params.first() {
                 Some(p) => p.ty,
                 None => cx.program_input_source(),
@@ -613,7 +689,8 @@ fn keymap(cx: &mut Ctx, form: &KeymapForm) {
             b.match_entries(cx, body, head, behavior);
         }
         KeymapForm::Expr { params, value } => {
-            b.params(cx, params);
+            let source = cx.program_input_source();
+            b.params_or(cx, params, Some(source));
             b.expr_at(cx, value, behavior);
         }
     }

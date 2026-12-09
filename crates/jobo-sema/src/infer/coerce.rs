@@ -10,7 +10,6 @@ use crate::types::{Ty, TyId};
 
 /// Whether a value of type `from` may stand where `to` is required: the
 /// table of Rule 7.7 applied one or more times, never inside a type.
-/// `bootloader(…)` and `reset()` stand for a behavior.
 pub(crate) fn coerces(cx: &mut Ctx, from: TyId, to: TyId) -> bool {
     let (from, to) = (cx.shallow(from), cx.shallow(to));
     if from == to {
@@ -24,7 +23,7 @@ pub(crate) fn coerces(cx: &mut Ctx, from: TyId, to: TyId) -> bool {
     let next = match cx.types.get(from) {
         Ty::HostKey | Ty::Modifier => Ty::KeyIntent,
         Ty::KeyIntent | Ty::ConsumerControl => Ty::Output,
-        Ty::Output | Ty::Action => Ty::Behavior,
+        Ty::Output => Ty::Behavior,
         _ => return false,
     };
     let next = cx.intern(next);
