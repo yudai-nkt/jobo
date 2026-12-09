@@ -71,8 +71,12 @@ merged:
   existing step in `.github/workflows/ci.yml`).
 - Diagnostics: `Diagnostic { span, kind: DiagKind }`, `code()`,
   `render(src)`; `Code` names are snake_case and stable.
-- The standard library's source text is Jobo, embedded with
-  `include_str!` from `crates/jobo-sema/std/` (Rule 9.1).
+- The standard library is a Jobo package in the repository's top-level
+  `std/` directory (`std/behaviors.jobo`, `std/mcu.jobo`), not in a Rust
+  crate; `jobo-sema` embeds its files with `include_str!` (the browser
+  build reads no files). Whether ch. 9 stays in the language
+  specification is an open question for a separate pull request; this
+  layout serves either answer, so no drift check against ch. 9 is added.
 - Clean room (`CLAUDE.md`): never read QMK, TMK, Vial, kanata or ChibiOS
   source.
 - Never `grep`/`rg`; use LSP, ast-grep, Python or awk. Stage files by
@@ -164,7 +168,7 @@ Each has a test in the task that owns the code.
 ### Task 3: Built-in names and the standard library's modules
 
 **Files:**
-- Create: `crates/jobo-sema/src/builtins.rs`, `src/stdlib.rs`, `crates/jobo-sema/std/behaviors.jobo`, `crates/jobo-sema/std/mcu.jobo`
+- Create: `crates/jobo-sema/src/builtins.rs`, `src/stdlib.rs`, `std/behaviors.jobo`, `std/mcu.jobo` (top level)
 - Test: `crates/jobo-sema/tests/builtins.rs`
 
 **Interfaces:**
@@ -180,7 +184,7 @@ Each has a test in the task that owns the code.
     and ch. 10).
   - `stdlib.rs`: `pub(crate) fn std_module(path: &[&str]) -> Option<StdModule>`
     with `StdModule::{Behaviors, Mcu, LeftOut(&'static str)}`: `std.behaviors`
-    (source `std/behaviors.jobo`: `export behavior noop() { }`; `linger`
+    (source `std/behaviors.jobo` at the top level: `export behavior noop() { }`; `linger`
     is a left-out declaration), `std.mcu` (exports `HostSim`, an opaque
     MCU entity in 3a), and `std.tap_hold`, `std.overrides`, `std.us`,
     `std.jis` as `LeftOut`.
