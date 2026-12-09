@@ -1,5 +1,7 @@
 //! Helpers shared by the parser tests.
 #![allow(dead_code)]
+// Tests may format; the rule (clippy.toml) is for the library.
+#![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
 pub mod sexpr;
 // Each test binary uses some of these.

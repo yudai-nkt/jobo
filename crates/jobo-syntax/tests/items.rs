@@ -1,3 +1,5 @@
+// Tests may format; the rule (clippy.toml) is for the library.
+#![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 mod common;
 use common::*;
 use jobo_syntax::ast::{DeclKind, TopItem};

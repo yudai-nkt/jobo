@@ -232,7 +232,7 @@ impl<'a> Parser<'a> {
 
     pub(crate) fn name_of(&self, t: Token) -> Name {
         Name {
-            text: self.text(t).to_string(),
+            text: self.text(t).to_owned(),
             span: t.span,
         }
     }

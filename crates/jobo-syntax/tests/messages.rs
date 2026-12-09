@@ -4,6 +4,8 @@
 //! To add a case, add it with `&[]` and run with `JOBO_DUMP_MESSAGES=1`
 //! and `--nocapture`: the test prints every row with its actual lines.
 //! Read each line before pasting it in.
+// Tests may format; the rule (clippy.toml) is for the library.
+#![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
 use jobo_syntax::{parse_bytes, parse_expr, parse_fragment, parse_module};
 

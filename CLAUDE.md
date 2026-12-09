@@ -58,6 +58,12 @@ the build stays small. The tooling crates (`jobo-conformance`,
   and list loops do, unless the call is on a measured hot path.
 - **Few and small dependencies**, none with heavy build-time code
   generation, in these crates.
+- **Diagnostics are data.** A diagnostic is a span and a typed kind
+  (`DiagKind` in `jobo-syntax`) holding the facts of the error; one
+  renderer turns it into text, with `push_str` only. The compiler's
+  crates do not format: each has a `clippy.toml` forbidding `format!`,
+  `write!`, the print macros and `to_string` (copy `jobo-syntax`'s to a
+  new compiler crate). Tests may format.
 - **Only what `wasm32-unknown-unknown` has.** No threads, processes,
   files or clocks in the compiler's core; where the native build needs
   one (the parser's big-stack thread), keep a `cfg(target_family =
