@@ -26,7 +26,7 @@ fn list_vectors_prints_every_vector() {
     assert!(out.status.success());
     let stdout = String::from_utf8(out.stdout).unwrap();
     let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines.len(), 365);
+    assert_eq!(lines.len(), 367);
     assert_eq!(lines[0], "3.1");
 }
 
