@@ -178,6 +178,19 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::Unreachable => out.push_str(
             "this branch is unreachable: earlier branches match everything it matches (Rule 7.15)",
         ),
+        DiagKind::UnboundedLoop => out.push_str(
+            "this loop can go round without an `await`, and it is not bounded at compile time: loop over a set, or over a range with compile-time bounds (Rules 7.16, 5.17)",
+        ),
+        DiagKind::CallCycle => {
+            quoted(out, own);
+            out.push_str(" calls itself, directly or through other functions (Rule 7.16)");
+        }
+        DiagKind::BehaviorCall => out.push_str(
+            "a behavior continues as another only by `become` or `tap`, not by calling it (Rule 5.17)",
+        ),
+        DiagKind::ClaimAcrossIterations => out.push_str(
+            "this claim is not ended on a path back to the start of the loop, so claims could pile up (Rule 5.17)",
+        ),
     }
 }
 

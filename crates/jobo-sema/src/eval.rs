@@ -249,6 +249,7 @@ impl<'p> Pass<'p> {
         let callable = matches!(d.kind, DeclKind::Fn { .. } | DeclKind::Behavior { .. });
         let mut deps: HashMap<Span, Dep> = HashMap::new();
         let mut divisors: Vec<&Expr> = Vec::new();
+        let mut bounds: Vec<&Expr> = Vec::new();
         let mut calls: Vec<(&Expr, &Expr, &[Arg])> = Vec::new();
         walk::decl(d, &mut |n| {
             if let Node::Expr(e) = n {
@@ -259,11 +260,29 @@ impl<'p> Pass<'p> {
                         ..
                     } => divisors.push(rhs),
                     ExprKind::Call { callee, args } => calls.push((e, callee, args)),
+                    // A range loop that does not wait has compile-time
+                    // bounds (Rule 7.16).
+                    ExprKind::For {
+                        start,
+                        end: Some(end),
+                        body,
+                        ..
+                    } if !crate::control::waits_block(p, body) => {
+                        bounds.push(start);
+                        bounds.push(end);
+                    }
                     _ => {}
                 }
             }
         });
         let mut needed: Vec<u32> = Vec::new();
+        for bound in bounds {
+            match self.dep(&owner, bound, &mut deps) {
+                Dep::Const => {}
+                Dep::Params(ps) if callable => needed.extend(ps),
+                _ => self.report(bound.span, DiagKind::UnboundedLoop),
+            }
+        }
         for rhs in divisors {
             match self.dep(&owner, rhs, &mut deps) {
                 Dep::Const => {

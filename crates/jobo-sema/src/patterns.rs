@@ -297,7 +297,11 @@ impl Cx<'_> {
                 }
                 let e = &p.table.keysets[k.0 as usize].encoders[(i - 1) / 2];
                 let mut name = e.text.clone();
-                name.push_str(if (i - 1).is_multiple_of(2) { ".cw" } else { ".ccw" });
+                name.push_str(if (i - 1).is_multiple_of(2) {
+                    ".cw"
+                } else {
+                    ".ccw"
+                });
                 named(name)
             }
             PTy::Half(k) => named(p.table.keysets[k.0 as usize].halves[i].text.clone()),

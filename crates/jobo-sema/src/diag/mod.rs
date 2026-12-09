@@ -51,6 +51,10 @@ pub enum Code {
     ConstantCycle,
     NotExhaustive,
     Unreachable,
+    UnboundedLoop,
+    CallCycle,
+    BehaviorCall,
+    ClaimAcrossIterations,
 }
 
 impl Code {
@@ -96,6 +100,10 @@ impl Code {
             Code::ConstantCycle => "constant_cycle",
             Code::NotExhaustive => "not_exhaustive",
             Code::Unreachable => "unreachable",
+            Code::UnboundedLoop => "unbounded_loop",
+            Code::CallCycle => "call_cycle",
+            Code::BehaviorCall => "behavior_call",
+            Code::ClaimAcrossIterations => "claim_across_iterations",
         }
     }
 }
@@ -146,6 +154,10 @@ impl DiagKind {
             DiagKind::ConstantCycle => Code::ConstantCycle,
             DiagKind::NotExhaustive { .. } => Code::NotExhaustive,
             DiagKind::Unreachable => Code::Unreachable,
+            DiagKind::UnboundedLoop => Code::UnboundedLoop,
+            DiagKind::CallCycle => Code::CallCycle,
+            DiagKind::BehaviorCall => Code::BehaviorCall,
+            DiagKind::ClaimAcrossIterations => Code::ClaimAcrossIterations,
         }
     }
 
@@ -286,6 +298,18 @@ pub enum DiagKind {
     /// branches without guards match (Rule 7.15): the pattern is the
     /// span.
     Unreachable,
+    /// A loop that can go round without an `await` and is not bounded
+    /// at compile time (Rules 7.16, 5.17): the loop, or the range bound
+    /// that is not compile-time evaluable.
+    UnboundedLoop,
+    /// A function on a cycle of calls (Rule 7.16): its name is the span.
+    CallCycle,
+    /// A behavior called as a statement, not by `become` or `tap` (Rule
+    /// 5.17): the call is the span.
+    BehaviorCall,
+    /// A claim begun in a loop not bounded at compile time that a path
+    /// back to the loop's start does not end (Rule 5.17): the claim.
+    ClaimAcrossIterations,
 }
 
 /// A value, or a set of values, as a pattern shows it: `Some(Sym)`.

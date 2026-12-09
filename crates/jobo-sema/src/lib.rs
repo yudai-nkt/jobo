@@ -3,6 +3,7 @@
 //! `jobo-syntax` builds.
 
 mod builtins;
+mod control;
 mod diag;
 mod effects;
 mod eval;
@@ -130,6 +131,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         let lists = effects::check(program, errors);
         let consts = eval::check(program, &lists, errors);
         patterns::check(program, &consts, errors);
+        control::check(program, errors);
     });
     Analysis {
         syntax: Vec::new(),
