@@ -21,12 +21,22 @@ conformance/
 Case files are added step by step, as the steps of `order.md` are
 implemented. A vector's id leaves `pending.toml` when its file is added.
 
+Some vectors stay pending although their rules are implemented, until
+what their case needs exists:
+
+- **Several user modules** (TVs 7.61, 10.2, 10.3, 10.4, 10.7, 10.10,
+  10.11): step 1 has one entry module with standard-library imports, and
+  a case holds one program.
+- **Function values** (TVs 7.51, 7.54): step 1 has function declarations
+  only (Rule 7.13); function values come with tap-hold.
+
 ## Case files
 
 ```toml
 id = "5.6"
 kind = "dynamic"                              # static | dynamic | test-block
 follows_from = ["5.5", "5.6", "5.7", "5.10"]  # the vector's Follows-from line
+needs = ["9.6"]                               # optional: see below
 
 [[runs]]                                      # one run per table of the vector
 [[runs.rows]]
@@ -81,8 +91,12 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
 cargo run -q -p jobo-cli -- conformance run
 ```
 
-A case runs when every rule on its `follows_from` line is listed in
-`implemented.toml`. It is **skipped**, with the reason printed, when a
+A case runs when every rule on its `follows_from` line, and every rule in
+its `needs`, is listed in `implemented.toml`. `needs` lists the rules the
+complete program relies on beyond the vector's Follows-from line: a
+vector about coercions whose keymap calls `tap_or_hold` needs Rule 9.6,
+one that declares `state` needs Rule 3.6. The drift check does not
+compare `needs`. It is **skipped**, with the reason printed, when a
 rule is missing, when it is dynamic (the runner for dynamic cases comes
 with the interpreter) or a test block, or when it states `findings`
 (checked once semantic analysis exists). A case that runs **passes** when
