@@ -396,21 +396,27 @@ disjoint. Key intents are formed as follows:
   modifier *m* on its own the keyless key intent (nothing, {*m*}, ∅).
   Claiming a modifier and claiming this key intent have the same effect
   on reports (Rule 3.14).
-- For a modifier *m* and a key intent *x* (or a host key or modifier
-  standing for one), *m* `+` *x* denotes the key intent obtained from
-  *x* by adding *m* to its *add* set. Adding a modifier already in *add*
-  changes nothing.
+- For key intents *x* and *y* (or host keys or modifiers standing for
+  them), *x* `+` *y* combines them: its *add* is the union of their
+  *add* sets, its *suppress* the union of their *suppress* sets, and
+  its *key* is the key of whichever of the two has one. So *m* `+` *x*,
+  for a modifier *m*, adds *m* to *x*'s *add* set, and modifiers can be
+  added one after another: `LCtrl + LShift + C` is (`C`, {`LCtrl`,
+  `LShift`}, ∅), whichever way the `+` are grouped. Adding a modifier
+  already in *add* changes nothing.
 - Any key intent, in particular one with suppressed modifiers, can be
   written with the built-in constructor `intent(k, add: a, suppress: s)`,
   where *k* is an `Option<HostKey>` and *a* and *s* are sets of
   modifiers; `add:` and `suppress:` may each be left out, meaning ∅
   (for example, `intent(Delete, suppress: #{LShift, RShift})`).
 
-A key intent whose *add* and *suppress* sets would share a modifier is a
-static error when it is formed in a compile-time context (Rule 7.10),
-however it was formed (e.g. adding `LShift` to a key intent that
-suppresses it); formed at run time, the shared modifiers are removed
-from *suppress*, so that the addition wins (Rule 7.3). Consumer controls take no modifiers: combining one with a
+A key intent whose *add* and *suppress* sets would share a modifier,
+and a `+` of two key intents that both have a key (such as `A + B`),
+are static errors when they are formed in a compile-time context (Rule
+7.10), however they were formed (e.g. adding `LShift` to a key intent
+that suppresses it); formed at run time, the shared modifiers are
+removed from *suppress*, so that the addition wins, and of two keys the
+key of the right operand is kept (Rule 7.3). Consumer controls take no modifiers: combining one with a
 modifier is a static error. Characters are not values of the core
 language: a character on a given host layout is reached through
 host-layout constants.
@@ -1048,6 +1054,27 @@ K1 => tap_or_hold(tap: VolumeUp, hold: hold_lower(), term: 200ms);
 
 Expected: **accepted**. Follows from: Rules 3.1, 3.7, 3.11, 3.12.
 
+### TV 3.33 — Several modifiers added in a row *(static)*
+
+```
+const CtrlShiftT = LCtrl + LShift + T;
+const SameChord = LShift + (LCtrl + T);
+const CtrlAlt = LCtrl + LAlt;
+```
+
+Expected: **accepted** — `CtrlShiftT` and `SameChord` are both (`T`,
+{`LCtrl`, `LShift`}, ∅), and `CtrlAlt` is the keyless key intent
+(nothing, {`LCtrl`, `LAlt`}, ∅). Follows from: Rule 3.12.
+
+### TV 3.34 — Two keys in one key intent *(static)*
+
+```
+const Both = LShift + A + B;
+```
+
+Expected: **error** — `LShift + A` has the key `A` and `B` has the key
+`B`; a key intent has at most one key. Follows from: Rule 3.12.
+
 ## Decisions and Claude's calls
 
 Decided with the owner:
@@ -1056,6 +1083,11 @@ Decided with the owner:
   character such as `+` is a key intent reached through standard-library
   host-layout constants. No character literals in the core, and no
   string macros (ch. 9).
+- `+` combines two key intents (their modifiers joined, the one key
+  kept), so chords of several modifiers are written as they read:
+  `LCtrl + LShift + T`. Two keys in one `+` are an error in a
+  compile-time context; at run time the right operand's key is kept, so
+  forming a key intent never fails (issue #27).
 - A key intent can add and suppress modifiers; adding is the default.
   This covers custom shifted pairs, keycap legends that differ from the
   host layout, and key overrides such as Shift + Backspace → Delete
