@@ -1,6 +1,6 @@
 //! The `jobo` command.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 mod check;
@@ -9,8 +9,7 @@ use jobo_conformance::drift::check_tree;
 use jobo_conformance::read_spec;
 use jobo_conformance::run::run_suite;
 
-const USAGE: &str =
-    "usage: jobo check <file>\n       jobo conformance <drift|list-vectors|run> [--root DIR]";
+const USAGE: &str = "usage: jobo check <file> [--std DIR]\n       jobo conformance <drift|list-vectors|run> [--root DIR]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -24,10 +23,14 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[String]) -> Result<ExitCode, String> {
-    if let [command, file] = args
-        && command == "check"
-    {
-        return check::check_file(file);
+    match args {
+        [command, file] if command == "check" => {
+            return check::check_file(file, &check::StdDir::locate(None));
+        }
+        [command, file, flag, dir] if command == "check" && flag == "--std" => {
+            return check::check_file(file, &check::StdDir::locate(Some(Path::new(dir))));
+        }
+        _ => {}
     }
     let (command, rest) = match args {
         [group, command, rest @ ..] if group == "conformance" => (command.as_str(), rest),
@@ -59,7 +62,8 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             })
         }
         "run" => {
-            let report = run_suite(&root, &check::SyntaxChecker).map_err(|e| e.message)?;
+            let checker = check::FrontEndChecker(check::StdDir(root.join("std")));
+            let report = run_suite(&root, &checker).map_err(|e| e.message)?;
             print!("{report}");
             Ok(if report.failed() == 0 {
                 ExitCode::SUCCESS

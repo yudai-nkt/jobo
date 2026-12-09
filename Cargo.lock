@@ -29,6 +29,7 @@ name = "jobo-cli"
 version = "0.1.0"
 dependencies = [
  "jobo-conformance",
+ "jobo-sema",
  "jobo-syntax",
 ]
 
@@ -38,6 +39,13 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "toml",
+]
+
+[[package]]
+name = "jobo-sema"
+version = "0.1.0"
+dependencies = [
+ "jobo-syntax",
 ]
 
 [[package]]

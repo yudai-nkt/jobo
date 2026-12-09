@@ -224,3 +224,22 @@ fn report_counts_per_chapter() {
     );
     assert_eq!(report.failed(), 0);
 }
+
+#[test]
+fn skips_until_needs_are_implemented() {
+    let case = "id = \"11.6\"\nkind = \"static\"\nfollows_from = [\"11.7\"]\nneeds = [\"9.6\"]\n[static]\nverdict = \"error\"\n";
+    let files = [
+        ("ch11/tv-11-06.toml", case),
+        ("ch11/tv-11-06.jobo", ERROR_PROGRAM),
+    ];
+    let root = suite("needs-missing", "\"11.7\"", &files);
+    match only(&root, Fake(vec![])) {
+        CaseResult::Skipped(m) => assert!(m.contains("9.6") && !m.contains("11.7"), "{m}"),
+        r => panic!("{r:?}"),
+    }
+    let root = suite("needs-met", "\"11.7\", \"9.6\"", &files);
+    assert_eq!(
+        only(&root, Fake(vec![(ERROR_PROGRAM, error_at(3))])),
+        CaseResult::Passed
+    );
+}

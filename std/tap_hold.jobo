@@ -1,0 +1,87 @@
+// The standard library's module `std.tap_hold` (docs/spec/09-standard-library.md,
+// Rules 9.5, 9.6, 9.8). Generated from the chapter's code; keep the two in step.
+
+export type Observation =
+  | OtherPressed(InputSource)     // another input source was pressed
+  | OtherReleased(InputSource)    // an input source whose press the key deferred was released
+  | TermEnded                     // the term ran out
+  | SelfReleased;                 // the key itself was released
+
+export type Verdict = Tapped | Held | Undecided;
+
+export type Hand = LeftHand | RightHand;
+
+// Decide by the term alone: a tap if released before it, otherwise a hold.
+export fn by_term(me: InputSource, o: Observation) -> Verdict {
+  match o { SelfReleased => Tapped; TermEnded => Held; _ => Undecided; };
+}
+
+// A hold as soon as another input source is pressed.
+export fn hold_on_other_press(me: InputSource, o: Observation) -> Verdict {
+  match o {
+    OtherPressed(_) | TermEnded => Held;
+    SelfReleased                => Tapped;
+    _                           => Undecided;
+  };
+}
+
+// A hold when another key is pressed and released while the key is down.
+export fn permissive(me: InputSource, o: Observation) -> Verdict {
+  match o {
+    OtherReleased(_) | TermEnded => Held;
+    SelfReleased                 => Tapped;
+    _                            => Undecided;
+  };
+}
+
+// A tap when another key of the same hand is pressed; otherwise undecided.
+export fn chordal(hand: (PhysicalKey) -> Hand, me: InputSource,
+                  o: Observation) -> Verdict involves hand {
+  match o {
+    OtherPressed(Key(k)) => match me {
+      Key(j) if hand(j) == hand(k) => Tapped;
+      _                            => Undecided;
+    };
+    _ => Undecided;
+  };
+}
+
+// The first verdict unless it is undecided.
+export fn first_decided(a: Verdict, b: Verdict) -> Verdict {
+  if a == Undecided { b; } else { a; };
+}
+
+export behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration,
+    decide f: (InputSource, Observation) -> Verdict) involves await, t, h, f {
+  match await deferring {
+    release(self) =>
+      if f(self, SelfReleased) == Held { become h; } else { tap t; };
+    press(other s)      if f(self, OtherPressed(s)) == Tapped  => tap t;
+    press(other s)      if f(self, OtherPressed(s)) == Held    => become h;
+    release(deferred s) if f(self, OtherReleased(s)) == Tapped => tap t;
+    release(deferred s) if f(self, OtherReleased(s)) == Held   => become h;
+    after(d) =>
+      if f(self, TermEnded) == Tapped { tap t; } else { become h; };
+    full => become h;
+  };
+}
+
+state typing_recent: Bool = false;
+
+export behavior track_typing(idle d: Duration) involves await, writes {
+  var hot = false;
+  loop {
+    if hot {
+      match await {
+        press(other _) => typing_recent := true;
+        after(d)       => hot := false;
+      };
+    } else {
+      match await { press(other _) => { typing_recent := false; hot := true; }; };
+    };
+  };
+}
+
+export behavior flow_tap(tap t: Behavior, otherwise o: Behavior) involves reads, t, o {
+  if typing_recent { become t; } else { become o; };
+}

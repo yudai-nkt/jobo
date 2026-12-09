@@ -1,6 +1,7 @@
 id = "11.19"
 kind = "static"
 follows_from = ["11.5", "11.12"]
+needs = ["5.11"]
 
 [static]
 verdict = "accepted"

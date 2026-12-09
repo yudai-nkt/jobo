@@ -1,14 +1,15 @@
 //! `jobo check`, and the checker the conformance runner uses.
 //!
-//! Until semantic analysis exists (plan 3), checking a program is parsing
-//! it: a program is accepted when it has no syntax error.
+//! Checking a program is `jobo_sema::check`: parsing, then semantic
+//! analysis.
 
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use jobo_conformance::Verdict;
 use jobo_conformance::examples::ExampleBlock;
 use jobo_conformance::run::{CheckOutcome, Checker};
-use jobo_syntax::{Diagnostic, LineIndex, parse_bytes, parse_fragment, parse_module};
+use jobo_syntax::{LineIndex, Span, parse_fragment};
 
 /// Lines and columns of one file, built once: also for a file that is
 /// not UTF-8, where the column counts bytes after the last line break.
@@ -42,27 +43,58 @@ impl<'a> Positions<'a> {
         }
     }
 
-    /// `line:col: error[code]: message`; `src` is the parsed text.
-    fn render(&self, d: &Diagnostic, src: &str) -> String {
-        let (line, col) = self.at(d.span.start);
-        format!(
-            "{line}:{col}: error[{}]: {}",
-            d.code().as_str(),
-            d.render(src)
-        )
+    /// `line:col: error[code]: message`.
+    fn render(&self, (span, code, message): &(Span, &str, String)) -> String {
+        let (line, col) = self.at(span.start);
+        format!("{line}:{col}: error[{code}]: {message}")
+    }
+}
+
+/// The standard library as a directory of `.jobo` files: module
+/// `std.a.b` is the file `a/b.jobo` in it.
+pub struct StdDir(pub PathBuf);
+
+impl StdDir {
+    /// `--std DIR`, else `$JOBO_STD`, else the repository's `std/`.
+    pub fn locate(flag: Option<&Path>) -> StdDir {
+        if let Some(dir) = flag {
+            return StdDir(dir.to_path_buf());
+        }
+        if let Some(dir) = std::env::var_os("JOBO_STD") {
+            return StdDir(PathBuf::from(dir));
+        }
+        StdDir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std"))
+    }
+}
+
+impl jobo_sema::Loader for StdDir {
+    fn load(&self, path: &[&str]) -> Option<String> {
+        let [first, rest @ ..] = path else {
+            return None;
+        };
+        if *first != "std" || rest.is_empty() {
+            return None;
+        }
+        let mut file = self.0.clone();
+        for part in rest {
+            file.push(part);
+        }
+        file.set_extension("jobo");
+        std::fs::read_to_string(file).ok()
     }
 }
 
 /// `jobo check <file>`: exit 0 when accepted, 1 on any error, 2 when the
 /// file cannot be read.
-pub fn check_file(file: &str) -> Result<ExitCode, String> {
+pub fn check_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
-    let diagnostics = parse_bytes(&bytes).diagnostics;
+    let analysis = jobo_sema::check_bytes(&bytes, std_dir);
     let positions = Positions::new(&bytes);
     // A file that is not UTF-8 has one diagnostic, which quotes nothing.
     let text = String::from_utf8_lossy(&bytes);
+    let diagnostics = analysis.lines(&text);
     for d in &diagnostics {
-        println!("{file}:{}", positions.render(d, &text));
+        println!("{file}:{}", positions.render(d));
     }
     if diagnostics.is_empty() {
         println!("accepted");
@@ -74,12 +106,13 @@ pub fn check_file(file: &str) -> Result<ExitCode, String> {
     }
 }
 
-/// The checker of this stage: the parser.
-pub struct SyntaxChecker;
+/// The checker of this stage: the parser and semantic analysis, with the
+/// standard library from a directory.
+pub struct FrontEndChecker(pub StdDir);
 
-impl Checker for SyntaxChecker {
+impl Checker for FrontEndChecker {
     fn check_program(&self, program: &str) -> CheckOutcome {
-        let diagnostics = parse_module(program).diagnostics;
+        let diagnostics = jobo_sema::check(program, &self.0).lines(program);
         let positions = Positions::new(program.as_bytes());
         CheckOutcome {
             verdict: if diagnostics.is_empty() {
@@ -89,13 +122,13 @@ impl Checker for SyntaxChecker {
             },
             error_lines: diagnostics
                 .iter()
-                .map(|d| positions.at(d.span.start).0)
+                .map(|(span, _, _)| positions.at(span.start).0)
                 .collect(),
             warnings: vec![],
             notes: diagnostics
                 .iter()
                 .take(3)
-                .map(|d| positions.render(d, program))
+                .map(|d| positions.render(d))
                 .collect(),
         }
     }

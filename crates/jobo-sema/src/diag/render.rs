@@ -1,0 +1,223 @@
+//! Semantic errors as English text, with `push_str` only.
+
+use super::{DiagKind, Diagnostic, Immutable, TypeDesc};
+use crate::features::Feature;
+use jobo_syntax::Span;
+
+pub(super) fn render(d: &Diagnostic, src: &str) -> String {
+    let mut out = String::new();
+    let own = src
+        .get(d.span.start as usize..d.span.end as usize)
+        .unwrap_or("");
+    match d.kind {
+        DiagKind::LeftOut { feature } => {
+            out.push_str(feature_phrase(feature));
+            out.push_str(" is not implemented yet (Rule 7.26)");
+        }
+        DiagKind::UnknownName => {
+            quoted(&mut out, own);
+            out.push_str(" is not declared or imported here");
+        }
+        DiagKind::UnknownModule => out.push_str("the standard library has no such module"),
+        DiagKind::DuplicateName { .. } => {
+            quoted(&mut out, own);
+            out.push_str(" is already declared or imported in this module (Rule 10.5)");
+        }
+        DiagKind::ShadowsBuiltin => {
+            quoted(&mut out, own);
+            out.push_str(
+                " is a built-in name of the language, which cannot be redeclared (Rule 10.14)",
+            );
+        }
+        DiagKind::AmbiguousVariant => {
+            quoted(&mut out, own);
+            out.push_str(" is a variant of several types; qualify it with its type (Rule 7.17)");
+        }
+        DiagKind::Shadowing { .. } => {
+            quoted(&mut out, own);
+            out.push_str(" is already a parameter or local variable in scope (Rule 7.17)");
+        }
+        DiagKind::AssignToImmutable { what } => out.push_str(match what {
+            Immutable::Let => "only a variable declared with `var` can be assigned (Rule 7.5)",
+            Immutable::Parameter => "a parameter cannot be assigned (Rule 7.5)",
+            Immutable::Declaration => {
+                "only a local variable declared with `var` can be assigned (Rule 7.5)"
+            }
+        }),
+        DiagKind::DuplicateEntry { .. } => {
+            quoted(&mut out, own);
+            out.push_str(" already has an entry in this keymap (Rule 7.17)");
+        }
+        DiagKind::RecursiveType => {
+            quoted(&mut out, own);
+            out.push_str(" contains itself; a value of it would have no bounded size (Rule 7.2)");
+        }
+        DiagKind::NotEnumerable => {
+            quoted(&mut out, own);
+            out.push_str(
+                " is not an enumerable type, so it cannot be the element type of a set (Rule 7.11)",
+            );
+        }
+        DiagKind::TypeArguments => {
+            out.push_str("only `Set` and `Option` take a type argument, exactly one (Rule 7.1)")
+        }
+        DiagKind::TypeMismatch {
+            ref expected,
+            ref found,
+        } => {
+            out.push_str("expected ");
+            desc(&mut out, src, expected);
+            out.push_str(", found ");
+            desc(&mut out, src, found);
+        }
+        DiagKind::UndeterminedType => {
+            out.push_str("nothing determines the type of ");
+            quoted(&mut out, own);
+            out.push_str("; write it (Rule 7.6)");
+        }
+        DiagKind::AmbiguousField => {
+            out.push_str("several record types have the field ");
+            quoted(&mut out, own);
+            out.push_str("; write the type of the value (Rule 7.6)");
+        }
+        DiagKind::UnknownField => {
+            out.push_str("this value has no field ");
+            quoted(&mut out, own);
+        }
+        DiagKind::NoEquality { ref ty } => {
+            desc(&mut out, src, ty);
+            out.push_str(" values cannot be compared (Rule 7.12)");
+        }
+        DiagKind::BadOperands {
+            op,
+            ref left,
+            ref right,
+        } => {
+            quoted(&mut out, op.as_str());
+            out.push_str(" does not take ");
+            desc(&mut out, src, left);
+            out.push_str(" and ");
+            desc(&mut out, src, right);
+        }
+        DiagKind::NoHalves => out.push_str("`half` needs a keyset that declares halves (Rule 7.4)"),
+        DiagKind::PositionalAfterNamed => {
+            out.push_str("a positional argument cannot follow a named one (Rule 11.12)")
+        }
+        DiagKind::DuplicateArgument => out.push_str("this parameter already has an argument"),
+        DiagKind::MissingArgument { param } => {
+            out.push_str("no argument for the parameter ");
+            quoted(&mut out, slice(src, param));
+        }
+        DiagKind::UnknownArgument => {
+            out.push_str("there is no parameter ");
+            quoted(&mut out, own);
+        }
+        DiagKind::TooManyArguments => out.push_str("more arguments than parameters"),
+        DiagKind::MissingField => out.push_str("a field of this record has no value"),
+        DiagKind::NoType => {
+            quoted(&mut out, own);
+            out.push_str(" has no type: it stands for a behavior where a `Behavior` is expected, or as a statement (Rule 7.7)");
+        }
+        DiagKind::NotAValue => {
+            quoted(&mut out, own);
+            out.push_str(" is not a value");
+        }
+    }
+    out
+}
+
+fn slice(src: &str, span: Span) -> &str {
+    src.get(span.start as usize..span.end as usize)
+        .unwrap_or("")
+}
+
+/// A type in backquotes.
+fn desc(out: &mut String, src: &str, t: &TypeDesc) {
+    out.push('`');
+    desc_inner(out, src, t);
+    out.push('`');
+}
+
+fn desc_inner(out: &mut String, src: &str, t: &TypeDesc) {
+    let simple = match t {
+        TypeDesc::Bool => "Bool",
+        TypeDesc::Int => "Int",
+        TypeDesc::Duration => "Duration",
+        TypeDesc::Unit => "()",
+        TypeDesc::HostKey => "HostKey",
+        TypeDesc::Modifier => "Modifier",
+        TypeDesc::ConsumerControl => "ConsumerControl",
+        TypeDesc::KeyIntent => "KeyIntent",
+        TypeDesc::Output => "Output",
+        TypeDesc::HostLed => "HostLed",
+        TypeDesc::Firmware => "Firmware",
+        TypeDesc::Behavior => "Behavior",
+        TypeDesc::Unknown => "_",
+        TypeDesc::PhysicalKey { keyset }
+        | TypeDesc::InputSource { keyset }
+        | TypeDesc::Half { keyset } => {
+            out.push_str(slice(src, *keyset));
+            out.push('.');
+            match t {
+                TypeDesc::PhysicalKey { .. } => "PhysicalKey",
+                TypeDesc::InputSource { .. } => "InputSource",
+                _ => "Half",
+            }
+        }
+        TypeDesc::Named { name } => slice(src, *name),
+        TypeDesc::Set(inner) | TypeDesc::Option(inner) => {
+            out.push_str(if matches!(t, TypeDesc::Set(_)) {
+                "Set<"
+            } else {
+                "Option<"
+            });
+            desc_inner(out, src, inner);
+            ">"
+        }
+        TypeDesc::Fn(params, ret) => {
+            out.push('(');
+            for (i, p) in params.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                desc_inner(out, src, p);
+            }
+            out.push_str(") -> ");
+            desc_inner(out, src, ret);
+            ""
+        }
+    };
+    out.push_str(simple);
+}
+
+fn quoted(out: &mut String, text: &str) {
+    out.push('`');
+    out.push_str(text);
+    out.push('`');
+}
+
+fn feature_phrase(f: Feature) -> &'static str {
+    match f {
+        Feature::State => "shared state (`state`, Rule 3.6)",
+        Feature::Resident => "a resident behavior (Rule 3.10)",
+        Feature::LayerBlock => "a layer block (Rule 8.6)",
+        Feature::LayerChain => "a layer chain (Rule 8.7)",
+        Feature::ScopedAdd => "a scoped add (Rule 8.8)",
+        Feature::Mapping => "an output mapping (Rule 5.16)",
+        Feature::Defer => "deferring (Rules 5.6, 5.7, 5.13)",
+        Feature::Become => "`become` (Rule 5.10)",
+        Feature::Tap => "`tap` (Rule 5.11)",
+        Feature::TestBlock => "a test block (Rule 6.12)",
+        Feature::AnonymousFunction => "an anonymous function (Rule 7.13)",
+        Feature::FunctionType => "a function type (Rule 7.13)",
+        Feature::FunctionValue => "a function used as a value (Rule 7.13)",
+        Feature::Export => "`export` (Rule 10.4)",
+        Feature::UserImport => "importing a module outside the standard library (Rule 10.3)",
+        Feature::Imported => "what this import brings in",
+        Feature::Annotation => "an annotation (Rule 7.25)",
+        Feature::Keyset => "a keyset declaration (Rules 10.6, 10.7)",
+        Feature::ClaimChange => "a claim-change outcome, `began` or `ended` (Rule 5.15)",
+        Feature::SplitHalves => "a split keyboard (Rule 4.10)",
+        Feature::RoundRobin => "a round-robin matrix (Rule 4.7)",
+    }
+}

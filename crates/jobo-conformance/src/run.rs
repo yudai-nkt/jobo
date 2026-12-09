@@ -117,6 +117,7 @@ fn run_case(
     let missing: Vec<String> = case
         .follows_from
         .iter()
+        .chain(&case.needs)
         .filter(|r| !implemented.rules.contains(r))
         .map(|r| r.to_string())
         .collect();

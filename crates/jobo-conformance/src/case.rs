@@ -61,6 +61,12 @@ pub struct Case {
     pub id: SpecNum,
     pub kind: Kind,
     pub follows_from: Vec<SpecNum>,
+    /// Rules the complete program relies on beyond the vector's
+    /// Follows-from line (a keymap that calls `tap_or_hold` needs Rule
+    /// 9.6). The case runs when these are implemented too. The drift
+    /// check does not compare them.
+    #[serde(default)]
+    pub needs: Vec<SpecNum>,
     /// Run only the parts stated at the layer boundary (design §6.3).
     #[serde(default)]
     pub boundary_only: bool,

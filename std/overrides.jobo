@@ -1,0 +1,22 @@
+// The standard library's module `std.overrides` (docs/spec/09-standard-library.md,
+// Rule 9.9). Generated from the chapter's code; keep the two in step.
+
+export type Mod = Ctrl | Shift | Alt | Gui;
+
+export fn sides(m: Mod) -> Set<Modifier> {
+  match m {
+    Ctrl => #{LCtrl, RCtrl};  Shift => #{LShift, RShift};
+    Alt  => #{LAlt, RAlt};    Gui   => #{LGui, RGui};
+  };
+}
+
+export fn override(c: Output, mods: Set<Modifier>, key k: HostKey,
+                   when w: Set<Mod>, to x: KeyIntent) -> Option<Output> {
+  if c != Kb(k) { return c; };
+  var off: Set<Modifier> = #{};
+  for m in w {
+    if sides(m) & mods == #{} { return c; };
+    off := off | sides(m);
+  };
+  Kb(intent(x.key, add: x.add, suppress: x.suppress | (off - x.add)));
+}
