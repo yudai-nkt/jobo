@@ -55,6 +55,8 @@ pub enum Code {
     CallCycle,
     BehaviorCall,
     ClaimAcrossIterations,
+    TakeNotPress,
+    LingeringWithoutPress,
 }
 
 impl Code {
@@ -104,6 +106,8 @@ impl Code {
             Code::CallCycle => "call_cycle",
             Code::BehaviorCall => "behavior_call",
             Code::ClaimAcrossIterations => "claim_across_iterations",
+            Code::TakeNotPress => "take_not_press",
+            Code::LingeringWithoutPress => "lingering_without_press",
         }
     }
 }
@@ -158,6 +162,8 @@ impl DiagKind {
             DiagKind::CallCycle => Code::CallCycle,
             DiagKind::BehaviorCall => Code::BehaviorCall,
             DiagKind::ClaimAcrossIterations => Code::ClaimAcrossIterations,
+            DiagKind::TakeNotPress => Code::TakeNotPress,
+            DiagKind::LingeringWithoutPress => Code::LingeringWithoutPress,
         }
     }
 
@@ -310,6 +316,12 @@ pub enum DiagKind {
     /// A claim begun in a loop not bounded at compile time that a path
     /// back to the loop's start does not end (Rule 5.17): the claim.
     ClaimAcrossIterations,
+    /// `take` outside a wait branch whose outcome is a press (Rule 5.5).
+    TakeNotPress,
+    /// A wait of a behavior the keymap can start, at which its key may
+    /// be released, without a `press(self)` outcome that takes the press
+    /// or finishes (Rule 5.14): the wait is the span.
+    LingeringWithoutPress,
 }
 
 /// A value, or a set of values, as a pattern shows it: `Some(Sym)`.

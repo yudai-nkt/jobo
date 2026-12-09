@@ -2,6 +2,7 @@
 //! modules, names, types and coercions (plan 3a), on the tree that
 //! `jobo-syntax` builds.
 
+mod activation;
 mod builtins;
 mod control;
 mod diag;
@@ -132,6 +133,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         let consts = eval::check(program, &lists, errors);
         patterns::check(program, &consts, errors);
         control::check(program, errors);
+        activation::check(program, errors);
     });
     Analysis {
         syntax: Vec::new(),

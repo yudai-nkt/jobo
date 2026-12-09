@@ -191,6 +191,12 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::ClaimAcrossIterations => out.push_str(
             "this claim is not ended on a path back to the start of the loop, so claims could pile up (Rule 5.17)",
         ),
+        DiagKind::TakeNotPress => out.push_str(
+            "only a press can be taken: `take` stands in a wait branch whose outcomes are presses (Rule 5.5)",
+        ),
+        DiagKind::LingeringWithoutPress => out.push_str(
+            "the behavior's key may be released here, so this wait must have a `press(self)` outcome whose branch takes the press or finishes (Rule 5.14)",
+        ),
     }
 }
 
