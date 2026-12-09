@@ -6,10 +6,12 @@
 #[allow(dead_code)]
 mod builtins;
 mod diag;
+mod features;
 #[allow(dead_code)]
 mod stdlib;
 
 pub use diag::{Code, DiagKind, Diagnostic};
+pub use features::Feature;
 use jobo_syntax::{Parse, Span, ast};
 
 /// The result of checking a module: the syntax errors, or, when there
@@ -63,8 +65,10 @@ fn analyze(parse: Parse<ast::Module>) -> Analysis {
             errors: Vec::new(),
         };
     }
+    let mut errors = Vec::new();
+    let _gate = features::gate(&parse.tree, &mut errors);
     Analysis {
         syntax: Vec::new(),
-        errors: Vec::new(),
+        errors,
     }
 }

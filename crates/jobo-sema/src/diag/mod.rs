@@ -4,13 +4,20 @@ mod render;
 
 use jobo_syntax::Span;
 
+use crate::features::Feature;
+
 /// The coarse, stable category of a semantic error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Code {}
+pub enum Code {
+    /// A feature of a later step (Rule 7.26).
+    LeftOut,
+}
 
 impl Code {
     pub fn as_str(self) -> &'static str {
-        match self {}
+        match self {
+            Code::LeftOut => "left_out",
+        }
     }
 }
 
@@ -27,7 +34,9 @@ impl Diagnostic {
     }
 
     pub fn code(&self) -> Code {
-        match self.kind {}
+        match self.kind {
+            DiagKind::LeftOut { .. } => Code::LeftOut,
+        }
     }
 
     /// The message, in English; `src` is the checked text.
@@ -38,4 +47,7 @@ impl Diagnostic {
 
 /// What went wrong. Variants carry facts, never text.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DiagKind {}
+pub enum DiagKind {
+    /// The program uses a feature this implementation leaves out.
+    LeftOut { feature: Feature },
+}
