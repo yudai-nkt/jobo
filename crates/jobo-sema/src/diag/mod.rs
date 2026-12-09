@@ -49,6 +49,8 @@ pub enum Code {
     IntentConflict,
     TwoKeys,
     ConstantCycle,
+    NotExhaustive,
+    Unreachable,
 }
 
 impl Code {
@@ -92,6 +94,8 @@ impl Code {
             Code::IntentConflict => "intent_conflict",
             Code::TwoKeys => "two_keys",
             Code::ConstantCycle => "constant_cycle",
+            Code::NotExhaustive => "not_exhaustive",
+            Code::Unreachable => "unreachable",
         }
     }
 }
@@ -140,12 +144,14 @@ impl DiagKind {
             DiagKind::IntentConflict => Code::IntentConflict,
             DiagKind::TwoKeys => Code::TwoKeys,
             DiagKind::ConstantCycle => Code::ConstantCycle,
+            DiagKind::NotExhaustive { .. } => Code::NotExhaustive,
+            DiagKind::Unreachable => Code::Unreachable,
         }
     }
 
     pub fn severity(&self) -> Severity {
         match self {
-            DiagKind::ConstantSaturation => Severity::Warning,
+            DiagKind::ConstantSaturation | DiagKind::Unreachable => Severity::Warning,
             _ => Severity::Error,
         }
     }
@@ -273,6 +279,24 @@ pub enum DiagKind {
     /// A constant whose value depends on itself (Rule 7.10): its name is
     /// the span.
     ConstantCycle,
+    /// A `match` on a value that some value matches no branch of (Rule
+    /// 7.15); `missing` is one such value.
+    NotExhaustive { missing: Witness },
+    /// A warning: a branch whose pattern matches only what earlier
+    /// branches without guards match (Rule 7.15): the pattern is the
+    /// span.
+    Unreachable,
+}
+
+/// A value, or a set of values, as a pattern shows it: `Some(Sym)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Witness {
+    /// The constructor's name (a variant, key, constant, `Some`, ...);
+    /// `None` for any value (`_`).
+    pub name: Option<String>,
+    pub args: Vec<Witness>,
+    /// A record, shown as its type's name and `{ … }`.
+    pub record: bool,
 }
 
 /// An effect kind (Rule 6.1).

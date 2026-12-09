@@ -119,8 +119,13 @@ struct Pass<'p> {
     reported: HashSet<(Span, u8)>,
 }
 
-/// Evaluates every compile-time context.
-pub(crate) fn check(p: &Program, lists: &HashMap<u32, Effects>, out: &mut Vec<Diagnostic>) {
+/// Evaluates every compile-time context; gives the value of each
+/// constant evaluated, by item.
+pub(crate) fn check(
+    p: &Program,
+    lists: &HashMap<u32, Effects>,
+    out: &mut Vec<Diagnostic>,
+) -> HashMap<u32, Value> {
     let refs = graph::references(p);
     let mut pass = Pass {
         p,
@@ -167,6 +172,7 @@ pub(crate) fn check(p: &Program, lists: &HashMap<u32, Effects>, out: &mut Vec<Di
         pass.body(i, d);
     }
     out.append(&mut pass.out);
+    pass.consts
 }
 
 fn is_const(p: &Program, i: u32) -> bool {

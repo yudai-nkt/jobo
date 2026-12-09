@@ -3,7 +3,7 @@
 use jobo_diag::Span;
 use jobo_diag::text::{quoted, slice};
 
-use super::{DiagKind, Effect, Immutable, Place, TypeDesc};
+use super::{DiagKind, Effect, Immutable, Place, TypeDesc, Witness};
 use crate::features::Feature;
 
 pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
@@ -168,6 +168,36 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(" depends on itself (Rule 7.10)");
         }
+        DiagKind::NotExhaustive { missing } => {
+            out.push_str("this `match` has no branch for ");
+            out.push('`');
+            witness(out, missing);
+            out.push('`');
+            out.push_str("; add a branch for it, or `_` (Rule 7.15)");
+        }
+        DiagKind::Unreachable => out.push_str(
+            "this branch is unreachable: earlier branches match everything it matches (Rule 7.15)",
+        ),
+    }
+}
+
+fn witness(out: &mut String, w: &Witness) {
+    let Some(name) = &w.name else {
+        out.push('_');
+        return;
+    };
+    out.push_str(name);
+    if w.record {
+        out.push_str(" { … }");
+    } else if !w.args.is_empty() {
+        out.push('(');
+        for (i, a) in w.args.iter().enumerate() {
+            if i > 0 {
+                out.push_str(", ");
+            }
+            witness(out, a);
+        }
+        out.push(')');
     }
 }
 

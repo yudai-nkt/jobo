@@ -11,11 +11,14 @@ mod graph;
 mod infer;
 mod modules;
 mod names;
+mod patterns;
 mod program;
 mod types;
 mod walk;
 
-pub use diag::{Code, DiagKind, Diagnostic, Effect, EffectKind, Immutable, Place, TypeDesc};
+pub use diag::{
+    Code, DiagKind, Diagnostic, Effect, EffectKind, Immutable, Place, TypeDesc, Witness,
+};
 pub use features::Feature;
 pub use jobo_diag::Severity;
 use jobo_syntax::{Parse, Span, ast};
@@ -125,7 +128,8 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     let mut errors = Vec::new();
     with_program(&parse.tree, loader, &mut errors, &mut |program, errors| {
         let lists = effects::check(program, errors);
-        eval::check(program, &lists, errors);
+        let consts = eval::check(program, &lists, errors);
+        patterns::check(program, &consts, errors);
     });
     Analysis {
         syntax: Vec::new(),
