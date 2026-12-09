@@ -1,17 +1,60 @@
 //! Semantic errors as English text, with `push_str` only.
 
-use super::{DiagKind, Diagnostic};
+use super::{DiagKind, Diagnostic, Immutable};
 use crate::features::Feature;
 
-pub(super) fn render(d: &Diagnostic, _src: &str) -> String {
+pub(super) fn render(d: &Diagnostic, src: &str) -> String {
     let mut out = String::new();
+    let own = src
+        .get(d.span.start as usize..d.span.end as usize)
+        .unwrap_or("");
     match d.kind {
         DiagKind::LeftOut { feature } => {
             out.push_str(feature_phrase(feature));
             out.push_str(" is not implemented yet (Rule 7.26)");
         }
+        DiagKind::UnknownName => {
+            quoted(&mut out, own);
+            out.push_str(" is not declared or imported here");
+        }
+        DiagKind::UnknownModule => out.push_str("the standard library has no such module"),
+        DiagKind::DuplicateName { .. } => {
+            quoted(&mut out, own);
+            out.push_str(" is already declared or imported in this module (Rule 10.5)");
+        }
+        DiagKind::ShadowsBuiltin => {
+            quoted(&mut out, own);
+            out.push_str(
+                " is a built-in name of the language, which cannot be redeclared (Rule 10.14)",
+            );
+        }
+        DiagKind::AmbiguousVariant => {
+            quoted(&mut out, own);
+            out.push_str(" is a variant of several types; qualify it with its type (Rule 7.17)");
+        }
+        DiagKind::Shadowing { .. } => {
+            quoted(&mut out, own);
+            out.push_str(" is already a parameter or local variable in scope (Rule 7.17)");
+        }
+        DiagKind::AssignToImmutable { what } => out.push_str(match what {
+            Immutable::Let => "only a variable declared with `var` can be assigned (Rule 7.5)",
+            Immutable::Parameter => "a parameter cannot be assigned (Rule 7.5)",
+            Immutable::Declaration => {
+                "only a local variable declared with `var` can be assigned (Rule 7.5)"
+            }
+        }),
+        DiagKind::DuplicateEntry { .. } => {
+            quoted(&mut out, own);
+            out.push_str(" already has an entry in this keymap (Rule 7.17)");
+        }
     }
     out
+}
+
+fn quoted(out: &mut String, text: &str) {
+    out.push('`');
+    out.push_str(text);
+    out.push('`');
 }
 
 fn feature_phrase(f: Feature) -> &'static str {

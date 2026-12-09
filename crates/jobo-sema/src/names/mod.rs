@@ -1,0 +1,355 @@
+//! Names (Rules 7.17, 10.3, 10.5, 10.14): the module table — every
+//! top-level name, the standard-library imports and the keysets — and
+//! the resolution of every name in the bodies (`scope`).
+
+mod keyset;
+mod scope;
+
+use std::collections::HashMap;
+
+use jobo_syntax::Span;
+use jobo_syntax::ast::{self, DeclKind, TopItem, TypeBody};
+
+use crate::builtins::{self, BuiltinType, Constant, Vocab};
+use crate::diag::{DiagKind, Diagnostic};
+use crate::features::Gate;
+use crate::stdlib::{self, StdModule};
+
+pub(crate) use keyset::KeysetInfo;
+
+/// A top-level item of the module, by index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct DeclId(pub u32);
+
+/// A user-defined type, by index into [`ModuleTable::types`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct TypeId(pub u32);
+
+/// A keyset, by index into [`ModuleTable::keysets`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct KeysetId(pub u32);
+
+/// A parameter or local variable, by index into [`Resolutions::locals`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct LocalId(pub u32);
+
+/// What a name refers to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Entity {
+    Type(TypeId),
+    Variant(TypeId, u32),
+    Const(DeclId),
+    Fn(DeclId),
+    Behavior(DeclId),
+    Keymap(DeclId),
+    Base(DeclId),
+    Hardware(DeclId),
+    Board(DeclId),
+    Connector(DeclId),
+    Keyset(KeysetId),
+    Key(KeysetId, u32),
+    Encoder(KeysetId, u32),
+    Indicator(KeysetId, u32),
+    BuiltinType(BuiltinType),
+    Constant(Constant),
+    Vocab(Vocab),
+    /// A behavior of `std.behaviors`, by index into its items.
+    StdBehavior(u32),
+    /// An MCU description of `std.mcu`, by index into `MCUS`.
+    Mcu(u32),
+    StdModule(StdModule),
+    Local(LocalId),
+    /// Left out (Rule 7.26), or already reported: nothing more is said.
+    Error,
+}
+
+/// A user-defined type.
+// Read by typing (plan 3a, Tasks 6-7).
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub(crate) struct UserType {
+    pub name: String,
+    pub decl: DeclId,
+    /// The variants' names, for an enumeration.
+    pub variants: Vec<String>,
+    pub is_record: bool,
+}
+
+/// What kind of local a name is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LocalKind {
+    Param,
+    Let,
+    Var,
+    /// A `for` loop's variable.
+    Loop,
+    /// Bound by a pattern or a wait's outcome.
+    Pattern,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct LocalInfo {
+    pub name: String,
+    pub span: Span,
+    pub kind: LocalKind,
+}
+
+/// The module's top-level names.
+#[derive(Debug, Default)]
+pub(crate) struct ModuleTable {
+    /// Unqualified names: declarations and imported names, with where
+    /// they were declared.
+    pub names: HashMap<String, (Entity, Span)>,
+    /// Module aliases of `import std.mcu;`.
+    pub aliases: HashMap<String, StdModule>,
+    pub types: Vec<UserType>,
+    /// Unqualified variant names, with every type that has one.
+    pub variants: HashMap<String, Vec<(TypeId, u32)>>,
+    pub keysets: Vec<KeysetInfo>,
+    /// The keyset of the hardware that `main` names.
+    pub program_keyset: Option<KeysetId>,
+    /// `std.behaviors`, parsed.
+    pub std_behaviors: ast::Module,
+}
+
+/// The entity of every name expression and pattern, by span, and the
+/// locals.
+#[derive(Debug, Default)]
+pub(crate) struct Resolutions {
+    pub entities: HashMap<Span, Entity>,
+    pub locals: Vec<LocalInfo>,
+}
+
+impl ModuleTable {
+    /// The entity an unqualified name refers to at module level, after
+    /// the built-in types and vocabulary and before the prelude.
+    pub(crate) fn lookup(&self, name: &str) -> Option<Lookup> {
+        if let Some(t) = builtins::builtin_type(name) {
+            return Some(Lookup::Found(Entity::BuiltinType(t)));
+        }
+        if let Some(v) = builtins::vocab(name) {
+            return Some(Lookup::Found(Entity::Vocab(v)));
+        }
+        if let Some(&(e, _)) = self.names.get(name) {
+            return Some(Lookup::Found(e));
+        }
+        if let Some(m) = self.aliases.get(name) {
+            return Some(Lookup::Found(Entity::StdModule(*m)));
+        }
+        if let Some(vs) = self.variants.get(name) {
+            return Some(match vs.as_slice() {
+                [(t, i)] => Lookup::Found(Entity::Variant(*t, *i)),
+                _ => Lookup::Ambiguous,
+            });
+        }
+        if let Some(ks) = self.program_keyset
+            && let Some(e) = self.keysets[ks.0 as usize].member(ks, name)
+        {
+            return Some(Lookup::Found(e));
+        }
+        builtins::constant(name).map(|c| Lookup::Found(Entity::Constant(c)))
+    }
+
+    /// `Base.Name`: a variant, a key of a keyset, a built-in constant, or
+    /// a declaration of a std module.
+    pub(crate) fn qualified(&self, base: Entity, name: &str) -> Option<Entity> {
+        match base {
+            Entity::BuiltinType(t) => builtins::constant_of(t, name).map(Entity::Constant),
+            Entity::Type(t) => {
+                let i = self.types[t.0 as usize]
+                    .variants
+                    .iter()
+                    .position(|v| v == name)?;
+                Some(Entity::Variant(t, i as u32))
+            }
+            Entity::Keyset(k) => self.keysets[k.0 as usize].member(k, name),
+            Entity::StdModule(StdModule::Mcu) => stdlib::MCUS
+                .iter()
+                .position(|m| *m == name)
+                .map(|i| Entity::Mcu(i as u32)),
+            Entity::StdModule(StdModule::Behaviors) => {
+                self.std_behavior(name).map(Entity::StdBehavior)
+            }
+            Entity::Error => Some(Entity::Error),
+            _ => None,
+        }
+    }
+
+    /// The index of an exported behavior of `std.behaviors`.
+    pub(crate) fn std_behavior(&self, name: &str) -> Option<u32> {
+        self.std_behaviors.items.iter().position(|item| {
+            matches!(item, TopItem::Decl(d)
+                if d.export && matches!(&d.kind, DeclKind::Behavior { name: n, .. } if n.text == name))
+        }).map(|i| i as u32)
+    }
+}
+
+/// The result of an unqualified lookup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lookup {
+    Found(Entity),
+    /// A variant name that several types have.
+    Ambiguous,
+}
+
+/// Builds the module table, then resolves every body.
+pub(crate) fn resolve(
+    module: &ast::Module,
+    gate: &Gate,
+    out: &mut Vec<Diagnostic>,
+) -> (ModuleTable, Resolutions) {
+    let mut table = ModuleTable {
+        std_behaviors: jobo_syntax::parse_module(stdlib::BEHAVIORS).tree,
+        ..ModuleTable::default()
+    };
+    declare(module, gate, &mut table, out);
+    import(module, gate, &mut table, out);
+    table.program_keyset = keyset::program_keyset(module, &table);
+    let res = scope::resolve_bodies(module, gate, &table, out);
+    (table, res)
+}
+
+fn declare(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut Vec<Diagnostic>) {
+    let mut keysets = Vec::new();
+    for (i, item) in module.items.iter().enumerate() {
+        let TopItem::Decl(d) = item else { continue };
+        let id = DeclId(i as u32);
+        let gated = gate.declaration[i];
+        let (name, entity) = match &d.kind {
+            DeclKind::Type { name, body } => {
+                let t = TypeId(table.types.len() as u32);
+                let (variants, is_record) = match body {
+                    TypeBody::Variants(vs) => {
+                        (vs.iter().map(|v| v.name.text.clone()).collect(), false)
+                    }
+                    TypeBody::Record(_) => (Vec::new(), true),
+                };
+                for (k, v) in variants.iter().enumerate() {
+                    table
+                        .variants
+                        .entry(v.clone())
+                        .or_default()
+                        .push((t, k as u32));
+                }
+                table.types.push(UserType {
+                    name: name.text.clone(),
+                    decl: id,
+                    variants,
+                    is_record,
+                });
+                (name, Entity::Type(t))
+            }
+            DeclKind::Const { name, .. } => (name, Entity::Const(id)),
+            DeclKind::Fn { name, .. } => (name, Entity::Fn(id)),
+            DeclKind::Behavior { name, .. } => (name, Entity::Behavior(id)),
+            DeclKind::Keymap { name, .. } => (name, Entity::Keymap(id)),
+            DeclKind::Base { name, .. } => (name, Entity::Base(id)),
+            DeclKind::Hardware { name, .. } => {
+                keysets.push((i, d.as_ref()));
+                (name, Entity::Hardware(id))
+            }
+            DeclKind::Keyset { name, .. } => {
+                keysets.push((i, d.as_ref()));
+                (name, Entity::Error)
+            }
+            DeclKind::Board { name, .. } => (name, Entity::Board(id)),
+            DeclKind::Connector { name, .. } => (name, Entity::Connector(id)),
+            DeclKind::State { name, .. }
+            | DeclKind::Layer { name, .. }
+            | DeclKind::Resident { name, .. }
+            | DeclKind::Mapping { name, .. } => (name, Entity::Error),
+            DeclKind::Main { .. } | DeclKind::Bind { .. } => continue,
+        };
+        let entity = if gated { Entity::Error } else { entity };
+        add_name(table, name, entity, out);
+    }
+    for (i, d) in keysets {
+        let k = KeysetId(table.keysets.len() as u32);
+        if let Some(info) = keyset::keyset_of(DeclId(i as u32), d) {
+            if let DeclKind::Keyset { name, .. } = &d.kind {
+                table
+                    .names
+                    .insert(name.text.clone(), (Entity::Keyset(k), name.span));
+            }
+            table.keysets.push(info);
+        }
+    }
+    // A declaration must not reuse a key, encoder or indicator name of a
+    // keyset in scope (Rule 7.17).
+    for ks in &table.keysets {
+        for member in ks.members() {
+            if let Some(&(_, span)) = table.names.get(&member.text) {
+                out.push(Diagnostic::new(
+                    span,
+                    DiagKind::DuplicateName { first: member.span },
+                ));
+            }
+        }
+    }
+}
+
+fn add_name(table: &mut ModuleTable, name: &ast::Name, entity: Entity, out: &mut Vec<Diagnostic>) {
+    if builtins::builtin_type(&name.text).is_some() || builtins::vocab(&name.text).is_some() {
+        out.push(Diagnostic::new(name.span, DiagKind::ShadowsBuiltin));
+        return;
+    }
+    if let Some(&(_, first)) = table.names.get(&name.text) {
+        out.push(Diagnostic::new(
+            name.span,
+            DiagKind::DuplicateName { first },
+        ));
+        return;
+    }
+    table.names.insert(name.text.clone(), (entity, name.span));
+}
+
+/// Standard-library imports (Rules 10.3, 10.14). An imported name that
+/// the module also declares, or that another import brings in, is an
+/// error at the import (Rule 10.5).
+fn import(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut Vec<Diagnostic>) {
+    for (i, imp) in module.imports.iter().enumerate() {
+        let path: Vec<&str> = imp.path.iter().map(|n| n.text.as_str()).collect();
+        let last = imp.path.last().expect("an import has a path");
+        if gate.import[i] {
+            // Left out: its names refer to nothing that can be checked.
+            match &imp.names {
+                Some(names) => names.iter().for_each(|n| {
+                    table
+                        .names
+                        .entry(n.text.clone())
+                        .or_insert((Entity::Error, n.span));
+                }),
+                None => {
+                    table
+                        .names
+                        .entry(last.text.clone())
+                        .or_insert((Entity::Error, last.span));
+                }
+            }
+            continue;
+        }
+        let Some(m) = stdlib::std_module(&path) else {
+            out.push(Diagnostic::new(imp.span, DiagKind::UnknownModule));
+            continue;
+        };
+        match &imp.names {
+            None => {
+                table.aliases.insert(last.text.clone(), m);
+            }
+            Some(names) => {
+                for n in names {
+                    let entity = table.qualified(Entity::StdModule(m), &n.text);
+                    let Some(entity) = entity else {
+                        out.push(Diagnostic::new(n.span, DiagKind::UnknownName));
+                        continue;
+                    };
+                    if let Some(&(_, first)) = table.names.get(&n.text) {
+                        out.push(Diagnostic::new(n.span, DiagKind::DuplicateName { first }));
+                        continue;
+                    }
+                    table.names.insert(n.text.clone(), (entity, n.span));
+                }
+            }
+        }
+    }
+}

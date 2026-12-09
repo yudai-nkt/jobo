@@ -385,6 +385,8 @@ pub(crate) fn vocab(name: &str) -> Option<Vocab> {
 }
 
 /// The fields of `host` (Rule 4.24), all `Bool`.
+// Read by typing (plan 3a, Tasks 6-7).
+#[allow(dead_code)]
 pub(crate) const HOST_FIELDS: [&str; 6] = [
     "num_lock",
     "caps_lock",

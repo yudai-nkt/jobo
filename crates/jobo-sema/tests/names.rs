@@ -1,0 +1,152 @@
+//! Names and scopes (Rules 7.5, 7.17, 10.3, 10.5, 10.14, 8.2, 11.16).
+#![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
+
+use jobo_sema::check;
+
+/// The (line, code) of every diagnostic of `src`.
+fn found(src: &str) -> Vec<(u32, &'static str)> {
+    let index = jobo_syntax::LineIndex::new(src);
+    let a = check(src);
+    assert!(
+        a.syntax.is_empty(),
+        "syntax errors in {src:?}: {:?}",
+        a.lines(src)
+    );
+    a.lines(src)
+        .into_iter()
+        .map(|(span, code, _)| (index.line_col(span.start).0, code))
+        .collect()
+}
+
+/// A program with a keyset of keys K0 and K1, an encoder E0 and an
+/// indicator I0, followed by `rest`; its lines start at line 13.
+fn with_hardware(rest: &str) -> String {
+    let head = "import std.mcu;\n\
+        board B { mcu: mcu.HostSim; pins { D2 = P2; D3 = P3; D6 = P6; D7 = P7; D9 = P9; }; }\n\
+        hardware Pad {\n\
+          board: B;\n\
+          keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); };\n\
+          encoder E0 = encoder(a: D6, b: D7, resolution: 4);\n\
+          indicator I0 = led(D9, lit: High);\n\
+          layout { K0 K1; };\n\
+          host: usb();\n\
+        }\n\
+        main = Firmware { hardware: Pad, keymap: keys };\n\
+        // ----\n";
+    let mut s = String::from(head);
+    s.push_str(rest);
+    s
+}
+
+#[test]
+fn tv_7_26_shadowing_and_assignment() {
+    let src = "fn f(x: Int) -> Int { let y = x + 1; y; }\n\
+               fn g(x: Int) -> Int { let x = 2; x; }\n\
+               fn h(x: Int) -> Int { x := 2; x; }\n\
+               fn k(x: Int) -> Int { let y = x; y := 2; y; }\n\
+               fn ok(x: Int) -> Int { var y = x; y := 2; y; }";
+    assert_eq!(
+        found(src),
+        [
+            (2, "shadowing"),
+            (3, "assign_to_immutable"),
+            (4, "assign_to_immutable")
+        ]
+    );
+}
+
+#[test]
+fn tv_7_27_ambiguous_variant() {
+    let src = "type Layer = Base | Nav;\ntype Mode = Base | Game;\nconst L: Layer = Base;\nconst M: Layer = Layer.Base;";
+    assert_eq!(found(src), [(3, "ambiguous_variant")]);
+}
+
+#[test]
+fn tv_7_28_a_key_declared_twice() {
+    let src = with_hardware("keymap keys {\n  K0 => A;\n  K0 => B;\n  K1 => C;\n}");
+    assert_eq!(found(&src), [(15, "duplicate_entry")]);
+}
+
+#[test]
+fn tv_11_10_let_and_var() {
+    let var = "fn sum_to_eight() -> Int {\n  var total = 0;\n  let step = 1;\n  for i in 0..8 { total := total + i * step; };\n  total;\n}";
+    assert_eq!(found(var), []);
+    let with_let = var.replace("var total", "let total");
+    assert_eq!(found(&with_let), [(4, "assign_to_immutable")]);
+}
+
+#[test]
+fn tv_11_14_unknown_key_in_a_pattern() {
+    let src = with_hardware(
+        "fn f(s: InputSource) -> Int {\n  match s { K0 => 0; K9 => 9; _ => 1; };\n}\nkeymap keys { K0 => A; }",
+    );
+    assert_eq!(found(&src), [(14, "unknown_name")]);
+}
+
+#[test]
+fn tv_11_17_misspelled_variant() {
+    let src = "type Verdict = Tapped | Held | Undecided;\nfn f(v: Verdict) -> Int {\n  match v { Tapped => 0; Helld => 1; _ => 2; };\n}";
+    assert_eq!(found(src), [(3, "unknown_name")]);
+}
+
+#[test]
+fn duplicate_declarations() {
+    assert_eq!(found("const A = 1;\nconst A = 2;"), [(2, "duplicate_name")]);
+    let src = with_hardware("const K0 = 1;\nkeymap keys { K0 => A; }");
+    assert_eq!(found(&src), [(13, "duplicate_name")]);
+}
+
+#[test]
+fn built_in_types_and_vocabulary_cannot_be_shadowed() {
+    assert_eq!(found("type Bool = Yes | No;"), [(1, "shadows_builtin")]);
+    assert_eq!(found("fn host() -> Int { 1; }"), [(1, "shadows_builtin")]);
+}
+
+#[test]
+fn a_module_shadows_a_prelude_constant() {
+    // Review Focus 3: the module's own `A`, and the key as `HostKey.A`.
+    assert_eq!(
+        found("const A = B;\nconst X = HostKey.A;\nconst Y = A;"),
+        []
+    );
+}
+
+#[test]
+fn standard_library_imports() {
+    assert_eq!(found("import std.behaviors.{noop};\nconst B = noop;"), []);
+    assert_eq!(found("const B = noop;"), [(1, "unknown_name")]);
+    assert_eq!(found("import std.nope;"), [(1, "unknown_module")]);
+    assert_eq!(found("import std.behaviors.{nope};"), [(1, "unknown_name")]);
+    assert_eq!(
+        found("import std.behaviors.{noop};\nbehavior noop() { }"),
+        [(1, "duplicate_name")]
+    );
+    assert_eq!(
+        found("import std.behaviors.{noop};\nimport std.behaviors.{noop};"),
+        [(2, "duplicate_name")]
+    );
+}
+
+#[test]
+fn key_names_need_a_program_keyset() {
+    assert_eq!(
+        found("fn f(s: InputSource) -> Bool { s == Key(K0); }"),
+        [(1, "unknown_name")]
+    );
+    let src = with_hardware(
+        "fn f(s: InputSource) -> Bool { s == Key(K0); }\nkeymap keys { E0.cw => A; }",
+    );
+    assert_eq!(found(&src), []);
+}
+
+#[test]
+fn an_unknown_name_is_reported_once() {
+    // Review Focus 5, for names.
+    assert_eq!(found("const X = Nope + 1;"), [(1, "unknown_name")]);
+}
+
+#[test]
+fn locals_are_scoped() {
+    let src = "fn f(b: Bool) -> Int {\n  if b { let y = 1; y; } else { let y = 2; y; };\n}\nfn g() -> Int { y; }";
+    assert_eq!(found(src), [(4, "unknown_name")]);
+}

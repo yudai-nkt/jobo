@@ -53,8 +53,6 @@ pub enum Feature {
 }
 
 /// What the later passes leave alone.
-// Read by name resolution (plan 3a, Task 5).
-#[allow(dead_code)]
 #[derive(Debug, Default)]
 pub(crate) struct Gate {
     /// Per top-level item: the whole declaration is left out; its name,
