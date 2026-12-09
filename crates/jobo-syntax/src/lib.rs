@@ -4,13 +4,13 @@ pub mod ast;
 mod diag;
 mod lexer;
 mod parser;
-mod sexpr;
 mod span;
 
-pub use diag::{Code, Diagnostic};
+pub use diag::{
+    Choice, Code, DiagKind, Diagnostic, Found, LiteralMax, NameRole, OutcomeTakes, Part, What,
+};
 pub use lexer::token::{Comment, Keyword, Punct, Token, TokenKind};
 pub use lexer::{DURATION_MAX, INT_MAX, LexOptions, Lexed, lex};
-pub use sexpr::{sexpr_expr, sexpr_pattern, sexpr_type};
 pub use span::{LineIndex, Span};
 
 pub use parser::fragment::{FragmentKind, parse_fragment};
@@ -31,7 +31,7 @@ pub fn parse_expr(src: &str) -> Parse<ast::Expr> {
     parser::on_parser_stack(|| {
         let mut p = Parser::new(src, LexOptions::default());
         let tree = p.parse_expr();
-        p.expect_eof("the end of the expression");
+        p.expect_eof(Part::Expression);
         Parse {
             tree,
             diagnostics: p.finish(),
@@ -61,9 +61,8 @@ pub fn parse_bytes(bytes: &[u8]) -> Parse<ast::Module> {
             Parse {
                 tree: ast::Module::default(),
                 diagnostics: vec![Diagnostic::new(
-                    Code::InvalidUtf8,
                     Span::new(at, at + 1),
-                    "the file is not UTF-8 text",
+                    DiagKind::InvalidUtf8,
                 )],
             }
         }

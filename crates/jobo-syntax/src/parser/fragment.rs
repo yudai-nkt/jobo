@@ -2,6 +2,7 @@
 //! for an item, an expression or a declaration, with `…` for omitted code.
 
 use super::Parser;
+use crate::diag::Part;
 use crate::{Diagnostic, LexOptions};
 
 /// What a fragment was read as.
@@ -72,15 +73,15 @@ fn read_as(src: &str, kind: FragmentKind) -> Vec<Diagnostic> {
         }
         FragmentKind::Expr => {
             p.parse_expr();
-            p.expect_eof("the end of the expression");
+            p.expect_eof(Part::Expression);
         }
         FragmentKind::Type => {
             p.parse_type();
-            p.expect_eof("the end of the type");
+            p.expect_eof(Part::Type);
         }
         FragmentKind::Pattern => {
             p.parse_pattern();
-            p.expect_eof("the end of the pattern");
+            p.expect_eof(Part::Pattern);
         }
     }
     p.finish()

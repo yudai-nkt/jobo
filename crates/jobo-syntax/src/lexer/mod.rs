@@ -2,7 +2,8 @@
 
 pub mod token;
 
-use crate::{Code, Comment, Diagnostic, Keyword, Span, Token, TokenKind};
+use crate::diag::{DiagKind, LiteralMax};
+use crate::{Comment, Diagnostic, Keyword, Span, Token, TokenKind};
 use token::PUNCTS;
 
 /// `Int.MAX` (Rule 7.8).
@@ -75,11 +76,7 @@ impl Lexer<'_> {
                         self.push(TokenKind::Punct(*p), start);
                     } else {
                         self.pos += 1;
-                        self.error(
-                            Code::UnexpectedChar,
-                            start,
-                            format!("unexpected character {c:?}"),
-                        );
+                        self.error(start, DiagKind::UnexpectedChar { c });
                         self.trivia = true;
                     }
                 }
@@ -111,10 +108,10 @@ impl Lexer<'_> {
         self.trivia = false;
     }
 
-    fn error(&mut self, code: Code, start: usize, message: String) {
+    fn error(&mut self, start: usize, kind: DiagKind) {
         self.out
             .diagnostics
-            .push(Diagnostic::new(code, Span::new(start, self.pos), message));
+            .push(Diagnostic::new(Span::new(start, self.pos), kind));
     }
 
     fn line_comment(&mut self) {
@@ -149,11 +146,7 @@ impl Lexer<'_> {
             }
         }
         if depth > 0 {
-            self.error(
-                Code::UnclosedComment,
-                start,
-                "this block comment is not closed by the end of the file".into(),
-            );
+            self.error(start, DiagKind::UnclosedComment);
         }
         self.out.comments.push(Comment {
             span: Span::new(start, self.pos),
@@ -172,16 +165,12 @@ impl Lexer<'_> {
             }
             self.pos += c.len_utf8();
         }
-        let message = if bom {
-            "a byte order mark is not allowed; code is ASCII (save the file as UTF-8 without BOM)"
-                .to_string()
+        let kind = if bom {
+            DiagKind::ByteOrderMark
         } else {
-            format!(
-                "{:?} is outside the ASCII range; only comments may contain it",
-                &self.src[start..self.pos]
-            )
+            DiagKind::NonAscii
         };
-        self.error(Code::NonAscii, start, message);
+        self.error(start, kind);
         self.trivia = true;
     }
 
@@ -224,11 +213,7 @@ impl Lexer<'_> {
             && !digits.contains("__")
             && matches!(unit, "" | "us" | "ms" | "s");
         if !well_formed {
-            self.error(
-                Code::BadLiteral,
-                start,
-                format!("`{text}` is not a literal; a duration ends with `us`, `ms` or `s`"),
-            );
+            self.error(start, DiagKind::BadLiteral);
             self.push(TokenKind::Int(0), start);
             return;
         }
@@ -245,13 +230,13 @@ impl Lexer<'_> {
             _ => None,
         };
         let (kind, max, what) = match scale {
-            None => (value.map(TokenKind::Int), INT_MAX, "Int.MAX"),
+            None => (value.map(TokenKind::Int), INT_MAX, LiteralMax::Int),
             Some(s) => (
                 value
                     .and_then(|v| v.checked_mul(s))
                     .map(TokenKind::Duration),
                 DURATION_MAX,
-                "Duration.MAX",
+                LiteralMax::Duration,
             ),
         };
         match kind {
@@ -259,11 +244,7 @@ impl Lexer<'_> {
                 self.push(kind.unwrap(), start)
             }
             _ => {
-                self.error(
-                    Code::LiteralTooLarge,
-                    start,
-                    format!("`{text}` exceeds `{what}`"),
-                );
+                self.error(start, DiagKind::LiteralTooLarge { max: what });
                 self.push(
                     if scale.is_some() {
                         TokenKind::Duration(0)

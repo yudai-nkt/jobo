@@ -1,7 +1,5 @@
 //! Tokens (Rules 11.3–11.6).
 
-use std::fmt;
-
 use crate::Span;
 
 /// The reserved words of Rule 11.5.
@@ -215,19 +213,23 @@ pub enum TokenKind {
     Eof,
 }
 
-impl fmt::Display for TokenKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            TokenKind::UpperName => f.write_str("an upper name"),
-            TokenKind::LowerName => f.write_str("a lower name"),
-            TokenKind::Keyword(k) => write!(f, "`{}`", k.as_str()),
-            TokenKind::Int(_) => f.write_str("an integer literal"),
-            TokenKind::Duration(_) => f.write_str("a duration literal"),
-            TokenKind::Underscore => f.write_str("`_`"),
-            TokenKind::Ellipsis => f.write_str("`…`"),
-            TokenKind::Punct(p) => write!(f, "`{}`", p.as_str()),
-            TokenKind::Eof => f.write_str("the end of the file"),
-        }
+impl TokenKind {
+    /// How a message names a token of this kind.
+    pub(crate) fn describe(self, out: &mut String) {
+        let (open, text, close) = match self {
+            TokenKind::UpperName => ("", "an upper name", ""),
+            TokenKind::LowerName => ("", "a lower name", ""),
+            TokenKind::Keyword(k) => ("`", k.as_str(), "`"),
+            TokenKind::Int(_) => ("", "an integer literal", ""),
+            TokenKind::Duration(_) => ("", "a duration literal", ""),
+            TokenKind::Underscore => ("", "`_`", ""),
+            TokenKind::Ellipsis => ("", "`…`", ""),
+            TokenKind::Punct(p) => ("`", p.as_str(), "`"),
+            TokenKind::Eof => ("", "the end of the file", ""),
+        };
+        out.push_str(open);
+        out.push_str(text);
+        out.push_str(close);
     }
 }
 

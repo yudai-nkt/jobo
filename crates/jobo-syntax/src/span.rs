@@ -44,7 +44,7 @@ impl LineIndex {
         let mut line_starts = vec![0];
         line_starts.extend(src.match_indices('\n').map(|(i, _)| i + 1));
         LineIndex {
-            src: src.to_string(),
+            src: src.to_owned(),
             line_starts,
         }
     }

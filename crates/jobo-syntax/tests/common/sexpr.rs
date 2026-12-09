@@ -1,7 +1,7 @@
 //! An S-expression rendering of parts of the tree, so that tests can
 //! state the shape a parse must have in one line.
 
-use crate::ast::*;
+use jobo_syntax::ast::*;
 
 /// Renders a duration in its largest exact unit.
 fn duration(us: u64) -> String {

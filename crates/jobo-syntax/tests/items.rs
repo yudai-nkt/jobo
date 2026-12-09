@@ -1,7 +1,9 @@
+// Tests may format; the rule (clippy.toml) is for the library.
+#![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 mod common;
 use common::*;
 use jobo_syntax::ast::{DeclKind, TopItem};
-use jobo_syntax::{Code, parse_bytes, parse_module, sexpr_type};
+use jobo_syntax::{Code, parse_bytes, parse_module};
 
 fn decl_type(src: &str) -> String {
     let p = parse_module(src);
@@ -183,7 +185,7 @@ fn extra_semicolon_after_braces() {
 #[test]
 fn invalid_utf8() {
     let p = parse_bytes(b"const A = 1;\n\xff");
-    assert_eq!(p.diagnostics[0].code, Code::InvalidUtf8);
+    assert_eq!(p.diagnostics[0].code(), Code::InvalidUtf8);
     assert_eq!(p.diagnostics[0].span.start, 13);
 }
 

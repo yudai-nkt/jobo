@@ -3,7 +3,8 @@
 
 use super::Parser;
 use crate::ast::*;
-use crate::{Code, Keyword, Punct, TokenKind};
+use crate::diag::{DiagKind, NameRole, What};
+use crate::{Keyword, Punct, TokenKind};
 
 impl Parser<'_> {
     // ---- Modules and imports (Rule 11.8) ----
@@ -20,19 +21,11 @@ impl Parser<'_> {
             let t = self.peek();
             if t.kind == TokenKind::Punct(Punct::Semi) {
                 self.bump();
-                self.error(
-                    Code::ExtraSemicolon,
-                    t.span,
-                    "unexpected `;`: no item ends here",
-                );
+                self.error(t.span, DiagKind::ExtraSemicolon);
                 continue;
             }
             if t.kind == TokenKind::Keyword(Keyword::Import) {
-                self.error(
-                    Code::ImportAfterDeclaration,
-                    t.span,
-                    "imports come before every declaration of the module",
-                );
+                self.error(t.span, DiagKind::ImportAfterDeclaration);
                 if let Some(i) = self.parse_import() {
                     module.imports.push(i);
                 }
@@ -115,14 +108,16 @@ impl Parser<'_> {
     /// `Import ::= "import" ModulePath ("." "{" ImportName,* "}")? ";"`
     fn parse_import(&mut self) -> Option<Import> {
         let start = self.bump().span;
-        let mut path = vec![self.parse_cased_name(false, "a module")?];
+        let mut path = vec![self.parse_cased_name(false, NameRole::Module)?];
         let mut names = None;
         while self.eat(Punct::Dot) {
             if self.eat(Punct::LBrace) {
-                names = Some(self.parse_list1(Punct::RBrace, "a name", |p| p.parse_name("a name")));
+                names = Some(self.parse_list1(Punct::RBrace, NameRole::Name, |p| {
+                    p.parse_name(NameRole::Name)
+                }));
                 break;
             }
-            path.push(self.parse_cased_name(false, "a module")?);
+            path.push(self.parse_cased_name(false, NameRole::Module)?);
         }
         let span = start.to(self.prev_span());
         self.expect_semi();
@@ -134,8 +129,14 @@ impl Parser<'_> {
         if !self.eat(Punct::Semi) {
             let at = self.prev_span().end_point();
             let found = self.peek();
-            let message = format!("expected `;`, found {}", self.describe(found));
-            self.error(Code::MissingSemicolon, at, message);
+            let found = self.found(found);
+            self.error(
+                at,
+                DiagKind::MissingSemicolon {
+                    found,
+                    after_item: false,
+                },
+            );
         }
     }
 
@@ -169,7 +170,7 @@ impl Parser<'_> {
             TokenKind::Keyword(Keyword::Type) => self.parse_type_decl()?,
             TokenKind::Keyword(Keyword::Const) => {
                 self.bump();
-                let name = self.parse_cased_name(true, "a constant")?;
+                let name = self.parse_cased_name(true, NameRole::Constant)?;
                 let ty = self.eat(Punct::Colon).then(|| self.parse_type());
                 self.expect(Punct::Eq);
                 let value = self.parse_expr();
@@ -178,7 +179,7 @@ impl Parser<'_> {
             }
             TokenKind::Keyword(Keyword::State) => {
                 self.bump();
-                let name = self.parse_cased_name(false, "a shared state variable")?;
+                let name = self.parse_cased_name(false, NameRole::SharedState)?;
                 self.expect(Punct::Colon);
                 let ty = self.parse_type();
                 self.expect(Punct::Eq);
@@ -195,7 +196,7 @@ impl Parser<'_> {
             }
             TokenKind::Keyword(Keyword::Fn) => {
                 self.bump();
-                let name = self.parse_cased_name(false, "a function")?;
+                let name = self.parse_cased_name(false, NameRole::Function)?;
                 self.expect(Punct::LParen);
                 let params = self.parse_params();
                 let ret = self.eat(Punct::Arrow).then(|| self.parse_type());
@@ -211,7 +212,7 @@ impl Parser<'_> {
             }
             TokenKind::Keyword(Keyword::Behavior) => {
                 self.bump();
-                let name = self.parse_cased_name(false, "a behavior")?;
+                let name = self.parse_cased_name(false, NameRole::Behavior)?;
                 self.expect(Punct::LParen);
                 let params = self.parse_params();
                 let effects = self.parse_effects();
@@ -237,8 +238,7 @@ impl Parser<'_> {
                 self.parse_block_decl()?
             }
             _ => {
-                let message = format!("expected a declaration, found {}", self.describe(t));
-                self.error(Code::UnexpectedToken, t.span, message);
+                self.expected(What::Declaration, t);
                 return None;
             }
         };
@@ -248,7 +248,7 @@ impl Parser<'_> {
     /// `TypeDecl ::= "type" UpperName "=" (Variants | RecordType) ";"`
     fn parse_type_decl(&mut self) -> Option<DeclKind> {
         self.bump();
-        let name = self.parse_cased_name(true, "a type")?;
+        let name = self.parse_cased_name(true, NameRole::Type)?;
         self.expect(Punct::Eq);
         let body = if self.eat(Punct::LBrace) {
             TypeBody::Record(self.parse_list(Punct::RBrace, |p| {
@@ -279,11 +279,11 @@ impl Parser<'_> {
                     self.bump();
                     continue;
                 }
-                let Some(vname) = self.parse_cased_name(true, "a variant") else {
+                let Some(vname) = self.parse_cased_name(true, NameRole::Variant) else {
                     break;
                 };
                 let fields = if self.eat(Punct::LParen) {
-                    self.parse_list1(Punct::RParen, "a type", |p| Some(p.parse_type()))
+                    self.parse_list1(Punct::RParen, NameRole::Type, |p| Some(p.parse_type()))
                 } else {
                     vec![]
                 };
@@ -323,17 +323,12 @@ impl Parser<'_> {
                 TokenKind::Keyword(Keyword::Await | Keyword::Claim) | TokenKind::LowerName
             ) {
                 let t = self.peek();
-                let message = format!("expected an effect after `,`, found {}", self.describe(t));
-                self.error(Code::UnexpectedToken, t.span, message);
+                self.expected(What::EffectAfterComma, t);
                 break;
             }
         }
         if effects.is_empty() {
-            self.error(
-                Code::EmptyEffects,
-                kw.span,
-                "`involves` needs at least one effect; a declaration without it is pure",
-            );
+            self.error(kw.span, DiagKind::EmptyEffects);
         }
         Some(effects)
     }
@@ -353,23 +348,19 @@ impl Parser<'_> {
     pub(crate) fn parse_annotation(&mut self) -> Annotation {
         let at = self.bump();
         let name = self
-            .parse_cased_name(false, "an annotation")
+            .parse_cased_name(false, NameRole::Annotation)
             .unwrap_or(Name {
                 text: String::new(),
                 span: at.span,
             });
         let mut args = Vec::new();
         if self.expect(Punct::LParen) {
-            args = self.parse_list1(Punct::RParen, "a warning", |p| {
-                p.parse_cased_name(false, "a warning")
+            args = self.parse_list1(Punct::RParen, NameRole::Warning, |p| {
+                p.parse_cased_name(false, NameRole::Warning)
             });
         }
         if !name.text.is_empty() && name.text != "expect" && name.text != "promote" {
-            let message = format!(
-                "unknown annotation `@{}`: the annotations are `@expect` and `@promote`",
-                name.text
-            );
-            self.error(Code::UnknownAnnotation, name.span, message);
+            self.error(name.span, DiagKind::UnknownAnnotation);
         }
         Annotation {
             name,
@@ -381,11 +372,7 @@ impl Parser<'_> {
     /// `@promote` is allowed only on `main` (Rule 11.9).
     pub(crate) fn reject_promote(&mut self, annotations: &[Annotation]) {
         for a in annotations.iter().filter(|a| a.name.text == "promote") {
-            self.error(
-                Code::PromoteNotOnMain,
-                a.span,
-                "`@promote` is allowed only on `main`: promotions are build settings of the program",
-            );
+            self.error(a.span, DiagKind::PromoteNotOnMain);
         }
     }
 
@@ -410,18 +397,14 @@ impl Parser<'_> {
                 Type::Unit(start.to(self.prev_span()))
             } else {
                 let t = self.peek();
-                let message = format!(
-                    "expected `->` after the parameter types of a function type, found {}",
-                    self.describe(t)
-                );
-                self.error(Code::UnexpectedToken, t.span, message);
+                self.expected(What::FnTypeArrow, t);
                 Type::Error(start)
             }
         } else {
             match self.parse_type_path() {
                 Some(path) => {
                     let args = if self.eat(Punct::Lt) {
-                        self.parse_list1(Punct::Gt, "a type", |p| Some(p.parse_type()))
+                        self.parse_list1(Punct::Gt, NameRole::Type, |p| Some(p.parse_type()))
                     } else {
                         vec![]
                     };
@@ -454,7 +437,7 @@ impl Parser<'_> {
 
     /// `TypePath ::= (Name ".")* UpperName`
     pub(crate) fn parse_type_path(&mut self) -> Option<Vec<Name>> {
-        let mut path = vec![self.parse_name("a type")?];
+        let mut path = vec![self.parse_name(NameRole::Type)?];
         while self.at(Punct::Dot)
             && matches!(
                 self.peek_at(1).kind,
@@ -467,11 +450,13 @@ impl Parser<'_> {
         }
         let last = path.last().unwrap();
         if !last.is_upper() {
-            let (span, text) = (last.span, last.text.clone());
+            let span = last.span;
             self.error(
-                Code::WrongCase,
                 span,
-                format!("`{text}`: a type has an upper name"),
+                DiagKind::WrongCase {
+                    role: NameRole::Type,
+                    upper: true,
+                },
             );
         }
         Some(path)
@@ -493,7 +478,7 @@ impl Parser<'_> {
         } else {
             None
         };
-        let name = self.parse_cased_name(false, "a parameter")?;
+        let name = self.parse_cased_name(false, NameRole::Parameter)?;
         let ty = self.eat(Punct::Colon).then(|| self.parse_type());
         Some(Param {
             doc,
