@@ -160,11 +160,12 @@ variant carrying a value is matched like `Some(x)` (Rule 7.15).
 - `KeyIntent` is a built-in record of Rule 3.12's triple: `key:
   Option<HostKey>`, `add: Set<Modifier>`, `suppress: Set<Modifier>`.
   It is built by the forms of Rule 3.12, and cannot be built field by
-  field. A key intent whose *add* and *suppress* would share a modifier
-  is a static error when it is formed in a compile-time context (Rule
-  7.10), as Rule 3.12 says; formed at run time, the shared modifiers
-  are removed from *suppress* (an addition wins), so forming a key
-  intent never fails.
+  field. A key intent whose *add* and *suppress* would share a modifier,
+  and a `+` of two key intents that both have a key, are static errors
+  when formed in a compile-time context (Rule 7.10), as Rule 3.12 says;
+  formed at run time, the shared modifiers are removed from *suppress*
+  (an addition wins) and the right operand's key is kept, so forming a
+  key intent never fails.
 - `Output` is a built-in enumeration with the variants `Kb(KeyIntent)`
   and `Consumer(ConsumerControl)`: the value of a claim. The types
   "of an output item or key intent" in earlier chapters (for example,
@@ -201,8 +202,8 @@ when it is built.
 *Consequences:* any host key — including keypad keys with large usage
 numbers — is a value like any other, so it can be a tap, a hold or a
 combo result (Rule 3.11; TV 7.1). Combining a consumer control with a
-modifier is a type error, since `+` takes a modifier and a key intent
-(Rule 3.12; TV 7.41). Consumer controls can be added in a later revision
+modifier is a type error, since `+` takes two key intents, or host keys
+or modifiers standing for them (Rule 3.12; TV 7.41). Consumer controls can be added in a later revision
 without changing existing programs.
 
 ### Rule 7.4: Types generated from keysets
@@ -361,8 +362,10 @@ A coercion never applies inside the type of a value already built: an
 that is not at a coercion site must have one type without coercions. Programs cannot add coercions.
 `bootloader(…)` and `reset()` have no type; at a coercion site of type
 `Behavior` they stand for a behavior (Rule 6.9).
-Operators are not coercion sites, except that `+` (Rule 3.12) coerces
-its right operand to `KeyIntent`. In particular, the operands of `==`
+Operators are not coercion sites, except that `+` on key intents (Rule
+3.12) coerces both operands to `KeyIntent`: when either operand is a
+`HostKey`, a `Modifier` or a `KeyIntent`, both are coerced and the
+result is a `KeyIntent`. In particular, the operands of `==`
 (Rule 7.12) are never coerced.
 
 *Reading:* you can write `A` where a key intent, an output or a behavior
@@ -1724,8 +1727,8 @@ Expected: **error** — `R1` matches no branch. Follows from: Rules 7.4,
 keymap keys { K0 => LShift + VolumeUp; }
 ```
 
-Expected: **error** — `+` takes a key intent on its right, and
-`ConsumerControl` does not coerce to `KeyIntent`. Follows from: Rules
+Expected: **error** — `+` on key intents coerces both operands to
+`KeyIntent`, and `ConsumerControl` does not coerce to `KeyIntent`. Follows from: Rules
 7.3, 7.7, 3.12.
 
 ### TV 7.42 — Comparing behaviors *(static)*
