@@ -209,3 +209,24 @@ fn review_focus_1_a_deep_constant_chain() {
     src.push_str("const T = C499 * 4294967;\nconst U = C499 * 4294968;\n");
     assert_eq!(found(&src), [(502, "constant_saturation")]);
 }
+
+#[test]
+fn a_constant_cycle_through_a_function() {
+    assert_eq!(
+        found("const X = f();\nfn f() -> Int { X + 1; }"),
+        [(1, "constant_cycle")]
+    );
+}
+
+#[test]
+fn a_constant_that_is_not_compile_time() {
+    assert_eq!(
+        found("const Y = host.caps_lock;"),
+        [(1, "not_compile_time")]
+    );
+    assert_eq!(
+        found("fn caps() -> Bool { host.caps_lock; }\nconst Z = caps();"),
+        [(2, "not_compile_time")]
+    );
+    assert_eq!(found("const W = { let a = 2; a * 3; };"), []);
+}

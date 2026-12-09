@@ -26,11 +26,16 @@ const DURATION_MAX: u64 = (1 << 63) - 1;
 /// Steps one context may take: a `for` loop over a large range gives up
 /// rather than run for long. A context that gives up is not reported.
 const FUEL: u32 = 1_000_000;
+/// Steps the whole module may take, over every context.
+const TOTAL_FUEL: u64 = 10_000_000;
 /// Calls one context may nest.
 const DEPTH: u32 = 64;
+/// Expressions one evaluation may nest, across the calls it makes: the
+/// evaluator recurses, and this bounds its stack.
+const FRAMES: u32 = 300;
 
 /// A value computed at compile time.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Value {
     Int(i32),
     Duration(u64),
@@ -117,6 +122,23 @@ struct Pass<'p> {
     ct: HashMap<u32, Vec<bool>>,
     out: Vec<Diagnostic>,
     reported: HashSet<(Span, u8)>,
+    /// Steps left for the whole module.
+    fuel: std::cell::Cell<u64>,
+    /// Calls of pure functions evaluated, by function and arguments:
+    /// the value (none if not compile-time), and what evaluating found.
+    calls: std::cell::RefCell<HashMap<(u32, Vec<Value>), Memo>>,
+    /// The instantiations checked, by function and compile-time
+    /// arguments.
+    instantiated: HashSet<(u32, Vec<(LocalId, Value)>)>,
+}
+
+/// A call evaluated once: its value, whether it saturated, and the key
+/// intent problems it found.
+#[derive(Clone)]
+struct Memo {
+    value: Option<Value>,
+    saturated: bool,
+    problems: Vec<Problem>,
 }
 
 /// Evaluates every compile-time context; gives the value of each
@@ -134,23 +156,28 @@ pub(crate) fn check(
         ct: HashMap::new(),
         out: Vec::new(),
         reported: HashSet::new(),
+        fuel: std::cell::Cell::new(TOTAL_FUEL),
+        calls: std::cell::RefCell::new(HashMap::new()),
+        instantiated: HashSet::new(),
     };
-    // Constants that depend on themselves (Rule 7.10).
-    let const_edges: Vec<Vec<u32>> = refs
+    // Constants that depend on themselves (Rule 7.10), directly or
+    // through the functions they call.
+    let is_fn = |i: u32| matches!(&p.module.items[i as usize], TopItem::Decl(d) if matches!(d.kind, DeclKind::Fn { .. }));
+    let edges: Vec<Vec<u32>> = refs
         .iter()
         .enumerate()
         .map(|(i, targets)| {
-            if !is_const(p, i as u32) {
+            if !is_const(p, i as u32) && !is_fn(i as u32) {
                 return Vec::new();
             }
             targets
                 .iter()
                 .copied()
-                .filter(|&t| is_const(p, t))
+                .filter(|&t| is_const(p, t) || is_fn(t))
                 .collect()
         })
         .collect();
-    let cyclic = graph::on_cycles(&const_edges);
+    let cyclic = graph::on_cycles(&edges);
     for i in graph::post_order(&refs) {
         let Some(d) = p.checked(i as usize) else {
             continue;
@@ -166,6 +193,14 @@ pub(crate) fn check(
             DeclKind::Fn { params, .. } | DeclKind::Behavior { params, .. } => {
                 let marked = params.iter().map(|q| q.is_const).collect();
                 pass.ct.insert(i, marked);
+                // A function without parameters is evaluated once, after
+                // what it calls: its calls are then looked up, and do not
+                // nest the evaluator.
+                if params.is_empty() && matches!(d.kind, DeclKind::Fn { .. }) && !cyclic[i as usize]
+                {
+                    let mut m = pass.machine(HashMap::new());
+                    let _ = m.call_fn(DeclId(i), Vec::new());
+                }
             }
             _ => {}
         }
@@ -221,19 +256,55 @@ impl<'p> Pass<'p> {
     }
 
     /// Evaluates `e`, with `env` giving locals' values.
-    fn evaluate(&self, e: &Expr, env: HashMap<LocalId, Value>) -> (Option<Value>, Found) {
-        let mut m = Machine {
+    fn machine(&self, env: HashMap<LocalId, Value>) -> Machine<'_, 'p> {
+        Machine {
             pass: self,
             env,
             fuel: FUEL,
             depth: 0,
+            frames: 0,
             found: Found::default(),
-        };
+        }
+    }
+
+    /// Evaluates `e`, with `env` giving locals' values.
+    fn evaluate(&self, e: &Expr, env: HashMap<LocalId, Value>) -> (Option<Value>, Found) {
+        let mut m = self.machine(env);
         let v = m.expr(e).ok();
         (v, m.found)
     }
 
+    /// What in a constant's right-hand side is known only at run time:
+    /// host state, an effectful call, a wait (Rule 7.10).
+    fn run_time(&self, value: &Expr) -> bool {
+        let p = self.p;
+        let mut found = false;
+        walk::expr(value, &mut |n| {
+            let Node::Expr(e) = n else { return };
+            found |= match &e.kind {
+                ExprKind::Field { expr, .. } => {
+                    matches!(p.entity(expr.span), Entity::Vocab(Vocab::Host))
+                }
+                ExprKind::Call { callee, .. } => match p.entity(callee.span) {
+                    Entity::Fn(d) => !self
+                        .lists
+                        .get(&d.0)
+                        .is_some_and(|l| l.kinds == 0 && l.params.is_empty()),
+                    _ => false,
+                },
+                ExprKind::Wait { .. } | ExprKind::SelfValue => true,
+                ExprKind::Name(_) => matches!(p.entity(e.span), Entity::Indicator(..)),
+                _ => false,
+            };
+        });
+        found
+    }
+
     fn constant(&mut self, i: u32, value: &Expr) {
+        if self.run_time(value) {
+            self.report(value.span, DiagKind::NotCompileTime);
+            return;
+        }
         if let (Some(v), found) = self.evaluate(value, HashMap::new()) {
             self.consts.insert(i, v);
             self.findings(value.span, found);
@@ -398,9 +469,15 @@ impl<'p> Pass<'p> {
     /// divisor is reported at `at`.
     fn instantiate(&mut self, d: DeclId, env: HashMap<LocalId, Value>, at: Span, depth: u32) {
         let p = self.p;
-        if depth > DEPTH {
+        if depth > DEPTH || self.fuel.get() == 0 {
             return;
         }
+        let mut key: Vec<(LocalId, Value)> = env.iter().map(|(l, v)| (*l, v.clone())).collect();
+        key.sort();
+        if !self.instantiated.insert((d.0, key)) {
+            return;
+        }
+        self.fuel.set(self.fuel.get().saturating_sub(1));
         let TopItem::Decl(decl) = &p.module.items[d.0 as usize] else {
             return;
         };
@@ -596,6 +673,8 @@ struct Machine<'a, 'p> {
     env: HashMap<LocalId, Value>,
     fuel: u32,
     depth: u32,
+    /// Expressions being evaluated, nested.
+    frames: u32,
     found: Found,
 }
 
@@ -657,10 +736,12 @@ fn modifiers(bits: u8) -> Value {
 
 impl Machine<'_, '_> {
     fn tick(&mut self) -> Result<(), Stop> {
-        if self.fuel == 0 {
+        let total = &self.pass.fuel;
+        if self.fuel == 0 || total.get() == 0 {
             return Err(Stop::NotConstant);
         }
         self.fuel -= 1;
+        total.set(total.get() - 1);
         Ok(())
     }
 
@@ -694,6 +775,16 @@ impl Machine<'_, '_> {
     }
 
     fn expr(&mut self, e: &Expr) -> Eval {
+        if self.frames >= FRAMES {
+            return Err(Stop::NotConstant);
+        }
+        self.frames += 1;
+        let v = self.expr_inner(e);
+        self.frames -= 1;
+        v
+    }
+
+    fn expr_inner(&mut self, e: &Expr) -> Eval {
         self.tick()?;
         let p = self.pass.p;
         match &e.kind {
@@ -957,41 +1048,78 @@ impl Machine<'_, '_> {
                 Ok(Value::Behavior)
             }
             Entity::Fn(d) => {
-                let pure = self
-                    .pass
-                    .lists
-                    .get(&d.0)
-                    .is_some_and(|l| l.kinds == 0 && l.params.is_empty());
-                if !pure || self.depth >= DEPTH {
-                    return Err(Stop::NotConstant);
-                }
                 let TopItem::Decl(decl) = &p.module.items[d.0 as usize] else {
                     return Err(Stop::NotConstant);
                 };
-                let DeclKind::Fn { params, body, .. } = &decl.kind else {
+                let DeclKind::Fn { params, .. } = &decl.kind else {
                     return Err(Stop::NotConstant);
                 };
                 let given = arguments(params, args);
-                let mut frame = HashMap::new();
-                for (q, a) in params.iter().zip(&given) {
-                    let a = a.ok_or(Stop::NotConstant)?;
-                    let v = self.expr(a)?;
-                    let l = p.local(&q.name).ok_or(Stop::NotConstant)?;
-                    frame.insert(l, v);
+                let mut values = Vec::new();
+                for a in &given {
+                    values.push(self.expr(a.ok_or(Stop::NotConstant)?)?);
                 }
-                let saved = std::mem::replace(&mut self.env, frame);
-                self.depth += 1;
-                let result = match self.block(body) {
-                    Ok(v) | Err(Stop::Return(v)) => Ok(v),
-                    Err(Stop::NotConstant) => Err(Stop::NotConstant),
-                };
-                self.depth -= 1;
-                self.env = saved;
-                result
+                self.call_fn(d, values)
             }
             Entity::Vocab(v) => self.vocab(callee.span, v, args),
             _ => Err(Stop::NotConstant),
         }
+    }
+
+    /// A call of the pure function `d` with these arguments, evaluated
+    /// once per module: later calls replay what the first found.
+    fn call_fn(&mut self, d: DeclId, values: Vec<Value>) -> Eval {
+        let pass = self.pass;
+        let p = pass.p;
+        let pure = pass
+            .lists
+            .get(&d.0)
+            .is_some_and(|l| l.kinds == 0 && l.params.is_empty());
+        if !pure || self.depth >= DEPTH {
+            return Err(Stop::NotConstant);
+        }
+        let TopItem::Decl(decl) = &p.module.items[d.0 as usize] else {
+            return Err(Stop::NotConstant);
+        };
+        let DeclKind::Fn { params, body, .. } = &decl.kind else {
+            return Err(Stop::NotConstant);
+        };
+        let key = (d.0, values);
+        let memo = pass.calls.borrow().get(&key).cloned();
+        let memo = match memo {
+            Some(m) => m,
+            None => {
+                let mut frame = HashMap::new();
+                for (q, v) in params.iter().zip(&key.1) {
+                    let l = p.local(&q.name).ok_or(Stop::NotConstant)?;
+                    frame.insert(l, v.clone());
+                }
+                let saved_env = std::mem::replace(&mut self.env, frame);
+                let saved_found = std::mem::take(&mut self.found);
+                self.depth += 1;
+                let value = match self.block(body) {
+                    Ok(v) | Err(Stop::Return(v)) => Some(v),
+                    Err(Stop::NotConstant) => None,
+                };
+                self.depth -= 1;
+                self.env = saved_env;
+                let found = std::mem::replace(&mut self.found, saved_found);
+                let m = Memo {
+                    value,
+                    saturated: found.saturated,
+                    problems: found.problems.into_iter().map(|(_, k)| k).collect(),
+                };
+                pass.calls.borrow_mut().insert(key, m.clone());
+                m
+            }
+        };
+        // What the call found is the context's (Rule 7.10): reported
+        // there, since the function's text is outside it.
+        self.found.saturated |= memo.saturated;
+        for k in memo.problems {
+            self.found.problems.push((decl.span, k));
+        }
+        memo.value.ok_or(Stop::NotConstant)
     }
 
     fn vocab(&mut self, at: Span, v: Vocab, args: &[Arg]) -> Eval {

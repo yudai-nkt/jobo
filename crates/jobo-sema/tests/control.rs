@@ -124,3 +124,21 @@ fn review_focus_1_a_deep_call_chain() {
     src.push_str("const Top = f199();\n");
     assert_eq!(found(&src), []);
 }
+
+#[test]
+fn claims_in_a_for_inside_an_unbounded_loop() {
+    let src = "behavior b() involves await, claim {\n\
+                 loop {\n\
+                   for c in #{true, false} { claim A; };\n\
+                   match await { release(self) => return; press(other) => (); };\n\
+                 };\n\
+               }";
+    assert_eq!(found(src), [(3, "claim_across_iterations")]);
+}
+
+#[test]
+fn a_behavior_called_in_an_if_without_else() {
+    let src = "behavior hostly() involves await { match await { release(self) => (); }; }\n\
+               fn g(c: Bool) {\n  if c { hostly(); };\n}";
+    assert_eq!(found(src), [(3, "behavior_call")]);
+}

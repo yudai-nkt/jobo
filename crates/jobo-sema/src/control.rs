@@ -156,6 +156,13 @@ fn behavior_calls(p: &Program, d: &Decl, out: &mut Vec<Diagnostic>) {
         if let Node::Expr(e) = n {
             match &e.kind {
                 ExprKind::Block(b) => blocks.push(b),
+                // Without `else`, an `if` has no value: its block's last
+                // item is a statement.
+                ExprKind::If {
+                    then,
+                    otherwise: None,
+                    ..
+                } => unit.push(then),
                 ExprKind::If { then, .. } => blocks.push(then),
                 ExprKind::Loop(b)
                 | ExprKind::While { body: b, .. }
@@ -384,14 +391,19 @@ impl<'p> Claims<'p> {
             }
             // Never ends but by leaving the code.
             ExprKind::Loop(_) => None,
-            // Their bodies are checked as loops of their own.
+            // Its body is checked as a loop of its own.
             ExprKind::While { cond, .. } => self.expr(state, cond),
-            ExprKind::For { start, end, .. } => {
-                let st = self.expr(state, start);
-                match end {
-                    Some(x) => self.expr(st, x),
-                    None => st,
+            // Bounded, so not a loop of its own for this check: what a
+            // round of it leaves begun is the outer loop's.
+            ExprKind::For {
+                start, end, body, ..
+            } => {
+                let mut st = self.expr(state, start);
+                if let Some(x) = end {
+                    st = self.expr(st, x);
                 }
+                let round = self.block(st.clone(), body);
+                join(st, round)
             }
             ExprKind::Binary { lhs, rhs, .. } => {
                 let st = self.expr(state, lhs);

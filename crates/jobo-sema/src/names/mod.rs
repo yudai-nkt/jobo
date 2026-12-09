@@ -31,7 +31,7 @@ pub(crate) struct TypeId(pub u32);
 pub(crate) struct KeysetId(pub u32);
 
 /// A parameter or local variable, by index into [`Resolutions::locals`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct LocalId(pub u32);
 
 /// What a name refers to.
