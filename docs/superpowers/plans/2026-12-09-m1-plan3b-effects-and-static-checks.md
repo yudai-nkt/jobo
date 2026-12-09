@@ -172,12 +172,22 @@ size and the browser").
   - `ConstantSaturation` (warning, at the context; Review Focus 2)
   - `IntentConflict` (Rule 3.12: add ∩ suppress ≠ ∅ in a compile-time
     context)
+  - `TwoKeys` (Rule 3.12 after #30: a `+` of two key intents that both
+    have a key, in a compile-time context)
   - `ConstantCycle` (Rule 7.10)
-- A consumer control with a modifier (Rule 3.12) is already a
-  `type_mismatch` (3a).
+- **`+` on key intents (Rule 3.12 after #30).** `x + y` combines two
+  key intents: the union of the adds, the union of the suppresses, and
+  the one key. 3a's typing changes: when either operand is a `HostKey`,
+  a `Modifier` or a `KeyIntent`, **both** operands are coercion sites of
+  type `KeyIntent` (Rule 7.7), and the result is a `KeyIntent`.
+  - The evaluator forms key intents by this rule. At run time (plan 5)
+    the right operand's key wins.
+  - 3a's `bad_operands` for `LCtrl + LShift + C` disappears.
+  - A consumer control with a modifier stays a `type_mismatch`.
 
 - [ ] **Step 1:** Tests:
-  - TVs 3.24, 3.25, 3.31, 3.32, 7.12, 7.13, 7.16 (warning
+  - TVs 3.24, 3.25, 3.31, 3.32, 3.33 (`LCtrl + LShift + T` accepted,
+    in either grouping), 3.34 (`two_keys`), 7.12, 7.13, 7.16 (warning
     `constant_saturation`), 7.41, 7.50 (warning).
   - `const A = B; const B = A;` gives `constant_cycle`.
   - Review Focus 2.
@@ -275,9 +285,9 @@ warning.
 
 ### Task 7: Conformance cases
 
-- [ ] **Step 1:** Write the case files for the 39 vectors listed in
+- [ ] **Step 1:** Write the case files for the 41 vectors listed in
   "Review Focus" and Tasks 2–6:
-  - **ch. 3:** 3.24, 3.25, 3.31, 3.32
+  - **ch. 3:** 3.24, 3.25, 3.31, 3.32, 3.33, 3.34
   - **ch. 5:** 5.26, 5.27, 5.28, 5.31, 5.32, 5.38
   - **ch. 6:** 6.1–6.6, 6.8–6.10, 6.13–6.15, 6.18–6.20
   - **ch. 7:** 7.5, 7.6, 7.12, 7.13, 7.16, 7.18, 7.20, 7.22–7.25, 7.40,
