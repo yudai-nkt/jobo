@@ -69,5 +69,5 @@ the build stays small. The tooling crates (`jobo-conformance`,
   one (the parser's big-stack thread), keep a `cfg(target_family =
   "wasm")` path without it.
 
-CI builds `jobo-syntax` for `wasm32-unknown-unknown`; add each new
-compiler crate to that step when it is created.
+CI builds `jobo-syntax` and `jobo-sema` for `wasm32-unknown-unknown`;
+add each new compiler crate to that step when it is created.

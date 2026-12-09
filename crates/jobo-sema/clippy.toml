@@ -1,0 +1,8 @@
+# The compiler's core reports diagnostics as data (`DiagKind`) and renders
+# them with `push_str`; it does not format. See CLAUDE.md, "Code size and
+# the browser".
+disallowed-macros = [
+  "std::format", "alloc::format", "std::write", "std::writeln",
+  "std::print", "std::println", "std::eprint", "std::eprintln", "std::dbg",
+]
+disallowed-methods = ["alloc::string::ToString::to_string"]

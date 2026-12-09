@@ -12,6 +12,7 @@ license = "MIT OR Apache-2.0"
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
 jobo-conformance = { path = "crates/jobo-conformance" }
+jobo-sema = { path = "crates/jobo-sema" }
 jobo-syntax = { path = "crates/jobo-syntax" }
 
 [workspace.lints.clippy]

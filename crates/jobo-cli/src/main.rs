@@ -59,7 +59,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             })
         }
         "run" => {
-            let report = run_suite(&root, &check::SyntaxChecker).map_err(|e| e.message)?;
+            let report = run_suite(&root, &check::FrontEndChecker).map_err(|e| e.message)?;
             print!("{report}");
             Ok(if report.failed() == 0 {
                 ExitCode::SUCCESS

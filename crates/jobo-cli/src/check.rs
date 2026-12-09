@@ -1,14 +1,14 @@
 //! `jobo check`, and the checker the conformance runner uses.
 //!
-//! Until semantic analysis exists (plan 3), checking a program is parsing
-//! it: a program is accepted when it has no syntax error.
+//! Checking a program is `jobo_sema::check`: parsing, then semantic
+//! analysis.
 
 use std::process::ExitCode;
 
 use jobo_conformance::Verdict;
 use jobo_conformance::examples::ExampleBlock;
 use jobo_conformance::run::{CheckOutcome, Checker};
-use jobo_syntax::{Diagnostic, LineIndex, parse_bytes, parse_fragment, parse_module};
+use jobo_syntax::{LineIndex, Span, parse_fragment};
 
 /// Lines and columns of one file, built once: also for a file that is
 /// not UTF-8, where the column counts bytes after the last line break.
@@ -42,14 +42,10 @@ impl<'a> Positions<'a> {
         }
     }
 
-    /// `line:col: error[code]: message`; `src` is the parsed text.
-    fn render(&self, d: &Diagnostic, src: &str) -> String {
-        let (line, col) = self.at(d.span.start);
-        format!(
-            "{line}:{col}: error[{}]: {}",
-            d.code().as_str(),
-            d.render(src)
-        )
+    /// `line:col: error[code]: message`.
+    fn render(&self, (span, code, message): &(Span, &str, String)) -> String {
+        let (line, col) = self.at(span.start);
+        format!("{line}:{col}: error[{code}]: {message}")
     }
 }
 
@@ -57,12 +53,13 @@ impl<'a> Positions<'a> {
 /// file cannot be read.
 pub fn check_file(file: &str) -> Result<ExitCode, String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
-    let diagnostics = parse_bytes(&bytes).diagnostics;
+    let analysis = jobo_sema::check_bytes(&bytes);
     let positions = Positions::new(&bytes);
     // A file that is not UTF-8 has one diagnostic, which quotes nothing.
     let text = String::from_utf8_lossy(&bytes);
+    let diagnostics = analysis.lines(&text);
     for d in &diagnostics {
-        println!("{file}:{}", positions.render(d, &text));
+        println!("{file}:{}", positions.render(d));
     }
     if diagnostics.is_empty() {
         println!("accepted");
@@ -74,12 +71,12 @@ pub fn check_file(file: &str) -> Result<ExitCode, String> {
     }
 }
 
-/// The checker of this stage: the parser.
-pub struct SyntaxChecker;
+/// The checker of this stage: the parser and semantic analysis.
+pub struct FrontEndChecker;
 
-impl Checker for SyntaxChecker {
+impl Checker for FrontEndChecker {
     fn check_program(&self, program: &str) -> CheckOutcome {
-        let diagnostics = parse_module(program).diagnostics;
+        let diagnostics = jobo_sema::check(program).lines(program);
         let positions = Positions::new(program.as_bytes());
         CheckOutcome {
             verdict: if diagnostics.is_empty() {
@@ -89,13 +86,13 @@ impl Checker for SyntaxChecker {
             },
             error_lines: diagnostics
                 .iter()
-                .map(|d| positions.at(d.span.start).0)
+                .map(|(span, _, _)| positions.at(span.start).0)
                 .collect(),
             warnings: vec![],
             notes: diagnostics
                 .iter()
                 .take(3)
-                .map(|d| positions.render(d, program))
+                .map(|d| positions.render(d))
                 .collect(),
         }
     }
