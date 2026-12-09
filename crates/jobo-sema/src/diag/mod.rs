@@ -2,7 +2,7 @@
 
 mod render;
 
-use jobo_syntax::Span;
+use jobo_diag::{Severity, Span};
 use jobo_syntax::ast::BinOp;
 
 use crate::features::Feature;
@@ -74,20 +74,12 @@ impl Code {
     }
 }
 
-/// One semantic error: where, and what went wrong as data.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Diagnostic {
-    pub span: Span,
-    pub kind: DiagKind,
-}
+/// One semantic diagnostic: where, and what went wrong as data.
+pub type Diagnostic = jobo_diag::Diagnostic<DiagKind>;
 
-impl Diagnostic {
-    pub fn new(span: Span, kind: DiagKind) -> Self {
-        Diagnostic { span, kind }
-    }
-
+impl DiagKind {
     pub fn code(&self) -> Code {
-        match self.kind {
+        match self {
             DiagKind::LeftOut { .. } => Code::LeftOut,
             DiagKind::UnknownName => Code::UnknownName,
             DiagKind::UnknownModule => Code::UnknownModule,
@@ -118,9 +110,31 @@ impl Diagnostic {
         }
     }
 
-    /// The message, in English; `src` is the checked text.
-    pub fn render(&self, src: &str) -> String {
-        render::render(self, src)
+    pub fn severity(&self) -> Severity {
+        Severity::Error
+    }
+}
+
+impl jobo_diag::Kind for DiagKind {
+    fn code(&self) -> &'static str {
+        DiagKind::code(self).as_str()
+    }
+
+    fn severity(&self) -> Severity {
+        DiagKind::severity(self)
+    }
+
+    fn render(&self, src: &str, span: Span, out: &mut String) {
+        render::render(self, src, span, out)
+    }
+
+    fn related(&self) -> Option<Span> {
+        match self {
+            DiagKind::DuplicateName { first }
+            | DiagKind::Shadowing { first }
+            | DiagKind::DuplicateEntry { first } => Some(*first),
+            _ => None,
+        }
     }
 }
 

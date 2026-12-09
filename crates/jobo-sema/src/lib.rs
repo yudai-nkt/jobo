@@ -12,36 +12,65 @@ mod types;
 
 pub use diag::{Code, DiagKind, Diagnostic, Immutable, TypeDesc};
 pub use features::Feature;
+pub use jobo_diag::Severity;
 use jobo_syntax::{Parse, Span, ast};
 
 /// The result of checking a module: the syntax errors, or, when there
-/// are none, the semantic errors. A program is accepted when both are
-/// empty.
+/// are none, the semantic diagnostics. A program is accepted when it has
+/// no error; it may have warnings.
 #[derive(Debug, Clone)]
 pub struct Analysis {
     pub syntax: Vec<jobo_syntax::Diagnostic>,
-    pub errors: Vec<Diagnostic>,
+    pub semantic: Vec<Diagnostic>,
+}
+
+/// One diagnostic of an analysis, rendered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Line {
+    pub span: Span,
+    pub severity: Severity,
+    pub code: &'static str,
+    pub message: String,
 }
 
 impl Analysis {
     pub fn is_accepted(&self) -> bool {
-        self.syntax.is_empty() && self.errors.is_empty()
+        self.syntax.is_empty() && self.errors().next().is_none()
     }
 
-    /// Every diagnostic as (span, code, message), in source order;
-    /// `src` is the checked text.
-    pub fn lines(&self, src: &str) -> Vec<(Span, &'static str, String)> {
-        let mut out: Vec<(Span, &'static str, String)> = self
+    /// The semantic errors.
+    pub fn errors(&self) -> impl Iterator<Item = &Diagnostic> {
+        self.semantic
+            .iter()
+            .filter(|d| d.severity() == Severity::Error)
+    }
+
+    /// The warnings.
+    pub fn warnings(&self) -> impl Iterator<Item = &Diagnostic> {
+        self.semantic
+            .iter()
+            .filter(|d| d.severity() == Severity::Warning)
+    }
+
+    /// Every diagnostic, in source order; `src` is the checked text.
+    pub fn lines(&self, src: &str) -> Vec<Line> {
+        let mut out: Vec<Line> = self
             .syntax
             .iter()
-            .map(|d| (d.span, d.code().as_str(), d.render(src)))
-            .chain(
-                self.errors
-                    .iter()
-                    .map(|d| (d.span, d.code().as_str(), d.render(src))),
-            )
+            .map(|d| Line {
+                span: d.span,
+                severity: d.severity(),
+                code: d.code(),
+                message: d.render(src),
+            })
+            .chain(self.semantic.iter().map(|d| Line {
+                span: d.span,
+                severity: d.severity(),
+                code: d.code(),
+                message: d.render(src),
+            }))
             .collect();
-        out.sort_by_key(|(span, _, _)| span.start);
+        out.sort_by_key(|l| l.span.start);
         out
     }
 }
@@ -85,7 +114,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         // Error nodes would only cause follow-on diagnostics.
         return Analysis {
             syntax: parse.diagnostics,
-            errors: Vec::new(),
+            semantic: Vec::new(),
         };
     }
     let mut errors = Vec::new();
@@ -105,6 +134,6 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     infer::infer_all(&mut cx);
     Analysis {
         syntax: Vec::new(),
-        errors,
+        semantic: errors,
     }
 }

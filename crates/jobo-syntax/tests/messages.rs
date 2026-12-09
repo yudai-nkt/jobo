@@ -33,7 +33,7 @@ fn rendered(entry: Entry, src: &str) -> Vec<String> {
     };
     diagnostics
         .iter()
-        .map(|d| format!("{}: {}", d.code().as_str(), d.render(&text)))
+        .map(|d| format!("{}: {}", d.code(), d.render(&text)))
         .collect()
 }
 

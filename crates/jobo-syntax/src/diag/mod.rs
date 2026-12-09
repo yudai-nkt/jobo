@@ -98,20 +98,12 @@ impl Code {
 
 /// One syntax error: where, and what went wrong as data. Text comes from
 /// [`Diagnostic::render`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Diagnostic {
-    pub span: Span,
-    pub kind: DiagKind,
-}
+pub type Diagnostic = jobo_diag::Diagnostic<DiagKind>;
 
-impl Diagnostic {
-    pub fn new(span: Span, kind: DiagKind) -> Self {
-        Diagnostic { span, kind }
-    }
-
+impl DiagKind {
     /// The coarse, stable category of the error.
     pub fn code(&self) -> Code {
-        match self.kind {
+        match self {
             DiagKind::UnexpectedChar { .. } => Code::UnexpectedChar,
             DiagKind::UnclosedComment => Code::UnclosedComment,
             DiagKind::NonAscii | DiagKind::ByteOrderMark => Code::NonAscii,
@@ -146,12 +138,19 @@ impl Diagnostic {
             DiagKind::DuplicateTest => Code::DuplicateTest,
         }
     }
+}
 
-    /// The message, in English. `src` is the text that was parsed: source
-    /// text the message quotes is read from it by span (a span outside it
-    /// quotes nothing).
-    pub fn render(&self, src: &str) -> String {
-        render::render(self, src)
+impl jobo_diag::Kind for DiagKind {
+    fn code(&self) -> &'static str {
+        DiagKind::code(self).as_str()
+    }
+
+    fn severity(&self) -> jobo_diag::Severity {
+        jobo_diag::Severity::Error
+    }
+
+    fn render(&self, src: &str, span: Span, out: &mut String) {
+        render::render(self, src, span, out)
     }
 }
 

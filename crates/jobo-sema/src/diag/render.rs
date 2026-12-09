@@ -1,40 +1,39 @@
 //! Semantic errors as English text, with `push_str` only.
 
-use super::{DiagKind, Diagnostic, Immutable, TypeDesc};
-use crate::features::Feature;
-use jobo_syntax::Span;
+use jobo_diag::Span;
+use jobo_diag::text::{quoted, slice};
 
-pub(super) fn render(d: &Diagnostic, src: &str) -> String {
-    let mut out = String::new();
-    let own = src
-        .get(d.span.start as usize..d.span.end as usize)
-        .unwrap_or("");
-    match d.kind {
+use super::{DiagKind, Immutable, TypeDesc};
+use crate::features::Feature;
+
+pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
+    let own = slice(src, span);
+    match kind {
         DiagKind::LeftOut { feature } => {
-            out.push_str(feature_phrase(feature));
+            out.push_str(feature_phrase(*feature));
             out.push_str(" is not implemented yet (Rule 7.26)");
         }
         DiagKind::UnknownName => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is not declared or imported here");
         }
         DiagKind::UnknownModule => out.push_str("the standard library has no such module"),
         DiagKind::DuplicateName { .. } => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is already declared or imported in this module (Rule 10.5)");
         }
         DiagKind::ShadowsBuiltin => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(
                 " is a built-in name of the language, which cannot be redeclared (Rule 10.14)",
             );
         }
         DiagKind::AmbiguousVariant => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is a variant of several types; qualify it with its type (Rule 7.17)");
         }
         DiagKind::Shadowing { .. } => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is already a parameter or local variable in scope (Rule 7.17)");
         }
         DiagKind::AssignToImmutable { what } => out.push_str(match what {
@@ -45,15 +44,15 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
             }
         }),
         DiagKind::DuplicateEntry { .. } => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" already has an entry in this keymap (Rule 7.17)");
         }
         DiagKind::RecursiveType => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" contains itself; a value of it would have no bounded size (Rule 7.2)");
         }
         DiagKind::NotEnumerable => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(
                 " is not an enumerable type, so it cannot be the element type of a set (Rule 7.11)",
             );
@@ -61,43 +60,36 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
         DiagKind::TypeArguments => {
             out.push_str("only `Set` and `Option` take a type argument, exactly one (Rule 7.1)")
         }
-        DiagKind::TypeMismatch {
-            ref expected,
-            ref found,
-        } => {
+        DiagKind::TypeMismatch { expected, found } => {
             out.push_str("expected ");
-            desc(&mut out, src, expected);
+            desc(out, src, expected);
             out.push_str(", found ");
-            desc(&mut out, src, found);
+            desc(out, src, found);
         }
         DiagKind::UndeterminedType => {
             out.push_str("nothing determines the type of ");
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str("; write it (Rule 7.6)");
         }
         DiagKind::AmbiguousField => {
             out.push_str("several record types have the field ");
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str("; write the type of the value (Rule 7.6)");
         }
         DiagKind::UnknownField => {
             out.push_str("this value has no field ");
-            quoted(&mut out, own);
+            quoted(out, own);
         }
-        DiagKind::NoEquality { ref ty } => {
-            desc(&mut out, src, ty);
+        DiagKind::NoEquality { ty } => {
+            desc(out, src, ty);
             out.push_str(" values cannot be compared (Rule 7.12)");
         }
-        DiagKind::BadOperands {
-            op,
-            ref left,
-            ref right,
-        } => {
-            quoted(&mut out, op.as_str());
+        DiagKind::BadOperands { op, left, right } => {
+            quoted(out, op.as_str());
             out.push_str(" does not take ");
-            desc(&mut out, src, left);
+            desc(out, src, left);
             out.push_str(" and ");
-            desc(&mut out, src, right);
+            desc(out, src, right);
         }
         DiagKind::NoHalves => out.push_str("`half` needs a keyset that declares halves (Rule 7.4)"),
         DiagKind::PositionalAfterNamed => {
@@ -106,29 +98,23 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
         DiagKind::DuplicateArgument => out.push_str("this parameter already has an argument"),
         DiagKind::MissingArgument { param } => {
             out.push_str("no argument for the parameter ");
-            quoted(&mut out, slice(src, param));
+            quoted(out, slice(src, *param));
         }
         DiagKind::UnknownArgument => {
             out.push_str("there is no parameter ");
-            quoted(&mut out, own);
+            quoted(out, own);
         }
         DiagKind::TooManyArguments => out.push_str("more arguments than parameters"),
         DiagKind::MissingField => out.push_str("a field of this record has no value"),
         DiagKind::NoType => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" has no type: it stands for a behavior where a `Behavior` is expected, or as a statement (Rule 7.7)");
         }
         DiagKind::NotAValue => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is not a value");
         }
     }
-    out
-}
-
-fn slice(src: &str, span: Span) -> &str {
-    src.get(span.start as usize..span.end as usize)
-        .unwrap_or("")
 }
 
 /// A type in backquotes.
@@ -188,12 +174,6 @@ fn desc_inner(out: &mut String, src: &str, t: &TypeDesc) {
         }
     };
     out.push_str(simple);
-}
-
-fn quoted(out: &mut String, text: &str) {
-    out.push('`');
-    out.push_str(text);
-    out.push('`');
 }
 
 fn feature_phrase(f: Feature) -> &'static str {
