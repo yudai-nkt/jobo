@@ -10,7 +10,8 @@ mod pattern;
 mod test_block;
 
 use crate::ast::Name;
-use crate::{Code, Diagnostic, Keyword, LexOptions, Punct, Span, Token, TokenKind, lex};
+use crate::diag::{DiagKind, Found, NameRole, Part, What};
+use crate::{Diagnostic, Keyword, LexOptions, Punct, Span, Token, TokenKind, lex};
 
 /// A syntax tree deeper than this is reported instead of built, so that
 /// no input can overflow the stack, in the parser or in any recursive walk
@@ -190,27 +191,41 @@ impl<'a> Parser<'a> {
             return true;
         }
         let found = self.peek();
-        self.error(
-            Code::UnexpectedToken,
-            found.span,
-            format!("expected `{}`, found {}", p.as_str(), self.describe(found)),
-        );
+        self.expected(What::Punct(p), found);
         false
     }
 
-    pub(crate) fn expect_eof(&mut self, what: &str) {
+    pub(crate) fn expect_eof(&mut self, part: Part) {
         if !self.at_eof() {
             let t = self.peek();
-            let message = format!("expected {what}, found {}", self.describe(t));
-            self.error(Code::UnexpectedToken, t.span, message);
+            self.expected(What::EndOf(part), t);
         }
     }
 
-    pub(crate) fn describe(&self, t: Token) -> String {
-        match t.kind {
-            TokenKind::UpperName | TokenKind::LowerName => format!("`{}`", self.text(t)),
-            k => k.to_string(),
+    /// The span of `start..end` without its leading and trailing whitespace.
+    pub(crate) fn trimmed(&self, start: usize, end: usize) -> Span {
+        let end = end.max(start);
+        let text = &self.src[start..end];
+        let lead = text.len() - text.trim_start().len();
+        if lead == text.len() {
+            return Span::new(start, start);
         }
+        let trail = text.len() - text.trim_end().len();
+        Span::new(start + lead, end - trail)
+    }
+
+    /// The token `t`, found where something else was expected.
+    pub(crate) fn found(&self, t: Token) -> Found {
+        Found {
+            kind: t.kind,
+            span: t.span,
+        }
+    }
+
+    /// Reports that `what` was expected where `t` is.
+    pub(crate) fn expected(&mut self, what: What, t: Token) {
+        let found = self.found(t);
+        self.error(t.span, DiagKind::Expected { what, found });
     }
 
     // ---- Names ----
@@ -223,7 +238,7 @@ impl<'a> Parser<'a> {
     }
 
     /// A name of either case, or a reserved word reported as such.
-    pub(crate) fn parse_name(&mut self, what: &str) -> Option<Name> {
+    pub(crate) fn parse_name(&mut self, role: NameRole) -> Option<Name> {
         let t = self.peek();
         match t.kind {
             TokenKind::UpperName | TokenKind::LowerName => {
@@ -232,16 +247,11 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Keyword(k) => {
                 self.bump();
-                self.error(
-                    Code::ReservedWord,
-                    t.span,
-                    format!("`{}` is a reserved word; it cannot be {what}", k.as_str()),
-                );
+                self.error(t.span, DiagKind::ReservedWord { word: k, role });
                 Some(self.name_of(t))
             }
             _ => {
-                let message = format!("expected {what}, found {}", self.describe(t));
-                self.error(Code::UnexpectedToken, t.span, message);
+                self.expected(What::Name(role), t);
                 None
             }
         }
@@ -249,17 +259,12 @@ impl<'a> Parser<'a> {
 
     /// A name that must have one case (Rule 11.4): the wrong case is
     /// reported, and the name is kept.
-    pub(crate) fn parse_cased_name(&mut self, upper: bool, what: &str) -> Option<Name> {
-        let name = self.parse_name(what)?;
+    pub(crate) fn parse_cased_name(&mut self, upper: bool, role: NameRole) -> Option<Name> {
+        let name = self.parse_name(role)?;
         if !matches!(self.tokens[self.pos - 1].kind, TokenKind::Keyword(_))
             && name.is_upper() != upper
         {
-            let case = if upper { "an upper" } else { "a lower" };
-            self.error(
-                Code::WrongCase,
-                name.span,
-                format!("`{}`: {what} has {case} name", name.text),
-            );
+            self.error(name.span, DiagKind::WrongCase { role, upper });
         }
         Some(name)
     }
@@ -282,8 +287,7 @@ impl<'a> Parser<'a> {
             Some(self.name_of(t))
         } else {
             let t = self.peek();
-            let message = format!("expected a label, found {}", self.describe(t));
-            self.error(Code::UnexpectedToken, t.span, message);
+            self.expected(What::Label, t);
             None
         }
     }
@@ -304,11 +308,11 @@ impl<'a> Parser<'a> {
 
     // ---- Errors and recovery ----
 
-    pub(crate) fn error(&mut self, code: Code, span: Span, message: impl Into<String>) {
+    pub(crate) fn error(&mut self, span: Span, kind: DiagKind) {
         if self.aborted {
             return;
         }
-        self.diags.push(Diagnostic::new(code, span, message));
+        self.diags.push(Diagnostic::new(span, kind));
     }
 
     /// Enters one level of nesting; false (and the rest of the input
@@ -320,11 +324,7 @@ impl<'a> Parser<'a> {
         self.depth += 1;
         if self.depth > MAX_DEPTH {
             let span = self.peek().span;
-            self.error(
-                Code::NestingTooDeep,
-                span,
-                format!("nesting deeper than {MAX_DEPTH} levels"),
-            );
+            self.error(span, DiagKind::NestingTooDeep { limit: MAX_DEPTH });
             self.aborted = true;
             self.pos = self.tokens.len() - 1;
             self.depth -= 1;
@@ -395,20 +395,12 @@ impl<'a> Parser<'a> {
             }
             if self.at_eof() {
                 let span = self.peek().span;
-                self.error(
-                    Code::UnclosedDelimiter,
-                    span,
-                    "expected `}` before the end of the file",
-                );
+                self.error(span, DiagKind::UnclosedBrace);
                 break;
             }
             if self.at(Punct::Semi) {
                 let t = self.bump();
-                self.error(
-                    Code::ExtraSemicolon,
-                    t.span,
-                    "unexpected `;`: no item ends here",
-                );
+                self.error(t.span, DiagKind::ExtraSemicolon);
                 continue;
             }
             let start = self.pos;
@@ -431,11 +423,14 @@ impl<'a> Parser<'a> {
             if !failed {
                 let at = self.prev_span().end_point();
                 let found = self.peek();
-                let message = format!(
-                    "expected `;` after this item, found {}",
-                    self.describe(found)
+                let found = self.found(found);
+                self.error(
+                    at,
+                    DiagKind::MissingSemicolon {
+                        found,
+                        after_item: true,
+                    },
                 );
-                self.error(Code::MissingSemicolon, at, message);
             }
             if self.pos == start {
                 self.bump();
@@ -450,13 +445,12 @@ impl<'a> Parser<'a> {
     pub(crate) fn parse_list1<T>(
         &mut self,
         close: Punct,
-        what: &str,
+        role: NameRole,
         mut elem: impl FnMut(&mut Self) -> Option<T>,
     ) -> Vec<T> {
         if self.at(close) {
             let t = self.peek();
-            let message = format!("expected {what}, found {}", self.describe(t));
-            self.error(Code::UnexpectedToken, t.span, message);
+            self.expected(What::Name(role), t);
         }
         self.parse_list_dyn(close, &mut elem)
     }

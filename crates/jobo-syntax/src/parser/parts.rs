@@ -2,7 +2,8 @@
 
 use super::Parser;
 use crate::ast::*;
-use crate::{Code, Keyword, Punct, TokenKind};
+use crate::diag::{DiagKind, NameRole};
+use crate::{Keyword, Punct, TokenKind};
 
 const PART_KINDS: [&str; 4] = ["matrix", "round_robin", "encoder", "indicator"];
 
@@ -10,13 +11,13 @@ impl Parser<'_> {
     /// `HardwareDecl`, `KeysetDecl`, `BoardDecl`, `ConnectorDecl`.
     pub(crate) fn parse_hardware_like(&mut self) -> Option<DeclKind> {
         let kw = self.bump();
-        let what = match kw.kind {
-            TokenKind::Keyword(Keyword::Hardware) => "a hardware declaration",
-            TokenKind::Keyword(Keyword::Keyset) => "a keyset",
-            TokenKind::Keyword(Keyword::Board) => "a board",
-            _ => "a connector",
+        let role = match kw.kind {
+            TokenKind::Keyword(Keyword::Hardware) => NameRole::Hardware,
+            TokenKind::Keyword(Keyword::Keyset) => NameRole::Keyset,
+            TokenKind::Keyword(Keyword::Board) => NameRole::Board,
+            _ => NameRole::Connector,
         };
-        let name = self.parse_cased_name(true, what)?;
+        let name = self.parse_cased_name(true, role)?;
         let kind = match kw.kind {
             TokenKind::Keyword(Keyword::Hardware) => {
                 let implements = self
@@ -152,14 +153,7 @@ impl Parser<'_> {
             }
             let last = self.tokens[end.saturating_sub(1)].span;
             let span = start.span.to(last);
-            let text = &self.src[span.start as usize..span.end as usize];
-            self.error(
-                Code::RowOutsideSection,
-                span,
-                format!(
-                    "`{text}` is not a setting (`name: value;`), a wiring (`name = value;`) or a section, and a row stands only inside a section"
-                ),
-            );
+            self.error(span, DiagKind::RowOutsideSection);
             return None;
         } else {
             PartKind::Row(self.parse_row()?)

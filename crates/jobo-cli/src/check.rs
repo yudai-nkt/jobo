@@ -42,9 +42,14 @@ impl<'a> Positions<'a> {
         }
     }
 
-    fn render(&self, d: &Diagnostic) -> String {
+    /// `line:col: error[code]: message`; `src` is the parsed text.
+    fn render(&self, d: &Diagnostic, src: &str) -> String {
         let (line, col) = self.at(d.span.start);
-        format!("{line}:{col}: error[{}]: {}", d.code, d.message)
+        format!(
+            "{line}:{col}: error[{}]: {}",
+            d.code().as_str(),
+            d.render(src)
+        )
     }
 }
 
@@ -54,8 +59,10 @@ pub fn check_file(file: &str) -> Result<ExitCode, String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
     let diagnostics = parse_bytes(&bytes).diagnostics;
     let positions = Positions::new(&bytes);
+    // A file that is not UTF-8 has one diagnostic, which quotes nothing.
+    let text = String::from_utf8_lossy(&bytes);
     for d in &diagnostics {
-        println!("{file}:{}", positions.render(d));
+        println!("{file}:{}", positions.render(d, &text));
     }
     if diagnostics.is_empty() {
         println!("accepted");
@@ -88,7 +95,7 @@ impl Checker for SyntaxChecker {
             notes: diagnostics
                 .iter()
                 .take(3)
-                .map(|d| positions.render(d))
+                .map(|d| positions.render(d, program))
                 .collect(),
         }
     }
@@ -106,8 +113,8 @@ impl Checker for SyntaxChecker {
                     format!(
                         "line {}:{col}: error[{}]: {}",
                         b.line + line as usize - 1,
-                        d.code,
-                        d.message
+                        d.code().as_str(),
+                        d.render(&b.text)
                     )
                 });
                 notes.push(format!("docs/spec/{}:{}{vector}: {first}", b.file, b.line));

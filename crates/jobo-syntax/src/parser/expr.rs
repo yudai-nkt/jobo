@@ -2,7 +2,8 @@
 
 use super::Parser;
 use crate::ast::*;
-use crate::{Code, Keyword, Punct, Span, TokenKind};
+use crate::diag::{DiagKind, NameRole, What};
+use crate::{Keyword, Punct, Span, TokenKind};
 
 impl Parser<'_> {
     fn expr(&self, kind: ExprKind, span: Span) -> Expr {
@@ -93,19 +94,13 @@ impl Parser<'_> {
             {
                 // `x += e`: read as `x + e`, after reporting it.
                 self.bump();
-                let o = op.as_str();
                 self.error(
-                    Code::UnexpectedToken,
                     op_tok.span.to(next.span),
-                    format!("there is no compound assignment (Rule 11.13): write `x := x {o} e`"),
+                    DiagKind::CompoundAssignment { op },
                 );
             }
             if prec == 3 && prev_cmp {
-                self.error(
-                    Code::ChainedComparison,
-                    op_tok.span,
-                    "comparisons do not chain: write `a < b && b < c`",
-                );
+                self.error(op_tok.span, DiagKind::ChainedComparison);
             }
             let rhs = self.parse_binary(prec + 1);
             let span = lhs.span.to(rhs.span);
@@ -193,14 +188,8 @@ impl Parser<'_> {
     #[inline(never)]
     #[cold]
     fn record_in_head(&mut self, path: Expr) -> Expr {
-        let start = path.span;
         let e = self.parse_record(path);
-        let text = self.src[start.start as usize..e.span.end as usize].to_string();
-        self.error(
-            Code::RecordInHead,
-            e.span,
-            format!("a record literal here would be read as the start of the body; write it in parentheses: `({text})`"),
-        );
+        self.error(e.span, DiagKind::RecordInHead);
         e
     }
 
@@ -241,11 +230,7 @@ impl Parser<'_> {
         self.list_used = false;
         let e = self.parse_expr();
         if self.list_used && !matches!(e.kind, ExprKind::List(_)) {
-            self.error(
-                Code::ListOutsideHardware,
-                e.span,
-                "a list literal is the whole argument or setting value, not an operand",
-            );
+            self.error(e.span, DiagKind::ListOperand);
         }
         (self.list_at, self.list_used) = saved;
         e
@@ -260,8 +245,7 @@ impl Parser<'_> {
                 self.name_of(t)
             }
             _ => {
-                let message = format!("expected a name after `.`, found {}", self.describe(t));
-                self.error(Code::UnexpectedToken, t.span, message);
+                self.expected(What::NameAfterDot, t);
                 return base;
             }
         };
@@ -319,11 +303,7 @@ impl Parser<'_> {
                 if self.list_at == Some(self.pos - 1) {
                     self.list_used = true;
                 } else {
-                    self.error(
-                        Code::ListOutsideHardware,
-                        t.span,
-                        "a list literal is allowed only as an argument or a setting value in a hardware, keyset, board or connector declaration",
-                    );
+                    self.error(t.span, DiagKind::ListOutsideHardware);
                 }
                 let elems =
                     self.nested(|p| p.parse_list(Punct::RBracket, |p| Some(p.parse_expr())));
@@ -382,8 +362,7 @@ impl Parser<'_> {
                 self.expr(ExprKind::AnonFn { params, ret, body }, span)
             }
             _ => {
-                let message = format!("expected an expression, found {}", self.describe(t));
-                self.error(Code::UnexpectedToken, t.span, message);
+                self.expected(What::Expression, t);
                 self.error_expr()
             }
         }
@@ -436,15 +415,14 @@ impl Parser<'_> {
     fn parse_for(&mut self) -> Expr {
         let start = self.bump().span;
         let var = self
-            .parse_cased_name(false, "a loop variable")
+            .parse_cased_name(false, NameRole::LoopVariable)
             .unwrap_or_else(|| Name {
                 text: String::new(),
                 span: self.peek().span,
             });
         if !self.eat_kw(Keyword::In) {
             let t = self.peek();
-            let message = format!("expected `in`, found {}", self.describe(t));
-            self.error(Code::UnexpectedToken, t.span, message);
+            self.expected(What::In, t);
         }
         let first = self.parse_head();
         let end = self.eat(Punct::DotDot).then(|| Box::new(self.parse_head()));
@@ -506,7 +484,7 @@ impl Parser<'_> {
             TokenKind::Keyword(k @ (Keyword::Let | Keyword::Var)) => {
                 self.bump();
                 let name = self
-                    .parse_cased_name(false, "a variable")
+                    .parse_cased_name(false, NameRole::Variable)
                     .unwrap_or_else(|| Name {
                         text: String::new(),
                         span: t.span,
@@ -530,11 +508,7 @@ impl Parser<'_> {
                     TokenKind::Punct(Punct::BarEq) => AssignOp::Union,
                     _ => {
                         let t = self.peek();
-                        let message = format!(
-                            "expected `:=` or `|=` after a scoped place, found {}",
-                            self.describe(t)
-                        );
-                        self.error(Code::UnexpectedToken, t.span, message);
+                        self.expected(What::ScopedAssign, t);
                         return Stmt::Expr(place);
                     }
                 };
@@ -574,11 +548,7 @@ impl Parser<'_> {
                     TokenKind::Punct(Punct::ColonEq) => {}
                     TokenKind::Punct(Punct::BarEq) => {
                         let t = self.peek();
-                        self.error(
-                            Code::UnexpectedToken,
-                            t.span,
-                            "`|=` is only the scoped add `scoped x |= s` (Rule 8.8); to change a variable, write `x := x | s`",
-                        );
+                        self.error(t.span, DiagKind::UnionOutsideScoped);
                     }
                     _ => return Stmt::Expr(e),
                 }
@@ -598,11 +568,7 @@ impl Parser<'_> {
     /// `Place ::= LowerName ("." Label)*` (Rule 11.13).
     pub(crate) fn check_place(&mut self, e: &Expr) {
         if !is_place(e) {
-            self.error(
-                Code::NotAPlace,
-                e.span,
-                "only a variable, or a field of one, can be assigned",
-            );
+            self.error(e.span, DiagKind::NotAPlace);
         }
     }
 }

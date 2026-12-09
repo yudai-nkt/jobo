@@ -183,7 +183,7 @@ fn extra_semicolon_after_braces() {
 #[test]
 fn invalid_utf8() {
     let p = parse_bytes(b"const A = 1;\n\xff");
-    assert_eq!(p.diagnostics[0].code, Code::InvalidUtf8);
+    assert_eq!(p.diagnostics[0].code(), Code::InvalidUtf8);
     assert_eq!(p.diagnostics[0].span.start, 13);
 }
 

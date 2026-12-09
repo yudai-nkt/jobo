@@ -2,7 +2,8 @@
 
 use super::Parser;
 use crate::ast::*;
-use crate::{Code, Keyword, Punct, Span, TokenKind};
+use crate::diag::{DiagKind, NameRole, OutcomeTakes, What};
+use crate::{Keyword, Punct, Span, TokenKind};
 
 impl Parser<'_> {
     // ---- Patterns (Rule 11.16) ----
@@ -80,12 +81,11 @@ impl Parser<'_> {
             TokenKind::Keyword(k) => {
                 self.bump();
                 self.error(
-                    Code::ReservedWord,
                     t.span,
-                    format!(
-                        "`{}` is a reserved word; it cannot be a pattern",
-                        k.as_str()
-                    ),
+                    DiagKind::ReservedWord {
+                        word: k,
+                        role: NameRole::Pattern,
+                    },
                 );
                 Pattern {
                     kind: PatternKind::Error,
@@ -98,8 +98,7 @@ impl Parser<'_> {
 
     fn bad_pattern(&mut self) -> Pattern {
         let t = self.peek();
-        let message = format!("expected a pattern, found {}", self.describe(t));
-        self.error(Code::UnexpectedToken, t.span, message);
+        self.expected(What::Name(NameRole::Pattern), t);
         Pattern {
             kind: PatternKind::Error,
             span: t.span,
@@ -122,8 +121,7 @@ impl Parser<'_> {
                     path.push(n);
                 }
                 _ => {
-                    let message = format!("expected a name, found {}", self.describe(t));
-                    self.error(Code::UnexpectedToken, t.span, message);
+                    self.expected(What::Name(NameRole::Name), t);
                     break;
                 }
             }
@@ -139,14 +137,12 @@ impl Parser<'_> {
         }
         if !seen_upper {
             let span = start.to(self.prev_span());
-            self.error(
-                Code::WrongCase,
-                span,
-                "a value path in a pattern names an upper-case value",
-            );
+            self.error(span, DiagKind::PatternPathCase);
         }
         let kind = if self.eat(Punct::LParen) {
-            let args = self.parse_list1(Punct::RParen, "a pattern", |p| Some(p.parse_pattern()));
+            let args = self.parse_list1(Punct::RParen, NameRole::Pattern, |p| {
+                Some(p.parse_pattern())
+            });
             PatternKind::Path {
                 path,
                 args: Some(args),
@@ -236,11 +232,7 @@ impl Parser<'_> {
         let t = self.peek();
         let stmt = self.parse_stmt();
         if matches!(stmt, Stmt::Let { .. }) {
-            self.error(
-                Code::LetInBranch,
-                t.span,
-                "a branch cannot declare a variable; write the branch as a block",
-            );
+            self.error(t.span, DiagKind::LetInBranch);
         }
         stmt
     }
@@ -314,7 +306,7 @@ impl Parser<'_> {
                 self.bump();
                 self.expect(Punct::LParen);
                 let subject = self.parse_subject();
-                self.close_outcome("one subject");
+                self.close_outcome(OutcomeTakes::Subject);
                 if word == "press" {
                     Outcome::Press(subject)
                 } else {
@@ -325,14 +317,14 @@ impl Parser<'_> {
                 self.bump();
                 self.expect(Punct::LParen);
                 let d = self.nested(|p| p.parse_expr());
-                self.close_outcome("one duration");
+                self.close_outcome(OutcomeTakes::Duration);
                 Outcome::After(d)
             }
             "began" | "ended" => {
                 self.bump();
                 self.expect(Punct::LParen);
                 let p = self.parse_pattern();
-                self.close_outcome("one pattern");
+                self.close_outcome(OutcomeTakes::Pattern);
                 if word == "began" {
                     Outcome::Began(p)
                 } else {
@@ -353,9 +345,7 @@ impl Parser<'_> {
                     LedState::Any
                 } else {
                     let t = self.peek();
-                    let message =
-                        format!("expected `on`, `off` or `_`, found {}", self.describe(t));
-                    self.error(Code::UnexpectedToken, t.span, message);
+                    self.expected(What::LedState, t);
                     LedState::Any
                 };
                 self.expect(Punct::RParen);
@@ -374,11 +364,7 @@ impl Parser<'_> {
                 Outcome::Resume
             }
             _ => {
-                let message = format!(
-                    "expected an outcome (`press`, `release`, `after`, `full`, `began`, `ended`, `led`, `suspend`, `resume`), found {}",
-                    self.describe(t)
-                );
-                self.error(Code::UnexpectedToken, t.span, message);
+                self.expected(What::Outcome, t);
                 return None;
             }
         };
@@ -386,14 +372,10 @@ impl Parser<'_> {
     }
 
     /// The `)` of an outcome; a `,` instead means a second argument.
-    fn close_outcome(&mut self, what: &str) {
+    fn close_outcome(&mut self, takes: OutcomeTakes) {
         if self.at(Punct::Comma) {
             let t = self.peek();
-            self.error(
-                Code::OutcomeSubject,
-                t.span,
-                format!("this outcome takes {what}"),
-            );
+            self.error(t.span, DiagKind::OutcomeArity { takes });
             while !self.at(Punct::RParen) && !self.at_eof() && !self.at(Punct::Semi) {
                 self.bump();
             }
@@ -441,7 +423,7 @@ impl Parser<'_> {
         let rows = self.nested(|p| p.parse_items(|p| p.parse_row()));
         let span = start.to(self.prev_span());
         if empty {
-            self.error(Code::UnexpectedToken, span, "a grid has at least one row");
+            self.error(span, DiagKind::EmptyGrid);
         }
         Some(Grid { name, rows, span })
     }
@@ -532,14 +514,8 @@ impl Parser<'_> {
             end += 1;
         }
         let last = self.tokens[end.saturating_sub(1)].span.end as usize;
-        let text = self.src[at.start as usize..last.max(at.start as usize)].trim();
-        let row = self.src[row_start.start as usize..last.max(row_start.start as usize)].trim();
-        self.error(
-            Code::GridCell,
-            at,
-            format!(
-                "`{text}` is not a grid cell: a cell is a gap, a name, a literal, a set or a parenthesized expression, with calls and fields; an expression with an operator is parenthesized (row: `{row}`)"
-            ),
-        );
+        let cell = self.trimmed(at.start as usize, last);
+        let row = self.trimmed(row_start.start as usize, last);
+        self.error(at, DiagKind::GridCell { cell, row });
     }
 }

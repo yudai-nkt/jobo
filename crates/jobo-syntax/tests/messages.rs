@@ -17,6 +17,7 @@ enum Entry {
 use Entry::*;
 
 fn rendered(entry: Entry, src: &str) -> Vec<String> {
+    let mut text = src.to_owned();
     let diagnostics = match entry {
         Module => parse_module(src).diagnostics,
         Expr => parse_expr(src).diagnostics,
@@ -24,12 +25,13 @@ fn rendered(entry: Entry, src: &str) -> Vec<String> {
         Bytes => {
             let mut bytes = src.as_bytes().to_vec();
             bytes.push(0xff);
+            text = String::from_utf8_lossy(&bytes).into_owned();
             parse_bytes(&bytes).diagnostics
         }
     };
     diagnostics
         .iter()
-        .map(|d| format!("{}: {}", d.code, d.message))
+        .map(|d| format!("{}: {}", d.code().as_str(), d.render(&text)))
         .collect()
 }
 
@@ -684,6 +686,26 @@ const CASES: &[(Entry, &str, &[&str])] = &[
             "unexpected_token: expected a name after `.`, found an integer literal",
         ],
     ),
+    (
+        Module,
+        "hardware h implements P { host: usb(); }",
+        &["wrong_case: `h`: a hardware declaration has an upper name"],
+    ),
+    (
+        Module,
+        "keyset p { indicator I; }",
+        &["wrong_case: `p`: a keyset has an upper name"],
+    ),
+    (
+        Module,
+        "board b { mcu: M; }",
+        &["wrong_case: `b`: a board has an upper name"],
+    ),
+    (
+        Module,
+        "connector c { }",
+        &["wrong_case: `c`: a connector has an upper name"],
+    ),
 ];
 
 #[test]
@@ -701,4 +723,15 @@ fn every_message() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn render_with_a_foreign_source_does_not_panic() {
+    let src = "base b { grid {  a + b   x; }; }\nconst a = 1;\nconst A = é;";
+    let diagnostics = parse_module(src).diagnostics;
+    assert!(diagnostics.len() >= 3);
+    for d in &diagnostics {
+        d.render("");
+        d.render("x");
+    }
 }

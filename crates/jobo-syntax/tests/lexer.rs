@@ -12,7 +12,7 @@ fn codes(src: &str) -> Vec<Code> {
     lex(src, LexOptions::default())
         .diagnostics
         .into_iter()
-        .map(|d| d.code)
+        .map(|d| d.code())
         .collect()
 }
 
@@ -67,14 +67,15 @@ fn tv_11_3_non_ascii() {
         LexOptions::default(),
     );
     assert_eq!(l.diagnostics.len(), 1);
-    assert_eq!(l.diagnostics[0].code, Code::NonAscii);
+    assert_eq!(l.diagnostics[0].code(), Code::NonAscii);
 }
 
 #[test]
 fn byte_order_mark() {
-    let l = lex("\u{feff}const A = 1;", LexOptions::default());
-    assert_eq!(l.diagnostics[0].code, Code::NonAscii);
-    assert!(l.diagnostics[0].message.contains("byte order mark"));
+    let src = "\u{feff}const A = 1;";
+    let l = lex(src, LexOptions::default());
+    assert_eq!(l.diagnostics[0].code(), Code::NonAscii);
+    assert!(l.diagnostics[0].render(src).contains("byte order mark"));
 }
 
 #[test]

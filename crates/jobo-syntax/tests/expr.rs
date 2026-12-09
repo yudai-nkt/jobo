@@ -160,14 +160,13 @@ fn no_compound_assignment() {
     for src in ["{ total += 1; }", "{ total -= 1; }", "{ s &= t; }"] {
         let d = jobo_syntax::parse_expr(src).diagnostics;
         assert!(!d.is_empty(), "{src}");
-        assert!(
-            d[0].message.contains("compound assignment"),
-            "{src}: {}",
-            d[0].message
-        );
+        let message = d[0].render(src);
+        assert!(message.contains("compound assignment"), "{src}: {message}");
     }
-    let d = jobo_syntax::parse_expr("{ layers |= #{l}; }").diagnostics;
+    let src = "{ layers |= #{l}; }";
+    let d = jobo_syntax::parse_expr(src).diagnostics;
     assert!(!d.is_empty());
-    assert!(d[0].message.contains("scoped"), "{}", d[0].message);
+    let message = d[0].render(src);
+    assert!(message.contains("scoped"), "{message}");
     expr_accepts("{ scoped layers |= #{l}; scoped mode := Win; }");
 }

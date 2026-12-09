@@ -2,13 +2,14 @@
 
 use super::Parser;
 use crate::ast::*;
-use crate::{Code, Keyword, Punct, TokenKind};
+use crate::diag::{Choice, DiagKind, NameRole, What};
+use crate::{Keyword, Punct, TokenKind};
 
 impl Parser<'_> {
     /// `TestBlock ::= "test" LowerName "{" (TestItem ";")* "}"`
     pub(crate) fn parse_test_block(&mut self) -> Option<TestBlock> {
         let start = self.bump().span;
-        let name = self.parse_cased_name(false, "a test block")?;
+        let name = self.parse_cased_name(false, NameRole::TestBlock)?;
         if !self.expect(Punct::LBrace) {
             return None;
         }
@@ -37,7 +38,7 @@ impl Parser<'_> {
                 if self.at(Punct::LBrace) {
                     TestItem::KeymapBody(self.parse_match_body())
                 } else {
-                    let place = self.parse_value_path("a keymap")?;
+                    let place = self.parse_value_path(NameRole::Keymap)?;
                     self.check_place(&place);
                     TestItem::KeymapName(place)
                 }
@@ -55,9 +56,7 @@ impl Parser<'_> {
                     }
                     _ => {
                         let t = self.peek();
-                        let message =
-                            format!("expected an integer literal, found {}", self.describe(t));
-                        self.error(Code::UnexpectedToken, t.span, message);
+                        self.expected(What::IntLiteral, t);
                         return None;
                     }
                 }
@@ -85,11 +84,7 @@ impl Parser<'_> {
                 }
             }
             _ => {
-                let message = format!(
-                    "expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found {}",
-                    self.describe(t)
-                );
-                self.error(Code::UnexpectedToken, t.span, message);
+                self.expected(What::TestLine, t);
                 return None;
             }
         };
@@ -107,7 +102,7 @@ impl Parser<'_> {
         let input = match word {
             "press" | "release" => {
                 self.bump();
-                let key = self.parse_value_path("a key")?;
+                let key = self.parse_value_path(NameRole::Key)?;
                 if word == "press" {
                     TestInput::Press(key)
                 } else {
@@ -117,18 +112,18 @@ impl Parser<'_> {
             "step" => {
                 self.bump();
                 self.expect(Punct::LParen);
-                let encoder = self.parse_value_path("an encoder")?;
+                let encoder = self.parse_value_path(NameRole::Encoder)?;
                 self.expect(Punct::Comma);
-                let cw = self.parse_choice("cw", "ccw")?;
+                let cw = self.parse_choice(Choice::CwCcw)?;
                 self.expect(Punct::RParen);
                 TestInput::Step { encoder, cw }
             }
             "led" => {
                 self.bump();
                 self.expect(Punct::LParen);
-                let led = self.parse_value_path("a host LED")?;
+                let led = self.parse_value_path(NameRole::HostLed)?;
                 self.expect(Punct::Comma);
-                let on = self.parse_choice("on", "off")?;
+                let on = self.parse_choice(Choice::OnOff)?;
                 self.expect(Punct::RParen);
                 TestInput::Led { led, on }
             }
@@ -141,11 +136,7 @@ impl Parser<'_> {
                 TestInput::Resume
             }
             _ => {
-                let message = format!(
-                    "expected an input (`press`, `release`, `step`, `led`, `suspend`, `resume`) or `expect`, found {}",
-                    self.describe(t)
-                );
-                self.error(Code::UnexpectedToken, t.span, message);
+                self.expected(What::TestInput, t);
                 return None;
             }
         };
@@ -174,16 +165,16 @@ impl Parser<'_> {
             "ind" => {
                 self.bump();
                 self.expect(Punct::LParen);
-                let indicator = self.parse_value_path("an indicator")?;
+                let indicator = self.parse_value_path(NameRole::Indicator)?;
                 self.expect(Punct::Comma);
-                let on = self.parse_choice("on", "off")?;
+                let on = self.parse_choice(Choice::OnOff)?;
                 self.expect(Punct::RParen);
                 Expected::Ind { indicator, on }
             }
             "bootloader" => {
                 self.bump();
                 let half = if self.eat(Punct::LParen) {
-                    let h = self.parse_value_path("a half")?;
+                    let h = self.parse_value_path(NameRole::Half)?;
                     self.expect(Punct::RParen);
                     Some(h)
                 } else {
@@ -196,11 +187,7 @@ impl Parser<'_> {
                 Expected::Reset
             }
             _ => {
-                let message = format!(
-                    "expected an output (`kb{{…}}`, `cc{{…}}`, `ind(…)`, `bootloader`, `reset`), found {}",
-                    self.describe(t)
-                );
-                self.error(Code::UnexpectedToken, t.span, message);
+                self.expected(What::TestOutput, t);
                 return None;
             }
         };
@@ -208,25 +195,24 @@ impl Parser<'_> {
     }
 
     /// One of two contextual keywords; true for the first.
-    fn parse_choice(&mut self, yes: &str, no: &str) -> Option<bool> {
+    fn parse_choice(&mut self, choice: Choice) -> Option<bool> {
+        let (yes, no) = choice.words();
         if self.eat_word(yes) {
             Some(true)
         } else if self.eat_word(no) {
             Some(false)
         } else {
             let t = self.peek();
-            let message = format!("expected `{yes}` or `{no}`, found {}", self.describe(t));
-            self.error(Code::UnexpectedToken, t.span, message);
+            self.expected(What::Choice(choice), t);
             None
         }
     }
 
     /// A name, or a qualified one (`ui.K2`, `Layer.Nav`), as an expression.
-    pub(crate) fn parse_value_path(&mut self, what: &str) -> Option<Expr> {
+    pub(crate) fn parse_value_path(&mut self, role: NameRole) -> Option<Expr> {
         let t = self.peek();
         if !matches!(t.kind, TokenKind::UpperName | TokenKind::LowerName) {
-            let message = format!("expected {what}, found {}", self.describe(t));
-            self.error(Code::UnexpectedToken, t.span, message);
+            self.expected(What::Name(role), t);
             return None;
         }
         self.bump();
@@ -259,14 +245,7 @@ impl Parser<'_> {
         for item in &module.items {
             if let TopItem::Test(t) = item {
                 if seen.contains(&t.name.text.as_str()) {
-                    self.error(
-                        Code::DuplicateTest,
-                        t.name.span,
-                        format!(
-                            "a test block named `{}` is already in this module",
-                            t.name.text
-                        ),
-                    );
+                    self.error(t.name.span, DiagKind::DuplicateTest);
                 } else {
                     seen.push(&t.name.text);
                 }
