@@ -23,11 +23,11 @@ pub(crate) use keyset::KeysetInfo;
 pub(crate) struct DeclId(pub u32);
 
 /// A user-defined type, by index into [`ModuleTable::types`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct TypeId(pub u32);
 
 /// A keyset, by index into [`ModuleTable::keysets`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct KeysetId(pub u32);
 
 /// A parameter or local variable, by index into [`Resolutions::locals`].

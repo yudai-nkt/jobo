@@ -128,9 +128,10 @@ struct Fx<'p> {
     consts: HashMap<u32, Effects>,
 }
 
-/// Checks the effects of every declaration.
-pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) {
-    run(p, out);
+/// Checks the effects of every declaration; gives the effect list of
+/// each function and behavior of the module, by item.
+pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) -> HashMap<u32, Effects> {
+    run(p, out).lists
 }
 
 /// Checks, and gives what was worked out.
@@ -620,7 +621,7 @@ fn is_action(p: &Program, e: &Expr) -> bool {
 
 /// The argument for each parameter, as Rule 11.12 matches them:
 /// positional ones in order, then named ones by label.
-fn arguments<'a>(params: &[Param], args: &'a [Arg]) -> Vec<Option<&'a Expr>> {
+pub(crate) fn arguments<'a>(params: &[Param], args: &'a [Arg]) -> Vec<Option<&'a Expr>> {
     let mut given = vec![None; params.len()];
     let mut next = 0;
     for a in args {

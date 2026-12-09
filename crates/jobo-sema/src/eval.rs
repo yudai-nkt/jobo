@@ -1,0 +1,1268 @@
+//! Compile-time evaluation (Rules 7.8–7.10, 3.12). One evaluator serves
+//! every compile-time context: constants' right-hand sides, arguments of
+//! compile-time parameters, divisors, and the expressions that are
+//! compile-time evaluable without depending on a parameter. It reports
+//! saturation (a warning, at the context), division by zero, key intents
+//! that contradict themselves, and cycles among constants.
+//!
+//! Run-time evaluation is not this module's: plan 5's interpreter works
+//! on the IR.
+
+use std::collections::{HashMap, HashSet};
+
+use jobo_syntax::Span;
+use jobo_syntax::ast::*;
+
+use crate::builtins::{self, Constant, Limit, Vocab};
+use crate::diag::{DiagKind, Diagnostic};
+use crate::effects::{Effects, arguments};
+use crate::graph;
+use crate::names::{DeclId, Entity, KeysetId, LocalId, TypeId};
+use crate::program::Program;
+use crate::walk::{self, Node};
+
+/// `Duration.MAX`, in microseconds (Rule 7.9).
+const DURATION_MAX: u64 = (1 << 63) - 1;
+/// Steps one context may take: a `for` loop over a large range gives up
+/// rather than run for long. A context that gives up is not reported.
+const FUEL: u32 = 1_000_000;
+/// Calls one context may nest.
+const DEPTH: u32 = 64;
+
+/// A value computed at compile time.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Value {
+    Int(i32),
+    Duration(u64),
+    Bool(bool),
+    Unit,
+    HostKey(u16),
+    Modifier(u8),
+    Consumer(u8),
+    HostLed(u8),
+    /// A key intent: its key, and its add and suppress sets, one bit per
+    /// modifier.
+    KeyIntent {
+        key: Option<u16>,
+        add: u8,
+        suppress: u8,
+    },
+    /// An output item: a key intent or a consumer control in it.
+    Output(Box<Value>),
+    Variant(TypeId, u32, Vec<Value>),
+    Record(TypeId, Vec<Value>),
+    /// Elements in order, each once.
+    Set(Vec<Value>),
+    Option(Option<Box<Value>>),
+    Key(KeysetId, u32),
+    /// An input source: `Key(k)`.
+    SourceKey(KeysetId, u32),
+    /// An input source: a direction of an encoder.
+    SourceStep(KeysetId, u32, bool),
+    /// A behavior; only its structure is known (Rule 7.10).
+    Behavior,
+}
+
+/// Why evaluation stopped.
+enum Stop {
+    /// Not compile-time evaluable, or given up.
+    NotConstant,
+    /// `return v`.
+    Return(Value),
+}
+
+type Eval = Result<Value, Stop>;
+
+/// A key intent that contradicts itself (Rule 3.12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Problem {
+    Conflict,
+    TwoKeys,
+}
+
+/// How an expression depends on what is not known at compile time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Dep {
+    Const,
+    /// On these parameters of the declaration, by position.
+    Params(Vec<u32>),
+    RunTime,
+}
+
+impl Dep {
+    fn join(self, other: Dep) -> Dep {
+        match (self, other) {
+            (Dep::RunTime, _) | (_, Dep::RunTime) => Dep::RunTime,
+            (Dep::Const, d) | (d, Dep::Const) => d,
+            (Dep::Params(mut a), Dep::Params(b)) => {
+                for p in b {
+                    if !a.contains(&p) {
+                        a.push(p);
+                    }
+                }
+                Dep::Params(a)
+            }
+        }
+    }
+}
+
+struct Pass<'p> {
+    p: &'p Program<'p>,
+    /// The effect lists of the module's functions and behaviors.
+    lists: &'p HashMap<u32, Effects>,
+    consts: HashMap<u32, Value>,
+    /// Per function or behavior, which parameters are compile-time:
+    /// marked, or required as divisors or as arguments of compile-time
+    /// parameters.
+    ct: HashMap<u32, Vec<bool>>,
+    out: Vec<Diagnostic>,
+    reported: HashSet<(Span, u8)>,
+}
+
+/// Evaluates every compile-time context.
+pub(crate) fn check(p: &Program, lists: &HashMap<u32, Effects>, out: &mut Vec<Diagnostic>) {
+    let refs = graph::references(p);
+    let mut pass = Pass {
+        p,
+        lists,
+        consts: HashMap::new(),
+        ct: HashMap::new(),
+        out: Vec::new(),
+        reported: HashSet::new(),
+    };
+    // Constants that depend on themselves (Rule 7.10).
+    let const_edges: Vec<Vec<u32>> = refs
+        .iter()
+        .enumerate()
+        .map(|(i, targets)| {
+            if !is_const(p, i as u32) {
+                return Vec::new();
+            }
+            targets
+                .iter()
+                .copied()
+                .filter(|&t| is_const(p, t))
+                .collect()
+        })
+        .collect();
+    let cyclic = graph::on_cycles(&const_edges);
+    for i in graph::post_order(&refs) {
+        let Some(d) = p.checked(i as usize) else {
+            continue;
+        };
+        match &d.kind {
+            DeclKind::Const { name, value, .. } => {
+                if cyclic[i as usize] {
+                    pass.report(name.span, DiagKind::ConstantCycle);
+                } else {
+                    pass.constant(i, value);
+                }
+            }
+            DeclKind::Fn { params, .. } | DeclKind::Behavior { params, .. } => {
+                let marked = params.iter().map(|q| q.is_const).collect();
+                pass.ct.insert(i, marked);
+            }
+            _ => {}
+        }
+        pass.body(i, d);
+    }
+    out.append(&mut pass.out);
+}
+
+fn is_const(p: &Program, i: u32) -> bool {
+    matches!(&p.module.items[i as usize], TopItem::Decl(d) if matches!(d.kind, DeclKind::Const { .. }))
+}
+
+/// The parameters of a function or behavior, by their locals.
+fn owner_params(p: &Program, d: &Decl) -> HashMap<LocalId, u32> {
+    let params: &[Param] = match &d.kind {
+        DeclKind::Fn { params, .. } | DeclKind::Behavior { params, .. } => params,
+        _ => &[],
+    };
+    params
+        .iter()
+        .enumerate()
+        .filter_map(|(i, q)| Some((p.local(&q.name)?, i as u32)))
+        .collect()
+}
+
+impl<'p> Pass<'p> {
+    fn report(&mut self, span: Span, kind: DiagKind) {
+        let tag = DiagKind::code(&kind) as u8;
+        if self.reported.insert((span, tag)) {
+            self.out.push(Diagnostic::new(span, kind));
+        }
+    }
+
+    /// Reports what evaluating the context at `span` found.
+    fn findings(&mut self, span: Span, found: Found) {
+        if found.saturated {
+            self.report(span, DiagKind::ConstantSaturation);
+        }
+        for (at, problem) in found.problems {
+            // Formed in a function the context calls: at the context.
+            let at = if span.start <= at.start && at.end <= span.end {
+                at
+            } else {
+                span
+            };
+            let kind = match problem {
+                Problem::Conflict => DiagKind::IntentConflict,
+                Problem::TwoKeys => DiagKind::TwoKeys,
+            };
+            self.report(at, kind);
+        }
+    }
+
+    /// Evaluates `e`, with `env` giving locals' values.
+    fn evaluate(&self, e: &Expr, env: HashMap<LocalId, Value>) -> (Option<Value>, Found) {
+        let mut m = Machine {
+            pass: self,
+            env,
+            fuel: FUEL,
+            depth: 0,
+            found: Found::default(),
+        };
+        let v = m.expr(e).ok();
+        (v, m.found)
+    }
+
+    fn constant(&mut self, i: u32, value: &Expr) {
+        if let (Some(v), found) = self.evaluate(value, HashMap::new()) {
+            self.consts.insert(i, v);
+            self.findings(value.span, found);
+        }
+    }
+
+    /// The checks of one declaration's bodies: divisors, arguments of
+    /// compile-time parameters, and the contexts that depend on no
+    /// parameter.
+    fn body(&mut self, i: u32, d: &'p Decl) {
+        let p = self.p;
+        let owner = owner_params(p, d);
+        let callable = matches!(d.kind, DeclKind::Fn { .. } | DeclKind::Behavior { .. });
+        let mut deps: HashMap<Span, Dep> = HashMap::new();
+        let mut divisors: Vec<&Expr> = Vec::new();
+        let mut calls: Vec<(&Expr, &Expr, &[Arg])> = Vec::new();
+        walk::decl(d, &mut |n| {
+            if let Node::Expr(e) = n {
+                match &e.kind {
+                    ExprKind::Binary {
+                        op: BinOp::Div | BinOp::Rem,
+                        rhs,
+                        ..
+                    } => divisors.push(rhs),
+                    ExprKind::Call { callee, args } => calls.push((e, callee, args)),
+                    _ => {}
+                }
+            }
+        });
+        let mut needed: Vec<u32> = Vec::new();
+        for rhs in divisors {
+            match self.dep(&owner, rhs, &mut deps) {
+                Dep::Const => {
+                    if let (Some(Value::Int(0)), _) = self.evaluate(rhs, HashMap::new()) {
+                        self.report(rhs.span, DiagKind::DivisionByZero);
+                    }
+                }
+                Dep::Params(ps) if callable => needed.extend(ps),
+                _ => self.report(rhs.span, DiagKind::DivisorNotConstant),
+            }
+        }
+        for &(call, callee, args) in &calls {
+            let Some((c, cparams, ct)) = self.ct_of(callee) else {
+                continue;
+            };
+            let given = arguments(cparams, args);
+            let mut all_const = true;
+            for (j, arg) in given.iter().enumerate() {
+                if !ct.get(j).copied().unwrap_or(false) {
+                    continue;
+                }
+                let Some(arg) = arg else { continue };
+                match self.dep(&owner, arg, &mut deps) {
+                    Dep::Const => {}
+                    Dep::Params(ps) if callable => {
+                        all_const = false;
+                        needed.extend(ps);
+                    }
+                    _ => {
+                        all_const = false;
+                        self.report(arg.span, DiagKind::NotCompileTime);
+                    }
+                }
+            }
+            if all_const && let Some(c) = c {
+                let mut env = HashMap::new();
+                let mut ok = true;
+                for (j, arg) in given.iter().enumerate() {
+                    if !ct.get(j).copied().unwrap_or(false) {
+                        continue;
+                    }
+                    let (Some(arg), Some(l)) = (arg, p.local(&cparams[j].name)) else {
+                        continue;
+                    };
+                    match self.evaluate(arg, HashMap::new()) {
+                        (Some(v), _) => {
+                            env.insert(l, v);
+                        }
+                        (None, _) => ok = false,
+                    }
+                }
+                if ok {
+                    self.instantiate(c, env, call.span, 0);
+                }
+            }
+        }
+        if callable && let Some(ct) = self.ct.get_mut(&i) {
+            for q in needed {
+                if let Some(slot) = ct.get_mut(q as usize) {
+                    *slot = true;
+                }
+            }
+        }
+        if matches!(d.kind, DeclKind::Const { .. }) {
+            return;
+        }
+        // The contexts that depend on no parameter, outermost first.
+        let mut nodes: Vec<&Expr> = Vec::new();
+        walk::decl(d, &mut |n| {
+            if let Node::Expr(e) = n {
+                nodes.push(e);
+            }
+        });
+        let mut inside: Option<Span> = None;
+        for e in nodes {
+            if inside.is_some_and(|s| s.start <= e.span.start && e.span.end <= s.end) {
+                continue;
+            }
+            if self.dep(&owner, e, &mut deps) == Dep::Const {
+                inside = Some(e.span);
+                if let (Some(_), found) = self.evaluate(e, HashMap::new()) {
+                    self.findings(e.span, found);
+                }
+            }
+        }
+    }
+
+    /// The local function a call names, its parameters, and which are
+    /// compile-time; for an imported one, its marked parameters.
+    fn ct_of(&self, callee: &Expr) -> Option<(Option<DeclId>, &'p [Param], Vec<bool>)> {
+        let p = self.p;
+        match p.entity(callee.span) {
+            Entity::Fn(d) | Entity::Behavior(d) => {
+                let TopItem::Decl(decl) = &p.module.items[d.0 as usize] else {
+                    return None;
+                };
+                let params = params_of(decl);
+                let ct = self.ct.get(&d.0)?.clone();
+                ct.iter().any(|c| *c).then_some((Some(d), params, ct))
+            }
+            Entity::Imported(m, i) => {
+                let decl = p.table.imported[m as usize].decl(i)?;
+                let params = params_of(decl);
+                let ct: Vec<bool> = params.iter().map(|q| q.is_const).collect();
+                ct.iter().any(|c| *c).then_some((None, params, ct))
+            }
+            _ => None,
+        }
+    }
+
+    /// Checks the divisors of `d` that its compile-time parameters fix,
+    /// with their values `env`, and the calls it makes with them; a zero
+    /// divisor is reported at `at`.
+    fn instantiate(&mut self, d: DeclId, env: HashMap<LocalId, Value>, at: Span, depth: u32) {
+        let p = self.p;
+        if depth > DEPTH {
+            return;
+        }
+        let TopItem::Decl(decl) = &p.module.items[d.0 as usize] else {
+            return;
+        };
+        let mut divisors: Vec<&Expr> = Vec::new();
+        let mut calls: Vec<(&Expr, &[Arg])> = Vec::new();
+        walk::decl(decl, &mut |n| {
+            if let Node::Expr(e) = n {
+                match &e.kind {
+                    ExprKind::Binary {
+                        op: BinOp::Div | BinOp::Rem,
+                        rhs,
+                        ..
+                    } => divisors.push(rhs),
+                    ExprKind::Call { callee, args } => calls.push((callee, args)),
+                    _ => {}
+                }
+            }
+        });
+        for rhs in divisors {
+            if let (Some(Value::Int(0)), _) = self.evaluate(rhs, env.clone()) {
+                self.report(at, DiagKind::DivisionByZero);
+                return;
+            }
+        }
+        for (callee, args) in calls {
+            let Some((Some(c), cparams, ct)) = self.ct_of(callee) else {
+                continue;
+            };
+            let given = arguments(cparams, args);
+            let mut inner = HashMap::new();
+            for (j, arg) in given.iter().enumerate() {
+                if !ct.get(j).copied().unwrap_or(false) {
+                    continue;
+                }
+                let (Some(arg), Some(l)) = (arg, p.local(&cparams[j].name)) else {
+                    continue;
+                };
+                if let (Some(v), _) = self.evaluate(arg, env.clone()) {
+                    inner.insert(l, v);
+                }
+            }
+            if !inner.is_empty() {
+                self.instantiate(c, inner, at, depth + 1);
+            }
+        }
+    }
+
+    /// How `e` depends on what is not known at compile time (Rule 7.10's
+    /// list of what a compile-time evaluable expression is built from).
+    fn dep(&self, owner: &HashMap<LocalId, u32>, e: &Expr, memo: &mut HashMap<Span, Dep>) -> Dep {
+        if let Some(d) = memo.get(&e.span) {
+            return d.clone();
+        }
+        let p = self.p;
+        let all = |es: &mut dyn Iterator<Item = &Expr>, memo: &mut HashMap<Span, Dep>| {
+            es.fold(Dep::Const, |acc, x| acc.join(self.dep(owner, x, memo)))
+        };
+        let d = match &e.kind {
+            ExprKind::Int(_) | ExprKind::Duration(_) | ExprKind::Bool(_) | ExprKind::Unit => {
+                Dep::Const
+            }
+            ExprKind::Name(_) => match p.entity(e.span) {
+                Entity::Local(l) => match owner.get(&l) {
+                    Some(&i) => Dep::Params(vec![i]),
+                    None => Dep::RunTime,
+                },
+                Entity::Const(_)
+                | Entity::Variant(..)
+                | Entity::Constant(_)
+                | Entity::Limit(_)
+                | Entity::Key(..)
+                | Entity::Imported(..)
+                | Entity::Vocab(Vocab::None) => Dep::Const,
+                _ => Dep::RunTime,
+            },
+            ExprKind::Field { expr, .. } => {
+                if p.res.entities.contains_key(&e.span) {
+                    // A qualified name.
+                    match p.entity(e.span) {
+                        Entity::Local(_) | Entity::Error => Dep::RunTime,
+                        _ => Dep::Const,
+                    }
+                } else if matches!(p.entity(expr.span), Entity::Vocab(Vocab::Host)) {
+                    Dep::RunTime
+                } else if matches!(p.entity(expr.span), Entity::Encoder(..)) {
+                    Dep::Const
+                } else {
+                    self.dep(owner, expr, memo)
+                }
+            }
+            ExprKind::Binary { lhs, rhs, .. } => {
+                all(&mut [lhs.as_ref(), rhs.as_ref()].into_iter(), memo)
+            }
+            ExprKind::Prefix { expr, .. } => self.dep(owner, expr, memo),
+            ExprKind::Call { callee, args } => {
+                let pure = match p.entity(callee.span) {
+                    Entity::Fn(d) => self
+                        .lists
+                        .get(&d.0)
+                        .is_some_and(|l| l.kinds == 0 && l.params.is_empty()),
+                    Entity::Behavior(_) | Entity::Base(_) | Entity::Variant(..) => true,
+                    Entity::Imported(m, i) => matches!(
+                        p.table.imported[m as usize].decl(i).map(|d| &d.kind),
+                        Some(DeclKind::Behavior { .. })
+                    ),
+                    Entity::Vocab(v) => !matches!(v, Vocab::Host | Vocab::None),
+                    _ => false,
+                };
+                if pure {
+                    all(&mut args.iter().map(|a| &a.value), memo)
+                } else {
+                    Dep::RunTime
+                }
+            }
+            ExprKind::Set(xs) => all(&mut xs.iter(), memo),
+            ExprKind::Record { fields, .. } => all(&mut fields.iter().map(|(_, v)| v), memo),
+            ExprKind::Block(b) => self.block_dep(owner, b, memo),
+            ExprKind::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                let mut d = self
+                    .dep(owner, cond, memo)
+                    .join(self.block_dep(owner, then, memo));
+                if let Some(o) = otherwise {
+                    d = d.join(self.dep(owner, o, memo));
+                }
+                d
+            }
+            ExprKind::Match { head, body } => {
+                let mut d = self.dep(owner, head, memo);
+                for item in &body.items {
+                    match &item.kind {
+                        MatchItemKind::Branch(b) => {
+                            if let Some(g) = &b.guard {
+                                d = d.join(self.dep(owner, g, memo));
+                            }
+                            d = d.join(match &b.body {
+                                Stmt::Expr(v) => self.dep(owner, v, memo),
+                                _ => Dep::RunTime,
+                            });
+                        }
+                        _ => d = Dep::RunTime,
+                    }
+                }
+                d
+            }
+            _ => Dep::RunTime,
+        };
+        memo.insert(e.span, d.clone());
+        d
+    }
+
+    /// A block's dependence: only blocks of expressions (a block with a
+    /// local variable refers to it, which is not compile-time).
+    fn block_dep(
+        &self,
+        owner: &HashMap<LocalId, u32>,
+        b: &Block,
+        memo: &mut HashMap<Span, Dep>,
+    ) -> Dep {
+        let mut d = Dep::Const;
+        for item in &b.items {
+            d = d.join(match &item.stmt {
+                Stmt::Expr(e) => self.dep(owner, e, memo),
+                _ => Dep::RunTime,
+            });
+        }
+        d
+    }
+}
+
+fn params_of(d: &Decl) -> &[Param] {
+    match &d.kind {
+        DeclKind::Fn { params, .. } | DeclKind::Behavior { params, .. } => params,
+        _ => &[],
+    }
+}
+
+/// What evaluating a context found.
+#[derive(Default)]
+struct Found {
+    /// An operation of Rules 7.8 and 7.9 saturated.
+    saturated: bool,
+    /// Key intents formed that contradict themselves, where.
+    problems: Vec<(Span, Problem)>,
+}
+
+/// The evaluator: one context at a time.
+struct Machine<'a, 'p> {
+    pass: &'a Pass<'p>,
+    env: HashMap<LocalId, Value>,
+    fuel: u32,
+    depth: u32,
+    found: Found,
+}
+
+fn int_of(v: &Value) -> Option<i64> {
+    match v {
+        Value::Int(n) => Some(i64::from(*n)),
+        _ => None,
+    }
+}
+
+/// A host key, modifier, key intent or output of one as a key intent.
+fn intent_of(v: &Value) -> Option<(Option<u16>, u8, u8)> {
+    match v {
+        Value::HostKey(k) => Some((Some(*k), 0, 0)),
+        Value::Modifier(m) => Some((None, 1 << m, 0)),
+        Value::KeyIntent { key, add, suppress } => Some((*key, *add, *suppress)),
+        Value::Output(inner) => intent_of(inner),
+        _ => None,
+    }
+}
+
+/// `v` with host keys and modifiers as the key intents they stand for,
+/// and outputs as what they hold, for equality (Rule 7.12): values of
+/// one type compare equal exactly when these do.
+fn normal(v: &Value) -> Value {
+    match v {
+        Value::HostKey(_) | Value::Modifier(_) => {
+            let (key, add, suppress) = intent_of(v).unwrap_or((None, 0, 0));
+            Value::KeyIntent { key, add, suppress }
+        }
+        Value::Output(inner) => normal(inner),
+        Value::Variant(t, i, vs) => Value::Variant(*t, *i, vs.iter().map(normal).collect()),
+        Value::Record(t, vs) => Value::Record(*t, vs.iter().map(normal).collect()),
+        Value::Set(vs) => {
+            let mut vs: Vec<Value> = vs.iter().map(normal).collect();
+            vs.sort();
+            vs.dedup();
+            Value::Set(vs)
+        }
+        Value::Option(o) => Value::Option(o.as_ref().map(|x| Box::new(normal(x)))),
+        other => other.clone(),
+    }
+}
+
+fn set_of(mut vs: Vec<Value>) -> Value {
+    vs.sort();
+    vs.dedup();
+    Value::Set(vs)
+}
+
+fn modifiers(bits: u8) -> Value {
+    Value::Set(
+        (0..8)
+            .filter(|m| bits & (1 << m) != 0)
+            .map(Value::Modifier)
+            .collect(),
+    )
+}
+
+impl Machine<'_, '_> {
+    fn tick(&mut self) -> Result<(), Stop> {
+        if self.fuel == 0 {
+            return Err(Stop::NotConstant);
+        }
+        self.fuel -= 1;
+        Ok(())
+    }
+
+    fn int(&mut self, n: i64) -> Value {
+        let clamped = n.clamp(i64::from(i32::MIN), i64::from(i32::MAX));
+        if clamped != n {
+            self.found.saturated = true;
+        }
+        Value::Int(clamped as i32)
+    }
+
+    fn duration(&mut self, n: i128) -> Value {
+        let clamped = n.clamp(0, i128::from(DURATION_MAX));
+        if clamped != n {
+            self.found.saturated = true;
+        }
+        Value::Duration(clamped as u64)
+    }
+
+    /// A key intent formed here (Rule 3.12): problems are noted, and the
+    /// run-time result is given (the addition wins; the right key).
+    fn intent(&mut self, at: Span, key: Option<u16>, add: u8, suppress: u8) -> Value {
+        if add & suppress != 0 {
+            self.found.problems.push((at, Problem::Conflict));
+        }
+        Value::KeyIntent {
+            key,
+            add,
+            suppress: suppress & !add,
+        }
+    }
+
+    fn expr(&mut self, e: &Expr) -> Eval {
+        self.tick()?;
+        let p = self.pass.p;
+        match &e.kind {
+            ExprKind::Int(n) => Ok(self.int(*n as i64)),
+            ExprKind::Duration(us) => Ok(Value::Duration(*us)),
+            ExprKind::Bool(b) => Ok(Value::Bool(*b)),
+            ExprKind::Unit => Ok(Value::Unit),
+            ExprKind::Name(_) => self.name(e.span),
+            ExprKind::Field { expr, name } => {
+                if p.res.entities.contains_key(&e.span) {
+                    return self.name(e.span);
+                }
+                if let Entity::Encoder(k, i) = p.entity(expr.span) {
+                    return Ok(Value::SourceStep(k, i, name.text == "cw"));
+                }
+                if matches!(p.entity(expr.span), Entity::Vocab(Vocab::Host)) {
+                    return Err(Stop::NotConstant);
+                }
+                let base = self.expr(expr)?;
+                match base {
+                    Value::Record(t, vs) => {
+                        let i = p.info.defs[t.0 as usize]
+                            .fields
+                            .iter()
+                            .position(|(f, _)| *f == name.text)
+                            .ok_or(Stop::NotConstant)?;
+                        vs.get(i).cloned().ok_or(Stop::NotConstant)
+                    }
+                    other => {
+                        let (key, add, suppress) = intent_of(&other).ok_or(Stop::NotConstant)?;
+                        match name.text.as_str() {
+                            "key" => Ok(Value::Option(key.map(|k| Box::new(Value::HostKey(k))))),
+                            "add" => Ok(modifiers(add)),
+                            "suppress" => Ok(modifiers(suppress)),
+                            _ => Err(Stop::NotConstant),
+                        }
+                    }
+                }
+            }
+            ExprKind::Prefix { op, expr } => match (op, self.expr(expr)?) {
+                (PrefixOp::Neg, Value::Int(n)) => Ok(self.int(-i64::from(n))),
+                (PrefixOp::Not, Value::Bool(b)) => Ok(Value::Bool(!b)),
+                _ => Err(Stop::NotConstant),
+            },
+            ExprKind::Binary { op, lhs, rhs } => self.binary(e.span, *op, lhs, rhs),
+            ExprKind::Call { callee, args } => self.call(callee, args),
+            ExprKind::Set(xs) => {
+                let mut vs = Vec::new();
+                for x in xs {
+                    vs.push(self.expr(x)?);
+                }
+                Ok(set_of(vs))
+            }
+            ExprKind::Record { path, fields } => {
+                let span = match path.as_slice() {
+                    [n] => n.span,
+                    [a, b] => a.span.to(b.span),
+                    _ => return Err(Stop::NotConstant),
+                };
+                let Entity::Type(t) = p.entity(span) else {
+                    return Err(Stop::NotConstant);
+                };
+                let defs = &p.info.defs[t.0 as usize].fields;
+                let mut vs = vec![Value::Unit; defs.len()];
+                for (label, v) in fields {
+                    let i = defs
+                        .iter()
+                        .position(|(f, _)| *f == label.text)
+                        .ok_or(Stop::NotConstant)?;
+                    vs[i] = self.expr(v)?;
+                }
+                Ok(Value::Record(t, vs))
+            }
+            ExprKind::Block(b) => self.block(b),
+            ExprKind::If {
+                cond,
+                then,
+                otherwise,
+            } => match self.expr(cond)? {
+                Value::Bool(true) => self.block(then),
+                Value::Bool(false) => match otherwise {
+                    Some(o) => self.expr(o),
+                    None => Ok(Value::Unit),
+                },
+                _ => Err(Stop::NotConstant),
+            },
+            ExprKind::Match { head, body } => {
+                let v = self.expr(head)?;
+                for item in &body.items {
+                    let MatchItemKind::Branch(b) = &item.kind else {
+                        return Err(Stop::NotConstant);
+                    };
+                    if !self.pattern(&b.pattern, &v)? {
+                        continue;
+                    }
+                    if let Some(g) = &b.guard
+                        && self.expr(g)? != Value::Bool(true)
+                    {
+                        continue;
+                    }
+                    return self.stmt_value(&b.body);
+                }
+                Err(Stop::NotConstant)
+            }
+            ExprKind::For {
+                var,
+                start,
+                end,
+                body,
+            } => {
+                let l = p.local(var).ok_or(Stop::NotConstant)?;
+                let items: Vec<Value> = match end {
+                    Some(end) => {
+                        let (a, b) = (self.expr(start)?, self.expr(end)?);
+                        let (Value::Int(a), Value::Int(b)) = (a, b) else {
+                            return Err(Stop::NotConstant);
+                        };
+                        if i64::from(b) - i64::from(a) > i64::from(self.fuel) {
+                            return Err(Stop::NotConstant);
+                        }
+                        (a..b.max(a)).map(Value::Int).collect()
+                    }
+                    None => match self.expr(start)? {
+                        Value::Set(vs) => vs,
+                        _ => return Err(Stop::NotConstant),
+                    },
+                };
+                for v in items {
+                    self.env.insert(l, v);
+                    self.block(body)?;
+                }
+                Ok(Value::Unit)
+            }
+            _ => Err(Stop::NotConstant),
+        }
+    }
+
+    fn name(&mut self, span: Span) -> Eval {
+        let p = self.pass.p;
+        match p.entity(span) {
+            Entity::Local(l) => self.env.get(&l).cloned().ok_or(Stop::NotConstant),
+            Entity::Const(d) => self.pass.consts.get(&d.0).cloned().ok_or(Stop::NotConstant),
+            Entity::Variant(t, i) => Ok(Value::Variant(t, i, Vec::new())),
+            Entity::Constant(c) => Ok(constant(c)),
+            Entity::Limit(l) => Ok(match l {
+                Limit::IntMin => Value::Int(i32::MIN),
+                Limit::IntMax => Value::Int(i32::MAX),
+                Limit::DurationMax => Value::Duration(DURATION_MAX),
+            }),
+            Entity::Key(k, i) => Ok(Value::Key(k, i)),
+            Entity::Vocab(Vocab::None) => Ok(Value::Option(None)),
+            Entity::Imported(m, i) => match p.table.imported[m as usize].decl(i).map(|d| &d.kind) {
+                Some(DeclKind::Const { value, .. }) => foreign(value),
+                _ => Err(Stop::NotConstant),
+            },
+            _ => Err(Stop::NotConstant),
+        }
+    }
+
+    fn binary(&mut self, at: Span, op: BinOp, lhs: &Expr, rhs: &Expr) -> Eval {
+        match op {
+            BinOp::And | BinOp::Or => {
+                let Value::Bool(l) = self.expr(lhs)? else {
+                    return Err(Stop::NotConstant);
+                };
+                if l == (op == BinOp::Or) {
+                    return Ok(Value::Bool(l));
+                }
+                return match self.expr(rhs)? {
+                    v @ Value::Bool(_) => Ok(v),
+                    _ => Err(Stop::NotConstant),
+                };
+            }
+            _ => {}
+        }
+        let l = self.expr(lhs)?;
+        let r = self.expr(rhs)?;
+        use BinOp::*;
+        Ok(match (op, &l, &r) {
+            (Eq, _, _) => Value::Bool(normal(&l) == normal(&r)),
+            (Ne, _, _) => Value::Bool(normal(&l) != normal(&r)),
+            (Lt | Le | Gt | Ge, Value::Int(a), Value::Int(b)) => Value::Bool(compare(op, a, b)),
+            (Lt | Le | Gt | Ge, Value::Duration(a), Value::Duration(b)) => {
+                Value::Bool(compare(op, a, b))
+            }
+            (In, _, Value::Set(vs)) => {
+                let x = normal(&l);
+                Value::Bool(vs.iter().any(|v| normal(v) == x))
+            }
+            (Union, Value::Set(a), Value::Set(b)) => set_of(a.iter().chain(b).cloned().collect()),
+            (Inter, Value::Set(a), Value::Set(b)) => {
+                Value::Set(a.iter().filter(|x| b.contains(x)).cloned().collect())
+            }
+            (Sub, Value::Set(a), Value::Set(b)) => {
+                Value::Set(a.iter().filter(|x| !b.contains(x)).cloned().collect())
+            }
+            (Add | Sub | Mul, Value::Int(a), Value::Int(b)) => {
+                let (a, b) = (i64::from(*a), i64::from(*b));
+                self.int(match op {
+                    Add => a + b,
+                    Sub => a - b,
+                    _ => a * b,
+                })
+            }
+            (Div | Rem, Value::Int(a), Value::Int(b)) => {
+                let (a, b) = (i64::from(*a), i64::from(*b));
+                if b == 0 {
+                    return Err(Stop::NotConstant);
+                }
+                // Truncating toward zero; the remainder has the sign of
+                // the left operand (Rule 7.8).
+                self.int(if op == Div { a / b } else { a % b })
+            }
+            (Add | Sub, Value::Duration(a), Value::Duration(b)) => {
+                let (a, b) = (i128::from(*a), i128::from(*b));
+                self.duration(if op == Add { a + b } else { a - b })
+            }
+            (Mul, Value::Duration(d), Value::Int(n)) | (Mul, Value::Int(n), Value::Duration(d)) => {
+                self.duration(i128::from(*d) * i128::from(*n))
+            }
+            (Add, _, _) => {
+                let (Some((kx, ax, sx)), Some((ky, ay, sy))) = (intent_of(&l), intent_of(&r))
+                else {
+                    return Err(Stop::NotConstant);
+                };
+                if kx.is_some() && ky.is_some() {
+                    self.found.problems.push((at, Problem::TwoKeys));
+                }
+                self.intent(at, ky.or(kx), ax | ay, sx | sy)
+            }
+            _ => return Err(Stop::NotConstant),
+        })
+    }
+
+    fn call(&mut self, callee: &Expr, args: &[Arg]) -> Eval {
+        let p = self.pass.p;
+        let entity = match &callee.kind {
+            ExprKind::Name(_) | ExprKind::Field { .. } => p.entity(callee.span),
+            _ => return Err(Stop::NotConstant),
+        };
+        match entity {
+            Entity::Variant(t, i) => {
+                let mut vs = Vec::new();
+                for a in args {
+                    vs.push(self.expr(&a.value)?);
+                }
+                Ok(Value::Variant(t, i, vs))
+            }
+            Entity::Behavior(_) | Entity::Base(_) | Entity::Imported(..) => {
+                if let Entity::Imported(m, i) = entity
+                    && !matches!(
+                        p.table.imported[m as usize].decl(i).map(|d| &d.kind),
+                        Some(DeclKind::Behavior { .. })
+                    )
+                {
+                    return Err(Stop::NotConstant);
+                }
+                for a in args {
+                    self.expr(&a.value)?;
+                }
+                Ok(Value::Behavior)
+            }
+            Entity::Fn(d) => {
+                let pure = self
+                    .pass
+                    .lists
+                    .get(&d.0)
+                    .is_some_and(|l| l.kinds == 0 && l.params.is_empty());
+                if !pure || self.depth >= DEPTH {
+                    return Err(Stop::NotConstant);
+                }
+                let TopItem::Decl(decl) = &p.module.items[d.0 as usize] else {
+                    return Err(Stop::NotConstant);
+                };
+                let DeclKind::Fn { params, body, .. } = &decl.kind else {
+                    return Err(Stop::NotConstant);
+                };
+                let given = arguments(params, args);
+                let mut frame = HashMap::new();
+                for (q, a) in params.iter().zip(&given) {
+                    let a = a.ok_or(Stop::NotConstant)?;
+                    let v = self.expr(a)?;
+                    let l = p.local(&q.name).ok_or(Stop::NotConstant)?;
+                    frame.insert(l, v);
+                }
+                let saved = std::mem::replace(&mut self.env, frame);
+                self.depth += 1;
+                let result = match self.block(body) {
+                    Ok(v) | Err(Stop::Return(v)) => Ok(v),
+                    Err(Stop::NotConstant) => Err(Stop::NotConstant),
+                };
+                self.depth -= 1;
+                self.env = saved;
+                result
+            }
+            Entity::Vocab(v) => self.vocab(callee.span, v, args),
+            _ => Err(Stop::NotConstant),
+        }
+    }
+
+    fn vocab(&mut self, at: Span, v: Vocab, args: &[Arg]) -> Eval {
+        let one = |m: &mut Self| -> Eval {
+            match args {
+                [a] => m.expr(&a.value),
+                _ => Err(Stop::NotConstant),
+            }
+        };
+        match v {
+            Vocab::Some => Ok(Value::Option(Some(Box::new(one(self)?)))),
+            Vocab::Kb | Vocab::Consumer => Ok(Value::Output(Box::new(one(self)?))),
+            Vocab::Key => match one(self)? {
+                Value::Key(k, i) => Ok(Value::SourceKey(k, i)),
+                _ => Err(Stop::NotConstant),
+            },
+            Vocab::Size => match one(self)? {
+                Value::Set(vs) => Ok(Value::Int(vs.len() as i32)),
+                _ => Err(Stop::NotConstant),
+            },
+            Vocab::Intent => {
+                let (mut key, mut add, mut suppress) = (None, 0u8, 0u8);
+                for (i, a) in args.iter().enumerate() {
+                    let v = self.expr(&a.value)?;
+                    match (i, a.label.as_ref().map(|l| l.text.as_str())) {
+                        (0, None) => {
+                            key = match v {
+                                Value::Option(None) => None,
+                                Value::Option(Some(k)) | Value::Output(k) => match *k {
+                                    Value::HostKey(k) => Some(k),
+                                    _ => return Err(Stop::NotConstant),
+                                },
+                                Value::HostKey(k) => Some(k),
+                                _ => return Err(Stop::NotConstant),
+                            }
+                        }
+                        (_, Some(label @ ("add" | "suppress"))) => {
+                            let Value::Set(ms) = v else {
+                                return Err(Stop::NotConstant);
+                            };
+                            let mut bits = 0u8;
+                            for m in ms {
+                                let Value::Modifier(m) = m else {
+                                    return Err(Stop::NotConstant);
+                                };
+                                bits |= 1 << m;
+                            }
+                            if label == "add" {
+                                add = bits;
+                            } else {
+                                suppress = bits;
+                            }
+                        }
+                        _ => return Err(Stop::NotConstant),
+                    }
+                }
+                Ok(self.intent(at, key, add, suppress))
+            }
+            Vocab::Bootloader | Vocab::Reset => {
+                for a in args {
+                    self.expr(&a.value)?;
+                }
+                Ok(Value::Behavior)
+            }
+            _ => Err(Stop::NotConstant),
+        }
+    }
+
+    fn block(&mut self, b: &Block) -> Eval {
+        let mut last = Value::Unit;
+        for item in &b.items {
+            last = Value::Unit;
+            match &item.stmt {
+                Stmt::Let { name, value, .. } => {
+                    let v = self.expr(value)?;
+                    let l = self.pass.p.local(name).ok_or(Stop::NotConstant)?;
+                    self.env.insert(l, v);
+                }
+                Stmt::Assign {
+                    place,
+                    op: AssignOp::Set,
+                    value,
+                } => {
+                    let ExprKind::Name(name) = &place.kind else {
+                        return Err(Stop::NotConstant);
+                    };
+                    let v = self.expr(value)?;
+                    let l = self.pass.p.local(name).ok_or(Stop::NotConstant)?;
+                    self.env.insert(l, v);
+                }
+                Stmt::Expr(e) => last = self.expr(e)?,
+                Stmt::Return(e, _) => {
+                    let v = match e {
+                        Some(e) => self.expr(e)?,
+                        None => Value::Unit,
+                    };
+                    return Err(Stop::Return(v));
+                }
+                _ => return Err(Stop::NotConstant),
+            }
+        }
+        Ok(last)
+    }
+
+    fn stmt_value(&mut self, s: &Stmt) -> Eval {
+        match s {
+            Stmt::Expr(e) => self.expr(e),
+            Stmt::Return(e, _) => {
+                let v = match e {
+                    Some(e) => self.expr(e)?,
+                    None => Value::Unit,
+                };
+                Err(Stop::Return(v))
+            }
+            _ => Err(Stop::NotConstant),
+        }
+    }
+
+    /// Whether `v` matches `pat`, binding its names.
+    fn pattern(&mut self, pat: &Pattern, v: &Value) -> Result<bool, Stop> {
+        let p = self.pass.p;
+        Ok(match &pat.kind {
+            PatternKind::Wildcard => true,
+            PatternKind::Bind(n) => {
+                let l = p.local(n).ok_or(Stop::NotConstant)?;
+                self.env.insert(l, v.clone());
+                true
+            }
+            PatternKind::Int(n) => int_of(v) == Some(*n),
+            PatternKind::Duration(d) => *v == Value::Duration(*d),
+            PatternKind::Bool(b) => *v == Value::Bool(*b),
+            PatternKind::Unit => *v == Value::Unit,
+            PatternKind::Or(ps) => {
+                for q in ps {
+                    if self.pattern(q, v)? {
+                        return Ok(true);
+                    }
+                }
+                false
+            }
+            PatternKind::Path { args, .. } => {
+                let none: &[Pattern] = &[];
+                let args = args.as_deref().unwrap_or(none);
+                match p.entity(pat.span) {
+                    Entity::Variant(t, i) => match v {
+                        Value::Variant(u, j, vs) if *u == t && *j == i => {
+                            for (q, x) in args.iter().zip(vs) {
+                                if !self.pattern(q, x)? {
+                                    return Ok(false);
+                                }
+                            }
+                            true
+                        }
+                        _ => false,
+                    },
+                    Entity::Key(k, i) => {
+                        matches!(v, Value::Key(j, n) | Value::SourceKey(j, n) if *j == k && *n == i)
+                    }
+                    Entity::Constant(_) | Entity::Limit(_) | Entity::Const(_) => {
+                        normal(&self.name(pat.span)?) == normal(v)
+                    }
+                    Entity::Vocab(voc) => match (voc, v, args) {
+                        (Vocab::None, Value::Option(None), _) => true,
+                        (Vocab::Some, Value::Option(Some(x)), [q]) => self.pattern(q, x)?,
+                        (Vocab::Kb | Vocab::Consumer, Value::Output(x), [q]) => {
+                            let is_cc = matches!(**x, Value::Consumer(_));
+                            (is_cc == (voc == Vocab::Consumer)) && self.pattern(q, x)?
+                        }
+                        (Vocab::Key, Value::SourceKey(k, i), [q]) => {
+                            self.pattern(q, &Value::Key(*k, *i))?
+                        }
+                        (Vocab::Key, Value::SourceStep(..), _) => false,
+                        (Vocab::Some | Vocab::None, Value::Option(_), _) => false,
+                        _ => return Err(Stop::NotConstant),
+                    },
+                    _ => return Err(Stop::NotConstant),
+                }
+            }
+            PatternKind::Record { fields, .. } => {
+                let Value::Record(t, vs) = v else {
+                    return Err(Stop::NotConstant);
+                };
+                let defs = &p.info.defs[t.0 as usize].fields;
+                for (label, sub) in fields {
+                    let i = defs
+                        .iter()
+                        .position(|(f, _)| *f == label.text)
+                        .ok_or(Stop::NotConstant)?;
+                    let x = &vs[i];
+                    match sub {
+                        Some(q) => {
+                            if !self.pattern(q, x)? {
+                                return Ok(false);
+                            }
+                        }
+                        None => {
+                            let l = p.local(label).ok_or(Stop::NotConstant)?;
+                            self.env.insert(l, x.clone());
+                        }
+                    }
+                }
+                true
+            }
+            PatternKind::Elided | PatternKind::Error => return Err(Stop::NotConstant),
+        })
+    }
+}
+
+fn compare<T: Ord>(op: BinOp, a: T, b: T) -> bool {
+    match op {
+        BinOp::Lt => a < b,
+        BinOp::Le => a <= b,
+        BinOp::Gt => a > b,
+        _ => a >= b,
+    }
+}
+
+fn constant(c: Constant) -> Value {
+    match c {
+        Constant::HostKey(k) => Value::HostKey(k),
+        Constant::Modifier(m) => Value::Modifier(m),
+        Constant::Consumer(c) => Value::Consumer(c),
+        Constant::HostLed(l) => Value::HostLed(l),
+    }
+}
+
+/// An imported constant's value. Its names are resolved against the
+/// language's own (a standard-library constant is built from built-in
+/// constants and `intent`); anything else is not evaluated. The
+/// standard library is trusted (Rule 9.1): nothing is reported.
+fn foreign(e: &Expr) -> Eval {
+    let name = |path: &[&str]| -> Option<Value> {
+        match path {
+            [n] => builtins::constant(n).map(constant),
+            [t, n] => builtins::constant_of(builtins::builtin_type(t)?, n).map(constant),
+            _ => None,
+        }
+    };
+    match &e.kind {
+        ExprKind::Name(n) => name(&[&n.text]).ok_or(Stop::NotConstant),
+        ExprKind::Field { expr, name: n } => match &expr.kind {
+            ExprKind::Name(t) => name(&[&t.text, &n.text]).ok_or(Stop::NotConstant),
+            _ => Err(Stop::NotConstant),
+        },
+        ExprKind::Set(xs) => Ok(set_of(xs.iter().map(foreign).collect::<Result<_, _>>()?)),
+        ExprKind::Binary {
+            op: BinOp::Add,
+            lhs,
+            rhs,
+        } => {
+            let (Some((kx, ax, sx)), Some((ky, ay, sy))) =
+                (intent_of(&foreign(lhs)?), intent_of(&foreign(rhs)?))
+            else {
+                return Err(Stop::NotConstant);
+            };
+            let add = ax | ay;
+            Ok(Value::KeyIntent {
+                key: ky.or(kx),
+                add,
+                suppress: (sx | sy) & !add,
+            })
+        }
+        ExprKind::Call { callee, args } => {
+            let ExprKind::Name(c) = &callee.kind else {
+                return Err(Stop::NotConstant);
+            };
+            if c.text != "intent" {
+                return Err(Stop::NotConstant);
+            }
+            let (mut key, mut add, mut suppress) = (None, 0u8, 0u8);
+            for (i, a) in args.iter().enumerate() {
+                let v = foreign(&a.value)?;
+                let bits = |v: &Value| match v {
+                    Value::Set(ms) => ms.iter().fold(0u8, |b, m| match m {
+                        Value::Modifier(m) => b | (1 << m),
+                        _ => b,
+                    }),
+                    _ => 0,
+                };
+                match (i, a.label.as_ref().map(|l| l.text.as_str())) {
+                    (0, None) => {
+                        if let Value::HostKey(k) = v {
+                            key = Some(k);
+                        }
+                    }
+                    (_, Some("add")) => add = bits(&v),
+                    (_, Some("suppress")) => suppress = bits(&v),
+                    _ => return Err(Stop::NotConstant),
+                }
+            }
+            Ok(Value::KeyIntent {
+                key,
+                add,
+                suppress: suppress & !add,
+            })
+        }
+        _ => Err(Stop::NotConstant),
+    }
+}

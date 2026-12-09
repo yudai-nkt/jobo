@@ -146,6 +146,28 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::AfterBootloader => {
             out.push_str("nothing may follow `bootloader(…)` or `reset()` in its block (Rule 6.9)")
         }
+        DiagKind::DivisorNotConstant => {
+            quoted(out, own);
+            out.push_str(" is not compile-time evaluable, and a divisor must be (Rule 7.8)");
+        }
+        DiagKind::DivisionByZero => out.push_str("this divides by zero (Rule 7.8)"),
+        DiagKind::NotCompileTime => {
+            quoted(out, own);
+            out.push_str(" is not compile-time evaluable, and it is the argument of a compile-time parameter (Rule 7.10)");
+        }
+        DiagKind::ConstantSaturation => out.push_str(
+            "an operation saturates while this is evaluated at compile time (Rules 7.8–7.10)",
+        ),
+        DiagKind::IntentConflict => {
+            out.push_str("this key intent would both add and suppress a modifier (Rule 3.12)")
+        }
+        DiagKind::TwoKeys => out.push_str(
+            "both key intents of this `+` have a key, and a key intent has at most one (Rule 3.12)",
+        ),
+        DiagKind::ConstantCycle => {
+            quoted(out, own);
+            out.push_str(" depends on itself (Rule 7.10)");
+        }
     }
 }
 

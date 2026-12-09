@@ -5,6 +5,7 @@
 mod builtins;
 mod diag;
 mod effects;
+mod eval;
 mod features;
 mod graph;
 mod infer;
@@ -123,7 +124,8 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     }
     let mut errors = Vec::new();
     with_program(&parse.tree, loader, &mut errors, &mut |program, errors| {
-        effects::check(program, errors);
+        let lists = effects::check(program, errors);
+        eval::check(program, &lists, errors);
     });
     Analysis {
         syntax: Vec::new(),

@@ -42,6 +42,13 @@ pub enum Code {
     EffectNotListed,
     EffectNotAllowedHere,
     AfterBootloader,
+    DivisorNotConstant,
+    DivisionByZero,
+    NotCompileTime,
+    ConstantSaturation,
+    IntentConflict,
+    TwoKeys,
+    ConstantCycle,
 }
 
 impl Code {
@@ -78,6 +85,13 @@ impl Code {
             Code::EffectNotListed => "effect_not_listed",
             Code::EffectNotAllowedHere => "effect_not_allowed_here",
             Code::AfterBootloader => "after_bootloader",
+            Code::DivisorNotConstant => "divisor_not_constant",
+            Code::DivisionByZero => "division_by_zero",
+            Code::NotCompileTime => "not_compile_time",
+            Code::ConstantSaturation => "constant_saturation",
+            Code::IntentConflict => "intent_conflict",
+            Code::TwoKeys => "two_keys",
+            Code::ConstantCycle => "constant_cycle",
         }
     }
 }
@@ -119,11 +133,21 @@ impl DiagKind {
             DiagKind::EffectNotListed { .. } => Code::EffectNotListed,
             DiagKind::EffectNotAllowedHere { .. } => Code::EffectNotAllowedHere,
             DiagKind::AfterBootloader => Code::AfterBootloader,
+            DiagKind::DivisorNotConstant => Code::DivisorNotConstant,
+            DiagKind::DivisionByZero => Code::DivisionByZero,
+            DiagKind::NotCompileTime => Code::NotCompileTime,
+            DiagKind::ConstantSaturation => Code::ConstantSaturation,
+            DiagKind::IntentConflict => Code::IntentConflict,
+            DiagKind::TwoKeys => Code::TwoKeys,
+            DiagKind::ConstantCycle => Code::ConstantCycle,
         }
     }
 
     pub fn severity(&self) -> Severity {
-        Severity::Error
+        match self {
+            DiagKind::ConstantSaturation => Severity::Warning,
+            _ => Severity::Error,
+        }
     }
 }
 
@@ -229,6 +253,26 @@ pub enum DiagKind {
     /// A statement after `bootloader(…)` or `reset()` in its block (Rule
     /// 6.9): the statement is the span.
     AfterBootloader,
+    /// A divisor that is not compile-time evaluable (Rule 7.8): the span.
+    DivisorNotConstant,
+    /// A divisor that is zero (Rule 7.8): the divisor, or the call that
+    /// makes it zero.
+    DivisionByZero,
+    /// An argument of a compile-time parameter that is not compile-time
+    /// evaluable (Rule 7.10): the span.
+    NotCompileTime,
+    /// A warning: an operation saturates while a compile-time context is
+    /// evaluated (Rule 7.10). The context is the span.
+    ConstantSaturation,
+    /// A key intent that would add and suppress one modifier, formed in
+    /// a compile-time context (Rule 3.12).
+    IntentConflict,
+    /// A `+` of two key intents that both have a key, in a compile-time
+    /// context (Rule 3.12).
+    TwoKeys,
+    /// A constant whose value depends on itself (Rule 7.10): its name is
+    /// the span.
+    ConstantCycle,
 }
 
 /// An effect kind (Rule 6.1).

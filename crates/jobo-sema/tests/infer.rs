@@ -180,7 +180,9 @@ fn limits_and_operators() {
 #[test]
 fn kinds_are_distinct() {
     // Rule 3.1: no numeric encoding of keys.
-    assert_eq!(found("const A = B + 1;"), [(1, "bad_operands")]);
+    // `+` with a host key coerces both operands to `KeyIntent` (Rule
+    // 3.12 after issue #27).
+    assert_eq!(found("const A = B + 1;"), [(1, "type_mismatch")]);
     assert_eq!(found("const A: Int = B;"), [(1, "type_mismatch")]);
 }
 
