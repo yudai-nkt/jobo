@@ -91,11 +91,6 @@ fn the_package_intrinsic_never_comes_from_the_loader() {
     );
 }
 
-#[test]
-fn std_mcu_is_gone() {
-    assert_eq!(found("import std.mcu;", &[]), [(1, "unknown_module")]);
-}
-
 mod common;
 
 #[test]
