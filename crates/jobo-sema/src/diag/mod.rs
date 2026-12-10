@@ -78,6 +78,13 @@ pub enum Code {
     MissingFromLayouts,
     UnnamedLayout,
     GridShape,
+    KeymapCall,
+    KeymapParams,
+    BoardNotOpen,
+    BoardNotChosen,
+    BoardLacksConnector,
+    NoBinding,
+    SecondBinding,
 }
 
 impl Code {
@@ -150,6 +157,13 @@ impl Code {
             Code::MissingFromLayouts => "missing_from_layouts",
             Code::UnnamedLayout => "unnamed_layout",
             Code::GridShape => "grid_shape",
+            Code::KeymapCall => "keymap_call",
+            Code::KeymapParams => "keymap_params",
+            Code::BoardNotOpen => "board_not_open",
+            Code::BoardNotChosen => "board_not_chosen",
+            Code::BoardLacksConnector => "board_lacks_connector",
+            Code::NoBinding => "no_binding",
+            Code::SecondBinding => "second_binding",
         }
     }
 }
@@ -228,6 +242,13 @@ impl DiagKind {
             DiagKind::MissingFromLayouts { .. } => Code::MissingFromLayouts,
             DiagKind::UnnamedLayout => Code::UnnamedLayout,
             DiagKind::GridShape { .. } => Code::GridShape,
+            DiagKind::KeymapCall => Code::KeymapCall,
+            DiagKind::KeymapParams => Code::KeymapParams,
+            DiagKind::BoardNotOpen => Code::BoardNotOpen,
+            DiagKind::BoardNotChosen => Code::BoardNotChosen,
+            DiagKind::BoardLacksConnector { .. } => Code::BoardLacksConnector,
+            DiagKind::NoBinding { .. } => Code::NoBinding,
+            DiagKind::SecondBinding { .. } => Code::SecondBinding,
         }
     }
 
@@ -260,7 +281,8 @@ impl jobo_diag::Kind for DiagKind {
             | DiagKind::Shadowing { first }
             | DiagKind::DuplicateEntry { first }
             | DiagKind::PinUsedTwice { first }
-            | DiagKind::DuplicateWiring { first } => Some(*first),
+            | DiagKind::DuplicateWiring { first }
+            | DiagKind::SecondBinding { first } => Some(*first),
             _ => None,
         }
     }
@@ -447,6 +469,27 @@ pub enum DiagKind {
     /// A grid whose shape differs from its layout's (Rule 8.3): the
     /// first row that differs, counted from 1.
     GridShape { row: u32, problem: GridProblem },
+    /// A call of a keymap declaration from anything but a keymap
+    /// declaration (Rule 10.12): the callee.
+    KeymapCall,
+    /// `main` naming a keymap declaration with further parameters (Rule
+    /// 10.12).
+    KeymapParams,
+    /// `main` naming a board for hardware whose board is fixed (Rule
+    /// 10.10).
+    BoardNotOpen,
+    /// `main` naming no board for hardware written against a connector
+    /// (Rule 10.10): `main`'s value.
+    BoardNotChosen,
+    /// `main` naming a board that does not implement the connector the
+    /// hardware is written against (Rule 10.10).
+    BoardLacksConnector { connector: String },
+    /// An indicator of the program's keyset without a binding (Rules
+    /// 4.25, 10.13): the indicator's declaration.
+    NoBinding { indicator: String },
+    /// A second binding of one indicator (Rule 10.13): its target;
+    /// `first` is the first binding's.
+    SecondBinding { first: Span },
 }
 
 /// How a grid's row differs from its layout's.

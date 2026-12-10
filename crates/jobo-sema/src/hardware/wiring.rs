@@ -167,10 +167,37 @@ pub(crate) fn hardware_decls(
                 uses: Vec::new(),
                 crossings: Vec::new(),
             };
-            all.push(cx.hardware(DeclId(i as u32), name, parts));
+            all.push(cx.hardware(DeclId(i as u32), name, parts, None));
         }
     }
     all
+}
+
+/// Lowers the hardware declaration `decl`, written against a connector,
+/// on the board `board` that `main` chooses (Rule 10.10).
+pub(crate) fn on_board(
+    p: &Program,
+    boards: &Boards,
+    consts: &HashMap<u32, Value>,
+    decl: DeclId,
+    board: DeclId,
+    out: &mut Vec<Diagnostic>,
+) {
+    if let Some(Decl {
+        kind: DeclKind::Hardware { name, parts, .. },
+        ..
+    }) = p.checked(decl.0 as usize)
+    {
+        let mut cx = Cx {
+            p,
+            boards,
+            consts,
+            out,
+            uses: Vec::new(),
+            crossings: Vec::new(),
+        };
+        cx.hardware(decl, name, parts, Some(board));
+    }
 }
 
 /// Where pin references resolve.
@@ -198,7 +225,15 @@ impl Cx<'_> {
         self.out.push(Diagnostic::new(span, kind));
     }
 
-    fn hardware(&mut self, decl: DeclId, name: &Name, parts: &[Part]) -> Hardware {
+    /// `chosen`: the board `main` names for a declaration written
+    /// against a connector.
+    fn hardware(
+        &mut self,
+        decl: DeclId,
+        name: &Name,
+        parts: &[Part],
+        chosen: Option<DeclId>,
+    ) -> Hardware {
         let mut h = Hardware {
             decl,
             board: None,
@@ -223,16 +258,22 @@ impl Cx<'_> {
                 h.board = self.board(value);
             }
         }
-        let pins = match h.board {
-            Some(BoardChoice::Fixed(b)) => match self.boards.boards.get(&b) {
+        // The board pins resolve through: its own, or the one `main`
+        // chooses for a declaration written against a connector.
+        let board = match (h.board, chosen) {
+            (Some(BoardChoice::Fixed(b)), _) | (Some(BoardChoice::Open(_)), Some(b)) => Some(b),
+            _ => None,
+        };
+        let pins = match (board, h.board) {
+            (Some(b), _) => match self.boards.boards.get(&b) {
                 Some(board) => {
                     h.scan_period = board.mcu.scan_period;
                     Pins::Board(board)
                 }
                 None => Pins::None,
             },
-            Some(BoardChoice::Open(c)) => Pins::Connector(c),
-            None => Pins::None,
+            (None, Some(BoardChoice::Open(c))) => Pins::Connector(c),
+            (None, _) => Pins::None,
         };
         // Matrices next: keys refer to them.
         for part in parts {

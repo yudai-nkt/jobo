@@ -18,10 +18,11 @@ use crate::walk::{self, Node};
 
 pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) {
     let refs = graph::references(p);
-    // Calls among functions (Rule 7.16).
+    // Calls among functions (Rule 7.16), and among keymap declarations
+    // (Rule 10.12).
     let is_fn = |i: u32| {
         p.checked(i as usize)
-            .is_some_and(|d| matches!(d.kind, DeclKind::Fn { .. }))
+            .is_some_and(|d| matches!(d.kind, DeclKind::Fn { .. } | DeclKind::Keymap { .. }))
     };
     let fn_edges: Vec<Vec<u32>> = refs
         .iter()
@@ -35,7 +36,7 @@ pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) {
         .collect();
     for (i, cyclic) in graph::on_cycles(&fn_edges).into_iter().enumerate() {
         if let (true, Some(d)) = (cyclic, p.checked(i))
-            && let DeclKind::Fn { name, .. } = &d.kind
+            && let DeclKind::Fn { name, .. } | DeclKind::Keymap { name, .. } = &d.kind
         {
             out.push(Diagnostic::new(name.span, DiagKind::CallCycle));
         }

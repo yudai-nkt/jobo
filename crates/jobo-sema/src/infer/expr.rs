@@ -430,10 +430,12 @@ impl Body {
             }
         };
         let sig = match entity {
-            Entity::Fn(d) | Entity::Behavior(d) | Entity::Base(d) => match cx.decl_ty(d) {
-                DeclTy::Callable { params, ret } => Some((params, ret)),
-                _ => None,
-            },
+            Entity::Fn(d) | Entity::Behavior(d) | Entity::Base(d) | Entity::Keymap(d) => {
+                match cx.decl_ty(d) {
+                    DeclTy::Callable { params, ret } => Some((params, ret)),
+                    _ => None,
+                }
+            }
             Entity::Imported(m, i) => imported_signature(cx, m, i, callee.span),
             Entity::LeftOut => {
                 cx.report(

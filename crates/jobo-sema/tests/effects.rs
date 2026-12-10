@@ -34,7 +34,14 @@ fn program(entries: &str, rest: &str) -> String {
          }}\n\
          main = Firmware {{ hardware: Pad, keymap: keys }};\n\
          keymap keys {{ {entries} _ => A; }}\n\
-         {rest}"
+         {rest}{bind}",
+        // Every indicator has one binding (Rule 4.25); after `rest`, so
+        // line numbers stay.
+        bind = if rest.contains("bind CapsInd") {
+            ""
+        } else {
+            "\nbind CapsInd = host.caps_lock;"
+        }
     )
 }
 

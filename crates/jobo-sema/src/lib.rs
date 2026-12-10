@@ -3,6 +3,7 @@
 //! `jobo-syntax` builds.
 
 mod activation;
+mod assembly;
 mod builtins;
 mod control;
 mod diag;
@@ -133,7 +134,8 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     with_program(&parse.tree, loader, &mut errors, &mut |program, errors| {
         let lists = effects::check(program, errors);
         let consts = eval::check(program, &lists, errors);
-        hardware::check(program, &consts, errors);
+        let lowered = hardware::check(program, &consts, errors);
+        assembly::check(program, &lowered, &consts, errors);
         patterns::check(program, &consts, errors);
         control::check(program, errors);
         activation::check(program, errors);

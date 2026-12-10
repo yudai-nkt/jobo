@@ -36,6 +36,11 @@ fn with_hardware(rest: &str) -> String {
         // ----\n";
     let mut s = String::from(head);
     s.push_str(rest);
+    // Every indicator has one binding (Rule 4.25); at the end, so line
+    // numbers stay.
+    if !rest.contains("bind I0") {
+        s.push_str("\nbind I0 = host.caps_lock;");
+    }
     s
 }
 

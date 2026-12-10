@@ -58,6 +58,8 @@ pub enum Feature {
     /// Options of the host connection (Rules 4.21, 4.22), whose
     /// spelling the specification does not give yet.
     HostOptions,
+    /// `deferral_capacity` in `main` (Rule 5.13).
+    DeferralCapacity,
 }
 
 /// What the later passes leave alone.

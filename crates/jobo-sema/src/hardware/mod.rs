@@ -10,7 +10,9 @@ mod wiring;
 
 use jobo_syntax::ast::{Expr, ExprKind};
 
+pub(crate) use board::Boards;
 pub(crate) use mcu::MCUS;
+pub(crate) use wiring::{BoardChoice, Hardware};
 
 use std::collections::HashMap;
 
@@ -19,10 +21,45 @@ use crate::eval::Value;
 use crate::names::{Entity, Lookup};
 use crate::program::Program;
 
+/// The module's boards, connectors and hardware declarations, lowered.
+pub(crate) struct Lowered {
+    pub boards: Boards,
+    pub hardware: Vec<Hardware>,
+}
+
 /// Checks the module's boards, connectors and hardware declarations.
-pub(crate) fn check(p: &Program, consts: &HashMap<u32, Value>, out: &mut Vec<Diagnostic>) {
+pub(crate) fn check(
+    p: &Program,
+    consts: &HashMap<u32, Value>,
+    out: &mut Vec<Diagnostic>,
+) -> Lowered {
     let boards = board::boards(p, out);
-    wiring::hardware_decls(p, &boards, consts, out);
+    let hardware = wiring::hardware_decls(p, &boards, consts, out);
+    Lowered { boards, hardware }
+}
+
+/// Checks the hardware declaration `decl`, written against a connector,
+/// on the board `main` chooses (Rule 10.10): what the connector alone
+/// could not tell, such as a pin the board reserves. Diagnostics already
+/// given are not repeated.
+pub(crate) fn check_on_board(
+    p: &Program,
+    lowered: &Lowered,
+    consts: &HashMap<u32, Value>,
+    decl: crate::names::DeclId,
+    board: crate::names::DeclId,
+    out: &mut Vec<Diagnostic>,
+) {
+    let mut found = Vec::new();
+    wiring::on_board(p, &lowered.boards, consts, decl, board, &mut found);
+    for d in found {
+        if !out
+            .iter()
+            .any(|e| e.span == d.span && e.kind.code() == d.kind.code())
+        {
+            out.push(d);
+        }
+    }
 }
 
 /// What a module-level name refers to, if it is not ambiguous.
@@ -34,7 +71,7 @@ fn lookup(p: &Program, name: &str) -> Option<Entity> {
 }
 
 /// What a name or a qualified name (`mcu.Virtual`) refers to.
-fn entity_of(p: &Program, e: &Expr) -> Option<Entity> {
+pub(crate) fn entity_of(p: &Program, e: &Expr) -> Option<Entity> {
     match &e.kind {
         ExprKind::Name(n) => lookup(p, &n.text),
         ExprKind::Field { expr, name } => p.table.qualified(entity_of(p, expr)?, &name.text),

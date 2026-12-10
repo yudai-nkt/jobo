@@ -335,6 +335,35 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             }
             out.push_str(" (Rule 8.3)");
         }
+        DiagKind::KeymapCall => {
+            quoted(out, own);
+            out.push_str(" is a keymap declaration, which only a keymap declaration can call (Rule 10.12)");
+        }
+        DiagKind::KeymapParams => {
+            quoted(out, own);
+            out.push_str(" has parameters after its input source, so it cannot be the program's keymap (Rule 10.12)");
+        }
+        DiagKind::BoardNotOpen => {
+            out.push_str("the hardware names its board, so `main` cannot choose one (Rule 10.10)");
+        }
+        DiagKind::BoardNotChosen => {
+            out.push_str("the hardware is written against a connector, so `main` names its board, as `board: VirtualBoard` (Rule 10.10)");
+        }
+        DiagKind::BoardLacksConnector { connector } => {
+            quoted(out, own);
+            out.push_str(" does not implement ");
+            quoted(out, connector);
+            out.push_str(", which the hardware is written against (Rule 10.10)");
+        }
+        DiagKind::NoBinding { indicator } => {
+            out.push_str("the indicator ");
+            quoted(out, indicator);
+            out.push_str(" has no binding; each indicator has exactly one (Rule 4.25)");
+        }
+        DiagKind::SecondBinding { .. } => {
+            quoted(out, own);
+            out.push_str(" already has a binding; each indicator has exactly one (Rule 10.13)");
+        }
         DiagKind::UnnamedLayout => {
             out.push_str("a layout needs a name when the keyboard has more than one (Rule 4.8)");
         }
@@ -424,6 +453,7 @@ fn feature_phrase(f: Feature) -> &'static str {
     match f {
         Feature::State => "shared state (`state`, Rule 3.6)",
         Feature::HostOptions => "an option of the host connection (Rules 4.21, 4.22)",
+        Feature::DeferralCapacity => "the deferral capacity (Rule 5.13)",
         Feature::Resident => "a resident behavior (Rule 3.10)",
         Feature::LayerBlock => "a layer block (Rule 8.6)",
         Feature::LayerChain => "a layer chain (Rule 8.7)",
