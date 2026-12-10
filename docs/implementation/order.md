@@ -80,7 +80,7 @@ written in the syntax of ch. 11 of the specification.
 
 ```
 hardware Pad {
-  board: SomeBoard;
+  board: VirtualBoard;
   keys {
     K0 = direct(D2, active: Low);
     K1 = direct(D3, active: Low);
