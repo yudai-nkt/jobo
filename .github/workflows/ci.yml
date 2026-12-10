@@ -52,7 +52,7 @@ jobs:
       - name: Test
         run: cargo test --workspace
       - name: The compiler's crates build for the browser (wasm32)
-        run: cargo clippy -p jobo-diag -p jobo-syntax -p jobo-sema -p jobo-runtime --target wasm32-unknown-unknown -- -D warnings
+        run: cargo clippy -p jobo-diag -p jobo-syntax -p jobo-sema -p jobo-ir -p jobo-runtime --target wasm32-unknown-unknown -- -D warnings
       - name: The runtime builds without std, for a microcontroller (thumbv7em)
         run: cargo clippy -p jobo-runtime --target thumbv7em-none-eabihf -- -D warnings
       - name: Drift between the conformance suite and the specification

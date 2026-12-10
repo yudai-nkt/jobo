@@ -46,6 +46,10 @@ name = "jobo-diag"
 version = "0.1.0"
 
 [[package]]
+name = "jobo-ir"
+version = "0.1.0"
+
+[[package]]
 name = "jobo-runtime"
 version = "0.1.0"
 

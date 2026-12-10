@@ -1,0 +1,119 @@
+//! Expressions, as trees. An expression never waits: functions cannot
+//! (Rule 6.5), and a wait ends a statement.
+
+use crate::cfg::Stmt;
+use crate::value::Value;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnOp {
+    Neg,
+    Not,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinOp {
+    Or,
+    And,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    In,
+    Union,
+    Inter,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+}
+
+/// A coercion of Rule 7.7's table (and Rule 8.4's), made explicit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoerceKind {
+    /// A host key or modifier to a key intent.
+    IntentOf,
+    /// A key intent or consumer control to an output item.
+    OutputOf,
+    /// An output item to the behavior that holds it (Rule 3.7).
+    BehaviorOf,
+    /// A value to `Some` of it (Rule 8.4).
+    SomeOf,
+}
+
+/// What `host.x` reads (Rule 4.24).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostRead {
+    /// A host LED, by its index in Rule 7.3's order.
+    Led(u8),
+    Suspended,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Expr {
+    Const(Value),
+    /// A parameter or local variable, by slot.
+    Local(u32),
+    /// A call of a function, by index into `Program::functions`.
+    Call {
+        func: u32,
+        args: Vec<Expr>,
+    },
+    Unary(UnOp, Box<Expr>),
+    Binary(BinOp, Box<Expr>, Box<Expr>),
+    /// A record's field, by its position.
+    Field(Box<Expr>, u32),
+    Record(u32, Vec<Expr>),
+    Variant(u32, u32, Vec<Expr>),
+    Set(Vec<Expr>),
+    If(Box<Expr>, Box<Expr>, Box<Expr>),
+    Match(Box<Expr>, Vec<Arm>),
+    /// Statements (only `Let`, `Assign` and `Eval`), then the value.
+    Block(Vec<Stmt>, Option<Box<Expr>>),
+    While(Box<Expr>, Box<Expr>),
+    For {
+        var: u32,
+        start: Box<Expr>,
+        end: Box<Expr>,
+        body: Box<Expr>,
+    },
+    Coerce(CoerceKind, Box<Expr>),
+    Host(HostRead),
+    /// A declared behavior with its arguments, as a value.
+    Behavior {
+        id: u32,
+        args: Vec<Expr>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Arm {
+    pub pattern: Pattern,
+    pub guard: Option<Expr>,
+    pub body: Expr,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Pattern {
+    Wild,
+    /// Binds the value to a slot.
+    Bind(u32),
+    Value(Value),
+    Variant(u32, u32, Vec<Pattern>),
+    Record(u32, Vec<Pattern>),
+    Some(Box<Pattern>),
+    None,
+    /// An input source that is a given key, by key index (`Key(k)`).
+    SourceKey(u16),
+    Or(Vec<Pattern>),
+}
+
+/// A pure function: its parameters are slots `0..params`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Function {
+    pub params: u32,
+    pub locals: u32,
+    pub body: Expr,
+}
