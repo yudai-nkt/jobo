@@ -87,6 +87,9 @@ pub enum Code {
     SecondBinding,
     DuplicateSetting,
     KeymapSource,
+    NoLayout,
+    ShadowsPin,
+    EmptyMatrix,
 }
 
 impl Code {
@@ -168,6 +171,9 @@ impl Code {
             Code::SecondBinding => "second_binding",
             Code::DuplicateSetting => "duplicate_setting",
             Code::KeymapSource => "keymap_source",
+            Code::NoLayout => "no_layout",
+            Code::ShadowsPin => "shadows_pin",
+            Code::EmptyMatrix => "empty_matrix",
         }
     }
 }
@@ -255,6 +261,10 @@ impl DiagKind {
             DiagKind::SecondBinding { .. } => Code::SecondBinding,
             DiagKind::DuplicateSetting { .. } => Code::DuplicateSetting,
             DiagKind::KeymapSource => Code::KeymapSource,
+            DiagKind::NoLayout => Code::NoLayout,
+            DiagKind::ShadowsPin => Code::ShadowsPin,
+            DiagKind::EmptyMatrix => Code::EmptyMatrix,
+            DiagKind::DuplicatePart { .. } | DiagKind::SecondMain { .. } => Code::DuplicateName,
         }
     }
 
@@ -285,7 +295,9 @@ impl jobo_diag::Kind for DiagKind {
         match self {
             DiagKind::DuplicateName { first }
             | DiagKind::Shadowing { first }
-            | DiagKind::DuplicateEntry { first }
+            | DiagKind::DuplicateEntry { first, .. }
+            | DiagKind::DuplicatePart { first, .. }
+            | DiagKind::SecondMain { first }
             | DiagKind::PinUsedTwice { first }
             | DiagKind::DuplicateWiring { first }
             | DiagKind::SecondBinding { first }
@@ -317,7 +329,8 @@ pub enum DiagKind {
     /// An assignment to something that is not a `var` (Rule 7.5).
     AssignToImmutable { what: Immutable },
     /// A second keymap entry for one input source (Rule 7.17).
-    DuplicateEntry { first: Span },
+    /// `key`: the key's name, when the span is a grid's cell.
+    DuplicateEntry { first: Span, key: Option<String> },
     /// A type that contains itself (Rule 7.2): its name is the span.
     RecursiveType,
     /// `Set<T>` of a type that is not enumerable (Rule 7.11): `T` is the
@@ -503,6 +516,25 @@ pub enum DiagKind {
     /// `main` naming a keymap whose parameter is not the program's
     /// `InputSource` (Rule 10.11).
     KeymapSource,
+    /// A grid on a keyboard that declares no layout (Rule 8.3).
+    NoLayout,
+    /// A printed name that is a pin name of the board's MCU (Rule 4.2).
+    ShadowsPin,
+    /// A matrix without row pins or without column pins (Rule 4.6).
+    EmptyMatrix,
+    /// A key, encoder or indicator name, or a layout name, declared
+    /// again in one declaration (Rules 4.4, 4.8).
+    DuplicatePart { first: Span, part: PartName },
+    /// A second `main` in one module (Rule 10.11): the declaration.
+    SecondMain { first: Span },
+}
+
+/// What a name declared twice in a hardware declaration names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartName {
+    /// A key, an encoder or an indicator.
+    Member,
+    Layout,
 }
 
 /// How a grid's row differs from its layout's.
@@ -570,6 +602,7 @@ pub enum Expected {
     Int,
     Bool,
     Firmware,
+    Matrix,
 }
 
 /// A value, or a set of values, as a pattern shows it: `Some(Sym)`.

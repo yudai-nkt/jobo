@@ -4,7 +4,7 @@
 use jobo_syntax::Span;
 use jobo_syntax::ast::{Cell, ExprKind, Name, Part, PartKind};
 
-use crate::diag::{CellProblem, DiagKind, Diagnostic};
+use crate::diag::{CellProblem, DiagKind, Diagnostic, PartName};
 use crate::names::DeclId;
 use crate::program::Program;
 
@@ -105,7 +105,10 @@ pub(crate) fn layouts(
                 {
                     out.push(Diagnostic::new(
                         n.span,
-                        DiagKind::DuplicateName { first: first.span },
+                        DiagKind::DuplicatePart {
+                            first: first.span,
+                            part: PartName::Layout,
+                        },
                     ));
                 }
             }
@@ -143,7 +146,10 @@ pub(crate) fn duplicate_names(p: &Program, decl: DeclId, out: &mut Vec<Diagnosti
         if let Some(first) = names[..i].iter().find(|e| e.text == n.text) {
             out.push(Diagnostic::new(
                 n.span,
-                DiagKind::DuplicateName { first: first.span },
+                DiagKind::DuplicatePart {
+                    first: first.span,
+                    part: PartName::Member,
+                },
             ));
         }
     }

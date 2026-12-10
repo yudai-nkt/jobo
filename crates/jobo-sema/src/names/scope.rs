@@ -356,7 +356,10 @@ impl Resolver<'_> {
                         for alt in alternatives(&b.pattern) {
                             if let Some(text) = entry_text(alt) {
                                 if let Some(&first) = entries.get(&text) {
-                                    self.error(alt.span, DiagKind::DuplicateEntry { first });
+                                    self.error(
+                                        alt.span,
+                                        DiagKind::DuplicateEntry { first, key: None },
+                                    );
                                 } else {
                                     entries.insert(text, alt.span);
                                 }

@@ -4,8 +4,8 @@ use jobo_diag::Span;
 use jobo_diag::text::{quoted, slice};
 
 use super::{
-    CellProblem, DiagKind, Effect, Expected, GridProblem, Immutable, Place, Reserver, Setting,
-    TypeDesc, Witness,
+    CellProblem, DiagKind, Effect, Expected, GridProblem, Immutable, PartName, Place, Reserver,
+    Setting, TypeDesc, Witness,
 };
 use crate::features::Feature;
 
@@ -46,8 +46,8 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
                 "only a local variable declared with `var` can be assigned (Rule 7.5)"
             }
         }),
-        DiagKind::DuplicateEntry { .. } => {
-            quoted(out, own);
+        DiagKind::DuplicateEntry { key, .. } => {
+            quoted(out, key.as_deref().unwrap_or(own));
             out.push_str(" already has an entry in this keymap (Rule 7.17)");
         }
         DiagKind::RecursiveType => {
@@ -372,6 +372,26 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(" does not take the program's `InputSource`, so it cannot be the program's keymap (Rule 10.11)");
         }
+        DiagKind::NoLayout => {
+            out.push_str("the keyboard declares no layout for this grid to follow (Rule 8.3)");
+        }
+        DiagKind::ShadowsPin => {
+            quoted(out, own);
+            out.push_str(" is a pin name of the board's MCU, so it cannot be a printed name (Rule 4.2)");
+        }
+        DiagKind::EmptyMatrix => {
+            out.push_str("a matrix has at least one row pin and one column pin (Rule 4.6)");
+        }
+        DiagKind::DuplicatePart { part, .. } => {
+            quoted(out, own);
+            out.push_str(match part {
+                PartName::Member => " is already the name of a key, encoder or indicator of this keyboard (Rule 4.4)",
+                PartName::Layout => " is already the name of a layout of this keyboard (Rule 4.8)",
+            });
+        }
+        DiagKind::SecondMain { .. } => {
+            out.push_str("a module declares `main` at most once (Rule 10.11)");
+        }
         DiagKind::UnnamedLayout => {
             out.push_str("a layout needs a name when the keyboard has more than one (Rule 4.8)");
         }
@@ -505,6 +525,9 @@ fn expected_phrase(e: Expected) -> &'static str {
         Expected::Host => "a host connection, as `usb()` (Rule 4.21)",
         Expected::Int => "an integer known at compile time (Rule 7.10)",
         Expected::Bool => "`true` or `false` (Rule 4.9)",
+        Expected::Matrix => {
+            "a matrix, as `matrix(rows: [R0], cols: [C0], diodes: ColToRow)` (Rule 4.6)"
+        }
         Expected::Firmware => {
             "a description of the firmware, as `Firmware { hardware: Pad, keymap: keys }` (Rule 10.11)"
         }

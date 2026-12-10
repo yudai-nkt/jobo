@@ -248,6 +248,10 @@ fn board(
                         continue;
                     };
                     if section.text == "pins" {
+                        if mcu_pin(board.mcu, &name.text).is_some() {
+                            out.push(Diagnostic::new(name.span, DiagKind::ShadowsPin));
+                            continue;
+                        }
                         if let Some(&(_, first)) = printed.iter().find(|(n, _)| *n == name.text) {
                             out.push(Diagnostic::new(
                                 name.span,

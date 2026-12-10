@@ -22,7 +22,7 @@ mod walk;
 
 pub use diag::{
     CellProblem, Code, DiagKind, Diagnostic, Effect, EffectKind, Expected, GridProblem, Immutable,
-    Place, Reserver, Setting, TypeDesc, Witness,
+    PartName, Place, Reserver, Setting, TypeDesc, Witness,
 };
 pub use features::Feature;
 pub use jobo_diag::Severity;

@@ -478,3 +478,54 @@ fn a_matrix_pin_on_an_on_board_part() {
     let src = hw(&["matrix Mx = matrix(rows: [P21, D3], cols: [D4], diodes: ColToRow);"]);
     assert_eq!(found(&src), [(12, "on_board_part")]);
 }
+
+// ---- Plan 3c's deferred minors ----
+
+fn messages(src: &str) -> Vec<String> {
+    check(src)
+        .lines(src)
+        .into_iter()
+        .map(|l| l.message)
+        .collect()
+}
+
+#[test]
+fn a_matrix_without_a_value() {
+    assert_eq!(found(&hw(&["matrix Mx;"])), [(12, "not_a")]);
+}
+
+#[test]
+fn an_open_board_naming_nothing() {
+    let src = hw(&["keys { K0 = direct(FootprintX.p0, active: Low); };"])
+        .replace("board: VirtualBoard;", "board: AnyBoardWith(Nope);");
+    assert_eq!(found(&src), [(11, "unknown_name")]);
+}
+
+#[test]
+fn a_key_named_twice_cites_rule_4_4() {
+    let src = hw(&["keys { K0 = direct(D2, active: Low); K0 = direct(D3, active: Low); };"]);
+    assert_eq!(found(&src), [(12, "duplicate_name")]);
+    assert!(
+        messages(&src)[0].contains("Rule 4.4"),
+        "{:?}",
+        messages(&src)
+    );
+}
+
+#[test]
+fn a_printed_name_that_is_an_mcu_pin() {
+    let src = with_board(&|b| b.replace("D1 = P1;", "D1 = P1; P3 = P8;"));
+    assert_eq!(found(&src), [(6, "shadows_pin")]);
+}
+
+#[test]
+fn a_matrix_without_rows_or_columns() {
+    let src = hw(&["matrix Mx = matrix(rows: [], cols: [D2], diodes: ColToRow);"]);
+    assert_eq!(found(&src), [(12, "empty_matrix")]);
+}
+
+#[test]
+fn a_wrong_level_does_not_hide_an_unknown_pin() {
+    let src = hw(&["keys { K0 = direct(Q1, active: Middle); };"]);
+    assert_eq!(found(&src), [(12, "unknown_pin"), (12, "not_a")]);
+}
