@@ -124,7 +124,6 @@ pub(crate) struct Hardware {
     pub scan_period: u64,
     pub matrices: Vec<Matrix>,
     pub layouts: Vec<Layout>,
-    #[expect(dead_code, reason = "the interpreter reads it (plan 5)")]
     pub host: Option<Host>,
 }
 
