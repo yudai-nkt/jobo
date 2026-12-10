@@ -10,6 +10,7 @@ mod event;
 mod host;
 mod order;
 mod queue;
+mod run;
 
 pub use behaviors::{Behaviors, Ending, Event, Offer, Reaction};
 pub use claims::{ActId, ClaimSlot, Claims, ConsumerReport, Item, KeyboardReport, Output};

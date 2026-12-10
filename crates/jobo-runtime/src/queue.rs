@@ -26,6 +26,8 @@ pub struct Runtime<'s, B: Behaviors> {
     pub(crate) claims: Claims<'s>,
     /// `bootloader` or `reset` ended the run (Rule 6.9).
     pub(crate) ended: bool,
+    /// The latest timestamp processed.
+    pub(crate) now: Option<Time>,
     pub(crate) behaviors: PhantomData<fn(&mut B)>,
 }
 
@@ -40,6 +42,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             len: 0,
             claims: Claims::new(claims),
             ended: false,
+            now: None,
             behaviors: PhantomData,
         }
     }
@@ -57,6 +60,18 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         if self.ended {
             return;
         }
+        // Timers due before `at` first, then this timestamp: its inputs,
+        // then its timers (Rule 5.4).
+        self.advance_dyn(at, b, out);
+        if self.ended {
+            return;
+        }
+        if let Some(now) = self.now
+            && at <= now
+        {
+            panic!("time went back: inputs were given at a timestamp already processed");
+        }
+        self.check_time(at);
         order(batch);
         for input in batch.iter() {
             match *input {
@@ -75,6 +90,10 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             if self.ended {
                 return;
             }
+        }
+        self.expire(at, b, out);
+        if !self.ended {
+            self.finish_timestamp(at, b, out);
         }
     }
 
@@ -181,7 +200,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
     }
 
     /// Removes finished activations, keeping the order of the others.
-    fn compact(&mut self) {
+    pub(crate) fn compact(&mut self) {
         let mut kept = 0;
         for i in 0..self.len {
             if self.queue[i].live {
