@@ -230,3 +230,54 @@ fn a_constant_that_is_not_compile_time() {
     );
     assert_eq!(found("const W = { let a = 2; a * 3; };"), []);
 }
+
+#[test]
+fn tv_7_62_a_local_variable_as_a_divisor() {
+    let src = "fn per_row(i: Int) -> Int { let cols = 4; i % cols; }\n\
+               fn scaled(i: Int, n: Int) -> Int { let m = n * 2; i / m; }\n\
+               const S = scaled(10, 5);\n\
+               fn counter(i: Int) -> Int { var c = 4; i % c; }";
+    assert_eq!(found(src), [(4, "divisor_not_constant")]);
+}
+
+#[test]
+fn a_let_of_zero_is_a_division_by_zero() {
+    assert_eq!(
+        found("fn f(x: Int) -> Int { let z = 0; x / z; }"),
+        [(1, "division_by_zero")]
+    );
+    // Through a parameter: at the use that gives it.
+    let src = "fn s(i: Int, n: Int) -> Int { let m = n - 5; i / m; }\n\
+               const Ok = s(1, 6);\n\
+               const Bad = s(1, 5);";
+    assert_eq!(found(src), [(3, "division_by_zero")]);
+    // Through another `let`.
+    assert_eq!(
+        found("fn f(x: Int) -> Int { let a = 2; let b = a - 2; x % b; }"),
+        [(1, "division_by_zero")]
+    );
+}
+
+#[test]
+fn a_let_bounds_a_range_loop() {
+    assert_eq!(
+        found("fn f() -> Int { let n = 8; var s = 0; for i in 0..n { s := s + i; }; s; }"),
+        []
+    );
+}
+
+#[test]
+fn a_let_that_saturates_is_reported_once() {
+    assert_eq!(
+        found("fn f() -> Int {\n  let k = 2_000_000_000 * 2;\n  k - 1;\n}"),
+        [(2, "constant_saturation")]
+    );
+}
+
+#[test]
+fn a_pattern_binding_is_not_compile_time() {
+    assert_eq!(
+        found("fn f(x: Int, o: Option<Int>) -> Int { match o { Some(n) => x / n; None => 0; }; }"),
+        [(1, "divisor_not_constant")]
+    );
+}

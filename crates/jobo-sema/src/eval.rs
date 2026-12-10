@@ -198,7 +198,8 @@ pub(crate) fn check(
                 // nest the evaluator.
                 if params.is_empty() && matches!(d.kind, DeclKind::Fn { .. }) && !cyclic[i as usize]
                 {
-                    let mut m = pass.machine(HashMap::new());
+                    let none = HashMap::new();
+                    let mut m = pass.machine(HashMap::new(), &none);
                     let _ = m.call_fn(DeclId(i), Vec::new());
                 }
             }
@@ -214,17 +215,36 @@ fn is_const(p: &Program, i: u32) -> bool {
     matches!(&p.module.items[i as usize], TopItem::Decl(d) if matches!(d.kind, DeclKind::Const { .. }))
 }
 
-/// The parameters of a function or behavior, by their locals.
-fn owner_params(p: &Program, d: &Decl) -> HashMap<LocalId, u32> {
-    let params: &[Param] = match &d.kind {
-        DeclKind::Fn { params, .. } | DeclKind::Behavior { params, .. } => params,
-        _ => &[],
-    };
-    params
+/// The locals of one declaration that Rule 7.10 lets a compile-time
+/// evaluable expression refer to.
+struct Scope<'e> {
+    /// The parameters of a function or behavior, by position.
+    params: HashMap<LocalId, u32>,
+    /// The locals declared with `let`, by their initializers. A `var`, a
+    /// `for` variable and a pattern binding are not among them.
+    lets: HashMap<LocalId, &'e Expr>,
+}
+
+fn scope_of<'e>(p: &Program, d: &'e Decl) -> Scope<'e> {
+    let params = params_of(d)
         .iter()
         .enumerate()
         .filter_map(|(i, q)| Some((p.local(&q.name)?, i as u32)))
-        .collect()
+        .collect();
+    let mut lets = HashMap::new();
+    walk::decl(d, &mut |n| {
+        if let Node::Stmt(Stmt::Let {
+            mutable: false,
+            name,
+            value,
+            ..
+        }) = n
+            && let Some(l) = p.local(name)
+        {
+            lets.insert(l, value);
+        }
+    });
+    Scope { params, lets }
 }
 
 impl<'p> Pass<'p> {
@@ -255,11 +275,17 @@ impl<'p> Pass<'p> {
         }
     }
 
-    /// Evaluates `e`, with `env` giving locals' values.
-    fn machine(&self, env: HashMap<LocalId, Value>) -> Machine<'_, 'p> {
+    /// An evaluator, with `env` giving locals' values and `lets` the
+    /// initializers of the `let`s it may read.
+    fn machine<'a>(
+        &'a self,
+        env: HashMap<LocalId, Value>,
+        lets: &'a HashMap<LocalId, &'a Expr>,
+    ) -> Machine<'a, 'p> {
         Machine {
             pass: self,
             env,
+            lets,
             fuel: FUEL,
             depth: 0,
             frames: 0,
@@ -267,9 +293,15 @@ impl<'p> Pass<'p> {
         }
     }
 
-    /// Evaluates `e`, with `env` giving locals' values.
-    fn evaluate(&self, e: &Expr, env: HashMap<LocalId, Value>) -> (Option<Value>, Found) {
-        let mut m = self.machine(env);
+    /// Evaluates `e`, with `env` giving locals' values and `lets` the
+    /// initializers of the `let`s it may read.
+    fn evaluate(
+        &self,
+        e: &Expr,
+        env: HashMap<LocalId, Value>,
+        lets: &HashMap<LocalId, &Expr>,
+    ) -> (Option<Value>, Found) {
+        let mut m = self.machine(env, lets);
         let v = m.expr(e).ok();
         (v, m.found)
     }
@@ -305,7 +337,7 @@ impl<'p> Pass<'p> {
             self.report(value.span, DiagKind::NotCompileTime);
             return;
         }
-        if let (Some(v), found) = self.evaluate(value, HashMap::new()) {
+        if let (Some(v), found) = self.evaluate(value, HashMap::new(), &HashMap::new()) {
             self.consts.insert(i, v);
             self.findings(value.span, found);
         }
@@ -316,7 +348,7 @@ impl<'p> Pass<'p> {
     /// parameter.
     fn body(&mut self, i: u32, d: &'p Decl) {
         let p = self.p;
-        let owner = owner_params(p, d);
+        let scope = scope_of(p, d);
         let callable = matches!(d.kind, DeclKind::Fn { .. } | DeclKind::Behavior { .. });
         let mut deps: HashMap<Span, Dep> = HashMap::new();
         let mut divisors: Vec<&Expr> = Vec::new();
@@ -348,16 +380,18 @@ impl<'p> Pass<'p> {
         });
         let mut needed: Vec<u32> = Vec::new();
         for bound in bounds {
-            match self.dep(&owner, bound, &mut deps) {
+            match self.dep(&scope, bound, &mut deps) {
                 Dep::Const => {}
                 Dep::Params(ps) if callable => needed.extend(ps),
                 _ => self.report(bound.span, DiagKind::UnboundedLoop),
             }
         }
         for rhs in divisors {
-            match self.dep(&owner, rhs, &mut deps) {
+            match self.dep(&scope, rhs, &mut deps) {
                 Dep::Const => {
-                    if let (Some(Value::Int(0)), _) = self.evaluate(rhs, HashMap::new()) {
+                    if let (Some(Value::Int(0)), _) =
+                        self.evaluate(rhs, HashMap::new(), &scope.lets)
+                    {
                         self.report(rhs.span, DiagKind::DivisionByZero);
                     }
                 }
@@ -376,7 +410,7 @@ impl<'p> Pass<'p> {
                     continue;
                 }
                 let Some(arg) = arg else { continue };
-                match self.dep(&owner, arg, &mut deps) {
+                match self.dep(&scope, arg, &mut deps) {
                     Dep::Const => {}
                     Dep::Params(ps) if callable => {
                         all_const = false;
@@ -398,7 +432,7 @@ impl<'p> Pass<'p> {
                     let (Some(arg), Some(l)) = (arg, p.local(&cparams[j].name)) else {
                         continue;
                     };
-                    match self.evaluate(arg, HashMap::new()) {
+                    match self.evaluate(arg, HashMap::new(), &scope.lets) {
                         (Some(v), _) => {
                             env.insert(l, v);
                         }
@@ -432,9 +466,9 @@ impl<'p> Pass<'p> {
             if inside.is_some_and(|s| s.start <= e.span.start && e.span.end <= s.end) {
                 continue;
             }
-            if self.dep(&owner, e, &mut deps) == Dep::Const {
+            if self.dep(&scope, e, &mut deps) == Dep::Const {
                 inside = Some(e.span);
-                if let (Some(_), found) = self.evaluate(e, HashMap::new()) {
+                if let (Some(_), found) = self.evaluate(e, HashMap::new(), &scope.lets) {
                     self.findings(e.span, found);
                 }
             }
@@ -481,6 +515,7 @@ impl<'p> Pass<'p> {
         let TopItem::Decl(decl) = &p.module.items[d.0 as usize] else {
             return;
         };
+        let scope = scope_of(p, decl);
         let mut divisors: Vec<&Expr> = Vec::new();
         let mut calls: Vec<(&Expr, &[Arg])> = Vec::new();
         walk::decl(decl, &mut |n| {
@@ -497,7 +532,7 @@ impl<'p> Pass<'p> {
             }
         });
         for rhs in divisors {
-            if let (Some(Value::Int(0)), _) = self.evaluate(rhs, env.clone()) {
+            if let (Some(Value::Int(0)), _) = self.evaluate(rhs, env.clone(), &scope.lets) {
                 self.report(at, DiagKind::DivisionByZero);
                 return;
             }
@@ -515,7 +550,7 @@ impl<'p> Pass<'p> {
                 let (Some(arg), Some(l)) = (arg, p.local(&cparams[j].name)) else {
                     continue;
                 };
-                if let (Some(v), _) = self.evaluate(arg, env.clone()) {
+                if let (Some(v), _) = self.evaluate(arg, env.clone(), &scope.lets) {
                     inner.insert(l, v);
                 }
             }
@@ -527,22 +562,23 @@ impl<'p> Pass<'p> {
 
     /// How `e` depends on what is not known at compile time (Rule 7.10's
     /// list of what a compile-time evaluable expression is built from).
-    fn dep(&self, owner: &HashMap<LocalId, u32>, e: &Expr, memo: &mut HashMap<Span, Dep>) -> Dep {
+    fn dep(&self, scope: &Scope, e: &Expr, memo: &mut HashMap<Span, Dep>) -> Dep {
         if let Some(d) = memo.get(&e.span) {
             return d.clone();
         }
         let p = self.p;
         let all = |es: &mut dyn Iterator<Item = &Expr>, memo: &mut HashMap<Span, Dep>| {
-            es.fold(Dep::Const, |acc, x| acc.join(self.dep(owner, x, memo)))
+            es.fold(Dep::Const, |acc, x| acc.join(self.dep(scope, x, memo)))
         };
         let d = match &e.kind {
             ExprKind::Int(_) | ExprKind::Duration(_) | ExprKind::Bool(_) | ExprKind::Unit => {
                 Dep::Const
             }
             ExprKind::Name(_) => match p.entity(e.span) {
-                Entity::Local(l) => match owner.get(&l) {
-                    Some(&i) => Dep::Params(vec![i]),
-                    None => Dep::RunTime,
+                Entity::Local(l) => match (scope.params.get(&l), scope.lets.get(&l)) {
+                    (Some(&i), _) => Dep::Params(vec![i]),
+                    (None, Some(init)) => self.dep(scope, init, memo),
+                    (None, None) => Dep::RunTime,
                 },
                 Entity::Const(_)
                 | Entity::Variant(..)
@@ -565,13 +601,13 @@ impl<'p> Pass<'p> {
                 } else if matches!(p.entity(expr.span), Entity::Encoder(..)) {
                     Dep::Const
                 } else {
-                    self.dep(owner, expr, memo)
+                    self.dep(scope, expr, memo)
                 }
             }
             ExprKind::Binary { lhs, rhs, .. } => {
                 all(&mut [lhs.as_ref(), rhs.as_ref()].into_iter(), memo)
             }
-            ExprKind::Prefix { expr, .. } => self.dep(owner, expr, memo),
+            ExprKind::Prefix { expr, .. } => self.dep(scope, expr, memo),
             ExprKind::Call { callee, args } => {
                 let pure = match p.entity(callee.span) {
                     Entity::Fn(d) => self
@@ -594,30 +630,30 @@ impl<'p> Pass<'p> {
             }
             ExprKind::Set(xs) => all(&mut xs.iter(), memo),
             ExprKind::Record { fields, .. } => all(&mut fields.iter().map(|(_, v)| v), memo),
-            ExprKind::Block(b) => self.block_dep(owner, b, memo),
+            ExprKind::Block(b) => self.block_dep(scope, b, memo),
             ExprKind::If {
                 cond,
                 then,
                 otherwise,
             } => {
                 let mut d = self
-                    .dep(owner, cond, memo)
-                    .join(self.block_dep(owner, then, memo));
+                    .dep(scope, cond, memo)
+                    .join(self.block_dep(scope, then, memo));
                 if let Some(o) = otherwise {
-                    d = d.join(self.dep(owner, o, memo));
+                    d = d.join(self.dep(scope, o, memo));
                 }
                 d
             }
             ExprKind::Match { head, body } => {
-                let mut d = self.dep(owner, head, memo);
+                let mut d = self.dep(scope, head, memo);
                 for item in &body.items {
                     match &item.kind {
                         MatchItemKind::Branch(b) => {
                             if let Some(g) = &b.guard {
-                                d = d.join(self.dep(owner, g, memo));
+                                d = d.join(self.dep(scope, g, memo));
                             }
                             d = d.join(match &b.body {
-                                Stmt::Expr(v) => self.dep(owner, v, memo),
+                                Stmt::Expr(v) => self.dep(scope, v, memo),
                                 _ => Dep::RunTime,
                             });
                         }
@@ -632,18 +668,18 @@ impl<'p> Pass<'p> {
         d
     }
 
-    /// A block's dependence: only blocks of expressions (a block with a
-    /// local variable refers to it, which is not compile-time).
-    fn block_dep(
-        &self,
-        owner: &HashMap<LocalId, u32>,
-        b: &Block,
-        memo: &mut HashMap<Span, Dep>,
-    ) -> Dep {
+    /// A block's dependence: its expressions and the initializers of its
+    /// `let`s; any other statement is not compile-time.
+    fn block_dep(&self, scope: &Scope, b: &Block, memo: &mut HashMap<Span, Dep>) -> Dep {
         let mut d = Dep::Const;
         for item in &b.items {
             d = d.join(match &item.stmt {
-                Stmt::Expr(e) => self.dep(owner, e, memo),
+                Stmt::Expr(e)
+                | Stmt::Let {
+                    mutable: false,
+                    value: e,
+                    ..
+                } => self.dep(scope, e, memo),
                 _ => Dep::RunTime,
             });
         }
@@ -671,6 +707,9 @@ struct Found {
 struct Machine<'a, 'p> {
     pass: &'a Pass<'p>,
     env: HashMap<LocalId, Value>,
+    /// The initializers of the `let`s of the declaration being checked,
+    /// read when the context refers to one.
+    lets: &'a HashMap<LocalId, &'a Expr>,
     fuel: u32,
     depth: u32,
     /// Expressions being evaluated, nested.
@@ -922,10 +961,26 @@ impl Machine<'_, '_> {
         }
     }
 
+    /// The value of the `let` `l`, from its initializer. What evaluating
+    /// the initializer finds is reported at the initializer, its own
+    /// context, not again at each context that reads it.
+    fn read_let(&mut self, l: LocalId, init: &Expr) -> Eval {
+        let outer = std::mem::take(&mut self.found);
+        let v = self.expr(init);
+        self.found = outer;
+        let v = v?;
+        self.env.insert(l, v.clone());
+        Ok(v)
+    }
+
     fn name(&mut self, span: Span) -> Eval {
         let p = self.pass.p;
         match p.entity(span) {
-            Entity::Local(l) => self.env.get(&l).cloned().ok_or(Stop::NotConstant),
+            Entity::Local(l) => match (self.env.get(&l), self.lets.get(&l)) {
+                (Some(v), _) => Ok(v.clone()),
+                (None, Some(init)) => self.read_let(l, init),
+                (None, None) => Err(Stop::NotConstant),
+            },
             Entity::Const(d) => self.pass.consts.get(&d.0).cloned().ok_or(Stop::NotConstant),
             Entity::Variant(t, i) => Ok(Value::Variant(t, i, Vec::new())),
             Entity::Constant(c) => Ok(constant(c)),
