@@ -4,7 +4,8 @@ use jobo_diag::Span;
 use jobo_diag::text::{quoted, slice};
 
 use super::{
-    CellProblem, DiagKind, Effect, Expected, Immutable, Place, Reserver, Setting, TypeDesc, Witness,
+    CellProblem, DiagKind, Effect, Expected, GridProblem, Immutable, Place, Reserver, Setting,
+    TypeDesc, Witness,
 };
 use crate::features::Feature;
 
@@ -297,6 +298,42 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             out.push_str("the key ");
             quoted(out, key);
             out.push_str(" appears in none of the keyboard's layouts (Rule 4.8)");
+        }
+        DiagKind::GridShape { row, problem } => {
+            let n = |out: &mut String, v: u32| jobo_diag::text::push_decimal(out, u64::from(v));
+            match problem {
+                GridProblem::Rows { expected, found } => {
+                    out.push_str("the grid has ");
+                    n(out, *found);
+                    out.push_str(" rows where its layout has ");
+                    n(out, *expected);
+                    out.push_str(", from row ");
+                    n(out, *row);
+                }
+                GridProblem::Cells { expected, found } => {
+                    out.push_str("row ");
+                    n(out, *row);
+                    out.push_str(" has ");
+                    n(out, *found);
+                    out.push_str(" cells where its layout has ");
+                    n(out, *expected);
+                }
+                GridProblem::CellAtGap { cell } => {
+                    out.push_str("cell ");
+                    n(out, *cell);
+                    out.push_str(" of row ");
+                    n(out, *row);
+                    out.push_str(" stands where its layout has a gap");
+                }
+                GridProblem::GapAtKey { cell } => {
+                    out.push_str("cell ");
+                    n(out, *cell);
+                    out.push_str(" of row ");
+                    n(out, *row);
+                    out.push_str(" is a gap where its layout has a key");
+                }
+            }
+            out.push_str(" (Rule 8.3)");
         }
         DiagKind::UnnamedLayout => {
             out.push_str("a layout needs a name when the keyboard has more than one (Rule 4.8)");

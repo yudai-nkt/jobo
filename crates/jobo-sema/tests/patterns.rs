@@ -99,10 +99,14 @@ fn a_keymap_must_cover_every_input_source() {
 fn a_grid_covers_the_keys_of_its_layout() {
     let grid = "keymap keys { grid { A B; C D; }; E0.cw => E; E0.ccw => F; }";
     assert_eq!(found(&program(grid, "")), []);
+    // A gap where the layout has a key is a shape error (Rule 8.3).
     let gap = "keymap keys { grid { A B; C _; }; E0.cw => E; E0.ccw => F; }";
-    assert_eq!(found(&program(gap, "")), [(11, "not_exhaustive")]);
+    assert_eq!(found(&program(gap, "")), [(11, "grid_shape")]);
+    // In a keymap, a key in the grid and in an entry has two entries
+    // (TV 8.5), which is the only error there; in a function, the entry
+    // is unreachable (TV 8.6).
     let after = "keymap keys { grid { A B; C D; }; L0 => E; _ => F; }";
-    assert_eq!(found(&program(after, "")), [(11, "unreachable")]);
+    assert_eq!(found(&program(after, "")), [(11, "duplicate_entry")]);
 }
 
 #[test]
@@ -177,4 +181,74 @@ fn host_keys_need_a_catch_all() {
         found("fn g(k: HostKey) -> Int { match k { A => 0; _ => 1; }; }"),
         []
     );
+}
+
+/// `program`, with the layout `L0 L1 _; R0 R1 _;` (a gap at the end of
+/// each row).
+fn gapped(keymap: &str, rest: &str) -> String {
+    program(keymap, rest).replace("layout { L0 L1; R0 R1; }", "layout { L0 L1 _; R0 R1 _; }")
+}
+
+const ENC: &str = "E0.cw => E; E0.ccw => F;";
+
+#[test]
+fn tv_8_3_a_grid_row_of_the_wrong_length() {
+    let src = program(
+        &format!(
+            "keymap keys {{
+  grid {{
+    A B;
+    C;
+  }};
+  {ENC}
+}}"
+        ),
+        "",
+    );
+    assert_eq!(found(&src), [(14, "grid_shape")]);
+    assert!(messages(&src)[0].contains("row 2"), "{:?}", messages(&src));
+    // A row too few.
+    let src = program(&format!("keymap keys {{ grid {{ A B; }}; {ENC} }}"), "");
+    assert_eq!(found(&src), [(11, "grid_shape")]);
+}
+
+#[test]
+fn tv_8_4_a_cell_where_the_layout_has_a_gap() {
+    let src = gapped(
+        &format!(
+            "keymap keys {{
+  grid {{
+    A B _;
+    C D Tab;
+  }};
+  {ENC}
+}}"
+        ),
+        "",
+    );
+    assert_eq!(found(&src), [(14, "grid_shape")]);
+    assert!(messages(&src)[0].contains("row 2"), "{:?}", messages(&src));
+    let ok = gapped(
+        &format!("keymap keys {{ grid {{ A B _; C D _; }}; {ENC} }}"),
+        "",
+    );
+    assert_eq!(found(&ok), []);
+}
+
+#[test]
+fn tv_8_6_a_grid_and_a_later_branch_in_a_function() {
+    let src = program(
+        "keymap keys { _ => A; }",
+        "fn hand(k: PhysicalKey) -> Int { match k { grid { 1 1; 2 2; }; L0 => 3; }; }",
+    );
+    assert_eq!(found(&src), [(12, "unreachable")]);
+}
+
+#[test]
+fn a_grid_naming_no_layout() {
+    let src = program(
+        &format!("keymap keys {{ grid wide {{ A B; C D; }}; {ENC} }}"),
+        "",
+    );
+    assert_eq!(found(&src), [(11, "unknown_name")]);
 }

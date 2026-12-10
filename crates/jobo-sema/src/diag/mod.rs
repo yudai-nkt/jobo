@@ -77,6 +77,7 @@ pub enum Code {
     LayoutCell,
     MissingFromLayouts,
     UnnamedLayout,
+    GridShape,
 }
 
 impl Code {
@@ -148,6 +149,7 @@ impl Code {
             Code::LayoutCell => "layout_cell",
             Code::MissingFromLayouts => "missing_from_layouts",
             Code::UnnamedLayout => "unnamed_layout",
+            Code::GridShape => "grid_shape",
         }
     }
 }
@@ -225,6 +227,7 @@ impl DiagKind {
             DiagKind::LayoutCell { .. } => Code::LayoutCell,
             DiagKind::MissingFromLayouts { .. } => Code::MissingFromLayouts,
             DiagKind::UnnamedLayout => Code::UnnamedLayout,
+            DiagKind::GridShape { .. } => Code::GridShape,
         }
     }
 
@@ -438,8 +441,33 @@ pub enum DiagKind {
     /// A key that no layout of the keyboard has (Rule 4.8): the key's
     /// declaration.
     MissingFromLayouts { key: String },
-    /// A layout without a name next to another layout (Rule 4.8).
+    /// A layout without a name next to another layout (Rule 4.8), or a
+    /// grid without a layout name on a keyboard with several (Rule 8.3).
     UnnamedLayout,
+    /// A grid whose shape differs from its layout's (Rule 8.3): the
+    /// first row that differs, counted from 1.
+    GridShape { row: u32, problem: GridProblem },
+}
+
+/// How a grid's row differs from its layout's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GridProblem {
+    Rows {
+        expected: u32,
+        found: u32,
+    },
+    Cells {
+        expected: u32,
+        found: u32,
+    },
+    /// A cell, counted from 1, where the layout has a gap.
+    CellAtGap {
+        cell: u32,
+    },
+    /// A gap where the layout has a key.
+    GapAtKey {
+        cell: u32,
+    },
 }
 
 /// What is wrong with a layout's cell.
