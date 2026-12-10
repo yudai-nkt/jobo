@@ -502,7 +502,7 @@ fn expected_phrase(e: Expected) -> &'static str {
 
 /// A duration in µs, as a literal would write it (`6ms`, `1500us`).
 fn push_duration(out: &mut String, us: u64) {
-    if us % 1_000 == 0 {
+    if us.is_multiple_of(1_000) {
         jobo_diag::text::push_decimal(out, us / 1_000);
         out.push_str("ms");
     } else {

@@ -85,6 +85,7 @@ pub(crate) struct Matrix {
 }
 
 #[derive(Debug, Clone)]
+#[expect(dead_code, reason = "the interpreter reads it (plan 5)")]
 pub(crate) struct Key {
     pub name: Name,
     pub wiring: Wiring,
@@ -92,6 +93,7 @@ pub(crate) struct Key {
 }
 
 #[derive(Debug, Clone)]
+#[expect(dead_code, reason = "the interpreter reads it (plan 5)")]
 pub(crate) struct Encoder {
     pub name: Name,
     pub a: u32,
@@ -101,6 +103,7 @@ pub(crate) struct Encoder {
 }
 
 #[derive(Debug, Clone)]
+#[expect(dead_code, reason = "the interpreter reads it (plan 5)")]
 pub(crate) struct Indicator {
     pub name: Name,
     pub pin: u32,
@@ -200,6 +203,9 @@ pub(crate) fn on_board(
     }
 }
 
+/// A matrix crossing: the matrix, row, column and direction.
+type Crossing = (u32, u32, u32, Option<Dir>);
+
 /// Where pin references resolve.
 enum Pins<'b> {
     Board(&'b Board),
@@ -217,7 +223,7 @@ struct Cx<'a> {
     /// The pins used so far, with the first use's span (Rule 4.3).
     uses: Vec<(u32, Span)>,
     /// The matrix crossings wired so far (Rule 4.4).
-    crossings: Vec<((u32, u32, u32, Option<Dir>), Span)>,
+    crossings: Vec<(Crossing, Span)>,
 }
 
 impl Cx<'_> {
@@ -448,9 +454,7 @@ impl Cx<'_> {
                         return None;
                     }
                 };
-                let Some(c) = self.boards.connectors.get(&connector) else {
-                    return None;
-                };
+                let c = self.boards.connectors.get(&connector)?;
                 let Some(index) = c.positions.iter().position(|(n, _)| *n == name.text) else {
                     self.report(e.span, DiagKind::UnknownPin);
                     return None;
