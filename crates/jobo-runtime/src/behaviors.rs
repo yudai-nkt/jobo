@@ -76,8 +76,8 @@ impl Reaction<'_, '_> {
 /// The side that runs behaviors' code: in milestone 1, the IR
 /// interpreter (plan 5); in tests, a double.
 pub trait Behaviors {
-    /// A behavior, as the keymap gives it.
-    type Behavior: Copy;
+    /// A behavior, as the keymap gives it; it is moved to `start`.
+    type Behavior;
 
     /// Applies the keymap to a press of `source` (Rule 3.9).
     fn keymap(&mut self, source: Source) -> Self::Behavior;

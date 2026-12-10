@@ -213,7 +213,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     }
 
     /// A statement of a function body.
-    fn stmt(&mut self, s: &Stmt) -> Option<ir::Stmt> {
+    pub(crate) fn stmt(&mut self, s: &Stmt) -> Option<ir::Stmt> {
         Some(match s {
             Stmt::Let { name, value, .. } => {
                 let want = self

@@ -3,5 +3,7 @@
 //! (design §4.4, §5.2).
 
 mod eval;
+mod run;
 
 pub use eval::call;
+pub use run::Interp;

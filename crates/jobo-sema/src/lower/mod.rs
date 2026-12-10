@@ -2,6 +2,7 @@
 //! §4.4): functions, base blocks and keymap declarations as functions,
 //! behaviors as control-flow graphs, and indicator bindings.
 
+mod behavior;
 mod expr;
 
 use std::collections::HashMap;
@@ -67,7 +68,10 @@ pub(crate) fn lower(
                     None => ok = false,
                 }
             }
-            DeclKind::Behavior { .. } => ok = false, // Task 3
+            DeclKind::Behavior { .. } => match behavior::behavior(&cx, d) {
+                Some(b) => program.behaviors.push(b),
+                None => ok = false,
+            },
             _ => {}
         }
     }

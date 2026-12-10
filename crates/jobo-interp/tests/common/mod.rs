@@ -25,9 +25,9 @@ pub const STD: &[(&str, &str)] = &[
 pub fn program(keymap: &str, rest: &str) -> String {
     format!(
         "import intrinsic.mcu;\n\
-         board B {{ mcu: mcu.Virtual; pins {{ D0 = P0; D1 = P1; D2 = P2; D3 = P3; D6 = P6; D7 = P7; D9 = P9; }}; }}\n\
+         board Bd {{ mcu: mcu.Virtual; pins {{ D0 = P0; D1 = P1; D2 = P2; D3 = P3; D6 = P6; D7 = P7; D9 = P9; }}; }}\n\
          hardware Pad {{\n\
-           board: B;\n\
+           board: Bd;\n\
            keys {{ K0 = direct(D0, active: Low); K1 = direct(D1, active: Low); K2 = direct(D2, active: Low); K3 = direct(D3, active: Low); }};\n\
            encoder E0 = encoder(a: D6, b: D7, resolution: 4);\n\
            indicator CapsInd = led(D9, lit: High);\n\
@@ -55,3 +55,5 @@ pub fn func(ir: &jobo_ir::Program, name: &str) -> u32 {
         .position(|f| f.name == name)
         .expect("a function of that name") as u32
 }
+
+pub mod run;
