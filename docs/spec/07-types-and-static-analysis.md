@@ -1014,7 +1014,8 @@ then features it leaves out, and a definition that another rule takes
 from a left-out warning still applies (such as the burst of Rule 7.23,
 which sizes the output backlog of Rule 4.23). Nothing else may be left
 out: every rule that gives meaning to a program it accepts applies in
-full, including those on delivery and capacities (ch. 4). An
+full, including those on delivery and capacities (ch. 4), and the MCU
+description `Virtual` (Rule 10.10) is always provided. An
 implementation states in its documentation which features it leaves
 out.
 

@@ -245,14 +245,15 @@ simulated (§6.3).
 
 ### 5.4 An MCU for the host
 
-Rule 10.10 lets an implementation provide MCU descriptions in `std.mcu`
-for the targets it can run programs on. The host interpreter is such a
-target, so the implementation provides a description of a simulated MCU
-for it, with the pins the specification's test vectors assume (P0–P29,
-P24 and P25 reserved for USB). Boards are ordinary declarations; the
-conformance files declare the boards they use. Descriptions of real
-MCUs come with the device back end. This needs no change to the
-specification.
+Rule 10.10 has an implementation provide MCU descriptions in the module
+`intrinsic.mcu`, for the MCUs it can generate code for, and requires
+every implementation to provide `Virtual` (P0–P29, P24 and P25 reserved
+for USB), which the specification's examples and test vectors use. The
+host interpreter runs programs whose board names `Virtual`. The
+compiler builds `intrinsic.mcu` itself; it is not loaded through the
+`Loader`, so the compiler depends on no library. Boards are ordinary
+declarations; the conformance files declare the boards they use.
+Descriptions of real MCUs come with the device back end.
 
 ## 6. Conformance suite
 
@@ -402,7 +403,8 @@ its own pull request; the code does not work around the specification.
   part of milestone 1. With the runtime, they form three components in
   a row, each with one output, so the runtime never has two output
   streams (§5.3).
-- The host interpreter gets a simulated MCU in `std.mcu` (§5.4).
+- The host interpreter runs on the MCU `Virtual` of `intrinsic.mcu`
+  (§5.4; Rule 10.10).
 
 ## 11. Left to the builder
 
