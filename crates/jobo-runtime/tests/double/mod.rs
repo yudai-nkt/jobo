@@ -22,7 +22,12 @@ pub enum Step {
     Reset,
     /// Records the host state as the reaction sees it.
     Note,
+    /// Sets [`FLAG`], which an indicator binding can read.
+    SetFlag,
 }
+
+/// A flag a script can set and an indicator binding read.
+pub static FLAG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// An outcome of a wait (Rule 5.3).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -77,6 +82,7 @@ impl Double {
                 Step::Bootloader => return Ending::Bootloader,
                 Step::Reset => return Ending::Reset,
                 Step::Note => self.notes.push(r.host()),
+                Step::SetFlag => FLAG.store(true, std::sync::atomic::Ordering::SeqCst),
             }
         }
         self.frames.remove(&act.0);

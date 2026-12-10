@@ -121,6 +121,8 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             if self.ended {
                 return;
             }
+            // A step ends: finished activations leave the queue.
+            self.compact();
         }
         self.expire(at, b, out);
         if !self.ended {
@@ -138,10 +140,14 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         b: &mut B,
         out: &mut dyn FnMut(Time, Output),
     ) {
-        let end = self.len;
         let mut taken = false;
-        for i in from..end {
+        // The length is read on each pass, and finished activations stay
+        // in place until the step ends, so positions do not shift while
+        // an event walks the queue (4b replays from inside a delivery).
+        let mut i = from;
+        while i < self.len {
             if !self.queue[i].live {
+                i += 1;
                 continue;
             }
             let id = self.queue[i].id;
@@ -163,6 +169,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                     break;
                 }
             }
+            i += 1;
         }
         if let (Event::Press(s), false) = (e, taken) {
             let behavior = b.keymap(s);
@@ -179,7 +186,6 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             let ending = b.start(id, behavior, &e, &mut r);
             self.ended_with(i, ending, at, at, out);
         }
-        self.compact();
     }
 
     /// Applies how activation `i`'s reaction ended.
@@ -215,6 +221,10 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
     /// A new activation, at the back of the queue, with the smallest id
     /// not in use.
     fn push(&mut self) -> usize {
+        if self.len == self.queue.len() {
+            // Slots of activations that finished in this step.
+            self.compact();
+        }
         if self.len == self.queue.len() {
             panic!("the activations slice is full: the program's activation bound is too small");
         }

@@ -162,3 +162,27 @@ fn a_reset_and_a_new_run() {
     // The new run starts empty, at its own time 0: no `A`, Caps off.
     assert_eq!(got, [(5, kb(&[A])), (5, Output::Reset), (1, kb(&[B]))]);
 }
+
+fn flag(_: &HostState) -> bool {
+    double::FLAG.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[test]
+fn bootloader_from_a_timer_outputs_no_indicator_change() {
+    // Final review, Critical 1: the timer's timestamp is not finished.
+    let script = vec![Step::Wait(
+        vec![(On::After, vec![Step::SetFlag, Step::Bootloader])],
+        Some(10),
+    )];
+    let mut d = Double::new(&[(k(0), script)]);
+    d.indicators = vec![flag];
+    let mut acts = vec![ActivationSlot::default(); 4];
+    let mut claims = [ClaimSlot::default(); 4];
+    let mut rt = Runtime::new(1, &mut acts, &mut claims);
+    let mut got = Vec::new();
+    rt.process(0, &mut [Input::Press(Key(0))], &mut d, &mut |t, o| {
+        got.push((t, o))
+    });
+    rt.advance(100, &mut d, &mut |t, o| got.push((t, o)));
+    assert_eq!(got, [(10, Output::Bootloader)]);
+}

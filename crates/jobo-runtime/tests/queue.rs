@@ -175,3 +175,30 @@ fn a_full_activation_slice_panics() {
         &[(0, &[Input::Press(Key(0)), Input::Press(Key(1))])],
     );
 }
+
+#[test]
+fn a_slot_freed_in_the_same_delivery_is_reused() {
+    // Final review, Critical 2: K0's activation lingers after its release
+    // and finishes, without taking it, at K0's next press (Rule 5.14);
+    // that press needs the slot it frees.
+    let linger = vec![Step::Wait(
+        vec![(
+            On::ReleaseSelf,
+            vec![Step::Wait(vec![(On::Press(k(0)), vec![])], None)],
+        )],
+        None,
+    )];
+    let wait = vec![Step::Wait(vec![(On::ReleaseSelf, vec![])], None)];
+    let mut d = Double::new(&[(k(0), linger), (k(1), wait)]);
+    run(
+        &mut d,
+        2,
+        &[
+            (0, &[Input::Press(Key(0))]),
+            (1, &[Input::Release(Key(0))]),
+            (2, &[Input::Press(Key(1))]),
+            (3, &[Input::Press(Key(0))]),
+        ],
+    );
+    assert_eq!(d.starts, [0, 1, 0]);
+}

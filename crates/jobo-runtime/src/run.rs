@@ -24,6 +24,11 @@ impl<B: Behaviors> Runtime<'_, B> {
             let Some(t) = next else { break };
             self.check_time(t);
             self.expire(t, b, out);
+            // `bootloader` or `reset` stops the step: no indicator change
+            // of its timestamp is output (Rule 6.9).
+            if self.ended {
+                break;
+            }
             self.finish_timestamp(t, b, out);
         }
     }
