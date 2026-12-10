@@ -65,5 +65,5 @@ fn left_out_reports_nothing_else() {
 
 #[test]
 fn step_one_constructs_pass_the_gate() {
-    assert!(found("import std.behaviors.{noop};\nimport std.mcu;").is_empty());
+    assert!(found("import std.behaviors.{noop};\nimport intrinsic.mcu;").is_empty());
 }

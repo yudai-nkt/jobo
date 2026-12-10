@@ -23,8 +23,8 @@ fn found(src: &str) -> Vec<(u32, &'static str)> {
 /// `rest` from line 11.
 fn program(entries: &str, rest: &str) -> String {
     format!(
-        "import std.mcu;\n\
-         board B {{ mcu: mcu.HostSim; pins {{ D1 = P1; D2 = P2; D3 = P3; }}; }}\n\
+        "import intrinsic.mcu;\n\
+         board B {{ mcu: mcu.Virtual; pins {{ D1 = P1; D2 = P2; D3 = P3; }}; }}\n\
          hardware Pad {{\n\
            board: B;\n\
            keys {{ K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); K2 = direct(D1, active: Low); }};\n\
@@ -73,7 +73,11 @@ fn tv_3_32_any_output_item_is_accepted_anywhere() {
         &format!("import std.us;\n{TOH}"),
     );
     // The import after the keymap is a syntax error; put it first.
-    let src = src.replacen("import std.mcu;\n", "import std.mcu;\nimport std.us;\n", 1);
+    let src = src.replacen(
+        "import intrinsic.mcu;\n",
+        "import intrinsic.mcu;\nimport std.us;\n",
+        1,
+    );
     let src = src.replacen("\nimport std.us;\nbehavior", "\nbehavior", 1);
     assert_eq!(found(&src), []);
 }

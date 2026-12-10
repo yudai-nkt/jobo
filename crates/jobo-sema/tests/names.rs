@@ -22,8 +22,8 @@ fn found(src: &str) -> Vec<(u32, &'static str)> {
 /// A program with a keyset of keys K0 and K1, an encoder E0 and an
 /// indicator I0, followed by `rest`; its lines start at line 13.
 fn with_hardware(rest: &str) -> String {
-    let head = "import std.mcu;\n\
-        board B { mcu: mcu.HostSim; pins { D2 = P2; D3 = P3; D6 = P6; D7 = P7; D9 = P9; }; }\n\
+    let head = "import intrinsic.mcu;\n\
+        board B { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; D6 = P6; D7 = P7; D9 = P9; }; }\n\
         hardware Pad {\n\
           board: B;\n\
           keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); };\n\

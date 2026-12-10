@@ -1,22 +1,26 @@
 //! Imported modules (Rule 10.3). Their sources come from the
 //! [`Loader`](crate::Loader) the caller gives: the compiler knows nothing
-//! of the standard library's contents. `std.mcu` is the exception: its
-//! MCU descriptions are the implementation's, and a program cannot write
-//! them (Rule 10.10).
+//! of the standard library's contents. The package `intrinsic` is the
+//! implementation's (Rule 10.2) and never comes from the loader: its one
+//! module, `intrinsic.mcu`, holds the MCU descriptions, which a program
+//! cannot write (Rule 10.10).
 
 use jobo_syntax::ast::{self, DeclKind, TopItem};
 
 use crate::Loader;
 use crate::features::{self, Gate};
 
-/// The MCU descriptions of `std.mcu`: the simulated MCU of the host
-/// (design §5.4).
-pub(crate) const MCUS: [&str; 1] = ["HostSim"];
+/// The package the implementation provides (Rule 10.2).
+pub(crate) const INTRINSIC: &str = "intrinsic";
+
+/// The MCU descriptions of `intrinsic.mcu`: `Virtual`, which every
+/// implementation provides (Rule 10.10; design §5.4).
+pub(crate) const MCUS: [&str; 1] = ["Virtual"];
 
 /// A module an import names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ModuleRef {
-    /// `std.mcu`.
+    /// `intrinsic.mcu`.
     Mcu,
     /// A module the loader gave, by index into the module table's list.
     Loaded(u32),

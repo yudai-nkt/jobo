@@ -3,7 +3,7 @@ use common::*;
 use jobo_syntax::Code;
 
 const CH4_PAD: &str = "hardware Pad {
-  board: SomeBoard;                     // from a board library (Rule 10.10)
+  board: VirtualBoard;                     // from a board library (Rule 10.10)
 
   keys {
     K0 = direct(D2, active: Low);
@@ -41,7 +41,7 @@ keyset Pad {
 }
 
 hardware MacroPad implements Pad {
-  board: SomeBoard;
+  board: VirtualBoard;
   keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); };
   indicator NavInd = led(D9, lit: High);
   host: usb();
@@ -73,7 +73,7 @@ fn ch4_first_example() {
 fn board_and_connector() {
     accepts("export connector FootprintX {\n  positions { p0: Io; vcc: Power; gnd: Ground; };\n}");
     accepts(
-        "export board SomeBoard implements FootprintX {\n  mcu: mcu.SomeMcu;\n  pins { D2 = P0_02; };\n  FootprintX { p0 = D2; };\n  reserved: [P0_10, P0_11];\n}",
+        "export board VirtualBoard implements FootprintX {\n  mcu: mcu.SomeMcu;\n  pins { D2 = P0_02; };\n  FootprintX { p0 = D2; };\n  reserved: [P0_10, P0_11];\n}",
     );
     accepts("board B implements X, Y { mcu: mcu.M; }");
 }
@@ -81,7 +81,7 @@ fn board_and_connector() {
 #[test]
 fn matrix_and_halves() {
     accepts(
-        "hardware H {\n  matrix Mx = matrix(rows: [R0, R1], cols: [C0, C1], diodes: ColToRow);\n  round_robin RR = round_robin(pins: [P0, P1, P2], interrupt: P3);\n  keys { Mx { K00 K01; K10 K11; }; Kx = direct(D9, active: Low); Ky = Mx(R0, C1, RowToCol); Kz = RR(drive: P0, read: P1); };\n  halves { LeftHalf: SomeBoard; RightHalf: SomeBoard; link: serial(LeftHalf.D1, RightHalf.D1); host_half: detected(by: usb_power(D0)); handedness: pin(D5, low: LeftHalf, high: RightHalf); link_timeout: 500ms; };\n  boot_keys: #{K00};\n  latency: 20ms;\n}",
+        "hardware H {\n  matrix Mx = matrix(rows: [R0, R1], cols: [C0, C1], diodes: ColToRow);\n  round_robin RR = round_robin(pins: [P0, P1, P2], interrupt: P3);\n  keys { Mx { K00 K01; K10 K11; }; Kx = direct(D9, active: Low); Ky = Mx(R0, C1, RowToCol); Kz = RR(drive: P0, read: P1); };\n  halves { LeftHalf: VirtualBoard; RightHalf: VirtualBoard; link: serial(LeftHalf.D1, RightHalf.D1); host_half: detected(by: usb_power(D0)); handedness: pin(D5, low: LeftHalf, high: RightHalf); link_timeout: 500ms; };\n  boot_keys: #{K00};\n  latency: 20ms;\n}",
     );
 }
 
@@ -101,7 +101,7 @@ fn hardware_implements() {
 #[test]
 fn tv_11_28_row_outside_section() {
     assert_eq!(
-        first_error("hardware Pad {\n  board SomeBoard;\n}"),
+        first_error("hardware Pad {\n  board VirtualBoard;\n}"),
         (Code::RowOutsideSection, 2)
     );
     assert_eq!(codes("hardware H { K0 K1; }"), [Code::RowOutsideSection]);

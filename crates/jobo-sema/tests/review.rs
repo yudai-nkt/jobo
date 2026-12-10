@@ -21,8 +21,8 @@ fn found(src: &str) -> Vec<(u32, &'static str)> {
 /// Keys K0, K1, an indicator CapsInd; `rest` from line 11.
 fn with_hardware(rest: &str) -> String {
     let mut s = String::from(
-        "import std.mcu;\n\
-         board B { mcu: mcu.HostSim; pins { D2 = P2; D3 = P3; D9 = P9; }; }\n\
+        "import intrinsic.mcu;\n\
+         board B { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; D9 = P9; }; }\n\
          hardware Pad {\n\
            board: B;\n\
            keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); };\n\

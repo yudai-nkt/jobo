@@ -7,6 +7,7 @@ use jobo_syntax::Span;
 use jobo_syntax::ast::*;
 
 use crate::diag::{DiagKind, Diagnostic};
+use crate::modules;
 
 /// A construct of a later step of `docs/implementation/order.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,7 +40,8 @@ pub enum Feature {
     FunctionValue,
     /// `export` (Rule 10.4).
     Export,
-    /// An import of a module outside the standard library (Rule 10.3).
+    /// An import of a module outside the standard library and the
+    /// package `intrinsic` (Rule 10.3).
     UserImport,
     /// An imported declaration that uses a feature of a later step.
     Imported,
@@ -75,10 +77,12 @@ pub(crate) fn gate(module: &Module, imported: bool, out: &mut Vec<Diagnostic>) -
     let mut g = Gate::default();
     for import in &module.imports {
         let path: Vec<&str> = import.path.iter().map(|n| n.text.as_str()).collect();
-        // One entry module with standard-library imports (order.md's
-        // step 1); what an imported declaration uses is noted when it is
-        // loaded (`modules`).
-        let left_out = (path.first() != Some(&"std")).then_some(Feature::UserImport);
+        // One entry module with imports of the standard library and of
+        // the implementation's package (order.md's step 1); what an
+        // imported declaration uses is noted when it is loaded
+        // (`modules`).
+        let left_out = (!matches!(path.first(), Some(&"std" | &modules::INTRINSIC)))
+            .then_some(Feature::UserImport);
         if let Some(feature) = left_out {
             report(out, import.span, feature);
         }
