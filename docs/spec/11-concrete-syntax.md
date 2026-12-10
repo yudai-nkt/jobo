@@ -191,7 +191,7 @@ name:
 | variants (`Nav`, `Some`, `Key`) | functions and behaviors (`hold_on_other_press`, `momentary`) |
 | constants (`Term`, and the built-in `A`, `LShift`, `VolumeUp`) | shared state variables (`layers`) |
 | physical keys, encoders, indicators, halves (`K0`, `E0`, `CapsInd`, `LeftHalf`) | keymap declarations, base and layer blocks (`keys`, `main_keys`) |
-| boards, connectors and pins (`SomeBoard`, `FootprintX`, `D2`, `P0_02`) | record fields and encoder directions (`count`, `cw`) |
+| boards, connectors and pins (`VirtualBoard`, `FootprintX`, `D2`, `P0_02`) | record fields and encoder directions (`count`, `cw`) |
 | hardware declarations (`Pad`) | layouts (`ansi`, `wide`) and connector positions (`p0`, `vcc`) |
 | matrices and round-robin matrices (`Mx`, `RR`) | modules and packages (`std`, `tap_hold`) |
 | a layout inherited without a name, named after its keyset (`Ortho3x10_6`, Rule 10.7) | test blocks (`tap_quickly`) |
@@ -238,7 +238,7 @@ later revisions. A reserved word cannot be used as a name, except as a
 **label**: a parameter label or argument name (Rule 11.12), a record
 field name (Rules 11.10, 11.14, 11.16) or a setting name in a hardware,
 keyset, board or connector declaration (Rule 11.20). So
-`Firmware { hardware: Pad, keymap: keys }` and `board: SomeBoard;` are
+`Firmware { hardware: Pad, keymap: keys }` and `board: VirtualBoard;` are
 written with reserved words as labels.
 
 The **contextual keywords** have a special meaning only where this
@@ -796,7 +796,7 @@ chapters 4 and 10; their spellings are:
 
 | part | form | rule |
 |---|---|---|
-| board of a keyboard that is not split | `board: SomeBoard;` or `board: AnyBoardWith(FootprintX);` | 4.2, 10.10 |
+| board of a keyboard that is not split | `board: VirtualBoard;` or `board: AnyBoardWith(FootprintX);` | 4.2, 10.10 |
 | keys | `keys { K0 = direct(D2, active: Low); Mx { K00 K01; K10 K11; }; };` | 4.4–4.7 |
 | keys of a keyset | `keys { L00 L01 L02; L10 L11 L12; };` | 10.6 |
 | direct-pin key | `direct(P, active: Low)` or `High`, optionally `debounce: …` | 4.5, 4.11 |
@@ -805,7 +805,7 @@ chapters 4 and 10; their spellings are:
 | encoder | `encoder E0 = encoder(a: D6, b: D7, resolution: 4);`, optionally `reversed: true`; in a keyset, `encoder E0;` | 4.9, 10.6 |
 | indicator | `indicator CapsInd = led(D9, lit: High);`; in a keyset, `indicator CapsInd;` | 4.25, 10.6 |
 | layout | `layout ansi { K0 K1 K2; _ K3 K4; };` or without a name | 4.8 |
-| halves | `halves { LeftHalf: SomeBoard; RightHalf: SomeBoard; link: serial(LeftHalf.D1, RightHalf.D1); host_half: LeftHalf; };` or `host_half: detected(by: usb_power(D0));`, and optionally `handedness: pin(D5, low: LeftHalf, high: RightHalf);`, whose pins are not qualified (Rule 4.10); in a keyset, `halves { LeftHalf: L0 L1; RightHalf: R0 R1; };` | 4.10, 10.6 |
+| halves | `halves { LeftHalf: VirtualBoard; RightHalf: VirtualBoard; link: serial(LeftHalf.D1, RightHalf.D1); host_half: LeftHalf; };` or `host_half: detected(by: usb_power(D0));`, and optionally `handedness: pin(D5, low: LeftHalf, high: RightHalf);`, whose pins are not qualified (Rule 4.10); in a keyset, `halves { LeftHalf: L0 L1; RightHalf: R0 R1; };` | 4.10, 10.6 |
 | debounce | `debounce: debounce(press: eager(5ms), release: deferred(5ms));` | 4.11 |
 | host connection | `host: usb();`, with the options of Rules 4.21 and 4.22 as named arguments | 4.21, 4.22 |
 | power | `power: power(idle: …, deep_sleep: 1800s);`, the deep-sleep value a duration | 4.17, 4.18 |
@@ -955,7 +955,7 @@ export connector FootprintX {
   positions { p0: Io; p1: Io; p2: Io; p3: Io; p4: Io; p5: Io; p6: Io; vcc: Power; gnd: Ground; };
 }
 
-export board SomeBoard implements FootprintX {
+export board VirtualBoard implements FootprintX {
   mcu: mcu.Virtual;
   pins { D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6; D7 = P7; D8 = P8; };
   FootprintX { p0 = D2; p1 = D3; p2 = D4; p3 = D5; p4 = D6; p5 = D7; p6 = D8; };
@@ -963,7 +963,7 @@ export board SomeBoard implements FootprintX {
 }
 
 hardware Pad {
-  board: SomeBoard;
+  board: VirtualBoard;
   keys {
     K0 = direct(D2, active: Low);
     K1 = direct(D3, active: Low);
@@ -1334,7 +1334,7 @@ keyset Pad {
 }
 
 hardware MacroPad implements Pad {
-  board: SomeBoard;
+  board: VirtualBoard;
   keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); };
   indicator NavInd = led(D9, lit: High);
   host: usb();
@@ -1364,12 +1364,12 @@ Expected: **accepted**. Follows from: Rules 11.8–11.20.
 
 ```
 hardware Pad {
-  board SomeBoard;
+  board VirtualBoard;
 }
 ```
 
-Expected: **error** — `board SomeBoard` is not a setting (`board:
-SomeBoard;`) and, as a row, stands directly in the declaration. Follows
+Expected: **error** — `board VirtualBoard` is not a setting (`board:
+VirtualBoard;`) and, as a row, stands directly in the declaration. Follows
 from: Rule 11.20.
 
 ### TV 11.29 — An outcome with two subjects *(static)*

@@ -684,7 +684,7 @@ own keyset (Rule 10.9); the module is the entry module.
 ```
 // package macro, file main.jobo: the module macro.main
 hardware Pad {
-  board: SomeBoard;
+  board: VirtualBoard;
   keys {
     K0 = direct(D2, active: Low);
     K1 = direct(D3, active: Low);
@@ -801,7 +801,7 @@ fn decide(me: InputSource, o: Observation) -> Verdict {
 
 keymap keys36(src: InputSource) = shared.keys(src, decide);
 
-main = Firmware { hardware: Kb36, board: SomeBoard, keymap: keys36 };
+main = Firmware { hardware: Kb36, board: VirtualBoard, keymap: keys36 };
 ```
 
 (`Kb36` leaves its board open; see the next example.) The keyboard with
@@ -942,7 +942,7 @@ read as the [Notation guide](02-notation.md#test-vectors) says.
 // p/hw2.jobo
 import p.keysets.{Ortho};
 export hardware HwO2 implements Ortho {
-  board: SomeBoard;
+  board: VirtualBoard;
   keys { L0 = direct(D2, active: Low);  L1 = direct(D3, active: Low);
          R0 = direct(D4, active: Low);  R1 = direct(D5, active: Low); };
   …
@@ -1224,7 +1224,7 @@ Follows from: Rule 10.8.
 
 ```
 export hardware Bad implements Ortho {
-  board: SomeBoard;
+  board: VirtualBoard;
   keys { L0 = direct(D2, active: Low);  L1 = direct(D3, active: Low);
          R0 = direct(D4, active: Low);  XL = direct(D5, active: Low); };
 }
@@ -1290,7 +1290,7 @@ main = Firmware { hardware: HwF, keymap: keys };
 ```
 
 Expected: **error** — `HwF` leaves its board open, and `main` names
-none. With `board: SomeBoard`, where `SomeBoard` implements
+none. With `board: VirtualBoard`, where `VirtualBoard` implements
 `FootprintX`, the program is accepted; with a board that does not, it
 is an error.
 
@@ -1527,7 +1527,7 @@ extends it with the key `C0`, assigned to no half.
 
 ```
 export hardware Single implements Duo {
-  board: SomeBoard;
+  board: VirtualBoard;
   keys { A0 = direct(D2, active: Low);  B0 = direct(D3, active: Low); };
 }
 ```
@@ -1735,9 +1735,10 @@ Revisions to earlier chapters made with this chapter:
     to the MCU, and cores and peripheral blocks stay inside the
     implementation. A description stands for a part number, a die in one
     package. Every implementation provides `Virtual`, which the
-    examples and vectors use (Rules 7.26, 10.10).
+    examples and vectors use (Rules 7.26, 10.10); their board
+    `SomeBoard` is renamed `VirtualBoard`, after the MCU it carries.
   - Revisions to earlier chapters: ch. 4's Concepts and test-vector
-    defaults name `Virtual`; Rule 7.26 keeps `Virtual` from being left
+    defaults name `Virtual` and `VirtualBoard`; Rule 7.26 keeps `Virtual` from being left
     out; ch. 11's board example names `Virtual`.
 
 ## Open questions left

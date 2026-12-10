@@ -742,7 +742,7 @@ encoder with a push switch, and one indicator.
 
 ```
 hardware Pad {
-  board: SomeBoard;                     // from a board library (Rule 10.10)
+  board: VirtualBoard;                     // from a board library (Rule 10.10)
 
   keys {
     K0 = direct(D2, active: Low);
@@ -801,8 +801,8 @@ there are no offsets.
 
 ```
 halves {
-  LeftHalf:  SomeBoard;
-  RightHalf: SomeBoard;
+  LeftHalf:  VirtualBoard;
+  RightHalf: VirtualBoard;
   link: serial(LeftHalf.D1, RightHalf.D1);
   host_half: detected(by: usb_power(D0));
   handedness: pin(D5, low: LeftHalf, high: RightHalf);
@@ -861,7 +861,7 @@ Each is rejected (or, for the on-board part, warned about); see TV
 ## Test vectors
 
 **Static vectors** give a hardware layer, or the parts of one, and a
-verdict. Unless stated, the board is `SomeBoard`, whose MCU is `Virtual`
+verdict. Unless stated, the board is `VirtualBoard`, whose MCU is `Virtual`
 (Rule 10.10: pins `P0`–`P29`, of which `P24` and `P25` are reserved for
 USB), and whose printed names
 `D0`–`D20` map to `P0`–`P20`; the board wires an on-board LED to `P21`.
@@ -927,7 +927,7 @@ reserved for USB. Follows from: Rule 4.3.
 
 ### TV 4.4 — Two names for one pin *(static)*
 
-`SomeBoard` prints the name `D3` on its MCU pin `P3`, and implements
+`VirtualBoard` prints the name `D3` on its MCU pin `P3`, and implements
 `FootprintX`, whose position `p3` it also maps to `P3`. A board's printed
 name and a connector position are both pin references (Rule 4.2).
 
@@ -947,7 +947,7 @@ Follows from: Rules 4.2, 4.3.
 keys { K0 = direct(FootprintY.p3, active: Low); };
 ```
 
-Expected: **error** — `SomeBoard` does not implement `FootprintY`.
+Expected: **error** — `VirtualBoard` does not implement `FootprintY`.
 Follows from: Rule 4.2.
 
 ### TV 4.6 — A key on a pin wired to an on-board part *(static)*
@@ -1053,7 +1053,7 @@ Expected: **error** — the declared *L* is smaller than 6 ms. Declaring
 
 ```
 halves {
-  LeftHalf: SomeBoard;  RightHalf: SomeBoard;
+  LeftHalf: VirtualBoard;  RightHalf: VirtualBoard;
   link: serial(LeftHalf.D1, RightHalf.D1);
   host_half: detected();
 };
