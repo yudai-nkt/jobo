@@ -346,11 +346,11 @@ impl Cx<'_> {
             match &item.kind {
                 MatchItemKind::Branch(b) => {
                     let pat = self.lower(&b.pattern, ty);
-                    if b.guard.is_none() {
-                        for alt in Self::alternatives(&pat) {
-                            if let Some(key) = Self::key_of(alt, ty) {
-                                enter(key, b.pattern.span, false, out);
-                            }
+                    // Guarded or not, a branch is an entry (Rule 8.3: as branches
+                    // written one by one).
+                    for alt in Self::alternatives(&pat) {
+                        if let Some(key) = Self::key_of(alt, ty) {
+                            enter(key, b.pattern.span, false, out);
                         }
                     }
                     rows.push((pat, b.guard.is_some(), b.pattern.span));

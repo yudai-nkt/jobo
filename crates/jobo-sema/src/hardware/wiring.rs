@@ -255,6 +255,10 @@ impl Cx<'_> {
         let mut board_given = false;
         let mut host_given = false;
         let mut latency_span = None;
+        // A setting not of the vocabulary: perhaps a misspelled one, so
+        // a missing setting is not reported as well.
+        let mut unknown = false;
+        let mut seen: Vec<(&str, Span)> = Vec::new();
         // The board first: every pin resolves through it.
         for part in parts {
             if let PartKind::Setting { label, value } = &part.kind
@@ -295,6 +299,13 @@ impl Cx<'_> {
             }
         }
         for part in parts {
+            if let PartKind::Setting { label, .. } = &part.kind {
+                if let Some(&(_, first)) = seen.iter().find(|(l, _)| *l == label.text) {
+                    self.report(label.span, DiagKind::DuplicateSetting { first });
+                    continue;
+                }
+                seen.push((&label.text, label.span));
+            }
             match &part.kind {
                 PartKind::Setting { label, .. } if label.text == "board" => {}
                 PartKind::Setting { label, value } => match label.text.as_str() {
@@ -307,7 +318,10 @@ impl Cx<'_> {
                         latency_span = Some(value.span);
                         h.latency = self.duration(value);
                     }
-                    _ => self.report(part.span, DiagKind::UnknownSetting),
+                    _ => {
+                        unknown = true;
+                        self.report(part.span, DiagKind::UnknownSetting);
+                    }
                 },
                 PartKind::Section {
                     name: section,
@@ -366,7 +380,7 @@ impl Cx<'_> {
             ),
             (host_given, Setting::Host),
         ] {
-            if !given {
+            if !given && !unknown {
                 self.report(name.span, DiagKind::MissingSetting { name: setting });
             }
         }
@@ -578,7 +592,8 @@ impl Cx<'_> {
             for e in items {
                 match self.pin(pins, e) {
                     Some(pin) => {
-                        self.use_pin(pins, pin, e.span, false);
+                        // Only keys use the pins of a matrix (Rule 4.3).
+                        self.use_pin(pins, pin, e.span, true);
                         if into == 0 {
                             m.rows.push(pin)
                         } else {
@@ -726,7 +741,10 @@ impl Cx<'_> {
     }
 
     fn key(&mut self, pins: &Pins, matrices: &[Matrix], name: &Name, value: &Expr) -> Option<Key> {
-        let (callee, args) = call(value)?;
+        let Some((callee, args)) = call(value) else {
+            self.report(value.span, DiagKind::UnknownSetting);
+            return None;
+        };
         if let Some(i) = matrices.iter().position(|m| m.name.text == callee) {
             return self.matrix_key(pins, matrices, i, name, value, args);
         }
@@ -757,7 +775,10 @@ impl Cx<'_> {
     }
 
     fn encoder(&mut self, pins: &Pins, name: &Name, value: &Expr) -> Option<Encoder> {
-        let (callee, args) = call(value)?;
+        let Some((callee, args)) = call(value) else {
+            self.report(value.span, DiagKind::UnknownSetting);
+            return None;
+        };
         if callee != "encoder" {
             self.report(value.span, DiagKind::UnknownSetting);
             return None;
@@ -793,7 +814,10 @@ impl Cx<'_> {
     }
 
     fn indicator(&mut self, pins: &Pins, name: &Name, value: &Expr) -> Option<Indicator> {
-        let (callee, args) = call(value)?;
+        let Some((callee, args)) = call(value) else {
+            self.report(value.span, DiagKind::UnknownSetting);
+            return None;
+        };
         if callee != "led" {
             self.report(value.span, DiagKind::UnknownSetting);
             return None;
@@ -884,9 +908,21 @@ impl Cx<'_> {
         }
     }
 
+    /// A constant whose value is not known: its error was reported.
+    fn unvalued(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Name(n) => matches!(
+                lookup(self.p, &n.text),
+                Some(Entity::Const(id)) if !self.consts.contains_key(&id.0)
+            ),
+            _ => false,
+        }
+    }
+
     fn duration(&mut self, e: &Expr) -> Option<u64> {
         match self.value(e) {
             Some(Value::Duration(d)) => Some(d),
+            _ if self.unvalued(e) => None,
             _ => {
                 self.report(
                     e.span,
@@ -902,6 +938,7 @@ impl Cx<'_> {
     fn int(&mut self, e: &Expr) -> Option<i32> {
         match self.value(e) {
             Some(Value::Int(n)) => Some(n),
+            _ if self.unvalued(e) => None,
             _ => {
                 self.report(
                     e.span,
@@ -917,6 +954,7 @@ impl Cx<'_> {
     fn bool(&mut self, e: &Expr) -> Option<bool> {
         match self.value(e) {
             Some(Value::Bool(b)) => Some(b),
+            _ if self.unvalued(e) => None,
             _ => {
                 self.report(
                     e.span,

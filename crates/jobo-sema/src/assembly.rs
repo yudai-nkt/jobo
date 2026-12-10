@@ -13,6 +13,7 @@ use crate::features::Feature;
 use crate::hardware::{self, BoardChoice, Lowered};
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
+use crate::types::Ty;
 use crate::walk::{self, Node};
 
 pub(crate) fn check(
@@ -50,9 +51,21 @@ fn main(
     value: &Expr,
     out: &mut Vec<Diagnostic>,
 ) -> bool {
-    let ExprKind::Record { fields, .. } = &value.kind else {
-        return false;
+    let fields = match &value.kind {
+        ExprKind::Record { path, fields } if path.last().is_some_and(|n| n.text == "Firmware") => {
+            fields
+        }
+        _ => {
+            out.push(Diagnostic::new(
+                value.span,
+                DiagKind::NotA {
+                    expected: Expected::Firmware,
+                },
+            ));
+            return false;
+        }
     };
+    let mut seen: Vec<(&str, Span)> = Vec::new();
     let mut hw: Option<DeclId> = None;
     let mut board: Option<(DeclId, Span)> = None;
     let mut keymap_seen = false;
@@ -61,16 +74,41 @@ fn main(
         out.push(Diagnostic::new(e.span, DiagKind::NotA { expected }));
     };
     for (label, e) in fields {
+        // The first of a field given twice counts, as for the program's
+        // keyset.
+        if let Some(&(_, first)) = seen.iter().find(|(l, _)| *l == label.text) {
+            out.push(Diagnostic::new(
+                label.span,
+                DiagKind::DuplicateSetting { first },
+            ));
+            continue;
+        }
+        seen.push((&label.text, label.span));
         match (label.text.as_str(), hardware::entity_of(p, e)) {
             ("hardware", Some(Entity::Hardware(d))) => hw = Some(d),
             ("keymap", Some(Entity::Keymap(d))) => {
                 keymap_seen = true;
                 if further_params(p, d) {
                     out.push(Diagnostic::new(e.span, DiagKind::KeymapParams));
+                } else if !takes_program_source(p, d) {
+                    out.push(Diagnostic::new(e.span, DiagKind::KeymapSource));
                 }
             }
             ("board", Some(Entity::Board(d))) => board = Some((d, e.span)),
-            (_, Some(Entity::Error)) => broken = true,
+            // Already reported by naming, or a name of nothing.
+            ("hardware", Some(Entity::Error) | None) => {
+                // With no hardware, naming leaves upper names unreported
+                // (they could be the keyset's); this one is the cause.
+                if let ExprKind::Name(n) = &e.kind
+                    && p.table.program_unknown
+                    && !p.table.names.contains_key(&n.text)
+                {
+                    out.push(Diagnostic::new(e.span, DiagKind::UnknownName));
+                }
+                broken = true;
+            }
+            ("board", Some(Entity::Error) | None) => broken = true,
+            ("keymap", Some(Entity::Error) | None) => keymap_seen = true,
             ("hardware", _) => {
                 not_a(e, Expected::Hardware, out);
                 broken = true;
@@ -136,6 +174,21 @@ fn main(
         _ => {}
     }
     true
+}
+
+/// Whether keymap declaration `d`'s one parameter has the program's
+/// type `InputSource` (Rule 10.11).
+fn takes_program_source(p: &Program, d: DeclId) -> bool {
+    let Some(ks) = p.table.program_keyset else {
+        return true; // nothing to compare with; reported at `main`
+    };
+    match p.decl_ty(d) {
+        Some(crate::infer::DeclTy::Callable { params, .. }) => params.first().is_none_or(|q| {
+            matches!(p.types.get(q.ty), Ty::InputSource(k) if *k == ks)
+                || matches!(p.types.get(q.ty), Ty::Error)
+        }),
+        _ => true,
+    }
 }
 
 /// Whether keymap declaration `d` has parameters after its input

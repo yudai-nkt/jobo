@@ -252,3 +252,14 @@ fn a_grid_naming_no_layout() {
     );
     assert_eq!(found(&src), [(11, "unknown_name")]);
 }
+
+#[test]
+fn a_guarded_entry_and_a_grid_on_one_key() {
+    // Final review, Important 1: grid entries are checked as branches
+    // written one by one (Rule 8.3).
+    let src = program(
+        "keymap keys { L0 if true => C; grid { A B; C D; }; E0.cw => E; E0.ccw => F; }",
+        "",
+    );
+    assert_eq!(found(&src), [(11, "duplicate_entry")]);
+}

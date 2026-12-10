@@ -112,6 +112,9 @@ pub(crate) struct ModuleTable {
     pub keysets: Vec<KeysetInfo>,
     /// The keyset of the hardware that `main` names.
     pub program_keyset: Option<KeysetId>,
+    /// An entry module whose `main` names no hardware: upper names that
+    /// name nothing could be its keyset's, so they are `Entity::Error`.
+    pub program_unknown: bool,
     /// The modules the loader gave.
     pub imported: Vec<Imported>,
 }
@@ -151,7 +154,12 @@ impl ModuleTable {
         {
             return Some(Lookup::Found(e));
         }
-        builtins::constant(name).map(|c| Lookup::Found(Entity::Constant(c)))
+        builtins::constant(name)
+            .map(|c| Lookup::Found(Entity::Constant(c)))
+            .or_else(|| {
+                (self.program_unknown && name.starts_with(|c: char| c.is_ascii_uppercase()))
+                    .then_some(Lookup::Found(Entity::Error))
+            })
     }
 
     /// `Base.Name`: a variant, a key of a keyset, a built-in constant, or
@@ -209,6 +217,13 @@ pub(crate) fn resolve(
     declare(module, gate, &mut table, out);
     import(module, gate, loader, &mut table, out);
     table.program_keyset = keyset::program_keyset(module, &table);
+    // An entry module whose `main` names no hardware: its error is
+    // reported at `main`, and the names of the program's keyset are not
+    // reported one by one.
+    table.program_unknown = table.program_keyset.is_none()
+        && module.items.iter().any(
+            |item| matches!(item, TopItem::Decl(d) if matches!(d.kind, DeclKind::Main { .. })),
+        );
     let res = scope::resolve_bodies(module, gate, &table, out);
     (table, res)
 }

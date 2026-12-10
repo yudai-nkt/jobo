@@ -413,3 +413,68 @@ fn a_pin_of_two_matrices() {
     ]);
     assert_eq!(found(&src), [(13, "pin_used_twice")]);
 }
+
+// ---- The final review's findings ----
+
+#[test]
+fn a_part_that_is_not_wired_is_an_error() {
+    // Critical 1: a key is a name and a wiring (Rule 4.4).
+    assert_eq!(
+        found(&hw(&["keys { K0 = D2; };"])),
+        [(12, "unknown_setting")]
+    );
+    assert_eq!(found(&hw(&["encoder E0 = D6;"])), [(12, "unknown_setting")]);
+    assert_eq!(
+        found(&hw(&["indicator I0 = 7;"])),
+        [(12, "unknown_setting")]
+    );
+}
+
+#[test]
+fn a_board_reads_its_parts_in_any_order() {
+    // Important 4.
+    let src = with_board(&|b| {
+        let (pins, rest) = b.split_once("  FootprintX").unwrap();
+        let (fx, parts) = rest.split_once('\n').unwrap();
+        let (mcu, pins) = pins.split_once('\n').unwrap();
+        format!("{mcu}\n  FootprintX{fx}\n{pins}{parts}")
+    });
+    assert_eq!(found(&src), []);
+    // A position whose pin is unknown is not also unmapped.
+    let src = with_board(&|b| b.replace("p0 = D0;", "p0 = Q0;"));
+    assert_eq!(found(&src), [(7, "unknown_pin")]);
+}
+
+#[test]
+fn a_setting_given_twice() {
+    // Important 5.
+    let src = hw(&["keys { K0 = direct(D2, active: Low); };", "host: usb();"]);
+    // The second `host:` is the one after `debounce:`.
+    assert_eq!(found(&src), [(15, "duplicate_setting")]);
+    let src = with_board(&|b| b.replace("D1 = P1;", "D1 = P1; D0 = P3;"));
+    assert_eq!(found(&src), [(6, "duplicate_name")]);
+}
+
+#[test]
+fn a_misspelled_required_setting_is_one_error() {
+    // Important 6.
+    let src = hw(&["keys { K0 = direct(D2, active: Low); };"])
+        .replace("  board: VirtualBoard;", "  bord: VirtualBoard;");
+    assert_eq!(found(&src), [(11, "unknown_setting")]);
+}
+
+#[test]
+fn a_constant_without_a_value_is_not_reported_again() {
+    // Important 7.
+    let deb = "  debounce: debounce(press: deferred(Deb), release: eager(5ms));\n";
+    let mut src = with_parts(&|b| b, &["keys { K0 = direct(D2, active: Low); };"], deb);
+    src.push_str("const Deb = 5ms + true;\n");
+    assert_eq!(found(&src), [(16, "bad_operands")]);
+}
+
+#[test]
+fn a_matrix_pin_on_an_on_board_part() {
+    // Important 8: matrix pins serve only keys.
+    let src = hw(&["matrix Mx = matrix(rows: [P21, D3], cols: [D4], diodes: ColToRow);"]);
+    assert_eq!(found(&src), [(12, "on_board_part")]);
+}

@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use jobo_syntax::Span;
 use jobo_syntax::ast::{Decl, DeclKind, Expr, ExprKind, Name, Part, PartKind, Type};
 
 use super::mcu::{McuDesc, mcu_pin};
@@ -192,7 +193,32 @@ fn board(
         parts: Vec::new(),
     };
     let mut sections: Vec<(DeclId, Vec<(String, u32)>)> = Vec::new();
-    for part in parts {
+    // The positions each section names, resolved or not.
+    let mut named: Vec<(DeclId, String)> = Vec::new();
+    let mut seen: Vec<(&str, Span)> = Vec::new();
+    let mut printed: Vec<(&str, Span)> = Vec::new();
+    // Printed names first: the other parts may use them, in any order.
+    let is_pins = |part: &Part| matches!(&part.kind, PartKind::Section { name, second: None, .. } if name.text == "pins");
+    let ordered = parts
+        .iter()
+        .filter(|p| is_pins(p))
+        .chain(parts.iter().filter(|p| !is_pins(p)));
+    for part in ordered {
+        let label = match &part.kind {
+            PartKind::Setting { label, .. } => Some(label),
+            PartKind::Section { name, .. } => Some(name),
+            _ => None,
+        };
+        if let Some(label) = label {
+            if let Some(&(_, first)) = seen.iter().find(|(l, _)| *l == label.text) {
+                out.push(Diagnostic::new(
+                    label.span,
+                    DiagKind::DuplicateSetting { first },
+                ));
+                continue;
+            }
+            seen.push((&label.text, label.span));
+        }
         match &part.kind {
             PartKind::Setting { label, .. } if label.text == "mcu" => {}
             PartKind::Setting { label, value } if label.text == "reserved" => {
@@ -221,6 +247,16 @@ fn board(
                         out.push(Diagnostic::new(w.span, DiagKind::UnknownSetting));
                         continue;
                     };
+                    if section.text == "pins" {
+                        if let Some(&(_, first)) = printed.iter().find(|(n, _)| *n == name.text) {
+                            out.push(Diagnostic::new(
+                                name.span,
+                                DiagKind::DuplicateName { first },
+                            ));
+                            continue;
+                        }
+                        printed.push((&name.text, name.span));
+                    }
                     if let Some(i) = pin_of(&board, value, out) {
                         let entry = (name.text.clone(), i);
                         if section.text == "pins" {
@@ -251,6 +287,7 @@ fn board(
                 for w in wirings {
                     match &w.kind {
                         PartKind::Wiring { name, value } if io(&name.text) => {
+                            named.push((id, name.text.clone()));
                             if let Some(i) = pin_of(&board, value, out) {
                                 mapped.push((name.text.clone(), i));
                             }
@@ -265,16 +302,11 @@ fn board(
     }
     // Every general-purpose position of every implemented connector.
     for &(_, id) in &connectors {
-        let mapped = sections
-            .iter()
-            .find(|(c, _)| *c == id)
-            .map(|(_, m)| m.as_slice())
-            .unwrap_or(&[]);
         let Some(c) = b.connectors.get(&id) else {
             continue;
         };
         for (pos, kind) in &c.positions {
-            if *kind == PositionKind::Io && !mapped.iter().any(|(n, _)| n == pos) {
+            if *kind == PositionKind::Io && !named.iter().any(|(c, n)| *c == id && n == pos) {
                 out.push(Diagnostic::new(
                     name.span,
                     DiagKind::UnmappedPosition {

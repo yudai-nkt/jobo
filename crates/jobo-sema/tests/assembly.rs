@@ -187,3 +187,55 @@ fn tv_10_21_a_board_given_for_a_fixed_one() {
     let src = with_main("main = Firmware { hardware: Pad, board: Other, keymap: keys };");
     assert_eq!(found(&src), [(14, "board_not_open")]);
 }
+
+// ---- The final review's findings ----
+
+#[test]
+fn main_is_a_firmware_record() {
+    // Critical 2 (Rule 10.11).
+    assert_eq!(
+        found(&program(&format!("{KEYS}\n// no binding\nmain = 3;"))),
+        [(14, "not_a")]
+    );
+    assert_eq!(
+        found(&program(&format!("{KEYS}\n// no binding\nmain = Pad;"))),
+        [(14, "not_a")]
+    );
+}
+
+#[test]
+fn an_unknown_name_in_main_is_one_error() {
+    // Important 2.
+    let src = with_main_bound("main = Firmware { hardware: Nope, keymap: keys };");
+    assert_eq!(found(&src), [(14, "unknown_name")]);
+}
+
+/// With a keymap and a binding that name the program's keys.
+fn with_main_bound(main: &str) -> String {
+    program(&format!(
+        "keymap keys {{ K0 => B; _ => A; }}\n{BIND}\n{main}"
+    ))
+}
+
+#[test]
+fn a_broken_main_does_not_cascade_into_key_names() {
+    // Important 3: no program keyset, so its names are not reported.
+    let src = with_main_bound("main = Firmware { keymap: keys };");
+    assert_eq!(found(&src), [(14, "missing_field")]);
+}
+
+#[test]
+fn a_main_field_given_twice() {
+    // Important 5.
+    let src = with_main("main = Firmware { hardware: Pad, hardware: Pad, keymap: keys };");
+    assert_eq!(found(&src), [(14, "duplicate_setting")]);
+}
+
+#[test]
+fn the_program_keymap_takes_the_programs_input_source() {
+    // Important 9 (Rule 10.11).
+    let src = program(&format!(
+        "keymap keys(src: Int) {{ _ => A; }}\n{BIND}\nmain = Firmware {{ hardware: Pad, keymap: keys }};"
+    ));
+    assert_eq!(found(&src), [(14, "keymap_source")]);
+}

@@ -364,6 +364,14 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(" already has a binding; each indicator has exactly one (Rule 10.13)");
         }
+        DiagKind::DuplicateSetting { .. } => {
+            quoted(out, own);
+            out.push_str(" is given a second time");
+        }
+        DiagKind::KeymapSource => {
+            quoted(out, own);
+            out.push_str(" does not take the program's `InputSource`, so it cannot be the program's keymap (Rule 10.11)");
+        }
         DiagKind::UnnamedLayout => {
             out.push_str("a layout needs a name when the keyboard has more than one (Rule 4.8)");
         }
@@ -497,6 +505,9 @@ fn expected_phrase(e: Expected) -> &'static str {
         Expected::Host => "a host connection, as `usb()` (Rule 4.21)",
         Expected::Int => "an integer known at compile time (Rule 7.10)",
         Expected::Bool => "`true` or `false` (Rule 4.9)",
+        Expected::Firmware => {
+            "a description of the firmware, as `Firmware { hardware: Pad, keymap: keys }` (Rule 10.11)"
+        }
     }
 }
 

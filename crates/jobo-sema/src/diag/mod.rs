@@ -85,6 +85,8 @@ pub enum Code {
     BoardLacksConnector,
     NoBinding,
     SecondBinding,
+    DuplicateSetting,
+    KeymapSource,
 }
 
 impl Code {
@@ -164,6 +166,8 @@ impl Code {
             Code::BoardLacksConnector => "board_lacks_connector",
             Code::NoBinding => "no_binding",
             Code::SecondBinding => "second_binding",
+            Code::DuplicateSetting => "duplicate_setting",
+            Code::KeymapSource => "keymap_source",
         }
     }
 }
@@ -249,6 +253,8 @@ impl DiagKind {
             DiagKind::BoardLacksConnector { .. } => Code::BoardLacksConnector,
             DiagKind::NoBinding { .. } => Code::NoBinding,
             DiagKind::SecondBinding { .. } => Code::SecondBinding,
+            DiagKind::DuplicateSetting { .. } => Code::DuplicateSetting,
+            DiagKind::KeymapSource => Code::KeymapSource,
         }
     }
 
@@ -282,7 +288,8 @@ impl jobo_diag::Kind for DiagKind {
             | DiagKind::DuplicateEntry { first }
             | DiagKind::PinUsedTwice { first }
             | DiagKind::DuplicateWiring { first }
-            | DiagKind::SecondBinding { first } => Some(*first),
+            | DiagKind::SecondBinding { first }
+            | DiagKind::DuplicateSetting { first } => Some(*first),
             _ => None,
         }
     }
@@ -490,6 +497,12 @@ pub enum DiagKind {
     /// A second binding of one indicator (Rule 10.13): its target;
     /// `first` is the first binding's.
     SecondBinding { first: Span },
+    /// A setting, section or field given a second time: its label;
+    /// `first` is the first one's.
+    DuplicateSetting { first: Span },
+    /// `main` naming a keymap whose parameter is not the program's
+    /// `InputSource` (Rule 10.11).
+    KeymapSource,
 }
 
 /// How a grid's row differs from its layout's.
@@ -556,6 +569,7 @@ pub enum Expected {
     Host,
     Int,
     Bool,
+    Firmware,
 }
 
 /// A value, or a set of values, as a pattern shows it: `Some(Sym)`.
