@@ -263,3 +263,38 @@ fn a_guarded_entry_and_a_grid_on_one_key() {
     );
     assert_eq!(found(&src), [(11, "duplicate_entry")]);
 }
+
+// ---- Plan 3c's deferred minors ----
+
+#[test]
+fn a_grid_duplicate_names_the_key() {
+    let src = program(
+        "keymap keys { L0 => C; grid { A B; C D; }; E0.cw => E; E0.ccw => F; }",
+        "",
+    );
+    assert_eq!(found(&src), [(11, "duplicate_entry")]);
+    assert!(messages(&src)[0].contains("`L0`"), "{:?}", messages(&src));
+}
+
+#[test]
+fn a_grid_on_a_keyboard_without_layouts() {
+    let src = program(
+        "keymap keys { grid { A B; C D; }; E0.cw => E; E0.ccw => F; }",
+        "",
+    )
+    .replace("layout { L0 L1; R0 R1; };", "// no layout");
+    assert_eq!(found(&src), [(11, "no_layout")]);
+}
+
+#[test]
+fn a_grid_naming_a_layout_declared_twice() {
+    let src = program(
+        "keymap keys { grid ab { A B; C D; }; E0.cw => E; E0.ccw => F; }",
+        "",
+    )
+    .replace(
+        "layout { L0 L1; R0 R1; };",
+        "layout ab { L0 L1; R0 R1; }; layout ab { L0 L1; R0 R1; };",
+    );
+    assert_eq!(found(&src), [(7, "duplicate_name")]);
+}

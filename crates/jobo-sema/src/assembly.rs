@@ -36,7 +36,7 @@ pub(crate) fn check(
         return; // a module, not an entry module
     };
     for &(_, span, _) in &mains[1..] {
-        out.push(Diagnostic::new(span, DiagKind::DuplicateName { first }));
+        out.push(Diagnostic::new(span, DiagKind::SecondMain { first }));
     }
     if main(p, lowered, consts, value, out) {
         bindings(p, out);

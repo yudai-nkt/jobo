@@ -239,3 +239,16 @@ fn the_program_keymap_takes_the_programs_input_source() {
     ));
     assert_eq!(found(&src), [(14, "keymap_source")]);
 }
+
+// ---- Plan 3c's deferred minors ----
+
+#[test]
+fn a_second_main_says_so() {
+    let src = with_main(
+        "main = Firmware { hardware: Pad, keymap: keys };\nmain = Firmware { hardware: Pad, keymap: keys };",
+    );
+    let a = check(&src);
+    let lines = a.lines(&src);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].message.contains("at most once"), "{lines:?}");
+}

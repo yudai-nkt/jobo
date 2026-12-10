@@ -333,10 +333,23 @@ impl Cx<'_> {
             _ => Pat::Ctor(Ctor::Index(key), vec![]),
         };
         let mut broken = false;
+        let key_name = |key: u32| match ty {
+            PTy::Source(k) | PTy::Phys(k) => self.p.table.keysets[k.0 as usize]
+                .keys
+                .get(key as usize)
+                .map(|n| n.text.clone()),
+            _ => None,
+        };
         let mut enter = |key: u32, span: Span, grid: bool, out: &mut Vec<Diagnostic>| {
             if let Some(&(_, first, first_grid)) = keyed.iter().find(|(k, _, _)| *k == key) {
                 if entries && (grid || first_grid) {
-                    out.push(Diagnostic::new(span, DiagKind::DuplicateEntry { first }));
+                    out.push(Diagnostic::new(
+                        span,
+                        DiagKind::DuplicateEntry {
+                            first,
+                            key: key_name(key),
+                        },
+                    ));
                 }
             } else {
                 keyed.push((key, span, grid));
@@ -451,7 +464,10 @@ impl Cx<'_> {
             .collect();
         let [layout] = chosen[..] else {
             match &g.name {
+                // Two layouts of that name: reported at the layout.
+                Some(_) if chosen.len() > 1 => {}
                 Some(n) => out.push(Diagnostic::new(n.span, DiagKind::UnknownName)),
+                None if layouts.is_empty() => out.push(Diagnostic::new(g.span, DiagKind::NoLayout)),
                 None => out.push(Diagnostic::new(g.span, DiagKind::UnnamedLayout)),
             }
             return None;

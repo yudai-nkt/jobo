@@ -349,6 +349,16 @@ impl Cx<'_> {
                     }
                 }
                 PartKind::Section { name: section, .. } if section.text == "layout" => {}
+                PartKind::Named {
+                    kind,
+                    name,
+                    value: None,
+                } if kind.text == "matrix" => self.report(
+                    name.span,
+                    DiagKind::NotA {
+                        expected: Expected::Matrix,
+                    },
+                ),
                 PartKind::Named { kind, .. } if kind.text == "matrix" => {}
                 PartKind::Named {
                     kind,
@@ -418,6 +428,10 @@ impl Cx<'_> {
             return match entity_of(self.p, c) {
                 Some(Entity::Connector(id)) => Some(BoardChoice::Open(id)),
                 Some(Entity::Error) => None,
+                None if matches!(c.kind, ExprKind::Name(_)) => {
+                    self.report(c.span, DiagKind::UnknownName);
+                    None
+                }
                 _ => {
                     self.report(
                         c.span,
@@ -577,6 +591,12 @@ impl Cx<'_> {
                 );
                 ok = false;
             }
+        }
+        let empty = |e: &Expr| matches!(&e.kind, ExprKind::List(items) if items.is_empty());
+        if empty(rows) || empty(cols) {
+            // No key could be wired (Rule 4.6).
+            self.report(value.span, DiagKind::EmptyMatrix);
+            ok = false;
         }
         for (list, into) in [(rows, 0), (cols, 1)] {
             let ExprKind::List(items) = &list.kind else {
@@ -760,12 +780,14 @@ impl Cx<'_> {
             &["pin", "active"],
         )?;
         let pin_e = a[0]?;
-        let active = self.level(a[1]?)?;
+        // Each argument's own error, not only the first.
+        let pin = self.pin(pins, pin_e);
+        let active = self.level(a[1]?);
         let debounce = match a[2] {
             Some(d) => Some(self.debounce(d)?),
             None => None,
         };
-        let pin = self.pin(pins, pin_e)?;
+        let (pin, active) = (pin?, active?);
         self.use_pin(pins, pin, pin_e.span, true);
         Some(Key {
             name: name.clone(),
