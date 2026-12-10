@@ -132,7 +132,6 @@ pub(crate) fn infer_all(cx: &mut Ctx) {
             continue;
         };
         match &d.kind {
-            DeclKind::Keymap { form, .. } => keymap(cx, form),
             DeclKind::Bind { target, value } => bind(cx, target, value),
             _ => {
                 cx.decl_ty(DeclId(i as u32));
@@ -380,6 +379,7 @@ impl<'a> Ctx<'a> {
             } => function(self, name, params, ret.as_ref(), body),
             DeclKind::Behavior { params, body, .. } => behavior(self, params, body),
             DeclKind::Base { param, body, .. } => base(self, param.as_ref(), body),
+            DeclKind::Keymap { form, .. } => keymap(self, form),
             _ => DeclTy::Other,
         };
         self.decls.insert(d.0, DeclState::Done(t.clone()));
@@ -713,26 +713,47 @@ fn base(cx: &mut Ctx, param: Option<&Param>, body: &MatchBody) -> DeclTy {
 }
 
 /// The keymap gives a `Behavior` for each input source (Rule 7.19).
-fn keymap(cx: &mut Ctx, form: &KeymapForm) {
+/// A keymap declaration: a callable from its input source, and any
+/// compile-time parameters, to a behavior (Rules 8.1, 10.12).
+fn keymap(cx: &mut Ctx, form: &KeymapForm) -> DeclTy {
     let mut b = Body::default();
     let behavior = cx.intern(Ty::Behavior);
-    match form {
+    let source = cx.program_input_source();
+    let mut params = match form {
         KeymapForm::Match { param, body } => {
-            let source = cx.program_input_source();
             let params = b.params_or(cx, param.as_slice(), Some(source));
-            let head = match params.first() {
-                Some(p) => p.ty,
-                None => cx.program_input_source(),
-            };
+            let head = params.first().map(|p| p.ty).unwrap_or(source);
             b.match_entries(cx, body, head, behavior);
+            params
         }
         KeymapForm::Expr { params, value } => {
-            let source = cx.program_input_source();
-            b.params_or(cx, params, Some(source));
+            // The input source, then parameters typed by their use.
+            let (first, rest) = params.split_at(params.len().min(1));
+            let mut typed = b.params_or(cx, first, Some(source));
+            typed.extend(b.params_or(cx, rest, None));
             b.expr_at(cx, value, behavior);
+            typed
         }
+    };
+    if params.is_empty() {
+        params.push(ParamTy {
+            label: String::new(),
+            name_span: Span::default(),
+            ty: source,
+        });
     }
     b.finish(cx);
+    let params = params
+        .into_iter()
+        .map(|p| ParamTy {
+            ty: cx.zonk(p.ty),
+            ..p
+        })
+        .collect();
+    DeclTy::Callable {
+        params,
+        ret: behavior,
+    }
 }
 
 /// An indicator binding is a `Bool` (Rule 7.19).

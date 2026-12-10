@@ -57,6 +57,36 @@ pub enum Code {
     ClaimAcrossIterations,
     TakeNotPress,
     LingeringWithoutPress,
+    UnknownPin,
+    UnknownSetting,
+    MissingSetting,
+    UnmappedPosition,
+    NotA,
+    ReservedPin,
+    PinUsedTwice,
+    OnBoardPart,
+    NotGeneralPurpose,
+    ConnectorNotImplemented,
+    BadResolution,
+    LatencyBelowBound,
+    DuplicateWiring,
+    NotRowAndColumn,
+    DirectionRequired,
+    DirectionNotAllowed,
+    MatrixGridShape,
+    LayoutCell,
+    MissingFromLayouts,
+    UnnamedLayout,
+    GridShape,
+    KeymapCall,
+    KeymapParams,
+    BoardNotOpen,
+    BoardNotChosen,
+    BoardLacksConnector,
+    NoBinding,
+    SecondBinding,
+    DuplicateSetting,
+    KeymapSource,
 }
 
 impl Code {
@@ -108,6 +138,36 @@ impl Code {
             Code::ClaimAcrossIterations => "claim_across_iterations",
             Code::TakeNotPress => "take_not_press",
             Code::LingeringWithoutPress => "lingering_without_press",
+            Code::UnknownPin => "unknown_pin",
+            Code::UnknownSetting => "unknown_setting",
+            Code::MissingSetting => "missing_setting",
+            Code::UnmappedPosition => "unmapped_position",
+            Code::NotA => "not_a",
+            Code::ReservedPin => "reserved_pin",
+            Code::PinUsedTwice => "pin_used_twice",
+            Code::OnBoardPart => "on_board_part",
+            Code::NotGeneralPurpose => "not_general_purpose",
+            Code::ConnectorNotImplemented => "connector_not_implemented",
+            Code::BadResolution => "bad_resolution",
+            Code::LatencyBelowBound => "latency_below_bound",
+            Code::DuplicateWiring => "duplicate_wiring",
+            Code::NotRowAndColumn => "not_row_and_column",
+            Code::DirectionRequired => "direction_required",
+            Code::DirectionNotAllowed => "direction_not_allowed",
+            Code::MatrixGridShape => "matrix_grid_shape",
+            Code::LayoutCell => "layout_cell",
+            Code::MissingFromLayouts => "missing_from_layouts",
+            Code::UnnamedLayout => "unnamed_layout",
+            Code::GridShape => "grid_shape",
+            Code::KeymapCall => "keymap_call",
+            Code::KeymapParams => "keymap_params",
+            Code::BoardNotOpen => "board_not_open",
+            Code::BoardNotChosen => "board_not_chosen",
+            Code::BoardLacksConnector => "board_lacks_connector",
+            Code::NoBinding => "no_binding",
+            Code::SecondBinding => "second_binding",
+            Code::DuplicateSetting => "duplicate_setting",
+            Code::KeymapSource => "keymap_source",
         }
     }
 }
@@ -164,12 +224,45 @@ impl DiagKind {
             DiagKind::ClaimAcrossIterations => Code::ClaimAcrossIterations,
             DiagKind::TakeNotPress => Code::TakeNotPress,
             DiagKind::LingeringWithoutPress => Code::LingeringWithoutPress,
+            DiagKind::UnknownPin => Code::UnknownPin,
+            DiagKind::UnknownSetting => Code::UnknownSetting,
+            DiagKind::MissingSetting { .. } => Code::MissingSetting,
+            DiagKind::UnmappedPosition { .. } => Code::UnmappedPosition,
+            DiagKind::NotA { .. } => Code::NotA,
+            DiagKind::MissingNamedArgument { .. } => Code::MissingArgument,
+            DiagKind::ReservedPin { .. } => Code::ReservedPin,
+            DiagKind::PinUsedTwice { .. } => Code::PinUsedTwice,
+            DiagKind::OnBoardPart { .. } => Code::OnBoardPart,
+            DiagKind::NotGeneralPurpose { .. } => Code::NotGeneralPurpose,
+            DiagKind::ConnectorNotImplemented => Code::ConnectorNotImplemented,
+            DiagKind::BadResolution => Code::BadResolution,
+            DiagKind::LatencyBelowBound { .. } => Code::LatencyBelowBound,
+            DiagKind::DuplicateWiring { .. } => Code::DuplicateWiring,
+            DiagKind::NotRowAndColumn => Code::NotRowAndColumn,
+            DiagKind::DirectionRequired => Code::DirectionRequired,
+            DiagKind::DirectionNotAllowed => Code::DirectionNotAllowed,
+            DiagKind::MatrixGridShape { .. } => Code::MatrixGridShape,
+            DiagKind::LayoutCell { .. } => Code::LayoutCell,
+            DiagKind::MissingFromLayouts { .. } => Code::MissingFromLayouts,
+            DiagKind::UnnamedLayout => Code::UnnamedLayout,
+            DiagKind::GridShape { .. } => Code::GridShape,
+            DiagKind::KeymapCall => Code::KeymapCall,
+            DiagKind::KeymapParams => Code::KeymapParams,
+            DiagKind::BoardNotOpen => Code::BoardNotOpen,
+            DiagKind::BoardNotChosen => Code::BoardNotChosen,
+            DiagKind::BoardLacksConnector { .. } => Code::BoardLacksConnector,
+            DiagKind::NoBinding { .. } => Code::NoBinding,
+            DiagKind::SecondBinding { .. } => Code::SecondBinding,
+            DiagKind::DuplicateSetting { .. } => Code::DuplicateSetting,
+            DiagKind::KeymapSource => Code::KeymapSource,
         }
     }
 
     pub fn severity(&self) -> Severity {
         match self {
-            DiagKind::ConstantSaturation | DiagKind::Unreachable => Severity::Warning,
+            DiagKind::ConstantSaturation | DiagKind::Unreachable | DiagKind::OnBoardPart { .. } => {
+                Severity::Warning
+            }
             _ => Severity::Error,
         }
     }
@@ -192,7 +285,11 @@ impl jobo_diag::Kind for DiagKind {
         match self {
             DiagKind::DuplicateName { first }
             | DiagKind::Shadowing { first }
-            | DiagKind::DuplicateEntry { first } => Some(*first),
+            | DiagKind::DuplicateEntry { first }
+            | DiagKind::PinUsedTwice { first }
+            | DiagKind::DuplicateWiring { first }
+            | DiagKind::SecondBinding { first }
+            | DiagKind::DuplicateSetting { first } => Some(*first),
             _ => None,
         }
     }
@@ -322,6 +419,157 @@ pub enum DiagKind {
     /// be released, without a `press(self)` outcome that takes the press
     /// or finishes (Rule 5.14): the wait is the span.
     LingeringWithoutPress,
+    /// A pin reference that is not a pin of the MCU, a name the board
+    /// prints or a connector position (Rules 4.2, 4.3): the span.
+    UnknownPin,
+    /// A part that this declaration cannot have (Rule 11.20): the span.
+    UnknownSetting,
+    /// A declaration without a setting it needs: the declaration's name
+    /// is the span.
+    MissingSetting { name: Setting },
+    /// A board that implements a connector without mapping one of its
+    /// general-purpose positions (Rule 4.2): the board's name is the span.
+    UnmappedPosition { position: String },
+    /// A name or value that is not the kind of thing its place needs.
+    NotA { expected: Expected },
+    /// A parameter of the hardware vocabulary without an argument.
+    MissingNamedArgument { param: &'static str },
+    /// A pin reserved by the MCU or the board (Rule 4.3): the use.
+    ReservedPin { by: Reserver },
+    /// A pin with a use already (Rule 4.3): the second use; `first` is
+    /// the first.
+    PinUsedTwice { first: Span },
+    /// A key on a pin the board wires to an on-board part (Rule 4.3), a
+    /// warning: the pin reference.
+    OnBoardPart { part: String },
+    /// A connector position for power or ground (Rule 4.2).
+    NotGeneralPurpose { position: String },
+    /// A position of a connector the board does not implement (Rule 4.2).
+    ConnectorNotImplemented,
+    /// An encoder resolution other than 1, 2 or 4 (Rule 4.9).
+    BadResolution,
+    /// A declared delivery bound below the least the declarations allow
+    /// (Rule 4.13), in µs.
+    LatencyBelowBound { least: u64 },
+    /// A second key at one wiring (Rule 4.4): its name; `first` is the
+    /// first key's.
+    DuplicateWiring { first: Span },
+    /// A matrix key whose pins are not a row pin and a column pin of its
+    /// matrix (Rule 4.6).
+    NotRowAndColumn,
+    /// A key of a duplex matrix without its direction (Rule 4.6).
+    DirectionRequired,
+    /// A direction on a key of a matrix that is not duplex (Rule 4.6).
+    DirectionNotAllowed,
+    /// A row of a matrix's grid shorthand beyond its row pins, or longer
+    /// than its column pins: the row, counted from 1.
+    MatrixGridShape { row: u32 },
+    /// A cell of a layout that is not a physical key, or names one the
+    /// layout already has (Rule 4.8): the row, counted from 1.
+    LayoutCell { row: u32, problem: CellProblem },
+    /// A key that no layout of the keyboard has (Rule 4.8): the key's
+    /// declaration.
+    MissingFromLayouts { key: String },
+    /// A layout without a name next to another layout (Rule 4.8), or a
+    /// grid without a layout name on a keyboard with several (Rule 8.3).
+    UnnamedLayout,
+    /// A grid whose shape differs from its layout's (Rule 8.3): the
+    /// first row that differs, counted from 1.
+    GridShape { row: u32, problem: GridProblem },
+    /// A call of a keymap declaration from anything but a keymap
+    /// declaration (Rule 10.12): the callee.
+    KeymapCall,
+    /// `main` naming a keymap declaration with further parameters (Rule
+    /// 10.12).
+    KeymapParams,
+    /// `main` naming a board for hardware whose board is fixed (Rule
+    /// 10.10).
+    BoardNotOpen,
+    /// `main` naming no board for hardware written against a connector
+    /// (Rule 10.10): `main`'s value.
+    BoardNotChosen,
+    /// `main` naming a board that does not implement the connector the
+    /// hardware is written against (Rule 10.10).
+    BoardLacksConnector { connector: String },
+    /// An indicator of the program's keyset without a binding (Rules
+    /// 4.25, 10.13): the indicator's declaration.
+    NoBinding { indicator: String },
+    /// A second binding of one indicator (Rule 10.13): its target;
+    /// `first` is the first binding's.
+    SecondBinding { first: Span },
+    /// A setting, section or field given a second time: its label;
+    /// `first` is the first one's.
+    DuplicateSetting { first: Span },
+    /// `main` naming a keymap whose parameter is not the program's
+    /// `InputSource` (Rule 10.11).
+    KeymapSource,
+}
+
+/// How a grid's row differs from its layout's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GridProblem {
+    Rows {
+        expected: u32,
+        found: u32,
+    },
+    Cells {
+        expected: u32,
+        found: u32,
+    },
+    /// A cell, counted from 1, where the layout has a gap.
+    CellAtGap {
+        cell: u32,
+    },
+    /// A gap where the layout has a key.
+    GapAtKey {
+        cell: u32,
+    },
+}
+
+/// What is wrong with a layout's cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellProblem {
+    NotAKey,
+    Repeated,
+}
+
+/// Who reserves a pin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reserver {
+    Mcu,
+    Board,
+}
+
+/// A setting a declaration needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Setting {
+    Mcu,
+    Board,
+    Debounce,
+    Host,
+}
+
+/// What a place in a hardware, board or connector declaration, or in
+/// `main`, needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Expected {
+    Mcu,
+    Board,
+    Connector,
+    Hardware,
+    Keymap,
+    Indicator,
+    PositionKind,
+    PinList,
+    Duration,
+    Level,
+    Diodes,
+    Direction,
+    Debounce,
+    Host,
+    Int,
+    Bool,
+    Firmware,
 }
 
 /// A value, or a set of values, as a pattern shows it: `Some(Sym)`.

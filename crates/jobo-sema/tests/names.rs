@@ -30,12 +30,17 @@ fn with_hardware(rest: &str) -> String {
           encoder E0 = encoder(a: D6, b: D7, resolution: 4);\n\
           indicator I0 = led(D9, lit: High);\n\
           layout { K0 K1; };\n\
-          host: usb();\n\
+          debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb();\n\
         }\n\
         main = Firmware { hardware: Pad, keymap: keys };\n\
         // ----\n";
     let mut s = String::from(head);
     s.push_str(rest);
+    // Every indicator has one binding (Rule 4.25); at the end, so line
+    // numbers stay.
+    if !rest.contains("bind I0") {
+        s.push_str("\nbind I0 = host.caps_lock;");
+    }
     s
 }
 

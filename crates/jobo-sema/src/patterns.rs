@@ -11,7 +11,7 @@ use jobo_syntax::Span;
 use jobo_syntax::ast::*;
 
 use crate::builtins::{self, Constant, Limit, Vocab};
-use crate::diag::{DiagKind, Diagnostic, Witness};
+use crate::diag::{DiagKind, Diagnostic, GridProblem, Witness};
 use crate::eval::Value;
 use crate::names::{Entity, KeysetId, TypeId};
 use crate::program::Program;
@@ -78,7 +78,7 @@ pub(crate) fn check(p: &Program, consts: &HashMap<u32, Value>, out: &mut Vec<Dia
                     None => p.table.program_keyset.map(PTy::Source),
                 };
                 if let Some(ty) = ty {
-                    cx.check_match(&ty, body, name.span, out);
+                    cx.check_match(&ty, body, name.span, true, out);
                 }
             }
             _ => {}
@@ -88,7 +88,7 @@ pub(crate) fn check(p: &Program, consts: &HashMap<u32, Value>, out: &mut Vec<Dia
                 && let ExprKind::Match { head, body } = &e.kind
                 && let Some(t) = p.typed.exprs.get(&head.span)
             {
-                cx.check_match(&cx.pty(*t), body, e.span, out);
+                cx.check_match(&cx.pty(*t), body, e.span, false, out);
             }
         });
     }
@@ -313,29 +313,57 @@ impl Cx<'_> {
         w
     }
 
-    fn check_match(&self, ty: &PTy, body: &MatchBody, at: Span, out: &mut Vec<Diagnostic>) {
+    /// `entries`: the branches are keymap entries (a keymap or a base
+    /// block), so a key both in a grid and in another entry has two
+    /// (Rules 7.17, 8.3).
+    fn check_match(
+        &self,
+        ty: &PTy,
+        body: &MatchBody,
+        at: Span,
+        entries: bool,
+        out: &mut Vec<Diagnostic>,
+    ) {
         // Every branch, a grid standing for one per key it covers.
         let mut rows: Vec<(Pat, bool, Span)> = Vec::new();
+        // The keys with an entry so far: the key, where, from a grid.
+        let mut keyed: Vec<(u32, Span, bool)> = Vec::new();
+        let key_pat = |key: u32| match ty {
+            PTy::Source(_) => Pat::Ctor(Ctor::Index(0), vec![Pat::Ctor(Ctor::Index(key), vec![])]),
+            _ => Pat::Ctor(Ctor::Index(key), vec![]),
+        };
+        let mut broken = false;
+        let mut enter = |key: u32, span: Span, grid: bool, out: &mut Vec<Diagnostic>| {
+            if let Some(&(_, first, first_grid)) = keyed.iter().find(|(k, _, _)| *k == key) {
+                if entries && (grid || first_grid) {
+                    out.push(Diagnostic::new(span, DiagKind::DuplicateEntry { first }));
+                }
+            } else {
+                keyed.push((key, span, grid));
+            }
+        };
         for item in &body.items {
             match &item.kind {
                 MatchItemKind::Branch(b) => {
-                    rows.push((
-                        self.lower(&b.pattern, ty),
-                        b.guard.is_some(),
-                        b.pattern.span,
-                    ));
-                }
-                MatchItemKind::Grid(g) => {
-                    for key in self.grid_keys(g) {
-                        let pat = match ty {
-                            PTy::Source(_) => {
-                                Pat::Ctor(Ctor::Index(0), vec![Pat::Ctor(Ctor::Index(key), vec![])])
-                            }
-                            _ => Pat::Ctor(Ctor::Index(key), vec![]),
-                        };
-                        rows.push((pat, false, g.span));
+                    let pat = self.lower(&b.pattern, ty);
+                    // Guarded or not, a branch is an entry (Rule 8.3: as branches
+                    // written one by one).
+                    for alt in Self::alternatives(&pat) {
+                        if let Some(key) = Self::key_of(alt, ty) {
+                            enter(key, b.pattern.span, false, out);
+                        }
                     }
+                    rows.push((pat, b.guard.is_some(), b.pattern.span));
                 }
+                MatchItemKind::Grid(g) => match self.grid_keys(g, out) {
+                    Some(keys) => {
+                        for (key, span) in keys {
+                            enter(key, span, true, out);
+                            rows.push((key_pat(key), false, span));
+                        }
+                    }
+                    None => broken = true,
+                },
                 MatchItemKind::Elided(_) => return,
             }
         }
@@ -354,6 +382,9 @@ impl Cx<'_> {
                 before.push(vec![pat]);
             }
         }
+        if broken {
+            return; // a grid with an error stands for no branches
+        }
         if let Some(mut w) = self.missing(&before, &tys) {
             out.push(Diagnostic::new(
                 at,
@@ -364,58 +395,157 @@ impl Cx<'_> {
         }
     }
 
-    /// The keys a grid's cells cover: the keys at the same places in
-    /// the layout it names, or in the keyset's only layout (Rule 8.3;
-    /// the shape is checked with ch. 4).
-    fn grid_keys(&self, g: &Grid) -> Vec<u32> {
+    /// The alternatives of an or-pattern, or the pattern itself.
+    fn alternatives(p: &Pat) -> Vec<&Pat> {
+        match p {
+            Pat::Or(alts) => alts.iter().flat_map(Self::alternatives).collect(),
+            _ => vec![p],
+        }
+    }
+
+    /// The key a pattern names exactly, on keys or input sources.
+    fn key_of(p: &Pat, ty: &PTy) -> Option<u32> {
+        match (ty, p) {
+            (PTy::Source(_), Pat::Ctor(Ctor::Index(0), args)) => match args.as_slice() {
+                [Pat::Ctor(Ctor::Index(k), inner)] if inner.is_empty() => Some(*k),
+                _ => None,
+            },
+            (PTy::Phys(_), Pat::Ctor(Ctor::Index(k), args)) if args.is_empty() => Some(*k),
+            _ => None,
+        }
+    }
+
+    /// The keys a grid's cells cover, with each cell's span: the keys at
+    /// the same places in the layout it names, or in the keyset's only
+    /// layout (Rule 8.3). `None` if the grid names no layout or has
+    /// another shape, which is reported.
+    fn grid_keys(&self, g: &Grid, out: &mut Vec<Diagnostic>) -> Option<Vec<(u32, Span)>> {
         let p = self.p;
-        let Some(k) = p.table.program_keyset else {
-            return Vec::new();
-        };
+        let k = p.table.program_keyset?;
         let info = &p.table.keysets[k.0 as usize];
         let TopItem::Decl(d) = &p.module.items[info.decl.0 as usize] else {
-            return Vec::new();
+            return None;
         };
         let parts = match &d.kind {
             DeclKind::Hardware { parts, .. } | DeclKind::Keyset { parts, .. } => parts,
-            _ => return Vec::new(),
+            _ => return None,
         };
-        let layouts: Vec<&Vec<Part>> = parts
+        let layouts: Vec<(Option<&Name>, &Vec<Part>)> = parts
             .iter()
             .filter_map(|part| match &part.kind {
                 PartKind::Section {
                     name,
                     second,
                     parts,
-                } if name.text == "layout"
-                    && g.name
-                        .as_ref()
-                        .is_none_or(|n| second.as_ref().is_some_and(|s| s.text == n.text)) =>
-                {
-                    Some(parts)
-                }
+                } if name.text == "layout" => Some((second.as_ref(), parts)),
                 _ => None,
             })
             .collect();
-        let [layout] = layouts[..] else {
-            return Vec::new();
+        let chosen: Vec<&Vec<Part>> = layouts
+            .iter()
+            .filter(|(n, _)| match &g.name {
+                Some(want) => n.is_some_and(|n| n.text == want.text),
+                None => true,
+            })
+            .map(|&(_, parts)| parts)
+            .collect();
+        let [layout] = chosen[..] else {
+            match &g.name {
+                Some(n) => out.push(Diagnostic::new(n.span, DiagKind::UnknownName)),
+                None => out.push(Diagnostic::new(g.span, DiagKind::UnnamedLayout)),
+            }
+            return None;
         };
-        let rows = layout.iter().filter_map(|part| match &part.kind {
-            PartKind::Row(cells) => Some(cells),
-            _ => None,
-        });
+        let rows: Vec<&Vec<Cell>> = layout
+            .iter()
+            .filter_map(|part| match &part.kind {
+                PartKind::Row(cells) => Some(cells),
+                _ => None,
+            })
+            .collect();
+        let cell_span = |c: &Cell| match c {
+            Cell::Gap(s) => *s,
+            Cell::Expr(e) => e.span,
+        };
+        let row_span = |r: usize| {
+            g.rows
+                .get(r)
+                .and_then(|row| row.first())
+                .map(cell_span)
+                .unwrap_or(g.span)
+        };
+        let shape = |row: usize, problem: GridProblem| {
+            Diagnostic::new(
+                match problem {
+                    GridProblem::CellAtGap { cell } | GridProblem::GapAtKey { cell } => {
+                        cell_span(&g.rows[row][cell as usize - 1])
+                    }
+                    _ => row_span(row),
+                },
+                DiagKind::GridShape {
+                    row: row as u32 + 1,
+                    problem,
+                },
+            )
+        };
         let mut keys = Vec::new();
-        for (layout_row, grid_row) in rows.zip(&g.rows) {
-            for (l, c) in layout_row.iter().zip(grid_row) {
-                if let (Cell::Expr(l), Cell::Expr(_)) = (l, c)
-                    && let ExprKind::Name(n) = &l.kind
-                    && let Some(i) = info.keys.iter().position(|key| key.text == n.text)
-                {
-                    keys.push(i as u32);
+        for (r, layout_row) in rows.iter().enumerate() {
+            let Some(grid_row) = g.rows.get(r) else {
+                out.push(Diagnostic::new(
+                    g.span,
+                    DiagKind::GridShape {
+                        row: r as u32 + 1,
+                        problem: GridProblem::Rows {
+                            expected: rows.len() as u32,
+                            found: g.rows.len() as u32,
+                        },
+                    },
+                ));
+                return None;
+            };
+            if grid_row.len() != layout_row.len() {
+                out.push(shape(
+                    r,
+                    GridProblem::Cells {
+                        expected: layout_row.len() as u32,
+                        found: grid_row.len() as u32,
+                    },
+                ));
+                return None;
+            }
+            for (c, (l, cell)) in layout_row.iter().zip(grid_row).enumerate() {
+                let cell_no = c as u32 + 1;
+                match (l, cell) {
+                    (Cell::Gap(_), Cell::Gap(_)) => {}
+                    (Cell::Gap(_), Cell::Expr(_)) => {
+                        out.push(shape(r, GridProblem::CellAtGap { cell: cell_no }));
+                        return None;
+                    }
+                    (Cell::Expr(_), Cell::Gap(_)) => {
+                        out.push(shape(r, GridProblem::GapAtKey { cell: cell_no }));
+                        return None;
+                    }
+                    (Cell::Expr(l), Cell::Expr(e)) => {
+                        if let ExprKind::Name(n) = &l.kind
+                            && let Some(i) = info.keys.iter().position(|key| key.text == n.text)
+                        {
+                            keys.push((i as u32, e.span));
+                        }
+                    }
                 }
             }
         }
-        keys
+        if g.rows.len() > rows.len() {
+            out.push(shape(
+                rows.len(),
+                GridProblem::Rows {
+                    expected: rows.len() as u32,
+                    found: g.rows.len() as u32,
+                },
+            ));
+            return None;
+        }
+        Some(keys)
     }
 
     /// The constructors at the head of `rows`' first column.

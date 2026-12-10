@@ -28,7 +28,7 @@ fn with_hardware(rest: &str) -> String {
            keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); };\n\
            indicator CapsInd = led(D9, lit: High);\n\
            layout { K0 K1; };\n\
-           host: usb();\n\
+           debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb();\n\
          }\n\
          main = Firmware { hardware: Pad, keymap: keys };\n",
     );
@@ -167,5 +167,8 @@ fn more_features_of_later_steps() {
     assert_eq!(found(&src), [(12, "left_out")]);
     assert_eq!(found("keyset KS { keys { X0 X1; }; }"), [(1, "left_out")]);
     // Connectors are step 1 (Rules 4.2, 10.10).
-    assert_eq!(found("connector Footprint { pins { p0; p1; }; }"), []);
+    assert_eq!(
+        found("connector Footprint { positions { p0: Io; p1: Io; }; }"),
+        []
+    );
 }

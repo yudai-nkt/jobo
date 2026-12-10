@@ -13,10 +13,6 @@ use crate::features::{self, Gate};
 /// The package the implementation provides (Rule 10.2).
 pub(crate) const INTRINSIC: &str = "intrinsic";
 
-/// The MCU descriptions of `intrinsic.mcu`: `Virtual`, which every
-/// implementation provides (Rule 10.10; design §5.4).
-pub(crate) const MCUS: [&str; 1] = ["Virtual"];
-
 /// A module an import names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ModuleRef {

@@ -24,11 +24,19 @@ implemented. A vector's id leaves `pending.toml` when its file is added.
 Some vectors stay pending although their rules are implemented, until
 what their case needs exists:
 
-- **Several user modules** (TVs 7.61, 10.2, 10.3, 10.4, 10.7, 10.10,
-  10.11): step 1 has one entry module with standard-library imports, and
-  a case holds one program.
-- **Function values** (TVs 7.51, 7.54): step 1 has function declarations
-  only (Rule 7.13); function values come with tap-hold.
+- **Several user modules** (TVs 7.61, 10.2, 10.3, 10.4, 10.5, 10.7,
+  10.8, 10.10, 10.11, 10.13, 10.14, 10.15, 10.22, 10.23): step 1 has one
+  entry module with standard-library imports, and a case holds one
+  program.
+- **Function values** (TVs 7.21, 7.51, 7.54): step 1 has function
+  declarations only (Rule 7.13); function values come with tap-hold.
+- **Keysets** (TV 10.16): a hardware declaration that implements a
+  keyset needs keyset declarations (Rule 10.6), a later step.
+
+Ch. 10's vectors about `main` (TVs 10.20, 10.21, 10.24) assume hardware
+that implements the keyset `Ortho` of another module; their cases give
+the hardware its own keys instead, which the checks of `main` do not
+depend on.
 
 ## Case files
 

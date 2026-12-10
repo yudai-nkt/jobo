@@ -30,11 +30,18 @@ fn program(entries: &str, rest: &str) -> String {
            keys {{ K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); K2 = direct(D1, active: Low); }};\n\
            indicator CapsInd = led(D9, lit: High);\n\
            layout {{ K0 K1 K2; }};\n\
-           host: usb();\n\
+           debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb();\n\
          }}\n\
          main = Firmware {{ hardware: Pad, keymap: keys }};\n\
          keymap keys {{ {entries} _ => A; }}\n\
-         {rest}"
+         {rest}{bind}",
+        // Every indicator has one binding (Rule 4.25); after `rest`, so
+        // line numbers stay.
+        bind = if rest.contains("bind CapsInd") {
+            ""
+        } else {
+            "\nbind CapsInd = host.caps_lock;"
+        }
     )
 }
 

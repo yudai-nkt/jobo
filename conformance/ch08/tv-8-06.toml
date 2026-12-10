@@ -1,0 +1,7 @@
+id = "8.6"
+kind = "static"
+follows_from = ["8.3", "7.15"]
+
+[static]
+verdict = "warning"
+warnings = ["unreachable"]

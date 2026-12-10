@@ -3,6 +3,7 @@
 //! `jobo-syntax` builds.
 
 mod activation;
+mod assembly;
 mod builtins;
 mod control;
 mod diag;
@@ -10,6 +11,7 @@ mod effects;
 mod eval;
 mod features;
 mod graph;
+mod hardware;
 mod infer;
 mod modules;
 mod names;
@@ -19,7 +21,8 @@ mod types;
 mod walk;
 
 pub use diag::{
-    Code, DiagKind, Diagnostic, Effect, EffectKind, Immutable, Place, TypeDesc, Witness,
+    CellProblem, Code, DiagKind, Diagnostic, Effect, EffectKind, Expected, GridProblem, Immutable,
+    Place, Reserver, Setting, TypeDesc, Witness,
 };
 pub use features::Feature;
 pub use jobo_diag::Severity;
@@ -131,6 +134,8 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     with_program(&parse.tree, loader, &mut errors, &mut |program, errors| {
         let lists = effects::check(program, errors);
         let consts = eval::check(program, &lists, errors);
+        let lowered = hardware::check(program, &consts, errors);
+        assembly::check(program, &lowered, &consts, errors);
         patterns::check(program, &consts, errors);
         control::check(program, errors);
         activation::check(program, errors);

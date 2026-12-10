@@ -3,7 +3,10 @@
 use jobo_diag::Span;
 use jobo_diag::text::{quoted, slice};
 
-use super::{DiagKind, Effect, Immutable, Place, TypeDesc, Witness};
+use super::{
+    CellProblem, DiagKind, Effect, Expected, GridProblem, Immutable, Place, Reserver, Setting,
+    TypeDesc, Witness,
+};
 use crate::features::Feature;
 
 pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
@@ -197,6 +200,181 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::LingeringWithoutPress => out.push_str(
             "the behavior's key may be released here, so this wait must have a `press(self)` outcome whose branch takes the press or finishes (Rule 5.14)",
         ),
+        DiagKind::UnknownPin => {
+            quoted(out, own);
+            out.push_str(
+                " is not a pin of the MCU, a name the board prints, or a connector position (Rule 4.2)",
+            );
+        }
+        DiagKind::UnknownSetting => {
+            out.push_str("this declaration cannot have this part (Rule 11.20)");
+        }
+        DiagKind::MissingSetting { name } => {
+            out.push_str(match name {
+                Setting::Mcu => "a board names its MCU, as `mcu: mcu.Virtual;` (Rule 10.10)",
+                Setting::Board => "a hardware declaration names its board, as `board: VirtualBoard;` (Rule 4.2)",
+                Setting::Debounce => {
+                    "a hardware declaration gives its debounce settings, as `debounce: debounce(press: eager(5ms), release: eager(5ms));` (Rule 4.11)"
+                }
+                Setting::Host => "a hardware declaration names its host connection, as `host: usb();` (Rule 4.21)",
+            });
+        }
+        DiagKind::UnmappedPosition { position } => {
+            out.push_str("the board does not map the position ");
+            quoted(out, position);
+            out.push_str(" of a connector it implements (Rule 4.2)");
+        }
+        DiagKind::NotA { expected } => {
+            quoted(out, own);
+            out.push_str(" is not ");
+            out.push_str(expected_phrase(*expected));
+        }
+        DiagKind::MissingNamedArgument { param } => {
+            out.push_str("no argument for the parameter ");
+            quoted(out, param);
+        }
+        DiagKind::ReservedPin { by } => {
+            quoted(out, own);
+            out.push_str(match by {
+                Reserver::Mcu => " is reserved by the MCU, for example for USB (Rule 4.3)",
+                Reserver::Board => " is reserved by the board (Rule 4.3)",
+            });
+        }
+        DiagKind::PinUsedTwice { .. } => {
+            quoted(out, own);
+            out.push_str(" resolves to a pin that already has a use; a pin has at most one (Rule 4.3)");
+        }
+        DiagKind::OnBoardPart { part } => {
+            quoted(out, own);
+            out.push_str(" is wired on the board to its part ");
+            quoted(out, part);
+            out.push_str(", so the key may misbehave (Rule 4.3)");
+        }
+        DiagKind::NotGeneralPurpose { position } => {
+            out.push_str("the position ");
+            quoted(out, position);
+            out.push_str(" is for power or ground, not a general-purpose pin (Rule 4.2)");
+        }
+        DiagKind::ConnectorNotImplemented => {
+            quoted(out, own);
+            out.push_str(" is a position of a connector the board does not implement (Rule 4.2)");
+        }
+        DiagKind::BadResolution => {
+            out.push_str("an encoder's resolution is 1, 2 or 4 (Rule 4.9)");
+        }
+        DiagKind::LatencyBelowBound { least } => {
+            out.push_str("the declarations need a delivery bound of at least ");
+            push_duration(out, *least);
+            out.push_str(" (Rule 4.13)");
+        }
+        DiagKind::DuplicateWiring { .. } => {
+            quoted(out, own);
+            out.push_str(" has the wiring of another key; no two keys have the same wiring (Rule 4.4)");
+        }
+        DiagKind::NotRowAndColumn => {
+            out.push_str("a matrix key is wired to one row pin and one column pin of its matrix (Rule 4.6)");
+        }
+        DiagKind::DirectionRequired => {
+            out.push_str("a key of a duplex matrix states its direction, as `Mx(R0, C1, RowToCol)` (Rule 4.6)");
+        }
+        DiagKind::DirectionNotAllowed => {
+            out.push_str("only a key of a duplex matrix (`diodes: PerKey`) states a direction (Rule 4.6)");
+        }
+        DiagKind::MatrixGridShape { row } => {
+            out.push_str("row ");
+            jobo_diag::text::push_decimal(out, u64::from(*row));
+            out.push_str(" of the grid has no row pin, or more cells than the matrix has column pins (Rule 4.6)");
+        }
+        DiagKind::LayoutCell { row, problem } => {
+            quoted(out, own);
+            out.push_str(match problem {
+                CellProblem::NotAKey => " is not a physical key, in row ",
+                CellProblem::Repeated => " appears a second time in this layout, in row ",
+            });
+            jobo_diag::text::push_decimal(out, u64::from(*row));
+            out.push_str(" (Rule 4.8)");
+        }
+        DiagKind::MissingFromLayouts { key } => {
+            out.push_str("the key ");
+            quoted(out, key);
+            out.push_str(" appears in none of the keyboard's layouts (Rule 4.8)");
+        }
+        DiagKind::GridShape { row, problem } => {
+            let n = |out: &mut String, v: u32| jobo_diag::text::push_decimal(out, u64::from(v));
+            match problem {
+                GridProblem::Rows { expected, found } => {
+                    out.push_str("the grid has ");
+                    n(out, *found);
+                    out.push_str(" rows where its layout has ");
+                    n(out, *expected);
+                    out.push_str(", from row ");
+                    n(out, *row);
+                }
+                GridProblem::Cells { expected, found } => {
+                    out.push_str("row ");
+                    n(out, *row);
+                    out.push_str(" has ");
+                    n(out, *found);
+                    out.push_str(" cells where its layout has ");
+                    n(out, *expected);
+                }
+                GridProblem::CellAtGap { cell } => {
+                    out.push_str("cell ");
+                    n(out, *cell);
+                    out.push_str(" of row ");
+                    n(out, *row);
+                    out.push_str(" stands where its layout has a gap");
+                }
+                GridProblem::GapAtKey { cell } => {
+                    out.push_str("cell ");
+                    n(out, *cell);
+                    out.push_str(" of row ");
+                    n(out, *row);
+                    out.push_str(" is a gap where its layout has a key");
+                }
+            }
+            out.push_str(" (Rule 8.3)");
+        }
+        DiagKind::KeymapCall => {
+            quoted(out, own);
+            out.push_str(" is a keymap declaration, which only a keymap declaration can call (Rule 10.12)");
+        }
+        DiagKind::KeymapParams => {
+            quoted(out, own);
+            out.push_str(" has parameters after its input source, so it cannot be the program's keymap (Rule 10.12)");
+        }
+        DiagKind::BoardNotOpen => {
+            out.push_str("the hardware names its board, so `main` cannot choose one (Rule 10.10)");
+        }
+        DiagKind::BoardNotChosen => {
+            out.push_str("the hardware is written against a connector, so `main` names its board, as `board: VirtualBoard` (Rule 10.10)");
+        }
+        DiagKind::BoardLacksConnector { connector } => {
+            quoted(out, own);
+            out.push_str(" does not implement ");
+            quoted(out, connector);
+            out.push_str(", which the hardware is written against (Rule 10.10)");
+        }
+        DiagKind::NoBinding { indicator } => {
+            out.push_str("the indicator ");
+            quoted(out, indicator);
+            out.push_str(" has no binding; each indicator has exactly one (Rule 4.25)");
+        }
+        DiagKind::SecondBinding { .. } => {
+            quoted(out, own);
+            out.push_str(" already has a binding; each indicator has exactly one (Rule 10.13)");
+        }
+        DiagKind::DuplicateSetting { .. } => {
+            quoted(out, own);
+            out.push_str(" is given a second time");
+        }
+        DiagKind::KeymapSource => {
+            quoted(out, own);
+            out.push_str(" does not take the program's `InputSource`, so it cannot be the program's keymap (Rule 10.11)");
+        }
+        DiagKind::UnnamedLayout => {
+            out.push_str("a layout needs a name when the keyboard has more than one (Rule 4.8)");
+        }
     }
 }
 
@@ -282,6 +460,8 @@ fn desc_inner(out: &mut String, src: &str, t: &TypeDesc) {
 fn feature_phrase(f: Feature) -> &'static str {
     match f {
         Feature::State => "shared state (`state`, Rule 3.6)",
+        Feature::HostOptions => "an option of the host connection (Rules 4.21, 4.22)",
+        Feature::DeferralCapacity => "the deferral capacity (Rule 5.13)",
         Feature::Resident => "a resident behavior (Rule 3.10)",
         Feature::LayerBlock => "a layer block (Rule 8.6)",
         Feature::LayerChain => "a layer chain (Rule 8.7)",
@@ -302,5 +482,42 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::ClaimChange => "a claim-change outcome, `began` or `ended` (Rule 5.15)",
         Feature::SplitHalves => "a split keyboard (Rule 4.10)",
         Feature::RoundRobin => "a round-robin matrix (Rule 4.7)",
+    }
+}
+
+fn expected_phrase(e: Expected) -> &'static str {
+    match e {
+        Expected::Mcu => "an MCU of `intrinsic.mcu` (Rule 10.10)",
+        Expected::Board => "a board (Rule 4.2)",
+        Expected::Connector => "a connector (Rule 4.2)",
+        Expected::Hardware => "a hardware declaration (Rule 10.11)",
+        Expected::Keymap => "a keymap declaration (Rule 10.11)",
+        Expected::Indicator => "an indicator of the program's keyset (Rule 4.25)",
+        Expected::PositionKind => "`Io`, `Power` or `Ground` (Rule 4.2)",
+        Expected::PinList => "a list of pins, as `[P10, P11]` (Rule 11.20)",
+        Expected::Duration => "a duration (Rule 4.11)",
+        Expected::Level => "`Low` or `High` (Rules 4.5, 4.25)",
+        Expected::Diodes => "`RowToCol`, `ColToRow` or `PerKey` (Rule 4.6)",
+        Expected::Direction => "`RowToCol` or `ColToRow` (Rule 4.6)",
+        Expected::Debounce => {
+            "debounce settings, as `debounce(press: eager(5ms), release: eager(5ms))` (Rule 4.11)"
+        }
+        Expected::Host => "a host connection, as `usb()` (Rule 4.21)",
+        Expected::Int => "an integer known at compile time (Rule 7.10)",
+        Expected::Bool => "`true` or `false` (Rule 4.9)",
+        Expected::Firmware => {
+            "a description of the firmware, as `Firmware { hardware: Pad, keymap: keys }` (Rule 10.11)"
+        }
+    }
+}
+
+/// A duration in µs, as a literal would write it (`6ms`, `1500us`).
+fn push_duration(out: &mut String, us: u64) {
+    if us.is_multiple_of(1_000) {
+        jobo_diag::text::push_decimal(out, us / 1_000);
+        out.push_str("ms");
+    } else {
+        jobo_diag::text::push_decimal(out, us);
+        out.push_str("us");
     }
 }

@@ -1,0 +1,334 @@
+//! Boards and connectors (Rules 4.2, 10.10), lowered to plain data with
+//! every pin an index of the board's MCU.
+
+use std::collections::HashMap;
+
+use jobo_syntax::Span;
+use jobo_syntax::ast::{Decl, DeclKind, Expr, ExprKind, Name, Part, PartKind, Type};
+
+use super::mcu::{McuDesc, mcu_pin};
+use super::{MCUS, entity_of, lookup};
+use crate::diag::{DiagKind, Diagnostic, Expected, Setting};
+use crate::names::{DeclId, Entity};
+use crate::program::Program;
+
+/// What a connector position is for (ch. 4, Concepts).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PositionKind {
+    Io,
+    Power,
+    Ground,
+}
+
+#[derive(Debug)]
+pub(crate) struct Connector {
+    pub positions: Vec<(String, PositionKind)>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Board {
+    pub mcu: &'static McuDesc,
+    /// The names the board prints, with their MCU pins.
+    pub printed: Vec<(String, u32)>,
+    /// Each connector the board implements, with its general-purpose
+    /// positions' MCU pins.
+    pub implements: Vec<(DeclId, Vec<(String, u32)>)>,
+    /// Pins the board itself reserves.
+    pub reserved: Vec<u32>,
+    /// On-board parts and their pins.
+    pub parts: Vec<(String, u32)>,
+}
+
+impl Board {
+    /// The MCU pin a printed name or an MCU pin name denotes.
+    pub(crate) fn pin(&self, name: &str) -> Option<u32> {
+        mcu_pin(self.mcu, name).or_else(|| {
+            self.printed
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|&(_, p)| p)
+        })
+    }
+}
+
+/// The lowered boards and connectors of the module, by declaration. A
+/// board whose MCU is missing or unknown is absent, and so is anything
+/// that refers to it: its error has been reported.
+#[derive(Debug, Default)]
+pub(crate) struct Boards {
+    pub boards: HashMap<DeclId, Board>,
+    pub connectors: HashMap<DeclId, Connector>,
+}
+
+pub(crate) fn boards(p: &Program, out: &mut Vec<Diagnostic>) -> Boards {
+    let mut b = Boards::default();
+    // Connectors first: a board refers to them.
+    for i in 0..p.module.items.len() {
+        if let Some(Decl {
+            kind: DeclKind::Connector { parts, .. },
+            ..
+        }) = p.checked(i)
+        {
+            b.connectors.insert(DeclId(i as u32), connector(parts, out));
+        }
+    }
+    for i in 0..p.module.items.len() {
+        if let Some(Decl {
+            kind:
+                DeclKind::Board {
+                    name,
+                    implements,
+                    parts,
+                },
+            ..
+        }) = p.checked(i)
+            && let Some(board) = board(p, &b, name, implements, parts, out)
+        {
+            b.boards.insert(DeclId(i as u32), board);
+        }
+    }
+    b
+}
+
+fn connector(parts: &[Part], out: &mut Vec<Diagnostic>) -> Connector {
+    let mut positions = Vec::new();
+    for part in parts {
+        match &part.kind {
+            PartKind::Section {
+                name,
+                second: None,
+                parts,
+            } if name.text == "positions" => {
+                for pos in parts {
+                    match &pos.kind {
+                        PartKind::Setting { label, value } => match position_kind(value) {
+                            Some(kind) => positions.push((label.text.clone(), kind)),
+                            None => out.push(Diagnostic::new(
+                                value.span,
+                                DiagKind::NotA {
+                                    expected: Expected::PositionKind,
+                                },
+                            )),
+                        },
+                        _ => out.push(Diagnostic::new(pos.span, DiagKind::UnknownSetting)),
+                    }
+                }
+            }
+            _ => out.push(Diagnostic::new(part.span, DiagKind::UnknownSetting)),
+        }
+    }
+    Connector { positions }
+}
+
+fn position_kind(e: &Expr) -> Option<PositionKind> {
+    match &e.kind {
+        ExprKind::Name(n) => match n.text.as_str() {
+            "Io" => Some(PositionKind::Io),
+            "Power" => Some(PositionKind::Power),
+            "Ground" => Some(PositionKind::Ground),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn board(
+    p: &Program,
+    b: &Boards,
+    name: &Name,
+    implements: &[Type],
+    parts: &[Part],
+    out: &mut Vec<Diagnostic>,
+) -> Option<Board> {
+    // The connectors it implements, by the name their section has.
+    let mut connectors: Vec<(String, DeclId)> = Vec::new();
+    for t in implements {
+        let Type::Path { path, span, .. } = t else {
+            continue;
+        };
+        let last = path.last()?;
+        match lookup(p, &last.text) {
+            Some(Entity::Connector(id)) => connectors.push((last.text.clone(), id)),
+            Some(Entity::Error) => {}
+            Some(_) => out.push(Diagnostic::new(
+                *span,
+                DiagKind::NotA {
+                    expected: Expected::Connector,
+                },
+            )),
+            None => out.push(Diagnostic::new(*span, DiagKind::UnknownName)),
+        }
+    }
+    // The MCU, which every pin is resolved against.
+    let mut mcu = None;
+    let mut mcu_given = false;
+    for part in parts {
+        if let PartKind::Setting { label, value } = &part.kind
+            && label.text == "mcu"
+        {
+            mcu_given = true;
+            match entity_of(p, value) {
+                Some(Entity::Mcu(i)) => mcu = Some(MCUS[i as usize]),
+                Some(Entity::Error) => {}
+                _ => out.push(Diagnostic::new(
+                    value.span,
+                    DiagKind::NotA {
+                        expected: Expected::Mcu,
+                    },
+                )),
+            }
+        }
+    }
+    if !mcu_given {
+        out.push(Diagnostic::new(
+            name.span,
+            DiagKind::MissingSetting { name: Setting::Mcu },
+        ));
+    }
+    let mut board = Board {
+        mcu: mcu?,
+        printed: Vec::new(),
+        implements: Vec::new(),
+        reserved: Vec::new(),
+        parts: Vec::new(),
+    };
+    let mut sections: Vec<(DeclId, Vec<(String, u32)>)> = Vec::new();
+    // The positions each section names, resolved or not.
+    let mut named: Vec<(DeclId, String)> = Vec::new();
+    let mut seen: Vec<(&str, Span)> = Vec::new();
+    let mut printed: Vec<(&str, Span)> = Vec::new();
+    // Printed names first: the other parts may use them, in any order.
+    let is_pins = |part: &Part| matches!(&part.kind, PartKind::Section { name, second: None, .. } if name.text == "pins");
+    let ordered = parts
+        .iter()
+        .filter(|p| is_pins(p))
+        .chain(parts.iter().filter(|p| !is_pins(p)));
+    for part in ordered {
+        let label = match &part.kind {
+            PartKind::Setting { label, .. } => Some(label),
+            PartKind::Section { name, .. } => Some(name),
+            _ => None,
+        };
+        if let Some(label) = label {
+            if let Some(&(_, first)) = seen.iter().find(|(l, _)| *l == label.text) {
+                out.push(Diagnostic::new(
+                    label.span,
+                    DiagKind::DuplicateSetting { first },
+                ));
+                continue;
+            }
+            seen.push((&label.text, label.span));
+        }
+        match &part.kind {
+            PartKind::Setting { label, .. } if label.text == "mcu" => {}
+            PartKind::Setting { label, value } if label.text == "reserved" => {
+                let ExprKind::List(pins) = &value.kind else {
+                    out.push(Diagnostic::new(
+                        value.span,
+                        DiagKind::NotA {
+                            expected: Expected::PinList,
+                        },
+                    ));
+                    continue;
+                };
+                for pin in pins {
+                    if let Some(i) = pin_of(&board, pin, out) {
+                        board.reserved.push(i);
+                    }
+                }
+            }
+            PartKind::Section {
+                name: section,
+                second: None,
+                parts: wirings,
+            } if section.text == "pins" || section.text == "parts" => {
+                for w in wirings {
+                    let PartKind::Wiring { name, value } = &w.kind else {
+                        out.push(Diagnostic::new(w.span, DiagKind::UnknownSetting));
+                        continue;
+                    };
+                    if section.text == "pins" {
+                        if let Some(&(_, first)) = printed.iter().find(|(n, _)| *n == name.text) {
+                            out.push(Diagnostic::new(
+                                name.span,
+                                DiagKind::DuplicateName { first },
+                            ));
+                            continue;
+                        }
+                        printed.push((&name.text, name.span));
+                    }
+                    if let Some(i) = pin_of(&board, value, out) {
+                        let entry = (name.text.clone(), i);
+                        if section.text == "pins" {
+                            board.printed.push(entry);
+                        } else {
+                            board.parts.push(entry);
+                        }
+                    }
+                }
+            }
+            PartKind::Section {
+                name: section,
+                second: None,
+                parts: wirings,
+            } if connectors.iter().any(|(n, _)| *n == section.text) => {
+                let id = connectors
+                    .iter()
+                    .find(|(n, _)| *n == section.text)
+                    .map(|&(_, id)| id)?;
+                let mut mapped = Vec::new();
+                let io = |pos: &str| {
+                    b.connectors.get(&id).is_some_and(|c| {
+                        c.positions
+                            .iter()
+                            .any(|(n, k)| n == pos && *k == PositionKind::Io)
+                    })
+                };
+                for w in wirings {
+                    match &w.kind {
+                        PartKind::Wiring { name, value } if io(&name.text) => {
+                            named.push((id, name.text.clone()));
+                            if let Some(i) = pin_of(&board, value, out) {
+                                mapped.push((name.text.clone(), i));
+                            }
+                        }
+                        _ => out.push(Diagnostic::new(w.span, DiagKind::UnknownSetting)),
+                    }
+                }
+                sections.push((id, mapped));
+            }
+            _ => out.push(Diagnostic::new(part.span, DiagKind::UnknownSetting)),
+        }
+    }
+    // Every general-purpose position of every implemented connector.
+    for &(_, id) in &connectors {
+        let Some(c) = b.connectors.get(&id) else {
+            continue;
+        };
+        for (pos, kind) in &c.positions {
+            if *kind == PositionKind::Io && !named.iter().any(|(c, n)| *c == id && n == pos) {
+                out.push(Diagnostic::new(
+                    name.span,
+                    DiagKind::UnmappedPosition {
+                        position: pos.clone(),
+                    },
+                ));
+            }
+        }
+    }
+    board.implements = sections;
+    Some(board)
+}
+
+/// The MCU pin a pin reference in a board denotes: an MCU pin name or a
+/// printed name declared before it.
+fn pin_of(board: &Board, e: &Expr, out: &mut Vec<Diagnostic>) -> Option<u32> {
+    let found = match &e.kind {
+        ExprKind::Name(n) => board.pin(&n.text),
+        _ => None,
+    };
+    if found.is_none() {
+        out.push(Diagnostic::new(e.span, DiagKind::UnknownPin));
+    }
+    found
+}

@@ -1,0 +1,7 @@
+id = "4.6"
+kind = "static"
+follows_from = ["4.1", "4.3"]
+
+[static]
+verdict = "warning"
+warnings = ["on_board_part"]

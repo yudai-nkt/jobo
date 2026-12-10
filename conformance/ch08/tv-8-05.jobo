@@ -1,0 +1,62 @@
+import intrinsic.mcu;
+
+connector FootprintX {
+  positions { p0: Io; p1: Io; p2: Io; p3: Io; p4: Io; p5: Io; p6: Io; vcc: Power; gnd: Ground; };
+}
+
+connector FootprintY {
+  positions { p0: Io; p1: Io; p2: Io; p3: Io; vcc: Power; gnd: Ground; };
+}
+
+board VirtualBoard implements FootprintX {
+  mcu: mcu.Virtual;
+  pins {
+    D0 = P0; D1 = P1; D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6;
+    D7 = P7; D8 = P8; D9 = P9; D10 = P10; D11 = P11; D12 = P12; D13 = P13;
+    D14 = P14; D15 = P15; D16 = P16; D17 = P17; D18 = P18; D19 = P19; D20 = P20;
+  };
+  FootprintX { p0 = D0; p1 = D1; p2 = D2; p3 = D3; p4 = D4; p5 = D5; p6 = D6; };
+  parts { Led = P21; };
+}
+
+hardware Pad {
+  board: VirtualBoard;
+  keys {
+    K00 = direct(D0, active: Low);
+    K01 = direct(D1, active: Low);
+    K02 = direct(D2, active: Low);
+    K03 = direct(D3, active: Low);
+    K04 = direct(D4, active: Low);
+    K05 = direct(D5, active: Low);
+    K10 = direct(D6, active: Low);
+    K11 = direct(D7, active: Low);
+    K12 = direct(D8, active: Low);
+    K13 = direct(D9, active: Low);
+    K14 = direct(D10, active: Low);
+    K15 = direct(D11, active: Low);
+    T0 = direct(D12, active: Low);
+    T1 = direct(D13, active: Low);
+  };
+  encoder E0 = encoder(a: D14, b: D15, resolution: 4);
+  layout ansi {
+    K00 K01 K02 K03 K04 K05;
+    K10 K11 K12 K13 K14 K15;
+    _   _   T0  T1  _   _;
+  };
+  debounce: debounce(press: eager(5ms), release: eager(5ms));
+  host: usb();
+}
+
+base main_keys {
+  grid ansi {
+    Q  W  E  R  T  Y;
+    A  S  D  F  G  H;
+    _  _  Space  Enter  _  _;
+  };
+  E0.cw => VolumeUp; E0.ccw => VolumeDown;
+  K12 => Escape;  //~ error
+}
+
+keymap keys(src) = main_keys(src);
+
+main = Firmware { hardware: Pad, keymap: keys };
