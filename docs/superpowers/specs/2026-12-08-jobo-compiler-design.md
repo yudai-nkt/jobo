@@ -188,8 +188,10 @@ The runtime owns, for one run:
 - deferred events per activation and the deferral capacity (Rules 5.6,
   5.7, 5.13);
 - semantic time: steps in timestamp order, ties ordered by Rules 4.14
-  and 5.4, timers that are due and not due (Rule 5.8), event time and
-  step time (Rule 5.9);
+  and 5.4 (the caller gives the input events of one timestamp as a
+  batch, in the order they arrived, and the runtime orders them), timers
+  that are due and not due (Rule 5.8), event time and step time (Rule
+  5.9);
 - the claims list and the reports derived from it (Rules 3.13–3.16),
   report changes, and later output mappings (Rule 5.16);
 - shared state and host state.
@@ -199,13 +201,13 @@ It is parameterized by a **behavior interface** that the IR interpreter
 Rust shape is the builder's:
 
 - start a behavior for an activation, given the press that started it;
-- offer an event (or a timer expiry, or `full`) to an activation that
-  waits for it, and receive its **reaction**: the claim changes and
-  shared-state writes it made, in order, and how it ended: waiting again
-  (which events, which guards, which timeout, deferring or not), took
-  the event, became another behavior, tapped one, entered the
-  bootloader, reset, or finished;
-- evaluate a guard without other effects (Rule 5.3);
+- offer an event (or a timer expiry, or `full`) to an activation, and
+  learn whether it was waiting for the event (its outcomes and guards
+  are the behavior side's to match, Rule 5.3) and, if so, its
+  **reaction**: the claim changes and shared-state writes it made, in
+  order, and how it ended: waiting again (with which timeout, deferring
+  or not), took the event, became another behavior, tapped one, entered
+  the bootloader, reset, or finished;
 - apply the keymap to a press (Rule 3.9) and evaluate indicator bindings
   (Rule 4.25).
 
@@ -226,9 +228,11 @@ timestamped events   committed     delivered report changes
                      outputs
 ```
 
-The runtime's inputs are timestamped input events in processing order
-(presses, releases, encoder steps and host events, already debounced),
-and its outputs are committed report changes, indicator changes, and
+The runtime's inputs are timestamped input events (presses, releases,
+encoder steps and host events, already debounced), in timestamp order;
+the runtime orders those with one timestamp itself (Rule 4.14), so the
+input boundary's part is Rule 4.13. The runtime's outputs are
+committed report changes, indicator changes, and
 bootloader and reset events, each with its timestamp. It never sees
 arrival times or the host connection, and has one output.
 

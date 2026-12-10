@@ -74,3 +74,9 @@ the build stays small. The tooling crates (`jobo-conformance`,
 CI builds `jobo-diag`, `jobo-syntax` and `jobo-sema` for
 `wasm32-unknown-unknown`;
 add each new compiler crate to that step when it is created.
+
+The runtime (`jobo-runtime`) is linked into every firmware. It is
+`#![no_std]` without an allocator: the caller passes its storage as
+slices, sized from the program's bounds (Rule 7.27). It follows the
+rules above as well, and CI builds it for `wasm32-unknown-unknown` and
+for `thumbv7em-none-eabihf`.
