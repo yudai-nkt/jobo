@@ -444,7 +444,9 @@ An expression is **compile-time evaluable** if it is built only from:
 literals; built-in constants; constants (`const Size = …;`, whose right-hand
 side must itself be compile-time evaluable); compile-time parameters of
 the enclosing function; parameters of the enclosing function or behavior
-whose argument, at a given use, is compile-time evaluable; operators;
+whose argument, at a given use, is compile-time evaluable; local
+variables declared with `let` whose initializer is compile-time
+evaluable (at a given use, if it depends on such a parameter); operators;
 constructions of enumeration, record, `Set`, `Option` and behavior
 values; names of functions; and calls of pure functions with
 compile-time evaluable arguments. The compiler evaluates such an
@@ -478,11 +480,14 @@ saturation in them draws no warning.
 *Reading:* "compile-time" values are the ones written in the program or
 computed from them without looking at the run. A library can require
 that a parameter be one of these, the way a Rust `const N: usize`
-parameter must be.
+parameter must be. A `let` names its initializer's value, so giving a
+compile-time value a local name keeps it compile-time; a `var` can be
+assigned, so it never is.
 
-*Consequences:* `(i + 1) % n` is accepted when `n` is a constant or a
-compile-time parameter, and rejected when `n` is a counter (TVs 7.12,
-7.13). Compile-time evaluation always ends, since there are no
+*Consequences:* `(i + 1) % n` is accepted when `n` is a constant, a
+compile-time parameter or a `let` of one, and rejected when `n` is a
+counter or any `var` (TVs 7.12, 7.13, 7.62). For the same reason, `let
+n = 8; for i in 0..n { … }` is a bounded loop (Rule 7.16). Compile-time evaluation always ends, since there are no
 unbounded loops and no recursion (Rule 7.16). Writing a number that
 does not fit, such as `2_000_000_000 * 2` in a constant, gives a warning
 and the saturated value (TV 7.16); a project can promote it to an error
@@ -1983,10 +1988,31 @@ Expected: **error** — in this module the unqualified `Z` is the host key
 (Rule 8.2). `Pad.Z => C` maps the key, and the import itself is
 accepted. Follows from: Rules 7.17, 10.5.
 
+### TV 7.62 — A local variable as a divisor *(static)*
+
+```
+fn per_row(i: Int) -> Int { let cols = 4; i % cols; }
+fn scaled(i: Int, n: Int) -> Int { let m = n * 2; i / m; }
+const S = scaled(10, 5);
+fn counter(i: Int) -> Int { var c = 4; i % c; }
+```
+
+Expected: **error** — `c` is declared with `var`, so it is not
+compile-time evaluable, although nothing assigns it. `per_row` is
+accepted: `cols` is a `let` of a literal. The call in `S` is accepted:
+`m` is a `let` of `n * 2`, and the argument of `n` there is
+compile-time evaluable. Follows from: Rules 7.8, 7.10.
+
 ## Decisions and Claude's calls
 
 *Decided with the owner:*
 
+- **A `let` of a compile-time value is compile-time** (Rule 7.10). The
+  owner found it unnatural that `let k = 4; x / k` was rejected as a
+  division by a run-time value, when `k` can never be anything but 4.
+  A `let` is now compile-time evaluable when its initializer is; a
+  `var` stays excluded, since it can be assigned, and so does a `for`
+  variable, which takes a different value on each iteration (TV 7.62).
 - **Value semantics** (Rule 7.5). No references; implementations may
   avoid copies. The owner asked whether this fits Perceus-style
   reference counting (it does: no references, no cycles, in-place reuse
