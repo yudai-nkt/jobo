@@ -271,10 +271,14 @@ fn required_settings() {
 }
 
 #[test]
-fn host_options_are_left_out() {
-    let src = hw(&["keys { K0 = direct(D2, active: Low); };"])
-        .replace("usb()", "usb(remote_wakeup: true)");
-    assert_eq!(found(&src), [(14, "left_out")]);
+fn the_host_connections_options() {
+    // Rules 4.21, 4.22, 11.20 (#42).
+    let with = |usb: &str| hw(&["keys { K0 = direct(D2, active: Low); };"]).replace("usb()", usb);
+    assert_eq!(found(&with("usb(remote_wakeup: true, capacity: 6)")), []);
+    assert_eq!(found(&with("usb(capacity: 1)")), []);
+    assert_eq!(found(&with("usb(capacity: 0)")), [(14, "bad_capacity")]);
+    assert_eq!(found(&with("usb(remote_wakeup: 1)")), [(14, "not_a")]);
+    assert_eq!(found(&with("usb(color: 1)")), [(14, "unknown_argument")]);
 }
 
 const MX: &str = "matrix Mx = matrix(rows: [D0, D1], cols: [D2, D3], diodes: ColToRow);";
