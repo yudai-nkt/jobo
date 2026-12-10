@@ -1,0 +1,6 @@
+id = "8.48"
+kind = "static"
+follows_from = ["8.4"]
+
+[static]
+verdict = "accepted"
