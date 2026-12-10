@@ -264,9 +264,15 @@ number (`conformance/ch05/tv-5-06.toml`). Each file holds:
 
 - `id` (`"5.6"`), `kind` (`static`, `dynamic` or `test-block`), and
   `follows_from` (the rule numbers of the vector's Follows-from line);
-- `program`: a **complete** program, with the chapter's defaults and the
-  vector's setup expanded (hardware, keyset, keymap entries not shown,
-  library imports);
+- `program`: the vector's code as a **module** without `main`, or as a
+  **complete** program, with the chapter's defaults and the vector's
+  setup expanded (hardware, keyset, keymap entries not shown, library
+  imports). A module that is not an entry module is checked with the
+  checks of Rule 7.20 whose scope is a module or smaller (Rule 10.11),
+  so a vector about such a check needs no setup; a vector that runs, or
+  whose check or code involves the program (its keymap, hardware,
+  bindings, keys or the program's types), is a complete program. The
+  suite's README states which form a case takes;
 - for a static vector, the expected `verdict` (`accepted`, `warning` or
   `error`), the names of expected warnings, and, where the vector states
   it, the number of findings;
@@ -316,7 +322,7 @@ A check run in CI compares the suite with `docs/spec/`:
   not silently skipped.
 
 It does not compare programs: a vector's setup is a fragment, and the
-file's complete program is reviewed by people.
+file's program is reviewed by people.
 
 ## 7. Engineering practice
 
