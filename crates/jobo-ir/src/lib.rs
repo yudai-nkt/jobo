@@ -9,7 +9,7 @@ mod cfg;
 mod expr;
 mod value;
 
-pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, WaitArm};
+pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 pub use expr::{Arm, BinOp, CoerceKind, Expr, Function, HostRead, Pattern, UnOp};
 pub use value::{BehaviorValue, OutputItem, Value};
 
@@ -21,8 +21,9 @@ pub struct Program {
     /// The function that is the program's keymap: from an input source
     /// to a behavior (Rules 8.1, 10.12).
     pub keymap: u32,
-    /// Each indicator's binding, by indicator index (Rule 4.25).
-    pub bindings: Vec<Expr>,
+    /// Each indicator's binding, by indicator index (Rule 4.25), as a
+    /// function without parameters (it may have locals).
+    pub bindings: Vec<Function>,
     pub keys: u16,
     pub encoders: u16,
     pub indicators: u16,

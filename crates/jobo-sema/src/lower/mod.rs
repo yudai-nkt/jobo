@@ -77,7 +77,13 @@ pub(crate) fn lower(
     }
     // The keymap `main` names, and the bindings by indicator.
     program.keymap = main_keymap(p).and_then(|d| funcs.get(&d.0).copied())?;
-    program.bindings = vec![ir::Expr::Const(ir::Value::Bool(false)); keyset.indicators.len()];
+    let off = ir::Function {
+        name: String::new(),
+        params: 0,
+        locals: 0,
+        body: ir::Expr::Const(ir::Value::Bool(false)),
+    };
+    program.bindings = vec![off; keyset.indicators.len()];
     for i in 0..p.module.items.len() {
         let Some(d) = p.checked(i) else { continue };
         if let DeclKind::Bind { target, value } = &d.kind
@@ -87,7 +93,12 @@ pub(crate) fn lower(
             let mut lx = Lx::new(&cx);
             let e = lx.at(value, Some(&crate::types::Ty::Bool));
             ok &= !lx.unsupported;
-            program.bindings[n as usize] = e;
+            program.bindings[n as usize] = ir::Function {
+                name: String::new(),
+                params: 0,
+                locals: lx.next,
+                body: e,
+            };
         }
     }
     ok.then_some(program)

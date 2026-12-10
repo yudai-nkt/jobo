@@ -79,8 +79,9 @@ pub trait Behaviors {
     /// A behavior, as the keymap gives it; it is moved to `start`.
     type Behavior;
 
-    /// Applies the keymap to a press of `source` (Rule 3.9).
-    fn keymap(&mut self, source: Source) -> Self::Behavior;
+    /// Applies the keymap to a press of `source` (Rule 3.9), with the
+    /// host state as it is then (a keymap may read `host.x`, Rule 6.5).
+    fn keymap(&mut self, source: Source, host: &HostState) -> Self::Behavior;
 
     /// Starts `b` as activation `act`; `first` is the press that started
     /// it, which is its first event.

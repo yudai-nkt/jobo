@@ -8,7 +8,7 @@ use jobo_runtime::{
     ActId, Behaviors, Ending, Event, HostEvent, HostLed, HostState, Item, Offer, Reaction, Source,
 };
 
-use crate::eval::{Env, Flow, call_with, normal};
+use crate::eval::{Env, call_with, normal};
 
 /// The interpreter of one program.
 pub struct Interp<'p> {
@@ -115,7 +115,7 @@ impl<'p> Interp<'p> {
                 }
                 Term::Wait { timeout, .. } => {
                     let timeout = match timeout {
-                        Some((d, _)) => match env.eval(d) {
+                        Some(t) => match env.eval(&t.duration) {
                             Ok(Value::Duration(us)) => Some(us),
                             _ => None,
                         },
@@ -150,20 +150,24 @@ fn item_of(v: &Value) -> Option<Item> {
 impl Behaviors for Interp<'_> {
     type Behavior = BehaviorValue;
 
-    fn keymap(&mut self, source: Source) -> BehaviorValue {
+    fn keymap(&mut self, source: Source, host: &HostState) -> BehaviorValue {
         let index = source.index(self.program.keys);
         match call_with(
             self.program,
             self.program.keymap,
             vec![Value::Source(index)],
-            HostState::default(),
+            *host,
         ) {
             Value::Behavior(b) => b,
-            // Not a behavior: an accepted program's keymap gives one.
-            _ => BehaviorValue::Decl {
-                id: u32::MAX,
-                args: Vec::new(),
-            },
+            // Not a behavior: an accepted program's keymap gives one, so
+            // this is a lowering bug.
+            _ => {
+                debug_assert!(false, "the keymap gave a value that is not a behavior");
+                BehaviorValue::Decl {
+                    id: u32::MAX,
+                    args: Vec::new(),
+                }
+            }
         }
     }
 
@@ -275,10 +279,7 @@ impl Behaviors for Interp<'_> {
             };
             let pass = hit
                 && match &arm.guard {
-                    Some(g) => matches!(
-                        env.eval(g),
-                        Ok(Value::Bool(true)) | Err(Flow::Return(Value::Bool(true)))
-                    ),
+                    Some(g) => matches!(env.eval(g), Ok(Value::Bool(true))),
                     None => true,
                 };
             if pass {
@@ -305,17 +306,33 @@ impl Behaviors for Interp<'_> {
         let Kind::Decl(id) = frame.kind else {
             return Ending::Wait { timeout: None };
         };
-        let block = match program.behaviors[id as usize]
+        let Some(Term::Wait {
+            timeout: Some(t), ..
+        }) = program.behaviors[id as usize]
             .blocks
             .get(frame.block as usize)
             .map(|b| &b.term)
-        {
-            Some(Term::Wait {
-                timeout: Some((_, block)),
-                ..
-            }) => *block,
-            _ => return Ending::Finish,
+        else {
+            self.frames.remove(&act.0);
+            return Ending::Finish;
         };
+        let block = t.block;
+        if let Some(g) = &t.guard {
+            let frame = self
+                .frames
+                .get_mut(&act.0)
+                .expect("the frame looked up above");
+            let mut env = Env {
+                program,
+                locals: &mut frame.locals,
+                host: r.host(),
+                source: Some(frame.source),
+            };
+            // A false guard: the timeout does not end the wait (Rule 5.3).
+            if !matches!(env.eval(g), Ok(Value::Bool(true))) {
+                return Ending::Wait { timeout: None };
+            }
+        }
         let mut took = false;
         self.run(act, block, r, &mut took)
     }
@@ -324,14 +341,14 @@ impl Behaviors for Interp<'_> {
         let Some(binding) = self.program.bindings.get(index as usize) else {
             return false;
         };
-        let mut locals = Vec::new();
+        let mut locals = vec![Value::Unit; binding.locals as usize];
         let mut env = Env {
             program: self.program,
             locals: &mut locals,
             host: *host,
             source: None,
         };
-        matches!(env.eval(binding), Ok(Value::Bool(true)))
+        matches!(env.eval(&binding.body), Ok(Value::Bool(true)))
     }
 }
 

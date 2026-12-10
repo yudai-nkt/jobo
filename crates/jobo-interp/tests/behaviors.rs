@@ -168,3 +168,89 @@ fn arguments_of_a_behavior() {
     );
     assert_eq!(got, [(0, kb(1 << LSHIFT, &[]))]);
 }
+
+// ---- The final review's findings ----
+
+#[test]
+fn a_false_guard_on_a_timeout_does_not_end_the_wait() {
+    // Critical 2 (Rule 5.3).
+    let rest = "behavior b(c: Bool) { match await { after(10ms) if c => { claim A; end A; }; release(self) => (); }; }";
+    let got = go(
+        "keymap keys { K0 => b(false); _ => B; }",
+        rest,
+        &[Row::At(0, vec![press(0)]), Row::Advance(50 * MS)],
+    );
+    assert_eq!(got, []);
+    let got = go(
+        "keymap keys { K0 => b(true); _ => B; }",
+        rest,
+        &[Row::At(0, vec![press(0)]), Row::Advance(50 * MS)],
+    );
+    assert_eq!(got, [(10 * MS, kb(0, &[A])), (10 * MS, kb(0, &[]))]);
+}
+
+#[test]
+fn a_binding_with_a_local() {
+    // Critical 3: it ran with no slots and panicked.
+    use jobo_runtime::{HostEvent, HostLed};
+    let src = program("keymap keys { _ => B; }", "").replace(
+        "bind CapsInd = host.caps_lock;",
+        "bind CapsInd = { let x = host.caps_lock; x; };",
+    );
+    let got = run(
+        &compile(&src),
+        &[Row::At(
+            0,
+            vec![Input::Host(HostEvent::Led(HostLed::Caps, true))],
+        )],
+    );
+    assert_eq!(got, [(0, Output::Indicator { index: 0, on: true })]);
+}
+
+#[test]
+fn a_keymap_reads_host_state() {
+    // Important 4: the keymap may read `host.x` (Rule 6.5, owner-confirmed
+    // in plan 3b's review), so it sees the host state of its press.
+    use jobo_runtime::{HostEvent, HostLed};
+    let got = go(
+        "keymap keys { K0 => if host.caps_lock { A; } else { C; }; _ => B; }",
+        "",
+        &[
+            Row::At(0, vec![Input::Host(HostEvent::Led(HostLed::Caps, true))]),
+            Row::At(MS, vec![press(0)]),
+        ],
+    );
+    assert_eq!(
+        got,
+        [
+            (0, Output::Indicator { index: 0, on: true }),
+            (MS, kb(0, &[A]))
+        ]
+    );
+}
+
+#[test]
+fn a_loop_that_waits_keeps_its_locals() {
+    // Minor (Review Focus 1 with `loop`).
+    let rest = "behavior b() {\n\
+      let x = C;\n\
+      var n = 0;\n\
+      loop {\n\
+        match await {\n\
+          press(self) => { take; };\n\
+          press(other _) => { n := n + 1; };\n\
+          release(self) => { if n == 1 { claim x; end x; }; return; };\n\
+        };\n\
+      };\n\
+    }";
+    let got = go(
+        "keymap keys { K0 => b(); _ => B; }",
+        rest,
+        &[
+            Row::At(0, vec![press(0)]),
+            Row::At(MS, vec![press(1)]),
+            Row::At(2 * MS, vec![release(0)]),
+        ],
+    );
+    assert!(got.contains(&(2 * MS, kb(0, &[B, C]))), "{got:?}");
+}

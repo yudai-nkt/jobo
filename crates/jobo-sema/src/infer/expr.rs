@@ -297,7 +297,9 @@ impl Body {
                 );
                 cx.error_ty()
             }
-            Entity::Fn(_) | Entity::Behavior(_) | Entity::Base(_) => {
+            // A keymap appears as a name only in `main`, which `assembly`
+            // checks; elsewhere it would be a function value.
+            Entity::Fn(_) | Entity::Behavior(_) | Entity::Base(_) | Entity::Keymap(_) => {
                 cx.report(
                     span,
                     DiagKind::LeftOut {
@@ -307,9 +309,7 @@ impl Body {
                 cx.error_ty()
             }
             Entity::Error => cx.error_ty(),
-            // A keymap appears in `main`, which `assembly` checks, and
-            // as a value it would be a function value (left out).
-            Entity::Keymap(_) => cx.error_ty(),
+
             _ => {
                 cx.report(span, DiagKind::NotAValue);
                 cx.error_ty()

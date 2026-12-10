@@ -33,6 +33,8 @@ pub(crate) struct Lx<'c, 'a, 'p> {
     pub next: u32,
     /// Something the lowering does not handle was met.
     pub unsupported: bool,
+    /// The function's result type, the site of its `return`s.
+    ret: Option<Ty>,
 }
 
 /// A function, a base block or a keymap declaration, as a function.
@@ -49,6 +51,7 @@ pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Option<ir::Function> 
                 Some(DeclTy::Callable { ret, .. }) => Some(n.p.types.get(*ret).clone()),
                 _ => None,
             };
+            lx.ret = ret.clone();
             (name, lx.block(body, ret.as_ref()), params.len() as u32)
         }
         DeclKind::Base { name, param, body } => {
@@ -90,6 +93,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             slots: HashMap::new(),
             next: 0,
             unsupported: false,
+            ret: None,
         }
     }
 
@@ -158,6 +162,18 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 let h = self.expr(head);
                 let arms = self.arms(body, head_ty.as_ref(), want);
                 ir::Expr::Match(Box::new(h), arms)
+            }
+            ExprKind::Call { callee, args }
+                if matches!(self.p().entity(callee.span), Entity::Vocab(Vocab::Some))
+                    && matches!(want, Some(Ty::Option(_)))
+                    && args.len() == 1 =>
+            {
+                let Some(Ty::Option(t)) = want else {
+                    unreachable!()
+                };
+                let inner = self.p().types.get(*t).clone();
+                let x = self.at(&args[0].value, Some(&inner));
+                ir::Expr::Coerce(ir::CoerceKind::SomeOf, Box::new(x))
             }
             _ => {
                 let lowered = self.expr(e);
@@ -234,7 +250,10 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 ir::Stmt::Assign(self.slot_of(name), v)
             }
             Stmt::Expr(e) => ir::Stmt::Eval(self.expr(e)),
-            Stmt::Return(Some(e), _) => ir::Stmt::Eval(ir::Expr::Return(Box::new(self.expr(e)))),
+            Stmt::Return(Some(e), _) => {
+                let ret = self.ret.clone();
+                ir::Stmt::Eval(ir::Expr::Return(Box::new(self.at(e, ret.as_ref()))))
+            }
             Stmt::Return(None, _) => {
                 ir::Stmt::Eval(ir::Expr::Return(Box::new(ir::Expr::Const(ir::Value::Unit))))
             }
@@ -472,7 +491,16 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         match p.entity(span) {
             Entity::Local(l) => ir::Expr::Local(self.slot(l)),
             Entity::Const(d) => match self.n.consts.get(&d.0).and_then(|v| value(v, self.n)) {
-                Some(v) => ir::Expr::Const(v),
+                Some(v) => {
+                    let declared = match p.decl_ty(d) {
+                        Some(DeclTy::Value(t)) => Some(p.types.get(*t).clone()),
+                        _ => None,
+                    };
+                    match (value_ty(&v), declared) {
+                        (Some(from), Some(to)) => self.coerce(ir::Expr::Const(v), &from, &to),
+                        _ => ir::Expr::Const(v),
+                    }
+                }
                 None => self.give_up(),
             },
             Entity::Variant(t, i) => ir::Expr::Const(ir::Value::Variant(t.0, i, Vec::new())),
@@ -761,5 +789,21 @@ fn value(v: &Value, n: &Names) -> Option<ir::Value> {
         Value::SourceKey(_, i) => ir::Value::Source(*i as u16),
         Value::SourceStep(_, e, cw) => ir::Value::Source(n.keys + 2 * *e as u16 + u16::from(!cw)),
         Value::Behavior => return None,
+    })
+}
+
+/// The type a scalar run-time value has as the evaluator gives it, for
+/// coercing a constant to its declared type.
+fn value_ty(v: &ir::Value) -> Option<Ty> {
+    Some(match v {
+        ir::Value::Int(_) => Ty::Int,
+        ir::Value::Duration(_) => Ty::Duration,
+        ir::Value::Bool(_) => Ty::Bool,
+        ir::Value::HostKey(_) => Ty::HostKey,
+        ir::Value::Modifier(_) => Ty::Modifier,
+        ir::Value::Consumer(_) => Ty::ConsumerControl,
+        ir::Value::Intent { .. } => Ty::KeyIntent,
+        ir::Value::Output(_) => Ty::Output,
+        _ => return None,
     })
 }

@@ -104,3 +104,84 @@ fn a_call_of_another_function() {
     );
     assert_eq!(v, Value::Int(42));
 }
+
+// ---- The final review's findings ----
+
+#[test]
+fn a_return_is_a_coercion_site() {
+    // Critical 1 (Rule 7.7).
+    let v = run(
+        "fn g(n: Int) -> Option<Int> { if n > 0 { return n; }; None; }",
+        "g",
+        vec![Value::Int(3)],
+    );
+    assert_eq!(v, Value::Option(Some(Box::new(Value::Int(3)))));
+}
+
+#[test]
+fn the_component_of_some_is_a_coercion_site() {
+    let v = run("fn g() -> Option<KeyIntent> { Some(A); }", "g", vec![]);
+    assert_eq!(
+        v,
+        Value::Option(Some(Box::new(Value::Intent {
+            key: Some(0),
+            add: 0,
+            suppress: 0
+        })))
+    );
+}
+
+#[test]
+fn a_typed_constant_has_its_type() {
+    let v = run(
+        "const X: KeyIntent = A;\nfn f() -> KeyIntent { X; }",
+        "f",
+        vec![],
+    );
+    assert_eq!(
+        v,
+        Value::Intent {
+            key: Some(0),
+            add: 0,
+            suppress: 0
+        }
+    );
+    let v = run(
+        "const Y: Option<Int> = 3;\nfn f() -> Option<Int> { Y; }",
+        "f",
+        vec![],
+    );
+    assert_eq!(v, Value::Option(Some(Box::new(Value::Int(3)))));
+}
+
+#[test]
+fn behavior_arguments_by_label() {
+    // Important 6: the keymap gives the behavior with its arguments in
+    // parameter order, each a behavior by Rule 3.7.
+    use jobo_ir::{BehaviorValue, OutputItem};
+    let src = "behavior toh(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {\n\
+      match await { release(self) => (); after(d) => (); };\n\
+    }";
+    let ir = compile(&program(
+        "keymap keys { K0 => toh(hold: LShift, tap: A, term: 200ms); _ => B; }",
+        src,
+    ));
+    let hold = |item| Value::Behavior(BehaviorValue::Hold(item));
+    let a = OutputItem::Intent {
+        key: Some(0),
+        add: 0,
+        suppress: 0,
+    };
+    let lshift = OutputItem::Intent {
+        key: None,
+        add: 1 << 1,
+        suppress: 0,
+    };
+    assert_eq!(
+        call(&ir, ir.keymap, vec![Value::Source(0)]),
+        Value::Behavior(BehaviorValue::Decl {
+            id: 0,
+            args: vec![hold(a), hold(lshift), Value::Duration(200_000)]
+        })
+    );
+}

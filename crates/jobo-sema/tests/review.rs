@@ -185,3 +185,16 @@ fn a_board_is_not_a_value() {
         const H = Pad;";
     assert_eq!(found(src), [(5, "not_a_value"), (6, "not_a_value")]);
 }
+
+#[test]
+fn a_keymap_is_not_a_value() {
+    // Final review of plan 5a, Important 5: like a function or behavior
+    // used as a value, it is left out (Rule 7.26), not silently typed.
+    let src = "import intrinsic.mcu;\n\
+        board Bd { mcu: mcu.Virtual; pins { D2 = P2; }; }\n\
+        hardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\n\
+        main = Firmware { hardware: Pad, keymap: keys };\n\
+        keymap keys { K0 => k2; }\n\
+        keymap k2 { _ => C; }";
+    assert_eq!(found(src), [(5, "left_out")]);
+}

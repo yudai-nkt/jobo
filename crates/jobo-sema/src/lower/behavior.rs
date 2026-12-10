@@ -127,6 +127,7 @@ impl Builder<'_, '_, '_> {
                 let join = self.new_block();
                 let mut outcomes = Vec::new();
                 let mut timeout = None;
+                let mut timeouts: Vec<ir::Timeout> = Vec::new();
                 let mut bodies = Vec::new();
                 for br in branches {
                     let blk = self.new_block();
@@ -141,6 +142,13 @@ impl Builder<'_, '_, '_> {
                         }
                     }
                     let guard = br.guard.as_ref().map(|g| self.lx.at(g, Some(&Ty::Bool)));
+                    if let Some((d, b)) = timeout.take() {
+                        timeouts.push(ir::Timeout {
+                            duration: d,
+                            guard: if b == blk { guard.clone() } else { None },
+                            block: b,
+                        });
+                    }
                     for outcome in arms {
                         outcomes.push(ir::WaitArm {
                             outcome,
@@ -150,6 +158,10 @@ impl Builder<'_, '_, '_> {
                     }
                     bodies.push((blk, &br.body));
                 }
+                if timeouts.len() > 1 {
+                    self.lx.unsupported = true;
+                }
+                let timeout = timeouts.pop();
                 self.seal(ir::Term::Wait { outcomes, timeout });
                 for (blk, body) in bodies {
                     self.cur = blk;

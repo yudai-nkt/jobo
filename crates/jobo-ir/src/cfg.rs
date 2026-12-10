@@ -40,11 +40,19 @@ pub enum Term {
     /// duration and block.
     Wait {
         outcomes: Vec<WaitArm>,
-        timeout: Option<(Expr, u32)>,
+        timeout: Option<Timeout>,
     },
     Finish,
     Bootloader,
     Reset,
+}
+
+/// A wait's timeout: its duration, its branch's guard, and its block.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Timeout {
+    pub duration: Expr,
+    pub guard: Option<Expr>,
+    pub block: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
