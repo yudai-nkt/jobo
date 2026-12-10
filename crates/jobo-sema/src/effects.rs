@@ -1,0 +1,787 @@
+//! Effects (ch. 6; Rules 6.1–6.5, 6.9, 7.14). Each function and behavior
+//! has an effect list, written or inferred as the union of what its body
+//! performs (Rule 6.2). Declarations are visited callees first (`graph`),
+//! so the list of everything a body calls is known when it is checked.
+
+use std::collections::{HashMap, HashSet};
+
+use jobo_syntax::Span;
+use jobo_syntax::ast::*;
+
+use crate::builtins::Vocab;
+use crate::diag::{DiagKind, Diagnostic, Effect, EffectKind, Place};
+use crate::graph;
+use crate::names::{DeclId, Entity, LocalId};
+use crate::program::Program;
+use crate::types::Ty;
+use crate::walk::{self, Node};
+
+/// The effect kinds of Rule 6.1, one bit each, in the order of
+/// [`KINDS`].
+const AWAIT: u8 = 1;
+const CLAIM: u8 = 1 << 1;
+const HOST: u8 = 1 << 4;
+const SYSTEM: u8 = 1 << 5;
+
+const KINDS: [(&str, EffectKind); 6] = [
+    ("await", EffectKind::Await),
+    ("claim", EffectKind::Claim),
+    ("reads", EffectKind::Reads),
+    ("writes", EffectKind::Writes),
+    ("host", EffectKind::Host),
+    ("system", EffectKind::System),
+];
+
+fn kind_bit(name: &str) -> Option<u8> {
+    KINDS.iter().position(|(k, _)| *k == name).map(|i| 1 << i)
+}
+
+/// The lowest kind in `bits`.
+fn first_kind(bits: u8) -> EffectKind {
+    KINDS[bits.trailing_zeros() as usize].1
+}
+
+/// A set of effects: kinds, and parameters of the declaration whose code
+/// is being looked at, by position, each standing for the effects of its
+/// argument (Rule 6.3).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Effects {
+    pub kinds: u8,
+    pub params: Vec<u32>,
+}
+
+impl Effects {
+    fn of(kinds: u8) -> Self {
+        Effects {
+            kinds,
+            params: Vec::new(),
+        }
+    }
+
+    fn param(i: u32) -> Self {
+        Effects {
+            kinds: 0,
+            params: vec![i],
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.kinds == 0 && self.params.is_empty()
+    }
+
+    pub(crate) fn union(&mut self, other: &Effects) {
+        self.kinds |= other.kinds;
+        for p in &other.params {
+            if !self.params.contains(p) {
+                self.params.push(*p);
+            }
+        }
+        self.params.sort_unstable();
+    }
+
+    /// The kinds of `self` not in `of`, and its first parameter not in
+    /// `of`.
+    fn missing(&self, of: &Effects) -> (u8, Option<u32>) {
+        let param = self.params.iter().find(|p| !of.params.contains(p));
+        (self.kinds & !of.kinds, param.copied())
+    }
+}
+
+/// The declaration a call or a behavior value names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Callee {
+    Local(DeclId),
+    Imported(u32, u32),
+}
+
+/// What is known of a body's locals, for the effects of the behaviors
+/// they hold (Rule 6.2, last bullet).
+#[derive(Default)]
+struct Scope<'a> {
+    /// The declaration's parameters that hold a behavior or a function,
+    /// by position.
+    params: HashMap<LocalId, u32>,
+    /// The values assigned to each variable.
+    values: HashMap<LocalId, Vec<&'a Expr>>,
+    /// For a pattern's binding, the head of its `match`.
+    origins: HashMap<LocalId, &'a Expr>,
+}
+
+/// One effectful operation of a body.
+struct Op {
+    span: Span,
+    fx: Effects,
+    /// Reading host state directly: the keymap and bindings may, since
+    /// the language gives it to them (Rule 6.5).
+    read: bool,
+}
+
+struct Fx<'p> {
+    p: &'p Program<'p>,
+    /// The effect list of each function and behavior of the module,
+    /// written or inferred, by item.
+    lists: HashMap<u32, Effects>,
+    /// For each function whose result holds a behavior: the effects of
+    /// the behaviors it returns, in terms of its parameters.
+    returns: HashMap<u32, Effects>,
+    /// For each constant: the effects of the behaviors it holds.
+    consts: HashMap<u32, Effects>,
+}
+
+/// Checks the effects of every declaration; gives the effect list of
+/// each function and behavior of the module, by item.
+pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) -> HashMap<u32, Effects> {
+    run(p, out).lists
+}
+
+/// Checks, and gives what was worked out.
+fn run<'p>(p: &'p Program<'p>, out: &mut Vec<Diagnostic>) -> Fx<'p> {
+    let mut fx = Fx {
+        p,
+        lists: HashMap::new(),
+        returns: HashMap::new(),
+        consts: HashMap::new(),
+    };
+    for i in graph::post_order(&graph::references(p)) {
+        let Some(d) = p.checked(i as usize) else {
+            continue;
+        };
+        match &d.kind {
+            DeclKind::Fn {
+                params,
+                effects,
+                body,
+                ret,
+                ..
+            } => fx.callable(
+                i,
+                params,
+                effects.as_deref(),
+                body,
+                Some(ret.is_some()),
+                out,
+            ),
+            DeclKind::Behavior {
+                params,
+                effects,
+                body,
+                ..
+            } => fx.callable(i, params, effects.as_deref(), body, None, out),
+            DeclKind::Const { value, .. } => {
+                let scope = fx.scope(&[], d);
+                let e = fx.behavior_value(&scope, value, &mut HashSet::new());
+                fx.consts.insert(i, e);
+            }
+            DeclKind::Keymap { .. } | DeclKind::Base { .. } => fx.pure(d, Place::Keymap, out),
+            DeclKind::Bind { .. } => fx.pure(d, Place::Binding, out),
+            _ => {}
+        }
+        after_bootloader(p, d, out);
+    }
+    fx
+}
+
+impl<'p> Fx<'p> {
+    /// A function (`function` is whether its result type is written) or
+    /// a behavior (`None`).
+    fn callable(
+        &mut self,
+        i: u32,
+        params: &[Param],
+        written: Option<&[Name]>,
+        body: &Block,
+        function: Option<bool>,
+        out: &mut Vec<Diagnostic>,
+    ) {
+        let p = self.p;
+        let TopItem::Decl(d) = &p.module.items[i as usize] else {
+            return;
+        };
+        let scope = self.scope(params, d);
+        let written = written.map(|names| self.written_list(&scope, params, names, function, out));
+        let ops = self.perform(&scope, d);
+        let is_fn = function.is_some();
+        let list = match written {
+            Some(w) => {
+                for op in &ops {
+                    let (kinds, param) = op.fx.missing(&w);
+                    let banned = if is_fn { kinds & (AWAIT | SYSTEM) } else { 0 };
+                    let kind = if banned != 0 {
+                        DiagKind::EffectNotAllowedHere {
+                            effect: first_kind(banned),
+                            place: Place::Function,
+                        }
+                    } else if kinds != 0 {
+                        DiagKind::EffectNotListed {
+                            effect: Effect::Kind(first_kind(kinds)),
+                        }
+                    } else if let Some(param) = param {
+                        DiagKind::EffectNotListed {
+                            effect: Effect::Param {
+                                name: params[param as usize].name.span,
+                            },
+                        }
+                    } else {
+                        continue;
+                    };
+                    out.push(Diagnostic::new(op.span, kind));
+                }
+                w
+            }
+            None => {
+                let mut list = Effects::default();
+                for op in &ops {
+                    let banned = op.fx.kinds & (AWAIT | SYSTEM);
+                    if is_fn && banned != 0 {
+                        out.push(Diagnostic::new(
+                            op.span,
+                            DiagKind::EffectNotAllowedHere {
+                                effect: first_kind(banned),
+                                place: Place::Function,
+                            },
+                        ));
+                    }
+                    list.union(&op.fx);
+                }
+                if is_fn {
+                    // Reported: callers are not told again.
+                    list.kinds &= !(AWAIT | SYSTEM);
+                }
+                list
+            }
+        };
+        self.lists.insert(i, list);
+        if is_fn && self.returns_behavior(DeclId(i)) {
+            let mut returned = Effects::default();
+            let mut seen = HashSet::new();
+            if let Some(Stmt::Expr(last)) = body.items.last().map(|it| &it.stmt) {
+                returned.union(&self.behavior_value(&scope, last, &mut seen));
+            }
+            walk::block(body, &mut |n| {
+                if let Node::Stmt(Stmt::Return(Some(e), _)) = n {
+                    returned.union(&self.behavior_value(&scope, e, &mut seen));
+                }
+            });
+            self.returns.insert(i, returned);
+        }
+    }
+
+    fn returns_behavior(&self, d: DeclId) -> bool {
+        match self.p.decl_ty(d) {
+            Some(crate::infer::DeclTy::Callable { ret, .. }) => self.p.holds_behavior(*ret),
+            _ => false,
+        }
+    }
+
+    /// A written effect list (Rules 6.1, 6.3, 6.5).
+    fn written_list(
+        &self,
+        scope: &Scope,
+        params: &[Param],
+        names: &[Name],
+        function: Option<bool>,
+        out: &mut Vec<Diagnostic>,
+    ) -> Effects {
+        let mut list = Effects::default();
+        for n in names {
+            if let Some(bit) = kind_bit(&n.text) {
+                if function.is_some() && bit & (AWAIT | SYSTEM) != 0 {
+                    out.push(Diagnostic::new(
+                        n.span,
+                        DiagKind::EffectNotAllowedHere {
+                            effect: first_kind(bit),
+                            place: Place::Function,
+                        },
+                    ));
+                }
+                list.kinds |= bit;
+                continue;
+            }
+            let param = params.iter().position(|q| q.name.text == n.text);
+            let holds = param.and_then(|i| {
+                let l = self.p.local(&params[i].name)?;
+                scope.params.get(&l).copied()
+            });
+            match holds {
+                Some(i) => list.union(&Effects::param(i)),
+                None => out.push(Diagnostic::new(n.span, DiagKind::UnknownEffect)),
+            }
+        }
+        list
+    }
+
+    /// What is known of the locals of declaration `d`, whose parameters
+    /// are `params`.
+    fn scope<'a>(&self, params: &[Param], d: &'a Decl) -> Scope<'a> {
+        let p = self.p;
+        let mut scope = Scope::default();
+        for (i, q) in params.iter().enumerate() {
+            let Some(l) = p.local(&q.name) else { continue };
+            if p.typed.locals.get(&l).is_some_and(|t| p.holds_behavior(*t)) {
+                scope.params.insert(l, i as u32);
+            }
+        }
+        walk::decl(d, &mut |n| match n {
+            Node::Stmt(Stmt::Let { name, value, .. }) => {
+                if let Some(l) = p.local(name) {
+                    scope.values.entry(l).or_default().push(value);
+                }
+            }
+            Node::Stmt(Stmt::Assign { place, value, .. }) => {
+                if let ExprKind::Name(name) = &place.kind
+                    && let Some(l) = p.local(name)
+                {
+                    scope.values.entry(l).or_default().push(value);
+                }
+            }
+            Node::Pattern {
+                pattern,
+                head: Some(head),
+            } => walk::bindings(pattern, &mut |name| {
+                if let Some(l) = p.local(name) {
+                    scope.origins.insert(l, head);
+                }
+            }),
+            _ => {}
+        });
+        scope
+    }
+
+    /// The effectful operations of `d`'s bodies (Rule 6.2).
+    fn perform(&self, scope: &Scope, d: &Decl) -> Vec<Op> {
+        let p = self.p;
+        let mut ops = Vec::new();
+        let mut op = |span: Span, fx: Effects, read: bool| {
+            if !fx.is_empty() {
+                ops.push(Op { span, fx, read });
+            }
+        };
+        walk::decl(d, &mut |n| match n {
+            Node::Expr(e) => match &e.kind {
+                ExprKind::Wait { .. } => op(e.span, Effects::of(AWAIT), false),
+                ExprKind::Field { expr, .. }
+                    if matches!(expr.kind, ExprKind::Name(_))
+                        && p.entity(expr.span) == Entity::Vocab(Vocab::Host) =>
+                {
+                    op(e.span, Effects::of(HOST), true)
+                }
+                ExprKind::Call { callee, args } => {
+                    if p.typed.actions.contains(&e.span) {
+                        op(e.span, Effects::of(SYSTEM), false);
+                    } else if let Some(c) = self.callee(callee)
+                        && self.is_function(c)
+                    {
+                        let fx = self.call(scope, c, args);
+                        op(e.span, fx, false);
+                    }
+                }
+                _ => {}
+            },
+            Node::Stmt(s) => match s {
+                Stmt::Take(span) => op(*span, Effects::of(AWAIT), false),
+                Stmt::Claim(e) | Stmt::End(e) => op(e.span, Effects::of(CLAIM), false),
+                Stmt::Tap(e) => {
+                    let fx = if matches!(p.ty_at(e.span), Some(Ty::Behavior)) {
+                        self.behavior_value(scope, e, &mut HashSet::new())
+                    } else {
+                        Effects::of(CLAIM)
+                    };
+                    op(e.span, fx, false);
+                }
+                Stmt::Become(e) => {
+                    let fx = self.behavior_value(scope, e, &mut HashSet::new());
+                    op(e.span, fx, false);
+                }
+                _ => {}
+            },
+            Node::Pattern { .. } => {}
+        });
+        ops
+    }
+
+    /// The keymap, a base block or a binding: no effects, except reading
+    /// what the language gives them (Rule 6.5).
+    fn pure(&self, d: &Decl, place: Place, out: &mut Vec<Diagnostic>) {
+        let scope = self.scope(&[], d);
+        for op in self.perform(&scope, d) {
+            if op.read || op.fx.kinds == 0 {
+                continue;
+            }
+            out.push(Diagnostic::new(
+                op.span,
+                DiagKind::EffectNotAllowedHere {
+                    effect: first_kind(op.fx.kinds),
+                    place,
+                },
+            ));
+        }
+    }
+
+    fn callee(&self, callee: &Expr) -> Option<Callee> {
+        match self.p.entity(callee.span) {
+            Entity::Fn(d) | Entity::Behavior(d) => Some(Callee::Local(d)),
+            Entity::Imported(m, i) => Some(Callee::Imported(m, i)),
+            _ => None,
+        }
+    }
+
+    fn decl_of(&self, c: Callee) -> Option<&'p Decl> {
+        let p = self.p;
+        match c {
+            Callee::Local(d) => match &p.module.items[d.0 as usize] {
+                TopItem::Decl(d) => Some(d),
+                _ => None,
+            },
+            Callee::Imported(m, i) => p.table.imported[m as usize].decl(i),
+        }
+    }
+
+    fn is_function(&self, c: Callee) -> bool {
+        matches!(self.decl_of(c).map(|d| &d.kind), Some(DeclKind::Fn { .. }))
+    }
+
+    fn params_of(&self, c: Callee) -> &'p [Param] {
+        match self.decl_of(c).map(|d| &d.kind) {
+            Some(DeclKind::Fn { params, .. } | DeclKind::Behavior { params, .. }) => params,
+            _ => &[],
+        }
+    }
+
+    /// The effect list of a function or behavior: an imported one's is
+    /// written (Rule 7.14).
+    fn list_of(&self, c: Callee) -> Effects {
+        match c {
+            Callee::Local(d) => self.lists.get(&d.0).cloned().unwrap_or_default(),
+            Callee::Imported(..) => {
+                let Some(d) = self.decl_of(c) else {
+                    return Effects::default();
+                };
+                let (params, names) = match &d.kind {
+                    DeclKind::Fn {
+                        params, effects, ..
+                    }
+                    | DeclKind::Behavior {
+                        params, effects, ..
+                    } => (params, effects.as_deref().unwrap_or(&[])),
+                    _ => return Effects::default(),
+                };
+                let mut list = Effects::default();
+                for n in names {
+                    match kind_bit(&n.text) {
+                        Some(bit) => list.kinds |= bit,
+                        None => {
+                            if let Some(i) = params.iter().position(|q| q.name.text == n.text) {
+                                list.union(&Effects::param(i as u32));
+                            }
+                        }
+                    }
+                }
+                list
+            }
+        }
+    }
+
+    /// `list` with each parameter replaced by the effects of its
+    /// argument in `args`, as a call of `c` passes them (Rule 6.2).
+    fn substitute(&self, scope: &Scope, c: Callee, list: &Effects, args: &[Arg]) -> Effects {
+        let mut fx = Effects::of(list.kinds);
+        if list.params.is_empty() {
+            return fx;
+        }
+        let given = arguments(self.params_of(c), args);
+        for &i in &list.params {
+            if let Some(Some(arg)) = given.get(i as usize) {
+                fx.union(&self.behavior_value(scope, arg, &mut HashSet::new()));
+            }
+        }
+        fx
+    }
+
+    /// What a call of the function `c` performs.
+    fn call(&self, scope: &Scope, c: Callee, args: &[Arg]) -> Effects {
+        let list = self.list_of(c);
+        self.substitute(scope, c, &list, args)
+    }
+
+    /// The effects of the behaviors the value of `e` can be (Rule 6.2),
+    /// in terms of the parameters of `scope`'s declaration. `seen` stops
+    /// a walk through variables assigned from each other.
+    fn behavior_value(&self, scope: &Scope, e: &Expr, seen: &mut HashSet<LocalId>) -> Effects {
+        let p = self.p;
+        if p.typed.actions.contains(&e.span) || is_action(p, e) {
+            return Effects::of(SYSTEM);
+        }
+        let mut fx = Effects::default();
+        match &e.kind {
+            ExprKind::Name(n) => match p.entity(n.span) {
+                Entity::Local(l) => {
+                    if let Some(&i) = scope.params.get(&l) {
+                        return Effects::param(i);
+                    }
+                    if !seen.insert(l) {
+                        return fx;
+                    }
+                    for v in scope.values.get(&l).into_iter().flatten() {
+                        fx.union(&self.behavior_value(scope, v, seen));
+                    }
+                    if let Some(head) = scope.origins.get(&l) {
+                        fx.union(&self.behavior_value(scope, head, seen));
+                    }
+                }
+                Entity::Const(d) => {
+                    if let Some(c) = self.consts.get(&d.0) {
+                        fx.union(c);
+                    }
+                }
+                _ => {}
+            },
+            ExprKind::Call { callee, args } => match self.callee(callee) {
+                Some(c) if self.is_function(c) => {
+                    let returned = match c {
+                        Callee::Local(d) => self.returns.get(&d.0).cloned().unwrap_or_default(),
+                        // An imported function writes no body to look
+                        // into: every argument may be returned.
+                        Callee::Imported(..) => Effects {
+                            kinds: 0,
+                            params: (0..self.params_of(c).len() as u32).collect(),
+                        },
+                    };
+                    fx.union(&self.substitute(scope, c, &returned, args));
+                }
+                Some(c) => {
+                    let list = self.list_of(c);
+                    fx.union(&self.substitute(scope, c, &list, args));
+                }
+                // A variant, `Some`, `kb`, ...: what its parts hold.
+                None => {
+                    for a in args {
+                        fx.union(&self.behavior_value(scope, &a.value, seen));
+                    }
+                }
+            },
+            ExprKind::Field { expr, .. } => fx.union(&self.behavior_value(scope, expr, seen)),
+            ExprKind::Record { fields, .. } => {
+                for (_, v) in fields {
+                    fx.union(&self.behavior_value(scope, v, seen));
+                }
+            }
+            ExprKind::Block(b) => fx.union(&self.block_value(scope, b, seen)),
+            ExprKind::If {
+                then, otherwise, ..
+            } => {
+                fx.union(&self.block_value(scope, then, seen));
+                if let Some(o) = otherwise {
+                    fx.union(&self.behavior_value(scope, o, seen));
+                }
+            }
+            ExprKind::Match { body, .. } => {
+                for item in &body.items {
+                    match &item.kind {
+                        MatchItemKind::Branch(b) => {
+                            if let Stmt::Expr(v) = &b.body {
+                                fx.union(&self.behavior_value(scope, v, seen));
+                            }
+                        }
+                        MatchItemKind::Grid(g) => {
+                            for cell in g.rows.iter().flatten() {
+                                if let Cell::Expr(v) = cell {
+                                    fx.union(&self.behavior_value(scope, v, seen));
+                                }
+                            }
+                        }
+                        MatchItemKind::Elided(_) => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+        // An output item or key intent used as a behavior (Rule 3.7).
+        if matches!(
+            p.ty_at(e.span),
+            Some(Ty::HostKey | Ty::Modifier | Ty::ConsumerControl | Ty::KeyIntent | Ty::Output)
+        ) {
+            fx.kinds |= AWAIT | CLAIM;
+        }
+        fx
+    }
+
+    fn block_value(&self, scope: &Scope, b: &Block, seen: &mut HashSet<LocalId>) -> Effects {
+        match b.items.last().map(|it| &it.stmt) {
+            Some(Stmt::Expr(v)) => self.behavior_value(scope, v, seen),
+            _ => Effects::default(),
+        }
+    }
+}
+
+/// `bootloader(…)` or `reset()`.
+fn is_action(p: &Program, e: &Expr) -> bool {
+    matches!(&e.kind, ExprKind::Call { callee, .. }
+        if matches!(p.entity(callee.span), Entity::Vocab(Vocab::Bootloader | Vocab::Reset)))
+}
+
+/// The argument for each parameter, as Rule 11.12 matches them:
+/// positional ones in order, then named ones by label.
+pub(crate) fn arguments<'a>(params: &[Param], args: &'a [Arg]) -> Vec<Option<&'a Expr>> {
+    let mut given = vec![None; params.len()];
+    let mut next = 0;
+    for a in args {
+        let slot = match &a.label {
+            None => {
+                next += 1;
+                Some(next - 1)
+            }
+            Some(label) => params
+                .iter()
+                .position(|q| q.label.as_ref().unwrap_or(&q.name).text == label.text),
+        };
+        if let Some(i) = slot
+            && i < given.len()
+            && given[i].is_none()
+        {
+            given[i] = Some(&a.value);
+        }
+    }
+    given
+}
+
+/// Rule 6.9: no statement after `bootloader(…)` or `reset()` in its
+/// block. Only the block that holds it: a statement after an `if` whose
+/// branch enters the bootloader is allowed.
+fn after_bootloader(p: &Program, d: &Decl, out: &mut Vec<Diagnostic>) {
+    let mut check = |b: &Block| {
+        let ends = b
+            .items
+            .iter()
+            .position(|it| matches!(&it.stmt, Stmt::Expr(e) if p.typed.actions.contains(&e.span)));
+        if let Some(i) = ends
+            && let Some(next) = b.items.get(i + 1)
+        {
+            out.push(Diagnostic::new(
+                stmt_span(&next.stmt),
+                DiagKind::AfterBootloader,
+            ));
+        }
+    };
+    let mut blocks: Vec<&Block> = Vec::new();
+    if let DeclKind::Fn { body, .. } | DeclKind::Behavior { body, .. } = &d.kind {
+        blocks.push(body);
+    }
+    walk::decl(d, &mut |n| {
+        if let Node::Expr(e) = n {
+            match &e.kind {
+                ExprKind::Block(b) | ExprKind::Loop(b) => blocks.push(b),
+                ExprKind::If { then, .. } => blocks.push(then),
+                ExprKind::While { body, .. } | ExprKind::For { body, .. } => blocks.push(body),
+                _ => {}
+            }
+        }
+    });
+    for b in blocks {
+        check(b);
+    }
+}
+
+/// Where a statement is.
+pub(crate) fn stmt_span(s: &Stmt) -> Span {
+    match s {
+        Stmt::Let { name, value, .. } => name.span.to(value.span),
+        Stmt::Assign { place, value, .. } | Stmt::Scoped { place, value, .. } => {
+            place.span.to(value.span)
+        }
+        Stmt::Tap(e) | Stmt::Become(e) | Stmt::Claim(e) | Stmt::End(e) | Stmt::Expr(e) => e.span,
+        Stmt::Return(_, span) | Stmt::Take(span) | Stmt::Elided(span) => *span,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Tests may format; the rule (clippy.toml) is for the library.
+    #![allow(clippy::disallowed_macros)]
+    use super::*;
+    use crate::Modules;
+
+    const HARDWARE: &str = "import std.mcu;\n\
+        board B { mcu: mcu.HostSim; pins { D2 = P2; D3 = P3; }; }\n\
+        hardware Pad { board: B; keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); }; layout { K0 K1; }; host: usb(); }\n\
+        main = Firmware { hardware: Pad, keymap: keys };\n\
+        behavior toh(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {\n\
+          match await { release(self) => (); after(d) => (); };\n\
+        }\n\
+        behavior hostly() involves await, host { if host.caps_lock { match await { release(self) => (); }; }; }\n";
+
+    /// The effects of the value of each `let` in `src`'s declarations
+    /// (after `HARDWARE`), as kinds and parameter positions.
+    fn let_values(src: &str) -> Vec<(u8, Vec<u32>)> {
+        let module = jobo_syntax::parse_module(&format!("{HARDWARE}{src}")).tree;
+        let mut found = Vec::new();
+        let mut errors = Vec::new();
+        crate::with_program(&module, &Modules(&[]), &mut errors, &mut |p, out| {
+            let fx = run(p, out);
+            for item in &p.module.items {
+                let TopItem::Decl(d) = item else { continue };
+                let params: &[Param] = match &d.kind {
+                    DeclKind::Behavior { params, .. } | DeclKind::Fn { params, .. } => params,
+                    _ => &[],
+                };
+                let scope = fx.scope(params, d);
+                walk::decl(d, &mut |n| {
+                    if let Node::Stmt(Stmt::Let { value, .. }) = n {
+                        let e = fx.behavior_value(&scope, value, &mut HashSet::new());
+                        found.push((e.kinds, e.params));
+                    }
+                });
+            }
+        });
+        assert!(errors.is_empty(), "{errors:?}");
+        found
+    }
+
+    #[test]
+    fn review_focus_4_behavior_arguments_give_their_effects() {
+        let src = "fn f() {\n\
+              let a = toh(tap: A, hold: LCtrl, term: 200ms);\n\
+              let b = toh(tap: Space, hold: hostly(), term: 200ms);\n\
+              let c = toh(tap: A, hold: toh(tap: C, hold: hostly(), term: 500ms), term: 200ms);\n\
+            }\n\
+            keymap keys { _ => A; }\n";
+        assert_eq!(
+            let_values(src),
+            [
+                (AWAIT | CLAIM, vec![]),
+                (AWAIT | CLAIM | HOST, vec![]),
+                (AWAIT | CLAIM | HOST, vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_behavior_parameter_stands_for_its_argument() {
+        // Inside `wrap`, `x` is its parameter 1: the name, not effects.
+        let src = "behavior wrap(n: Int, x: Behavior) {\n\
+              let v = toh(tap: x, hold: A, term: 1ms);\n\
+              let w = toh(tap: C, hold: x, term: 1ms);\n\
+            }\n\
+            keymap keys { _ => A; }\n";
+        assert_eq!(
+            let_values(src),
+            [(AWAIT | CLAIM, vec![1]), (AWAIT | CLAIM, vec![1])]
+        );
+    }
+
+    #[test]
+    fn tv_6_19_a_record_argument_gives_the_union_of_its_behaviors() {
+        let src = "type Steps = { first: Behavior, second: Behavior, third: Behavior };\n\
+            behavior dance3(steps s: Steps) involves await, s { match await { release(self) => (); }; }\n\
+            fn f() { let d = dance3(steps: Steps { first: A, second: hostly(), third: bootloader() }); }\n\
+            keymap keys { _ => A; }\n";
+        assert_eq!(let_values(src), [(AWAIT | CLAIM | HOST | SYSTEM, vec![])]);
+    }
+
+    #[test]
+    fn a_function_returning_a_behavior_gives_what_it_returns() {
+        let src = "fn hrm(k: HostKey, b: Behavior) -> Behavior { toh(tap: k, hold: b, term: 200ms); }\n\
+            fn f() { let h = hrm(A, hostly()); }\n\
+            keymap keys { _ => A; }\n";
+        assert_eq!(let_values(src), [(AWAIT | CLAIM | HOST, vec![])]);
+    }
+}

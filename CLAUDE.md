@@ -44,8 +44,8 @@ Jobo itself is licensed under MIT OR Apache-2.0 (`LICENSE-MIT`,
 ## Code size and the browser
 
 The compiler may later run in a browser, built for `wasm32`. Code in the
-compiler's crates (`jobo-syntax` now; `jobo-sema`, `jobo-ir` and
-`jobo-interp` as they come) is written so that this stays possible and
+compiler's crates (`jobo-diag`, `jobo-syntax` and `jobo-sema` now;
+`jobo-ir` and `jobo-interp` as they come) is written so that this stays possible and
 the build stays small. The tooling crates (`jobo-conformance`,
 `jobo-cli`) are exempt.
 
@@ -59,8 +59,10 @@ the build stays small. The tooling crates (`jobo-conformance`,
 - **Few and small dependencies**, none with heavy build-time code
   generation, in these crates.
 - **Diagnostics are data.** A diagnostic is a span and a typed kind
-  (`DiagKind` in `jobo-syntax`) holding the facts of the error; one
-  renderer turns it into text, with `push_str` only. The compiler's
+  (each phase's `DiagKind`, in `jobo-diag`'s `Diagnostic` envelope with
+  its severity) holding the facts of the error; one renderer per phase
+  turns it into text, with `push_str` only (helpers in `jobo-diag`'s
+  `text`). The compiler's
   crates do not format: each has a `clippy.toml` forbidding `format!`,
   `write!`, the print macros and `to_string` (copy `jobo-syntax`'s to a
   new compiler crate). Tests may format.
@@ -69,5 +71,6 @@ the build stays small. The tooling crates (`jobo-conformance`,
   one (the parser's big-stack thread), keep a `cfg(target_family =
   "wasm")` path without it.
 
-CI builds `jobo-syntax` and `jobo-sema` for `wasm32-unknown-unknown`;
+CI builds `jobo-diag`, `jobo-syntax` and `jobo-sema` for
+`wasm32-unknown-unknown`;
 add each new compiler crate to that step when it is created.

@@ -11,7 +11,7 @@ fn found(src: &str) -> Vec<(u32, &'static str)> {
     check(src)
         .lines(src)
         .into_iter()
-        .map(|(span, code, _)| (index.line_col(span.start).0, code))
+        .map(|l| (index.line_col(l.span.start).0, l.code))
         .collect()
 }
 

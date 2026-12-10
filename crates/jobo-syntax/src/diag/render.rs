@@ -2,21 +2,17 @@
 //! compiler's core does not format (see `CLAUDE.md`, "Code size and the
 //! browser").
 
-use super::{DiagKind, Diagnostic, Found, LiteralMax, NameRole, OutcomeTakes, Part, What};
+use jobo_diag::text::{push_char_debug, push_decimal, quoted, slice};
+
+use super::{DiagKind, Found, LiteralMax, NameRole, OutcomeTakes, Part, What};
 use crate::{Span, TokenKind};
 
-pub(super) fn render(d: &Diagnostic, src: &str) -> String {
-    let mut out = String::new();
-    let own = slice(src, d.span);
-    match d.kind {
+pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
+    let own = slice(src, span);
+    match *kind {
         DiagKind::UnexpectedChar { c } => {
             out.push_str("unexpected character '");
-            // As `{:?}` of a char: `"` is not escaped there.
-            if c == '"' {
-                out.push('"');
-            } else {
-                out.extend(c.escape_debug());
-            }
+            push_char_debug(out, c);
             out.push('\'');
         }
         DiagKind::UnclosedComment => {
@@ -35,11 +31,11 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
             "a byte order mark is not allowed; code is ASCII (save the file as UTF-8 without BOM)",
         ),
         DiagKind::BadLiteral => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is not a literal; a duration ends with `us`, `ms` or `s`");
         }
         DiagKind::LiteralTooLarge { max } => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(match max {
                 LiteralMax::Int => " exceeds `Int.MAX`",
                 LiteralMax::Duration => " exceeds `Duration.MAX`",
@@ -48,8 +44,8 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
         DiagKind::InvalidUtf8 => out.push_str("the file is not UTF-8 text"),
         DiagKind::Expected { what, found } => {
             out.push_str("expected ");
-            push_what(&mut out, what);
-            push_found(&mut out, src, found);
+            push_what(out, what);
+            push_found(out, src, found);
         }
         DiagKind::MissingSemicolon { found, after_item } => {
             out.push_str(if after_item {
@@ -57,7 +53,7 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
             } else {
                 "expected `;`"
             });
-            push_found(&mut out, src, found);
+            push_found(out, src, found);
         }
         DiagKind::ExtraSemicolon => out.push_str("unexpected `;`: no item ends here"),
         DiagKind::UnclosedBrace => out.push_str("expected `}` before the end of the file"),
@@ -105,12 +101,12 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
             "`@promote` is allowed only on `main`: promotions are build settings of the program",
         ),
         DiagKind::ReservedWord { word, role } => {
-            quoted(&mut out, word.as_str());
+            quoted(out, word.as_str());
             out.push_str(" is a reserved word; it cannot be ");
             out.push_str(role_phrase(role));
         }
         DiagKind::WrongCase { role, upper } => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(": ");
             out.push_str(role_phrase(role));
             out.push_str(if upper {
@@ -124,11 +120,11 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
         }
         DiagKind::NestingTooDeep { limit } => {
             out.push_str("nesting deeper than ");
-            push_decimal(&mut out, limit);
+            push_decimal(out, u64::from(limit));
             out.push_str(" levels");
         }
         DiagKind::RowOutsideSection => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is not a setting (`name: value;`), a wiring (`name = value;`) or a section, and a row stands only inside a section");
         }
         DiagKind::LetInBranch => {
@@ -144,47 +140,16 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
         }
         DiagKind::EmptyGrid => out.push_str("a grid has at least one row"),
         DiagKind::GridCell { cell, row } => {
-            quoted(&mut out, slice(src, cell));
+            quoted(out, slice(src, cell));
             out.push_str(" is not a grid cell: a cell is a gap, a name, a literal, a set or a parenthesized expression, with calls and fields; an expression with an operator is parenthesized (row: ");
-            quoted(&mut out, slice(src, row));
+            quoted(out, slice(src, row));
             out.push(')');
         }
         DiagKind::DuplicateTest => {
             out.push_str("a test block named ");
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is already in this module");
         }
-    }
-    out
-}
-
-/// The text of `span` in `src`, or nothing if it is not there.
-fn slice(src: &str, span: Span) -> &str {
-    src.get(span.start as usize..span.end as usize)
-        .unwrap_or("")
-}
-
-/// `text` in backquotes.
-fn quoted(out: &mut String, text: &str) {
-    out.push('`');
-    out.push_str(text);
-    out.push('`');
-}
-
-fn push_decimal(out: &mut String, n: u32) {
-    let mut digits = [0u8; 10];
-    let mut i = digits.len();
-    let mut n = n;
-    loop {
-        i -= 1;
-        digits[i] = b'0' + (n % 10) as u8;
-        n /= 10;
-        if n == 0 {
-            break;
-        }
-    }
-    for &d in &digits[i..] {
-        out.push(char::from(d));
     }
 }
 
@@ -271,19 +236,5 @@ fn role_phrase(role: NameRole) -> &'static str {
         NameRole::Variable => "a variable",
         NameRole::Variant => "a variant",
         NameRole::Warning => "a warning",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::push_decimal;
-
-    #[test]
-    fn decimal() {
-        for (n, s) in [(0, "0"), (7, "7"), (256, "256"), (u32::MAX, "4294967295")] {
-            let mut out = String::new();
-            push_decimal(&mut out, n);
-            assert_eq!(out, s);
-        }
     }
 }

@@ -42,15 +42,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "jobo-diag"
+version = "0.1.0"
+
+[[package]]
 name = "jobo-sema"
 version = "0.1.0"
 dependencies = [
+ "jobo-diag",
  "jobo-syntax",
 ]
 
 [[package]]
 name = "jobo-syntax"
 version = "0.1.0"
+dependencies = [
+ "jobo-diag",
+]
 
 [[package]]
 name = "proc-macro2"

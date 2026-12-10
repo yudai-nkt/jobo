@@ -4,14 +4,13 @@ pub mod ast;
 mod diag;
 mod lexer;
 mod parser;
-mod span;
 
 pub use diag::{
     Choice, Code, DiagKind, Diagnostic, Found, LiteralMax, NameRole, OutcomeTakes, Part, What,
 };
+pub use jobo_diag::{LineIndex, Severity, Span};
 pub use lexer::token::{Comment, Keyword, Punct, Token, TokenKind};
 pub use lexer::{DURATION_MAX, INT_MAX, LexOptions, Lexed, lex};
-pub use span::{LineIndex, Span};
 
 pub use parser::fragment::{FragmentKind, parse_fragment};
 

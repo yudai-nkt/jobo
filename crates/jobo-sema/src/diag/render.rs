@@ -1,40 +1,39 @@
 //! Semantic errors as English text, with `push_str` only.
 
-use super::{DiagKind, Diagnostic, Immutable, TypeDesc};
-use crate::features::Feature;
-use jobo_syntax::Span;
+use jobo_diag::Span;
+use jobo_diag::text::{quoted, slice};
 
-pub(super) fn render(d: &Diagnostic, src: &str) -> String {
-    let mut out = String::new();
-    let own = src
-        .get(d.span.start as usize..d.span.end as usize)
-        .unwrap_or("");
-    match d.kind {
+use super::{DiagKind, Effect, Immutable, Place, TypeDesc, Witness};
+use crate::features::Feature;
+
+pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
+    let own = slice(src, span);
+    match kind {
         DiagKind::LeftOut { feature } => {
-            out.push_str(feature_phrase(feature));
+            out.push_str(feature_phrase(*feature));
             out.push_str(" is not implemented yet (Rule 7.26)");
         }
         DiagKind::UnknownName => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is not declared or imported here");
         }
         DiagKind::UnknownModule => out.push_str("the standard library has no such module"),
         DiagKind::DuplicateName { .. } => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is already declared or imported in this module (Rule 10.5)");
         }
         DiagKind::ShadowsBuiltin => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(
                 " is a built-in name of the language, which cannot be redeclared (Rule 10.14)",
             );
         }
         DiagKind::AmbiguousVariant => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is a variant of several types; qualify it with its type (Rule 7.17)");
         }
         DiagKind::Shadowing { .. } => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is already a parameter or local variable in scope (Rule 7.17)");
         }
         DiagKind::AssignToImmutable { what } => out.push_str(match what {
@@ -45,15 +44,15 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
             }
         }),
         DiagKind::DuplicateEntry { .. } => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" already has an entry in this keymap (Rule 7.17)");
         }
         DiagKind::RecursiveType => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" contains itself; a value of it would have no bounded size (Rule 7.2)");
         }
         DiagKind::NotEnumerable => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(
                 " is not an enumerable type, so it cannot be the element type of a set (Rule 7.11)",
             );
@@ -61,43 +60,36 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
         DiagKind::TypeArguments => {
             out.push_str("only `Set` and `Option` take a type argument, exactly one (Rule 7.1)")
         }
-        DiagKind::TypeMismatch {
-            ref expected,
-            ref found,
-        } => {
+        DiagKind::TypeMismatch { expected, found } => {
             out.push_str("expected ");
-            desc(&mut out, src, expected);
+            desc(out, src, expected);
             out.push_str(", found ");
-            desc(&mut out, src, found);
+            desc(out, src, found);
         }
         DiagKind::UndeterminedType => {
             out.push_str("nothing determines the type of ");
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str("; write it (Rule 7.6)");
         }
         DiagKind::AmbiguousField => {
             out.push_str("several record types have the field ");
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str("; write the type of the value (Rule 7.6)");
         }
         DiagKind::UnknownField => {
             out.push_str("this value has no field ");
-            quoted(&mut out, own);
+            quoted(out, own);
         }
-        DiagKind::NoEquality { ref ty } => {
-            desc(&mut out, src, ty);
+        DiagKind::NoEquality { ty } => {
+            desc(out, src, ty);
             out.push_str(" values cannot be compared (Rule 7.12)");
         }
-        DiagKind::BadOperands {
-            op,
-            ref left,
-            ref right,
-        } => {
-            quoted(&mut out, op.as_str());
+        DiagKind::BadOperands { op, left, right } => {
+            quoted(out, op.as_str());
             out.push_str(" does not take ");
-            desc(&mut out, src, left);
+            desc(out, src, left);
             out.push_str(" and ");
-            desc(&mut out, src, right);
+            desc(out, src, right);
         }
         DiagKind::NoHalves => out.push_str("`half` needs a keyset that declares halves (Rule 7.4)"),
         DiagKind::PositionalAfterNamed => {
@@ -106,29 +98,126 @@ pub(super) fn render(d: &Diagnostic, src: &str) -> String {
         DiagKind::DuplicateArgument => out.push_str("this parameter already has an argument"),
         DiagKind::MissingArgument { param } => {
             out.push_str("no argument for the parameter ");
-            quoted(&mut out, slice(src, param));
+            quoted(out, slice(src, *param));
         }
         DiagKind::UnknownArgument => {
             out.push_str("there is no parameter ");
-            quoted(&mut out, own);
+            quoted(out, own);
         }
         DiagKind::TooManyArguments => out.push_str("more arguments than parameters"),
         DiagKind::MissingField => out.push_str("a field of this record has no value"),
         DiagKind::NoType => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" has no type: it stands for a behavior where a `Behavior` is expected, or as a statement (Rule 7.7)");
         }
         DiagKind::NotAValue => {
-            quoted(&mut out, own);
+            quoted(out, own);
             out.push_str(" is not a value");
         }
+        DiagKind::UnknownEffect => {
+            quoted(out, own);
+            out.push_str(" is not an effect kind (`await`, `claim`, `reads`, `writes`, `host`, `system`), a behavior parameter or a parameter of function type (Rule 6.1)");
+        }
+        DiagKind::EffectNotListed { effect } => {
+            out.push_str("this performs ");
+            match effect {
+                Effect::Kind(k) => quoted(out, k.as_str()),
+                Effect::Param { name } => {
+                    out.push_str("the effects of ");
+                    quoted(out, slice(src, *name));
+                }
+            }
+            out.push_str(", which the effect list does not contain (Rule 6.4)");
+        }
+        DiagKind::EffectNotAllowedHere { effect, place } => {
+            out.push_str(match place {
+                Place::Function => "a function cannot perform ",
+                Place::Keymap => "the keymap performs no effects, and this performs ",
+                Place::Binding => "an indicator binding performs no effects, and this performs ",
+            });
+            quoted(out, effect.as_str());
+            out.push_str(match place {
+                Place::Function => {
+                    ": only a behavior waits, enters the bootloader or resets (Rule 6.5)"
+                }
+                Place::Keymap | Place::Binding => "; it may call only pure functions (Rule 6.5)",
+            });
+        }
+        DiagKind::AfterBootloader => {
+            out.push_str("nothing may follow `bootloader(…)` or `reset()` in its block (Rule 6.9)")
+        }
+        DiagKind::DivisorNotConstant => {
+            quoted(out, own);
+            out.push_str(" is not compile-time evaluable, and a divisor must be (Rule 7.8)");
+        }
+        DiagKind::DivisionByZero => out.push_str("this divides by zero (Rule 7.8)"),
+        DiagKind::NotCompileTime => {
+            quoted(out, own);
+            out.push_str(" is not compile-time evaluable, and it is the argument of a compile-time parameter (Rule 7.10)");
+        }
+        DiagKind::ConstantSaturation => out.push_str(
+            "an operation saturates while this is evaluated at compile time (Rules 7.8–7.10)",
+        ),
+        DiagKind::IntentConflict => {
+            out.push_str("this key intent would both add and suppress a modifier (Rule 3.12)")
+        }
+        DiagKind::TwoKeys => out.push_str(
+            "both key intents of this `+` have a key, and a key intent has at most one (Rule 3.12)",
+        ),
+        DiagKind::ConstantCycle => {
+            quoted(out, own);
+            out.push_str(" depends on itself (Rule 7.10)");
+        }
+        DiagKind::NotExhaustive { missing } => {
+            out.push_str("this `match` has no branch for ");
+            out.push('`');
+            witness(out, missing);
+            out.push('`');
+            out.push_str("; add a branch for it, or `_` (Rule 7.15)");
+        }
+        DiagKind::Unreachable => out.push_str(
+            "this branch is unreachable: earlier branches match everything it matches (Rule 7.15)",
+        ),
+        DiagKind::UnboundedLoop => out.push_str(
+            "this loop can go round without an `await`, and it is not bounded at compile time: loop over a set, or over a range with compile-time bounds (Rules 7.16, 5.17)",
+        ),
+        DiagKind::CallCycle => {
+            quoted(out, own);
+            out.push_str(" calls itself, directly or through other functions (Rule 7.16)");
+        }
+        DiagKind::BehaviorCall => out.push_str(
+            "a behavior continues as another only by `become` or `tap`, not by calling it (Rule 5.17)",
+        ),
+        DiagKind::ClaimAcrossIterations => out.push_str(
+            "this claim is not ended on a path back to the start of the loop, so claims could pile up (Rule 5.17)",
+        ),
+        DiagKind::TakeNotPress => out.push_str(
+            "only a press can be taken: `take` stands in a wait branch whose outcomes are presses (Rule 5.5)",
+        ),
+        DiagKind::LingeringWithoutPress => out.push_str(
+            "the behavior's key may be released here, so this wait must have a `press(self)` outcome whose branch takes the press or finishes (Rule 5.14)",
+        ),
     }
-    out
 }
 
-fn slice(src: &str, span: Span) -> &str {
-    src.get(span.start as usize..span.end as usize)
-        .unwrap_or("")
+fn witness(out: &mut String, w: &Witness) {
+    let Some(name) = &w.name else {
+        out.push('_');
+        return;
+    };
+    out.push_str(name);
+    if w.record {
+        out.push_str(" { … }");
+    } else if !w.args.is_empty() {
+        out.push('(');
+        for (i, a) in w.args.iter().enumerate() {
+            if i > 0 {
+                out.push_str(", ");
+            }
+            witness(out, a);
+        }
+        out.push(')');
+    }
 }
 
 /// A type in backquotes.
@@ -188,12 +277,6 @@ fn desc_inner(out: &mut String, src: &str, t: &TypeDesc) {
         }
     };
     out.push_str(simple);
-}
-
-fn quoted(out: &mut String, text: &str) {
-    out.push('`');
-    out.push_str(text);
-    out.push('`');
 }
 
 fn feature_phrase(f: Feature) -> &'static str {

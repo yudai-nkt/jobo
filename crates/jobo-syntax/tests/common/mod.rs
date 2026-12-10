@@ -11,7 +11,7 @@ pub use sexpr::{sexpr_expr, sexpr_pattern, sexpr_type};
 use jobo_syntax::{Code, Diagnostic, LineIndex, parse_expr, parse_module};
 
 fn codes_of(d: Vec<Diagnostic>) -> Vec<Code> {
-    d.into_iter().map(|d| d.code()).collect()
+    d.into_iter().map(|d| d.kind.code()).collect()
 }
 
 fn first_of(src: &str, d: Vec<Diagnostic>) -> (Code, u32) {
@@ -19,7 +19,7 @@ fn first_of(src: &str, d: Vec<Diagnostic>) -> (Code, u32) {
         .first()
         .unwrap_or_else(|| panic!("no diagnostic for {src:?}"));
     (
-        first.code(),
+        first.kind.code(),
         LineIndex::new(src).line_col(first.span.start).0,
     )
 }
@@ -68,6 +68,6 @@ pub fn expr(src: &str) -> String {
 /// Each diagnostic as `code: message`.
 pub fn messages(src: &str, d: &[Diagnostic]) -> Vec<String> {
     d.iter()
-        .map(|d| format!("{}: {}", d.code().as_str(), d.render(src)))
+        .map(|d| format!("{}: {}", d.code(), d.render(src)))
         .collect()
 }

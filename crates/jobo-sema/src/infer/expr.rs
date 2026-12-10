@@ -11,8 +11,14 @@ use crate::names::{Entity, TypeId};
 use crate::types::{Ty, TyId, lower_builtin};
 
 impl Body {
-    /// The type of `e`.
+    /// The type of `e`, recorded for the later passes.
     pub(crate) fn expr(&mut self, cx: &mut Ctx, e: &Expr) -> TyId {
+        let t = self.expr_inner(cx, e);
+        self.exprs.push((e.span, t));
+        t
+    }
+
+    fn expr_inner(&mut self, cx: &mut Ctx, e: &Expr) -> TyId {
         match &e.kind {
             ExprKind::Int(_) => cx.intern(Ty::Int),
             ExprKind::Duration(_) => cx.intern(Ty::Duration),
@@ -128,6 +134,7 @@ impl Body {
                 || matches!(cx.types.get(w), Ty::Option(i) if cx.shallow(*i) == behavior);
             if fits {
                 self.action_args(cx, args);
+                self.exprs.push((e.span, want));
                 return want;
             }
         }
@@ -136,6 +143,17 @@ impl Body {
             self.site(t, want, e.span);
             return t;
         }
+        let t = self.expr_at_inner(cx, e, want);
+        if t == want {
+            self.exprs.push((e.span, want));
+        }
+        t
+    }
+
+    /// `expr_at` for a wanted type already determined. Returns `want`
+    /// when the expression takes the site's type inward; otherwise the
+    /// expression's own type, recorded where it was typed.
+    fn expr_at_inner(&mut self, cx: &mut Ctx, e: &Expr, want: TyId) -> TyId {
         match &e.kind {
             ExprKind::If {
                 cond,
@@ -339,14 +357,28 @@ impl Body {
 
     fn binary(&mut self, cx: &mut Ctx, span: Span, op: BinOp, lhs: &Expr, rhs: &Expr) -> TyId {
         let l = self.expr(cx, lhs);
-        // `m + x`: the right operand is a coercion site of type
+        // `x + y` on key intents: when either operand is a host key, a
+        // modifier or a key intent, both are coercion sites of type
         // `KeyIntent` (Rules 3.12, 7.7).
-        if op == BinOp::Add && matches!(cx.types.get(cx.shallow(l)), Ty::Modifier) {
+        let intent_like = |cx: &Ctx, t: TyId| {
+            matches!(
+                cx.types.get(cx.shallow(t)),
+                Ty::HostKey | Ty::Modifier | Ty::KeyIntent
+            )
+        };
+        if op == BinOp::Add && intent_like(cx, l) {
             let ki = cx.intern(Ty::KeyIntent);
+            self.site(l, ki, lhs.span);
             self.expr_at(cx, rhs, ki);
             return ki;
         }
         let r = self.expr(cx, rhs);
+        if op == BinOp::Add && intent_like(cx, r) {
+            let ki = cx.intern(Ty::KeyIntent);
+            self.site(l, ki, lhs.span);
+            self.site(r, ki, rhs.span);
+            return ki;
+        }
         match op {
             BinOp::Or | BinOp::And => {
                 let b = cx.intern(Ty::Bool);
@@ -640,6 +672,7 @@ impl Body {
     pub(crate) fn expr_stmt(&mut self, cx: &mut Ctx, e: &Expr) {
         if let Some(args) = self.as_action(cx, e) {
             self.action_args(cx, args);
+            cx.typed.actions.insert(e.span);
             return;
         }
         match &e.kind {
@@ -1037,8 +1070,8 @@ fn key_intent_field(cx: &mut Ctx, name: &str) -> Option<TyId> {
     }
 }
 
-/// The operators on `Int` (Rule 7.8), `Duration` (Rules 3.3, 7.9), sets
-/// (Rule 7.11) and key intents (`+`, Rule 3.12).
+/// The operators on `Int` (Rule 7.8), `Duration` (Rules 3.3, 7.9) and
+/// sets (Rule 7.11); `+` on key intents is typed where it is met.
 fn op_rule(cx: &mut Ctx, op: BinOp, l: TyId, r: TyId, result: TyId, span: Span) -> bool {
     let (ls, rs) = (cx.shallow(l), cx.shallow(r));
     let (lt, rt) = (cx.types.get(ls).clone(), cx.types.get(rs).clone());
@@ -1064,11 +1097,6 @@ fn op_rule(cx: &mut Ctx, op: BinOp, l: TyId, r: TyId, result: TyId, span: Span) 
         (Add | Sub, Ty::Duration, Ty::Duration) => Some(dur),
         (Sub | Union | Inter, Ty::Set(_), _) | (Sub | Union | Inter, _, Ty::Set(_)) => {
             cx.unify(ls, rs).then_some(ls)
-        }
-        // `m + x`: a modifier added to a key intent (Rule 3.12); the
-        // right operand is coerced to `KeyIntent` (Rule 7.7).
-        (Add, Ty::Modifier, Ty::HostKey | Ty::Modifier | Ty::KeyIntent) => {
-            Some(cx.intern(Ty::KeyIntent))
         }
         (Mul, Ty::Int, Ty::Int) => Some(int),
         (Mul, Ty::Duration, Ty::Int) | (Mul, Ty::Int, Ty::Duration) => Some(dur),

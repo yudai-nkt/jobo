@@ -9,7 +9,8 @@ use std::process::ExitCode;
 use jobo_conformance::Verdict;
 use jobo_conformance::examples::ExampleBlock;
 use jobo_conformance::run::{CheckOutcome, Checker};
-use jobo_syntax::{LineIndex, Span, parse_fragment};
+use jobo_sema::{Line, Severity};
+use jobo_syntax::{LineIndex, parse_fragment};
 
 /// Lines and columns of one file, built once: also for a file that is
 /// not UTF-8, where the column counts bytes after the last line break.
@@ -43,10 +44,11 @@ impl<'a> Positions<'a> {
         }
     }
 
-    /// `line:col: error[code]: message`.
-    fn render(&self, (span, code, message): &(Span, &str, String)) -> String {
-        let (line, col) = self.at(span.start);
-        format!("{line}:{col}: error[{code}]: {message}")
+    /// `line:col: severity[code]: message`.
+    fn render(&self, l: &Line) -> String {
+        let (line, col) = self.at(l.span.start);
+        let severity = l.severity.as_str();
+        format!("{line}:{col}: {severity}[{}]: {}", l.code, l.message)
     }
 }
 
@@ -84,8 +86,8 @@ impl jobo_sema::Loader for StdDir {
     }
 }
 
-/// `jobo check <file>`: exit 0 when accepted, 1 on any error, 2 when the
-/// file cannot be read.
+/// `jobo check <file>`: exit 0 when accepted (perhaps with warnings), 1
+/// on any error, 2 when the file cannot be read.
 pub fn check_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
     let analysis = jobo_sema::check_bytes(&bytes, std_dir);
@@ -96,12 +98,23 @@ pub fn check_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
     for d in &diagnostics {
         println!("{file}:{}", positions.render(d));
     }
-    if diagnostics.is_empty() {
-        println!("accepted");
+    let count = |severity| {
+        diagnostics
+            .iter()
+            .filter(|d| d.severity == severity)
+            .count()
+    };
+    let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
+    let (errors, warnings) = (count(Severity::Error), count(Severity::Warning));
+    if errors == 0 {
+        if warnings == 0 {
+            println!("accepted");
+        } else {
+            println!("accepted, {}", plural(warnings, "warning"));
+        }
         Ok(ExitCode::SUCCESS)
     } else {
-        let n = diagnostics.len();
-        println!("{n} error{}", if n == 1 { "" } else { "s" });
+        println!("{}", plural(errors, "error"));
         Ok(ExitCode::from(1))
     }
 }
@@ -114,17 +127,21 @@ impl Checker for FrontEndChecker {
     fn check_program(&self, program: &str) -> CheckOutcome {
         let diagnostics = jobo_sema::check(program, &self.0).lines(program);
         let positions = Positions::new(program.as_bytes());
+        let of = |severity| diagnostics.iter().filter(move |d| d.severity == severity);
+        let error_lines: Vec<u32> = of(Severity::Error)
+            .map(|d| positions.at(d.span.start).0)
+            .collect();
+        let warnings: Vec<String> = of(Severity::Warning).map(|d| d.code.into()).collect();
         CheckOutcome {
-            verdict: if diagnostics.is_empty() {
-                Verdict::Accepted
-            } else {
+            verdict: if !error_lines.is_empty() {
                 Verdict::Error
+            } else if !warnings.is_empty() {
+                Verdict::Warning
+            } else {
+                Verdict::Accepted
             },
-            error_lines: diagnostics
-                .iter()
-                .map(|(span, _, _)| positions.at(span.start).0)
-                .collect(),
-            warnings: vec![],
+            error_lines,
+            warnings,
             notes: diagnostics
                 .iter()
                 .take(3)
@@ -146,7 +163,7 @@ impl Checker for FrontEndChecker {
                     format!(
                         "line {}:{col}: error[{}]: {}",
                         b.line + line as usize - 1,
-                        d.code().as_str(),
+                        d.code(),
                         d.render(&b.text)
                     )
                 });

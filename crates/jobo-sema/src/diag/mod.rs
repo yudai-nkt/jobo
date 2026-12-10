@@ -2,7 +2,7 @@
 
 mod render;
 
-use jobo_syntax::Span;
+use jobo_diag::{Severity, Span};
 use jobo_syntax::ast::BinOp;
 
 use crate::features::Feature;
@@ -38,6 +38,25 @@ pub enum Code {
     NotAValue,
     MissingField,
     NoType,
+    UnknownEffect,
+    EffectNotListed,
+    EffectNotAllowedHere,
+    AfterBootloader,
+    DivisorNotConstant,
+    DivisionByZero,
+    NotCompileTime,
+    ConstantSaturation,
+    IntentConflict,
+    TwoKeys,
+    ConstantCycle,
+    NotExhaustive,
+    Unreachable,
+    UnboundedLoop,
+    CallCycle,
+    BehaviorCall,
+    ClaimAcrossIterations,
+    TakeNotPress,
+    LingeringWithoutPress,
 }
 
 impl Code {
@@ -70,24 +89,35 @@ impl Code {
             Code::NotAValue => "not_a_value",
             Code::MissingField => "missing_field",
             Code::NoType => "no_type",
+            Code::UnknownEffect => "unknown_effect",
+            Code::EffectNotListed => "effect_not_listed",
+            Code::EffectNotAllowedHere => "effect_not_allowed_here",
+            Code::AfterBootloader => "after_bootloader",
+            Code::DivisorNotConstant => "divisor_not_constant",
+            Code::DivisionByZero => "division_by_zero",
+            Code::NotCompileTime => "not_compile_time",
+            Code::ConstantSaturation => "constant_saturation",
+            Code::IntentConflict => "intent_conflict",
+            Code::TwoKeys => "two_keys",
+            Code::ConstantCycle => "constant_cycle",
+            Code::NotExhaustive => "not_exhaustive",
+            Code::Unreachable => "unreachable",
+            Code::UnboundedLoop => "unbounded_loop",
+            Code::CallCycle => "call_cycle",
+            Code::BehaviorCall => "behavior_call",
+            Code::ClaimAcrossIterations => "claim_across_iterations",
+            Code::TakeNotPress => "take_not_press",
+            Code::LingeringWithoutPress => "lingering_without_press",
         }
     }
 }
 
-/// One semantic error: where, and what went wrong as data.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Diagnostic {
-    pub span: Span,
-    pub kind: DiagKind,
-}
+/// One semantic diagnostic: where, and what went wrong as data.
+pub type Diagnostic = jobo_diag::Diagnostic<DiagKind>;
 
-impl Diagnostic {
-    pub fn new(span: Span, kind: DiagKind) -> Self {
-        Diagnostic { span, kind }
-    }
-
+impl DiagKind {
     pub fn code(&self) -> Code {
-        match self.kind {
+        match self {
             DiagKind::LeftOut { .. } => Code::LeftOut,
             DiagKind::UnknownName => Code::UnknownName,
             DiagKind::UnknownModule => Code::UnknownModule,
@@ -115,12 +145,56 @@ impl Diagnostic {
             DiagKind::NotAValue => Code::NotAValue,
             DiagKind::MissingField => Code::MissingField,
             DiagKind::NoType => Code::NoType,
+            DiagKind::UnknownEffect => Code::UnknownEffect,
+            DiagKind::EffectNotListed { .. } => Code::EffectNotListed,
+            DiagKind::EffectNotAllowedHere { .. } => Code::EffectNotAllowedHere,
+            DiagKind::AfterBootloader => Code::AfterBootloader,
+            DiagKind::DivisorNotConstant => Code::DivisorNotConstant,
+            DiagKind::DivisionByZero => Code::DivisionByZero,
+            DiagKind::NotCompileTime => Code::NotCompileTime,
+            DiagKind::ConstantSaturation => Code::ConstantSaturation,
+            DiagKind::IntentConflict => Code::IntentConflict,
+            DiagKind::TwoKeys => Code::TwoKeys,
+            DiagKind::ConstantCycle => Code::ConstantCycle,
+            DiagKind::NotExhaustive { .. } => Code::NotExhaustive,
+            DiagKind::Unreachable => Code::Unreachable,
+            DiagKind::UnboundedLoop => Code::UnboundedLoop,
+            DiagKind::CallCycle => Code::CallCycle,
+            DiagKind::BehaviorCall => Code::BehaviorCall,
+            DiagKind::ClaimAcrossIterations => Code::ClaimAcrossIterations,
+            DiagKind::TakeNotPress => Code::TakeNotPress,
+            DiagKind::LingeringWithoutPress => Code::LingeringWithoutPress,
         }
     }
 
-    /// The message, in English; `src` is the checked text.
-    pub fn render(&self, src: &str) -> String {
-        render::render(self, src)
+    pub fn severity(&self) -> Severity {
+        match self {
+            DiagKind::ConstantSaturation | DiagKind::Unreachable => Severity::Warning,
+            _ => Severity::Error,
+        }
+    }
+}
+
+impl jobo_diag::Kind for DiagKind {
+    fn code(&self) -> &'static str {
+        DiagKind::code(self).as_str()
+    }
+
+    fn severity(&self) -> Severity {
+        DiagKind::severity(self)
+    }
+
+    fn render(&self, src: &str, span: Span, out: &mut String) {
+        render::render(self, src, span, out)
+    }
+
+    fn related(&self) -> Option<Span> {
+        match self {
+            DiagKind::DuplicateName { first }
+            | DiagKind::Shadowing { first }
+            | DiagKind::DuplicateEntry { first } => Some(*first),
+            _ => None,
+        }
     }
 }
 
@@ -192,6 +266,118 @@ pub enum DiagKind {
     /// `bootloader(…)` or `reset()` where a value is wanted: they have no
     /// type (Rule 7.7). The span is the name.
     NoType,
+    /// A name in an effect list that is not an effect kind, a behavior
+    /// parameter or a parameter of function type (Rule 6.1): the span.
+    UnknownEffect,
+    /// Code that performs an effect its declaration's effect list does
+    /// not contain (Rule 6.4).
+    EffectNotListed { effect: Effect },
+    /// An effect where it may not occur (Rule 6.5).
+    EffectNotAllowedHere { effect: EffectKind, place: Place },
+    /// A statement after `bootloader(…)` or `reset()` in its block (Rule
+    /// 6.9): the statement is the span.
+    AfterBootloader,
+    /// A divisor that is not compile-time evaluable (Rule 7.8): the span.
+    DivisorNotConstant,
+    /// A divisor that is zero (Rule 7.8): the divisor, or the call that
+    /// makes it zero.
+    DivisionByZero,
+    /// An argument of a compile-time parameter that is not compile-time
+    /// evaluable (Rule 7.10): the span.
+    NotCompileTime,
+    /// A warning: an operation saturates while a compile-time context is
+    /// evaluated (Rule 7.10). The context is the span.
+    ConstantSaturation,
+    /// A key intent that would add and suppress one modifier, formed in
+    /// a compile-time context (Rule 3.12).
+    IntentConflict,
+    /// A `+` of two key intents that both have a key, in a compile-time
+    /// context (Rule 3.12).
+    TwoKeys,
+    /// A constant whose value depends on itself (Rule 7.10): its name is
+    /// the span.
+    ConstantCycle,
+    /// A `match` on a value that some value matches no branch of (Rule
+    /// 7.15); `missing` is one such value.
+    NotExhaustive { missing: Witness },
+    /// A warning: a branch whose pattern matches only what earlier
+    /// branches without guards match (Rule 7.15): the pattern is the
+    /// span.
+    Unreachable,
+    /// A loop that can go round without an `await` and is not bounded
+    /// at compile time (Rules 7.16, 5.17): the loop, or the range bound
+    /// that is not compile-time evaluable.
+    UnboundedLoop,
+    /// A function on a cycle of calls (Rule 7.16): its name is the span.
+    CallCycle,
+    /// A behavior called as a statement, not by `become` or `tap` (Rule
+    /// 5.17): the call is the span.
+    BehaviorCall,
+    /// A claim begun in a loop not bounded at compile time that a path
+    /// back to the loop's start does not end (Rule 5.17): the claim.
+    ClaimAcrossIterations,
+    /// `take` outside a wait branch whose outcome is a press (Rule 5.5).
+    TakeNotPress,
+    /// A wait of a behavior the keymap can start, at which its key may
+    /// be released, without a `press(self)` outcome that takes the press
+    /// or finishes (Rule 5.14): the wait is the span.
+    LingeringWithoutPress,
+}
+
+/// A value, or a set of values, as a pattern shows it: `Some(Sym)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Witness {
+    /// The constructor's name (a variant, key, constant, `Some`, ...);
+    /// `None` for any value (`_`).
+    pub name: Option<String>,
+    pub args: Vec<Witness>,
+    /// A record, shown as its type's name and `{ … }`.
+    pub record: bool,
+}
+
+/// An effect kind (Rule 6.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EffectKind {
+    Await,
+    Claim,
+    Reads,
+    Writes,
+    Host,
+    System,
+}
+
+impl EffectKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EffectKind::Await => "await",
+            EffectKind::Claim => "claim",
+            EffectKind::Reads => "reads",
+            EffectKind::Writes => "writes",
+            EffectKind::Host => "host",
+            EffectKind::System => "system",
+        }
+    }
+}
+
+/// What an effect list may name (Rule 6.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    Kind(EffectKind),
+    /// The effects of the argument for a parameter: its name.
+    Param {
+        name: Span,
+    },
+}
+
+/// Code whose effects Rule 6.5 restricts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// A function: never `await` or `system`.
+    Function,
+    /// The keymap or a base block: nothing.
+    Keymap,
+    /// An indicator binding: nothing.
+    Binding,
 }
 
 /// A type, as a message names it.

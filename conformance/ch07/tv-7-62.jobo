@@ -1,0 +1,4 @@
+fn per_row(i: Int) -> Int { let cols = 4; i % cols; }
+fn scaled(i: Int, n: Int) -> Int { let m = n * 2; i / m; }
+const S = scaled(10, 5);
+fn counter(i: Int) -> Int { var c = 4; i % c; }  //~ error
