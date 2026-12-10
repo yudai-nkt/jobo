@@ -3,7 +3,7 @@
 use jobo_diag::Span;
 use jobo_diag::text::{quoted, slice};
 
-use super::{DiagKind, Effect, Immutable, Place, TypeDesc, Witness};
+use super::{DiagKind, Effect, Expected, Immutable, Place, Setting, TypeDesc, Witness};
 use crate::features::Feature;
 
 pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
@@ -197,6 +197,35 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::LingeringWithoutPress => out.push_str(
             "the behavior's key may be released here, so this wait must have a `press(self)` outcome whose branch takes the press or finishes (Rule 5.14)",
         ),
+        DiagKind::UnknownPin => {
+            quoted(out, own);
+            out.push_str(
+                " is not a pin of the MCU, a name the board prints, or a connector position (Rule 4.2)",
+            );
+        }
+        DiagKind::UnknownSetting => {
+            out.push_str("this declaration cannot have this part (Rule 11.20)");
+        }
+        DiagKind::MissingSetting { name } => {
+            out.push_str(match name {
+                Setting::Mcu => "a board names its MCU, as `mcu: mcu.Virtual;` (Rule 10.10)",
+                Setting::Board => "a hardware declaration names its board, as `board: VirtualBoard;` (Rule 4.2)",
+                Setting::Debounce => {
+                    "a hardware declaration gives its debounce settings, as `debounce: debounce(press: eager(5ms), release: eager(5ms));` (Rule 4.11)"
+                }
+                Setting::Host => "a hardware declaration names its host connection, as `host: usb();` (Rule 4.21)",
+            });
+        }
+        DiagKind::UnmappedPosition { position } => {
+            out.push_str("the board does not map the position ");
+            quoted(out, position);
+            out.push_str(" of a connector it implements (Rule 4.2)");
+        }
+        DiagKind::NotA { expected } => {
+            quoted(out, own);
+            out.push_str(" is not ");
+            out.push_str(expected_phrase(*expected));
+        }
     }
 }
 
@@ -302,5 +331,28 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::ClaimChange => "a claim-change outcome, `began` or `ended` (Rule 5.15)",
         Feature::SplitHalves => "a split keyboard (Rule 4.10)",
         Feature::RoundRobin => "a round-robin matrix (Rule 4.7)",
+    }
+}
+
+fn expected_phrase(e: Expected) -> &'static str {
+    match e {
+        Expected::Mcu => "an MCU of `intrinsic.mcu` (Rule 10.10)",
+        Expected::Board => "a board (Rule 4.2)",
+        Expected::Connector => "a connector (Rule 4.2)",
+        Expected::Hardware => "a hardware declaration (Rule 10.11)",
+        Expected::Keymap => "a keymap declaration (Rule 10.11)",
+        Expected::Indicator => "an indicator of the program's keyset (Rule 4.25)",
+        Expected::PositionKind => "`Io`, `Power` or `Ground` (Rule 4.2)",
+        Expected::PinList => "a list of pins, as `[P10, P11]` (Rule 11.20)",
+        Expected::Duration => "a duration (Rule 4.11)",
+        Expected::Level => "`Low` or `High` (Rules 4.5, 4.25)",
+        Expected::Diodes => "`RowToCol`, `ColToRow` or `PerKey` (Rule 4.6)",
+        Expected::Direction => "`RowToCol` or `ColToRow` (Rule 4.6)",
+        Expected::Debounce => {
+            "debounce settings, as `debounce(press: eager(5ms), release: eager(5ms))` (Rule 4.11)"
+        }
+        Expected::Host => "a host connection, as `usb()` (Rule 4.21)",
+        Expected::Int => "an integer known at compile time (Rule 7.10)",
+        Expected::Bool => "`true` or `false` (Rule 4.9)",
     }
 }

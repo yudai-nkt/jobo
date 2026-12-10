@@ -57,6 +57,11 @@ pub enum Code {
     ClaimAcrossIterations,
     TakeNotPress,
     LingeringWithoutPress,
+    UnknownPin,
+    UnknownSetting,
+    MissingSetting,
+    UnmappedPosition,
+    NotA,
 }
 
 impl Code {
@@ -108,6 +113,11 @@ impl Code {
             Code::ClaimAcrossIterations => "claim_across_iterations",
             Code::TakeNotPress => "take_not_press",
             Code::LingeringWithoutPress => "lingering_without_press",
+            Code::UnknownPin => "unknown_pin",
+            Code::UnknownSetting => "unknown_setting",
+            Code::MissingSetting => "missing_setting",
+            Code::UnmappedPosition => "unmapped_position",
+            Code::NotA => "not_a",
         }
     }
 }
@@ -164,6 +174,11 @@ impl DiagKind {
             DiagKind::ClaimAcrossIterations => Code::ClaimAcrossIterations,
             DiagKind::TakeNotPress => Code::TakeNotPress,
             DiagKind::LingeringWithoutPress => Code::LingeringWithoutPress,
+            DiagKind::UnknownPin => Code::UnknownPin,
+            DiagKind::UnknownSetting => Code::UnknownSetting,
+            DiagKind::MissingSetting { .. } => Code::MissingSetting,
+            DiagKind::UnmappedPosition { .. } => Code::UnmappedPosition,
+            DiagKind::NotA { .. } => Code::NotA,
         }
     }
 
@@ -322,6 +337,50 @@ pub enum DiagKind {
     /// be released, without a `press(self)` outcome that takes the press
     /// or finishes (Rule 5.14): the wait is the span.
     LingeringWithoutPress,
+    /// A pin reference that is not a pin of the MCU, a name the board
+    /// prints or a connector position (Rules 4.2, 4.3): the span.
+    UnknownPin,
+    /// A part that this declaration cannot have (Rule 11.20): the span.
+    UnknownSetting,
+    /// A declaration without a setting it needs: the declaration's name
+    /// is the span.
+    MissingSetting { name: Setting },
+    /// A board that implements a connector without mapping one of its
+    /// general-purpose positions (Rule 4.2): the board's name is the span.
+    UnmappedPosition { position: String },
+    /// A name or value that is not the kind of thing its place needs.
+    NotA { expected: Expected },
+}
+
+/// A setting a declaration needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Setting {
+    Mcu,
+    Board,
+    Debounce,
+    Host,
+}
+
+/// What a place in a hardware, board or connector declaration, or in
+/// `main`, needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Expected {
+    Mcu,
+    Board,
+    Connector,
+    Hardware,
+    Keymap,
+    Indicator,
+    PositionKind,
+    PinList,
+    Duration,
+    Level,
+    Diodes,
+    Direction,
+    Debounce,
+    Host,
+    Int,
+    Bool,
 }
 
 /// A value, or a set of values, as a pattern shows it: `Some(Sym)`.

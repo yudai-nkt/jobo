@@ -169,9 +169,9 @@ impl ModuleTable {
                 Some(Entity::Variant(t, i as u32))
             }
             Entity::Keyset(k) => self.keysets[k.0 as usize].member(k, name),
-            Entity::Module(ModuleRef::Mcu) => modules::MCUS
+            Entity::Module(ModuleRef::Mcu) => crate::hardware::MCUS
                 .iter()
-                .position(|m| *m == name)
+                .position(|m| m.name == name)
                 .map(|i| Entity::Mcu(i as u32)),
             Entity::Module(ModuleRef::Loaded(m)) => {
                 let module = &self.imported[m as usize];

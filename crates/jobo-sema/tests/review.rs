@@ -167,5 +167,5 @@ fn more_features_of_later_steps() {
     assert_eq!(found(&src), [(12, "left_out")]);
     assert_eq!(found("keyset KS { keys { X0 X1; }; }"), [(1, "left_out")]);
     // Connectors are step 1 (Rules 4.2, 10.10).
-    assert_eq!(found("connector Footprint { pins { p0; p1; }; }"), []);
+    assert_eq!(found("connector Footprint { positions { p0: Io; p1: Io; }; }"), []);
 }
