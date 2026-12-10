@@ -1,0 +1,197 @@
+//! The activation queue and delivery along it (Rules 3.9, 5.2, 5.5,
+//! 5.12).
+
+use core::marker::PhantomData;
+
+use crate::behaviors::{Behaviors, Ending, Event, Offer, Reaction};
+use crate::claims::{ActId, ClaimSlot, Claims, Output};
+use crate::event::{Input, Source, Time};
+use crate::order::order;
+
+/// One running activation, or an unused slot.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ActivationSlot {
+    pub(crate) id: ActId,
+    /// Its timer's deadline (Rule 5.3).
+    pub(crate) timer: Option<Time>,
+    pub(crate) live: bool,
+}
+
+/// The runtime of one run, over caller-given storage.
+pub struct Runtime<'s, B: Behaviors> {
+    /// The queue, in the order activations started (Rule 5.2): the first
+    /// `len` slots.
+    pub(crate) queue: &'s mut [ActivationSlot],
+    pub(crate) len: usize,
+    pub(crate) claims: Claims<'s>,
+    /// `bootloader` or `reset` ended the run (Rule 6.9).
+    pub(crate) ended: bool,
+    pub(crate) behaviors: PhantomData<fn(&mut B)>,
+}
+
+impl<'s, B: Behaviors> Runtime<'s, B> {
+    /// A run, at its start, over the caller's storage.
+    pub fn new(activations: &'s mut [ActivationSlot], claims: &'s mut [ClaimSlot]) -> Self {
+        for a in activations.iter_mut() {
+            *a = ActivationSlot::default();
+        }
+        Runtime {
+            queue: activations,
+            len: 0,
+            claims: Claims::new(claims),
+            ended: false,
+            behaviors: PhantomData,
+        }
+    }
+
+    /// Processes the input events with timestamp `at`, given in the
+    /// order they arrived.
+    pub fn process(
+        &mut self,
+        at: Time,
+        batch: &mut [Input],
+        b: &mut B,
+        out: &mut impl FnMut(Time, Output),
+    ) {
+        let out: &mut dyn FnMut(Time, Output) = out;
+        if self.ended {
+            return;
+        }
+        order(batch);
+        for input in batch.iter() {
+            match *input {
+                Input::Press(k) => self.deliver(Event::Press(Source::Key(k)), 0, at, b, out),
+                Input::Release(k) => self.deliver(Event::Release(Source::Key(k)), 0, at, b, out),
+                Input::Step(e, d) => {
+                    // Two consecutive events, with nothing between (Rule 3.9).
+                    let s = Source::Step(e, d);
+                    self.deliver(Event::Press(s), 0, at, b, out);
+                    if !self.ended {
+                        self.deliver(Event::Release(s), 0, at, b, out);
+                    }
+                }
+                Input::Host(h) => self.deliver(Event::Host(h), 0, at, b, out),
+            }
+            if self.ended {
+                return;
+            }
+        }
+    }
+
+    /// Delivers `e` along the queue from position `from` (Rule 5.5); a
+    /// press that passes the last activation starts a new one (Rule 3.9).
+    pub(crate) fn deliver(
+        &mut self,
+        e: Event,
+        from: usize,
+        at: Time,
+        b: &mut B,
+        out: &mut dyn FnMut(Time, Output),
+    ) {
+        let end = self.len;
+        let mut taken = false;
+        for i in from..end {
+            if !self.queue[i].live {
+                continue;
+            }
+            let id = self.queue[i].id;
+            let mut r = Reaction {
+                claims: &mut self.claims,
+                owner: id,
+                at,
+                event_time: at,
+                out: &mut *out,
+            };
+            if let Offer::Reacted { took, ending } = b.offer(id, &e, &mut r) {
+                self.ended_with(i, ending, at, at, out);
+                if self.ended {
+                    return;
+                }
+                if took && matches!(e, Event::Press(_)) {
+                    taken = true;
+                    break;
+                }
+            }
+        }
+        if let (Event::Press(s), false) = (e, taken) {
+            let behavior = b.keymap(s);
+            let i = self.push();
+            let id = self.queue[i].id;
+            let mut r = Reaction {
+                claims: &mut self.claims,
+                owner: id,
+                at,
+                event_time: at,
+                out: &mut *out,
+            };
+            let ending = b.start(id, behavior, &e, &mut r);
+            self.ended_with(i, ending, at, at, out);
+        }
+        self.compact();
+    }
+
+    /// Applies how activation `i`'s reaction ended.
+    pub(crate) fn ended_with(
+        &mut self,
+        i: usize,
+        ending: Ending,
+        event_time: Time,
+        at: Time,
+        out: &mut dyn FnMut(Time, Output),
+    ) {
+        let slot = &mut self.queue[i];
+        match ending {
+            Ending::Wait { timeout } => slot.timer = timeout.map(|d| event_time.saturating_add(d)),
+            Ending::Finish => {
+                // Its remaining claims end as one change (Rule 5.12).
+                slot.live = false;
+                slot.timer = None;
+                let id = slot.id;
+                self.claims.end_all(id, at, out);
+            }
+            Ending::Bootloader => {
+                out(at, Output::Bootloader);
+                self.ended = true;
+            }
+            Ending::Reset => {
+                out(at, Output::Reset);
+                self.ended = true;
+            }
+        }
+    }
+
+    /// A new activation, at the back of the queue, with the smallest id
+    /// not in use.
+    fn push(&mut self) -> usize {
+        if self.len == self.queue.len() {
+            panic!("the activations slice is full: the program's activation bound is too small");
+        }
+        let used = &self.queue[..self.len];
+        let id = (0..self.queue.len() as u16)
+            .find(|&n| !used.iter().any(|a| a.live && a.id.0 == n))
+            .unwrap_or(0);
+        let i = self.len;
+        self.queue[i] = ActivationSlot {
+            id: ActId(id),
+            timer: None,
+            live: true,
+        };
+        self.len += 1;
+        i
+    }
+
+    /// Removes finished activations, keeping the order of the others.
+    fn compact(&mut self) {
+        let mut kept = 0;
+        for i in 0..self.len {
+            if self.queue[i].live {
+                self.queue[kept] = self.queue[i];
+                kept += 1;
+            }
+        }
+        for slot in &mut self.queue[kept..self.len] {
+            *slot = ActivationSlot::default();
+        }
+        self.len = kept;
+    }
+}

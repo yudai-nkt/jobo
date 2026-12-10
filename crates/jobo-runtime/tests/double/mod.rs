@@ -1,0 +1,157 @@
+//! A test double for behaviors: each behavior is a small script.
+#![allow(dead_code)]
+
+use std::collections::HashMap;
+
+use jobo_runtime::{
+    ActId, Behaviors, Ending, Event, HostEvent, HostState, Item, Offer, Reaction, Source, Time,
+};
+
+/// One step of a script.
+#[derive(Debug, Clone)]
+pub enum Step {
+    Claim(Item),
+    End(Item),
+    Tap(Item),
+    /// Waits for the first outcome that occurs; its branch is the rest
+    /// of the behavior (an empty one finishes). The timeout is the
+    /// `After` branch's duration.
+    Wait(Vec<(On, Vec<Step>)>, Option<Time>),
+    Finish,
+    Bootloader,
+    Reset,
+}
+
+/// An outcome of a wait (Rule 5.3).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum On {
+    PressSelf,
+    ReleaseSelf,
+    PressOther { take: bool },
+    ReleaseOther,
+    Press(Source),
+    Release(Source),
+    Host(HostEvent),
+    After,
+}
+
+struct Frame {
+    source: Source,
+    waiting: Vec<(On, Vec<Step>)>,
+}
+
+/// The keymap (scripts by source), the running frames, and a record of
+/// what the runtime asked.
+#[derive(Default)]
+pub struct Double {
+    pub scripts: HashMap<Source, Vec<Step>>,
+    pub indicators: Vec<fn(&HostState) -> bool>,
+    pub keymap_calls: usize,
+    pub starts: Vec<u16>,
+    frames: HashMap<u16, Frame>,
+}
+
+impl Double {
+    pub fn new(scripts: &[(Source, Vec<Step>)]) -> Self {
+        Double {
+            scripts: scripts.iter().cloned().collect(),
+            ..Double::default()
+        }
+    }
+
+    /// Runs `steps` for `act` until a wait or the end.
+    fn run(&mut self, act: ActId, steps: Vec<Step>, r: &mut Reaction) -> Ending {
+        for s in steps {
+            match s {
+                Step::Claim(i) => r.claim(i),
+                Step::End(i) => r.end(i),
+                Step::Tap(i) => r.tap(i),
+                Step::Wait(branches, timeout) => {
+                    self.frames.get_mut(&act.0).expect("a live frame").waiting = branches;
+                    return Ending::Wait { timeout };
+                }
+                Step::Finish => break,
+                Step::Bootloader => return Ending::Bootloader,
+                Step::Reset => return Ending::Reset,
+            }
+        }
+        self.frames.remove(&act.0);
+        Ending::Finish
+    }
+}
+
+fn matches(on: On, own: Source, e: &Event) -> bool {
+    match (on, e) {
+        (On::PressSelf, Event::Press(s)) | (On::ReleaseSelf, Event::Release(s)) => *s == own,
+        (On::PressOther { .. }, Event::Press(s)) | (On::ReleaseOther, Event::Release(s)) => {
+            *s != own
+        }
+        (On::Press(x), Event::Press(s)) | (On::Release(x), Event::Release(s)) => *s == x,
+        (On::Host(h), Event::Host(g)) => h == *g,
+        _ => false,
+    }
+}
+
+impl Behaviors for Double {
+    type Behavior = Source;
+
+    fn keymap(&mut self, source: Source) -> Source {
+        self.keymap_calls += 1;
+        source
+    }
+
+    fn start(&mut self, act: ActId, b: Source, first: &Event, r: &mut Reaction) -> Ending {
+        assert_eq!(
+            *first,
+            Event::Press(b),
+            "an activation starts with its press"
+        );
+        self.starts.push(act.0);
+        self.frames.insert(
+            act.0,
+            Frame {
+                source: b,
+                waiting: Vec::new(),
+            },
+        );
+        let script = self.scripts.get(&b).cloned().unwrap_or_default();
+        self.run(act, script, r)
+    }
+
+    fn offer(&mut self, act: ActId, e: &Event, r: &mut Reaction) -> Offer {
+        let frame = self
+            .frames
+            .get(&act.0)
+            .expect("only a live activation is offered events");
+        let own = frame.source;
+        let Some((on, branch)) = frame
+            .waiting
+            .iter()
+            .find(|(on, _)| matches(*on, own, e))
+            .cloned()
+        else {
+            return Offer::NotWaiting;
+        };
+        let took = matches!(on, On::PressSelf | On::PressOther { take: true });
+        let ending = self.run(act, branch, r);
+        Offer::Reacted { took, ending }
+    }
+
+    fn timeout(&mut self, act: ActId, r: &mut Reaction) -> Ending {
+        let frame = self
+            .frames
+            .get(&act.0)
+            .expect("only a live activation times out");
+        let branch = frame
+            .waiting
+            .iter()
+            .find(|(on, _)| *on == On::After)
+            .map(|(_, b)| b.clone())
+            .expect("a timeout has an After branch");
+        self.run(act, branch, r)
+    }
+
+    fn indicator(&mut self, index: u16, host: &HostState) -> bool {
+        self.indicators[index as usize](host)
+    }
+}
