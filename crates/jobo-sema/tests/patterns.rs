@@ -30,8 +30,8 @@ fn messages(src: &str) -> Vec<String> {
 /// `keys` given whole as `keymap` (line 11), then `rest` from line 12.
 fn program(keymap: &str, rest: &str) -> String {
     format!(
-        "import std.mcu;\n\
-         board Bd {{ mcu: mcu.HostSim; pins {{ D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6; D7 = P7; }}; }}\n\
+        "import intrinsic.mcu;\n\
+         board Bd {{ mcu: mcu.Virtual; pins {{ D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6; D7 = P7; }}; }}\n\
          hardware Pad {{\n\
            board: Bd;\n\
            keys {{ L0 = direct(D2, active: Low); L1 = direct(D3, active: Low); R0 = direct(D4, active: Low); R1 = direct(D5, active: Low); }};\n\

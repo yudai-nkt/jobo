@@ -700,8 +700,8 @@ mod tests {
     use super::*;
     use crate::Modules;
 
-    const HARDWARE: &str = "import std.mcu;\n\
-        board B { mcu: mcu.HostSim; pins { D2 = P2; D3 = P3; }; }\n\
+    const HARDWARE: &str = "import intrinsic.mcu;\n\
+        board B { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; }; }\n\
         hardware Pad { board: B; keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); }; layout { K0 K1; }; host: usb(); }\n\
         main = Firmware { hardware: Pad, keymap: keys };\n\
         behavior toh(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {\n\

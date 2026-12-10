@@ -60,7 +60,7 @@ pub(crate) enum Entity {
     /// An imported declaration of a later step (Rule 7.26), not yet
     /// reported where it is used.
     LeftOut,
-    /// An MCU description of `std.mcu`, by index into `MCUS`.
+    /// An MCU description of `intrinsic.mcu`, by index into `MCUS`.
     Mcu(u32),
     Module(ModuleRef),
     Local(LocalId),
@@ -104,7 +104,7 @@ pub(crate) struct ModuleTable {
     /// Unqualified names: declarations and imported names, with where
     /// they were declared.
     pub names: HashMap<String, (Entity, Span)>,
-    /// Module aliases of `import std.mcu;`.
+    /// Module aliases of `import intrinsic.mcu;`.
     pub aliases: HashMap<String, ModuleRef>,
     pub types: Vec<UserType>,
     /// Unqualified variant names, with every type that has one.
@@ -349,26 +349,26 @@ fn import(
             }
             continue;
         }
-        let m = if path == ["std", "mcu"] {
-            ModuleRef::Mcu
+        let loaded = if path == [modules::INTRINSIC, "mcu"] {
+            Some(ModuleRef::Mcu)
+        } else if path[0] == modules::INTRINSIC {
+            None
         } else {
-            match modules::load(loader, &path) {
-                Some(loaded) => {
-                    table.imported.push(loaded);
-                    ModuleRef::Loaded(table.imported.len() as u32 - 1)
-                }
-                None => {
-                    out.push(Diagnostic::new(imp.span, DiagKind::UnknownModule));
-                    // Its names were reported with it.
-                    for n in imp.names.iter().flatten().chain([last]) {
-                        table
-                            .names
-                            .entry(n.text.clone())
-                            .or_insert((Entity::Error, n.span));
-                    }
-                    continue;
-                }
+            modules::load(loader, &path).map(|loaded| {
+                table.imported.push(loaded);
+                ModuleRef::Loaded(table.imported.len() as u32 - 1)
+            })
+        };
+        let Some(m) = loaded else {
+            out.push(Diagnostic::new(imp.span, DiagKind::UnknownModule));
+            // Its names were reported with it.
+            for n in imp.names.iter().flatten().chain([last]) {
+                table
+                    .names
+                    .entry(n.text.clone())
+                    .or_insert((Entity::Error, n.span));
             }
+            continue;
         };
         match &imp.names {
             None => {

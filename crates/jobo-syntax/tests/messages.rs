@@ -217,7 +217,7 @@ const CASES: &[(Entry, &str, &[&str])] = &[
     ),
     (
         Module,
-        "const A = 1; import std.mcu;",
+        "const A = 1; import intrinsic.mcu;",
         &["import_after_declaration: imports come before every declaration of the module"],
     ),
     (

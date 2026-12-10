@@ -1,6 +1,6 @@
 //! Imported modules come from the loader: the compiler knows nothing of
-//! the standard library's contents (`std.mcu`, whose descriptions a
-//! program cannot write, Rule 10.10, is the one exception).
+//! the standard library's contents. The package `intrinsic` is the
+//! implementation's (Rules 10.2, 10.10) and never comes from the loader.
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
 use jobo_sema::{Modules, check};
@@ -64,14 +64,36 @@ fn a_declaration_of_a_later_step_is_left_out_at_the_import() {
 }
 
 #[test]
-fn std_mcu_is_the_implementations() {
+fn intrinsic_mcu_is_the_implementations() {
     assert_eq!(
         found(
-            "import std.mcu;\nboard B { mcu: mcu.HostSim; pins { D0 = P0; }; }",
+            "import intrinsic.mcu;\nboard B { mcu: mcu.Virtual; pins { D0 = P0; }; }",
             &[]
         ),
         []
     );
+}
+
+#[test]
+fn the_package_intrinsic_never_comes_from_the_loader() {
+    // A loader's module of that package is not consulted.
+    let m = [("intrinsic.extra", "export const X = 1;")];
+    assert_eq!(
+        found("import intrinsic.extra;", &m),
+        [(1, "unknown_module")]
+    );
+    assert_eq!(
+        found(
+            "import intrinsic.mcu.{Virtual};\nconst Y = 1;",
+            &[("intrinsic.mcu", "export const Virtual = 1;")]
+        ),
+        []
+    );
+}
+
+#[test]
+fn std_mcu_is_gone() {
+    assert_eq!(found("import std.mcu;", &[]), [(1, "unknown_module")]);
 }
 
 mod common;
