@@ -520,7 +520,7 @@ pub struct Part {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PartKind {
-    /// `board: SomeBoard;`
+    /// `board: VirtualBoard;`
     Setting {
         label: Name,
         value: Expr,
@@ -530,7 +530,7 @@ pub enum PartKind {
         name: Name,
         value: Expr,
     },
-    /// `LeftHalf: SomeBoard;`, `LeftHalf: L0 L1;`
+    /// `LeftHalf: VirtualBoard;`, `LeftHalf: L0 L1;`
     Half {
         name: Name,
         cells: Vec<Cell>,

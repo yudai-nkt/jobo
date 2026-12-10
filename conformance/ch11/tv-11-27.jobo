@@ -12,7 +12,7 @@ keyset Pad {
 }
 
 hardware MacroPad implements Pad {
-  board: SomeBoard;
+  board: VirtualBoard;
   keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); };
   indicator NavInd = led(D9, lit: High);
   host: usb();
@@ -35,7 +35,7 @@ keymap keys(src) = chain layers { Nav => nav_keys(src); } over main_keys(src);
 
 main = Firmware { hardware: MacroPad, keymap: keys };
 
-board SomeBoard {
+board VirtualBoard {
   mcu: mcu.Virtual;
   pins {
     D0 = P0; D1 = P1; D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6;
