@@ -307,11 +307,9 @@ impl Body {
                 cx.error_ty()
             }
             Entity::Error => cx.error_ty(),
-            // Hardware, keymaps and boards appear in `main` and in
-            // hardware parts, which are checked with ch. 4 (plan 3c).
-            Entity::Hardware(_) | Entity::Keymap(_) | Entity::Board(_) | Entity::Mcu(_) => {
-                cx.error_ty()
-            }
+            // A keymap appears in `main`, which `assembly` checks, and
+            // as a value it would be a function value (left out).
+            Entity::Keymap(_) => cx.error_ty(),
             _ => {
                 cx.report(span, DiagKind::NotAValue);
                 cx.error_ty()

@@ -22,9 +22,9 @@ fn found(src: &str) -> Vec<(u32, &'static str)> {
 fn with_hardware(rest: &str) -> String {
     let mut s = String::from(
         "import intrinsic.mcu;\n\
-         board B { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; D9 = P9; }; }\n\
+         board Bd { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; D9 = P9; }; }\n\
          hardware Pad {\n\
-           board: B;\n\
+           board: Bd;\n\
            keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); };\n\
            indicator I0 = led(D9, lit: High);\n\
            layout { K0 K1; };\n\
