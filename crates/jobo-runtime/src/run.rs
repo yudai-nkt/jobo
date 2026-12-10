@@ -46,6 +46,7 @@ impl<B: Behaviors> Runtime<'_, B> {
                 // A reaction to a timer has its deadline as event time
                 // (Rule 5.9).
                 event_time: t,
+                host: self.host,
                 out: &mut *out,
             };
             let ending = b.timeout(id, &mut r);
@@ -71,12 +72,22 @@ impl<B: Behaviors> Runtime<'_, B> {
         self.now = Some(t);
     }
 
-    /// The end of a timestamp: indicators (Task 5).
+    /// The end of a timestamp: each indicator whose binding's value
+    /// differs from the last one output changes, in index order, after
+    /// the report changes (Rule 4.25).
     pub(crate) fn finish_timestamp(
         &mut self,
-        _t: Time,
-        _b: &mut B,
-        _out: &mut dyn FnMut(Time, Output),
+        t: Time,
+        b: &mut B,
+        out: &mut dyn FnMut(Time, Output),
     ) {
+        for index in 0..self.indicators {
+            let on = b.indicator(index, &self.host);
+            let bit = 1u64 << index;
+            if on != (self.lit & bit != 0) {
+                self.lit ^= bit;
+                out(t, Output::Indicator { index, on });
+            }
+        }
     }
 }

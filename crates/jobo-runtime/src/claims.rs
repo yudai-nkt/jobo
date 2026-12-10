@@ -79,6 +79,16 @@ impl<'s> Claims<'s> {
         }
     }
 
+    /// No claim, and both reports empty: a new run.
+    pub fn clear(&mut self) {
+        for s in self.slots.iter_mut() {
+            s.claim = None;
+        }
+        self.next = 0;
+        self.keyboard = KeyboardReport::default();
+        self.consumer = ConsumerReport::default();
+    }
+
     /// Begins a claim (Rules 3.13, 3.16).
     pub fn begin(&mut self, owner: ActId, item: Item, at: Time, out: &mut dyn FnMut(Time, Output)) {
         self.add(owner, item);

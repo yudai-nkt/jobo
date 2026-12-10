@@ -37,7 +37,7 @@ enum Row<'a> {
 fn run(double: &mut Double, rows: &[Row]) -> Vec<(Time, Output)> {
     let mut acts = vec![ActivationSlot::default(); 8];
     let mut claims = [ClaimSlot::default(); 16];
-    let mut rt = Runtime::new(&mut acts, &mut claims);
+    let mut rt = Runtime::new(0, &mut acts, &mut claims);
     let mut got = Vec::new();
     for row in rows {
         let out = &mut |t, o| got.push((t, o));

@@ -20,6 +20,8 @@ pub enum Step {
     Finish,
     Bootloader,
     Reset,
+    /// Records the host state as the reaction sees it.
+    Note,
 }
 
 /// An outcome of a wait (Rule 5.3).
@@ -48,6 +50,7 @@ pub struct Double {
     pub indicators: Vec<fn(&HostState) -> bool>,
     pub keymap_calls: usize,
     pub starts: Vec<u16>,
+    pub notes: Vec<HostState>,
     frames: HashMap<u16, Frame>,
 }
 
@@ -73,6 +76,7 @@ impl Double {
                 Step::Finish => break,
                 Step::Bootloader => return Ending::Bootloader,
                 Step::Reset => return Ending::Reset,
+                Step::Note => self.notes.push(r.host()),
             }
         }
         self.frames.remove(&act.0);

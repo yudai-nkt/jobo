@@ -45,6 +45,7 @@ pub struct Reaction<'r, 's> {
     pub(crate) owner: ActId,
     pub(crate) at: Time,
     pub(crate) event_time: Time,
+    pub(crate) host: HostState,
     pub(crate) out: &'r mut dyn FnMut(Time, Output),
 }
 
@@ -64,6 +65,11 @@ impl Reaction<'_, '_> {
     /// The event time of this reaction (Rule 5.9).
     pub fn event_time(&self) -> Time {
         self.event_time
+    }
+
+    /// Host state, which a behavior reads as an effect (Rule 4.24).
+    pub fn host(&self) -> HostState {
+        self.host
     }
 }
 

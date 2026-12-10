@@ -5,7 +5,8 @@ use core::marker::PhantomData;
 
 use crate::behaviors::{Behaviors, Ending, Event, Offer, Reaction};
 use crate::claims::{ActId, ClaimSlot, Claims, Output};
-use crate::event::{Input, Source, Time};
+use crate::event::{HostEvent, Input, Source, Time};
+use crate::host::HostState;
 use crate::order::order;
 
 /// One running activation, or an unused slot.
@@ -19,6 +20,10 @@ pub struct ActivationSlot {
 
 /// The runtime of one run, over caller-given storage.
 pub struct Runtime<'s, B: Behaviors> {
+    pub(crate) indicators: u16,
+    /// The indicators' values last output, one bit each (Rule 4.25).
+    pub(crate) lit: u64,
+    pub(crate) host: HostState,
     /// The queue, in the order activations started (Rule 5.2): the first
     /// `len` slots.
     pub(crate) queue: &'s mut [ActivationSlot],
@@ -32,12 +37,23 @@ pub struct Runtime<'s, B: Behaviors> {
 }
 
 impl<'s, B: Behaviors> Runtime<'s, B> {
-    /// A run, at its start, over the caller's storage.
-    pub fn new(activations: &'s mut [ActivationSlot], claims: &'s mut [ClaimSlot]) -> Self {
+    /// A run of a keyboard with `indicators` indicators, at its start,
+    /// over the caller's storage.
+    pub fn new(
+        indicators: u16,
+        activations: &'s mut [ActivationSlot],
+        claims: &'s mut [ClaimSlot],
+    ) -> Self {
+        if indicators > 64 {
+            panic!("more than 64 indicators: the runtime keeps their values in one word");
+        }
         for a in activations.iter_mut() {
             *a = ActivationSlot::default();
         }
         Runtime {
+            indicators,
+            lit: 0,
+            host: HostState::default(),
             queue: activations,
             len: 0,
             claims: Claims::new(claims),
@@ -85,7 +101,22 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                         self.deliver(Event::Release(s), 0, at, b, out);
                     }
                 }
-                Input::Host(h) => self.deliver(Event::Host(h), 0, at, b, out),
+                Input::Host(h) => {
+                    // Host state first, then delivery (Rule 4.24).
+                    match h {
+                        HostEvent::Led(l, on) => {
+                            let bit = 1 << l as u8;
+                            self.host.leds = if on {
+                                self.host.leds | bit
+                            } else {
+                                self.host.leds & !bit
+                            };
+                        }
+                        HostEvent::Suspend => self.host.suspended = true,
+                        HostEvent::Resume => self.host.suspended = false,
+                    }
+                    self.deliver(Event::Host(h), 0, at, b, out)
+                }
             }
             if self.ended {
                 return;
@@ -119,6 +150,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 owner: id,
                 at,
                 event_time: at,
+                host: self.host,
                 out: &mut *out,
             };
             if let Offer::Reacted { took, ending } = b.offer(id, &e, &mut r) {
@@ -141,6 +173,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 owner: id,
                 at,
                 event_time: at,
+                host: self.host,
                 out: &mut *out,
             };
             let ending = b.start(id, behavior, &e, &mut r);
@@ -197,6 +230,20 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         };
         self.len += 1;
         i
+    }
+
+    /// Begins a new run after `reset` (Rule 6.9): no activation, no
+    /// claim, host state and indicators cleared, time from 0 again.
+    pub fn restart(&mut self) {
+        for a in self.queue.iter_mut() {
+            *a = ActivationSlot::default();
+        }
+        self.len = 0;
+        self.claims.clear();
+        self.host = HostState::default();
+        self.lit = 0;
+        self.ended = false;
+        self.now = None;
     }
 
     /// Removes finished activations, keeping the order of the others.
