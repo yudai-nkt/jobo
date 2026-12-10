@@ -68,6 +68,7 @@ pub enum Code {
     NotGeneralPurpose,
     ConnectorNotImplemented,
     BadResolution,
+    BadCapacity,
     LatencyBelowBound,
     DuplicateWiring,
     NotRowAndColumn,
@@ -152,6 +153,7 @@ impl Code {
             Code::NotGeneralPurpose => "not_general_purpose",
             Code::ConnectorNotImplemented => "connector_not_implemented",
             Code::BadResolution => "bad_resolution",
+            Code::BadCapacity => "bad_capacity",
             Code::LatencyBelowBound => "latency_below_bound",
             Code::DuplicateWiring => "duplicate_wiring",
             Code::NotRowAndColumn => "not_row_and_column",
@@ -242,6 +244,7 @@ impl DiagKind {
             DiagKind::NotGeneralPurpose { .. } => Code::NotGeneralPurpose,
             DiagKind::ConnectorNotImplemented => Code::ConnectorNotImplemented,
             DiagKind::BadResolution => Code::BadResolution,
+            DiagKind::BadCapacity => Code::BadCapacity,
             DiagKind::LatencyBelowBound { .. } => Code::LatencyBelowBound,
             DiagKind::DuplicateWiring { .. } => Code::DuplicateWiring,
             DiagKind::NotRowAndColumn => Code::NotRowAndColumn,
@@ -461,6 +464,8 @@ pub enum DiagKind {
     ConnectorNotImplemented,
     /// An encoder resolution other than 1, 2 or 4 (Rule 4.9).
     BadResolution,
+    /// A report capacity that is not a positive integer (Rule 4.22).
+    BadCapacity,
     /// A declared delivery bound below the least the declarations allow
     /// (Rule 4.13), in µs.
     LatencyBelowBound { least: u64 },

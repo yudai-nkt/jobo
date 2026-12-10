@@ -11,7 +11,6 @@ use super::mcu::VIRTUAL;
 use super::{entity_of, lookup};
 use crate::diag::{DiagKind, Diagnostic, Expected, Reserver, Setting};
 use crate::eval::Value;
-use crate::features::Feature;
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
 use std::collections::HashMap;
@@ -125,6 +124,16 @@ pub(crate) struct Hardware {
     pub scan_period: u64,
     pub matrices: Vec<Matrix>,
     pub layouts: Vec<Layout>,
+    pub host: Option<Host>,
+}
+
+/// The host connection (Rules 4.21, 4.22).
+#[derive(Debug, Clone, Copy)]
+#[expect(dead_code, reason = "the interpreter reads it (plan 5)")]
+pub(crate) struct Host {
+    pub remote_wakeup: bool,
+    /// The report capacity; `None` is unlimited.
+    pub capacity: Option<u16>,
 }
 
 /// The least delivery bound the declarations allow (Rule 4.13): the
@@ -251,6 +260,7 @@ impl Cx<'_> {
             scan_period: VIRTUAL.scan_period,
             matrices: Vec::new(),
             layouts: Vec::new(),
+            host: None,
         };
         let mut board_given = false;
         let mut host_given = false;
@@ -312,7 +322,7 @@ impl Cx<'_> {
                     "debounce" => h.debounce = self.debounce(value),
                     "host" => {
                         host_given = true;
-                        self.host(value);
+                        h.host = self.host(value);
                     }
                     "latency" => {
                         latency_span = Some(value.span);
@@ -898,22 +908,36 @@ impl Cx<'_> {
         Some((mode.0, self.duration(a[0]?)?))
     }
 
-    fn host(&mut self, e: &Expr) {
-        match call(e) {
-            Some(("usb", [])) => {}
-            Some(("usb", _)) => self.report(
-                e.span,
-                DiagKind::LeftOut {
-                    feature: Feature::HostOptions,
-                },
-            ),
-            _ => self.report(
+    /// `usb(…)`, with its options (Rules 4.21, 4.22, 11.20).
+    fn host(&mut self, e: &Expr) -> Option<Host> {
+        let Some(("usb", args)) = call(e) else {
+            self.report(
                 e.span,
                 DiagKind::NotA {
                     expected: Expected::Host,
                 },
-            ),
-        }
+            );
+            return None;
+        };
+        let a = self.args(e.span, args, &[], &["remote_wakeup", "capacity"], &[])?;
+        let remote_wakeup = match a[0] {
+            Some(v) => self.bool(v)?,
+            None => false,
+        };
+        let capacity = match a[1] {
+            Some(v) => match self.int(v)? {
+                n if n >= 1 => Some(u16::try_from(n).unwrap_or(u16::MAX)),
+                _ => {
+                    self.report(v.span, DiagKind::BadCapacity);
+                    return None;
+                }
+            },
+            None => None,
+        };
+        Some(Host {
+            remote_wakeup,
+            capacity,
+        })
     }
 
     /// A compile-time value: a literal or a constant (Rule 10.11).
