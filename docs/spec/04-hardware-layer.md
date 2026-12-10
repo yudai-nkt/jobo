@@ -624,7 +624,7 @@ and then the current consumer report are delivered, once each, even if
 they are empty, and limited by Rule 4.22 (below); "current" means after
 every input event and timer with the timestamp of the `resume` event
 (or of the connection) has been processed. If the host connection
-declares remote wakeup, a report change committed while the host is
+declares remote wakeup (`remote_wakeup: true`, Rule 11.20), a report change committed while the host is
 suspended asks the host to resume, and is itself not delivered.
 
 *Consequences:* what is typed while the keyboard is unplugged is lost,
@@ -638,8 +638,10 @@ reaction to `resume`.
 The host connection's report capacity limits how many host keys a
 delivered keyboard report contains, and how many consumer controls a
 delivered consumer report contains; modifiers are not limited. The
-capacity is declared with the host connection; by default it is
-unlimited (*N-key rollover*), and it becomes six host keys while the host
+capacity is declared with the host connection (`capacity: 6`, Rule
+11.20) as a positive integer, a capacity of 0 being an error since
+nothing could be delivered; by default it is unlimited (*N-key
+rollover*), and it becomes six host keys while the host
 has chosen the HID boot protocol, which some computers use before an
 operating system starts. When a committed report has more items than the
 capacity, the delivered report contains those that entered the report

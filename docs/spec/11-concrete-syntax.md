@@ -807,7 +807,7 @@ chapters 4 and 10; their spellings are:
 | layout | `layout ansi { K0 K1 K2; _ K3 K4; };` or without a name | 4.8 |
 | halves | `halves { LeftHalf: VirtualBoard; RightHalf: VirtualBoard; link: serial(LeftHalf.D1, RightHalf.D1); host_half: LeftHalf; };` or `host_half: detected(by: usb_power(D0));`, and optionally `handedness: pin(D5, low: LeftHalf, high: RightHalf);`, whose pins are not qualified (Rule 4.10); in a keyset, `halves { LeftHalf: L0 L1; RightHalf: R0 R1; };` | 4.10, 10.6 |
 | debounce | `debounce: debounce(press: eager(5ms), release: deferred(5ms));` | 4.11 |
-| host connection | `host: usb();`, with the options of Rules 4.21 and 4.22 as named arguments | 4.21, 4.22 |
+| host connection | `host: usb();`, optionally with `remote_wakeup: true` (Rule 4.21) and `capacity: 6`, a positive integer that limits host keys and consumer controls alike (Rule 4.22); both values are known at compile time, and either may be left out (no remote wakeup, an unlimited capacity) | 4.21, 4.22 |
 | power | `power: power(idle: …, deep_sleep: 1800s);`, the deep-sleep value a duration | 4.17, 4.18 |
 | link timeout | `link_timeout: 500ms;` inside `halves` | 4.19 |
 | delivery bound | `latency: 20ms;` | 4.13 |
@@ -1602,6 +1602,12 @@ Revisions to earlier chapters:
   considered: the first changes the grammar and covers LEDs only, the
   second cannot name the part. Rule 11.20's table shows the parts of
   boards and connectors, which it had left to the examples.
+- Decided with the owner (#42): the host connection's options are
+  `usb(remote_wakeup: true, capacity: 6)`. `remote_wakeup` is USB's own
+  name for the feature. HID has no term for the report capacity (the
+  boot protocol's six keys are a property of its report format, and
+  "rollover" names keys only), so the name is the specification's own,
+  which also covers consumer controls. A capacity of 0 is an error.
 
 ## Open questions left
 
