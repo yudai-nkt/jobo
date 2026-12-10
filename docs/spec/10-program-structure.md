@@ -134,7 +134,8 @@ prescribe (for example, a package description and a lock file read by
 the build tool). That information decides only which source files a
 package name refers to; it cannot hold a build setting or anything else
 that gives meaning to a program. No package may be named `std` except
-the standard library, and two packages of one program may not have the
+the standard library, nor `intrinsic` except the package the
+implementation provides (Rule 10.10), and two packages of one program may not have the
 same name. An import of a module in a package the program does not use
 is an **error**.
 
@@ -441,11 +442,18 @@ forgets a key of its keyset, or adds one, is rejected (TV 10.16).
 ### Rule 10.10: Boards, connectors and MCUs
 
 Boards and connectors (Rule 4.2) are ordinary declarations; any package
-may declare and export them. MCU descriptions are declarations of the
-standard library's module `std.mcu`, provided by an implementation for the MCUs it can
-generate code for; a program cannot declare one. Under Rule 7.26, an
-implementation that leaves out an MCU description rejects programs that
-use it.
+may declare and export them. MCU descriptions are not written in Jobo:
+an implementation provides them, for the MCUs it can generate code for,
+as the declarations of the module `intrinsic.mcu` of its package
+`intrinsic`, and a program cannot declare one. An MCU description
+stands for one part number, a die in one package, since the package
+decides which of the die's pins can be reached; it gives the pins, the
+pins reserved for fixed purposes and what each pin can do (ch. 4,
+Concepts). Every implementation provides the description **`Virtual`**,
+an MCU that exists only in this specification, with the pins `P0`–`P29`,
+of which `P24` and `P25` are reserved for USB. Under Rule 7.26, an
+implementation that leaves out any other MCU description rejects
+programs that use it.
 
 A hardware declaration either names the board of each half, or is
 written against a connector (for example, `board: AnyBoardWith(C)`),
@@ -455,7 +463,8 @@ naming a board for a half whose board is fixed, or not naming one for a
 half left open, is an **error**.
 
 *Reading:* anyone can describe a controller board or a footprint, but
-which chips can be compiled for is up to the implementation. A keyboard
+which chips can be compiled for is up to the implementation, so the
+facts about a chip come from the code that compiles for it. A keyboard
 written against a footprint gets its board in `main`.
 
 *Consequences:* swapping a controller board for another of the same
@@ -463,7 +472,12 @@ footprint changes only the board named in `main`; the hardware
 declaration and the shared keymap are untouched (Rule 4.2; Examples). What the other board
 cannot do — a wireless host on a board without a radio, a connector
 position the board reserves — is found by the checks of ch. 4 when that
-board is named.
+board is named. A board names its MCU through an import
+(`import intrinsic.mcu;` and `mcu: mcu.Virtual;`), so an MCU that a new
+version of an implementation adds changes no other module's names. The
+standard library does not hold MCU descriptions, so an implementation
+depends on no library. The examples and test vectors use `Virtual`, so
+they mean the same in every implementation.
 
 ### Rule 10.11: Entry modules and `main`
 
@@ -579,7 +593,6 @@ The standard library (ch. 9) is the package `std`, with these modules:
 | `std.tap_hold` | `Observation`, `Verdict`, `Hand`, `by_term`, `hold_on_other_press`, `permissive`, `chordal`, `first_decided`, `tap_or_hold`, `track_typing`, `flow_tap` |
 | `std.overrides` | `Mod`, `sides`, `override` |
 | `std.us`, `std.jis` | the host-layout constants of Rule 9.3 |
-| `std.mcu` | the MCU descriptions an implementation provides (Rule 10.10) |
 
 The **built-in names**, usable in every module without an import, are
 the names the language itself defines: its types (`Int`, `Bool`,
@@ -1616,7 +1629,7 @@ Claude's calls:
 - Module order is the finishing order of a depth-first walk over imports
   in the order written.
 - The standard library's module layout (Rule 10.14), with `std.mcu` for
-  MCU descriptions.
+  MCU descriptions (since moved to `intrinsic.mcu`; see below).
 - *After a fresh-reader review:*
   - The check that a program uses only keysets its own keyset is or
     extends looks at the declarations the program uses, not at every
@@ -1708,6 +1721,24 @@ Revisions to earlier chapters made with this chapter:
     uses; references that pointed to unrelated vectors are dropped (Rule
     10.10); keys named `X` and `Y` in the examples are `XL` and `XR`,
     since `X` and `Y` are host keys.
+- *Revised when MCU descriptions left the standard library:*
+  - Decided with the owner: MCU descriptions stay the implementation's,
+    since only the implementation can generate code for an MCU and
+    describing its pins elsewhere would hold the same facts twice; a
+    declaration form for MCUs in Jobo was considered and not adopted.
+    They are the module `intrinsic.mcu`, imported like any module rather
+    than a prelude, whose names would then differ between
+    implementations; `intrinsic` is a reserved package name (Rule 10.2),
+    chosen over `jobo` and `core`, so that later facts an implementation
+    provides can join it as further modules. The unit a program sees is
+    the MCU, not the CPU core: what a keyboard uses (pins, USB) belongs
+    to the MCU, and cores and peripheral blocks stay inside the
+    implementation. A description stands for a part number, a die in one
+    package. Every implementation provides `Virtual`, which the
+    examples and vectors use (Rules 7.26, 10.10).
+  - Revisions to earlier chapters: ch. 4's Concepts and test-vector
+    defaults name `Virtual`; Rule 7.26 keeps `Virtual` from being left
+    out; ch. 11's board example names `Virtual`.
 
 ## Open questions left
 

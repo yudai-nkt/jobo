@@ -50,7 +50,7 @@ ch. 3.
   description lists its **pins** (the electrical contacts the firmware can
   read or drive), the pins reserved for fixed purposes (such as USB), and
   what each pin can do (e.g. wake the chip by interrupt). MCU descriptions
-  are provided by the language or its libraries, not written by users.
+  are provided by the implementation, not written in Jobo (Rule 10.10).
 - **Connector** — a standard arrangement of named positions, such as the
   pin footprint shared by several interchangeable controller boards. It
   lists its positions and what each is for (power, ground, general
@@ -861,8 +861,9 @@ Each is rejected (or, for the on-board part, warned about); see TV
 ## Test vectors
 
 **Static vectors** give a hardware layer, or the parts of one, and a
-verdict. Unless stated, the board is `SomeBoard`, whose MCU has pins
-`P0`–`P29`, reserves `P24` and `P25` for USB, and whose printed names
+verdict. Unless stated, the board is `SomeBoard`, whose MCU is `Virtual`
+(Rule 10.10: pins `P0`–`P29`, of which `P24` and `P25` are reserved for
+USB), and whose printed names
 `D0`–`D20` map to `P0`–`P20`; the board wires an on-board LED to `P21`.
 
 **Dynamic vectors** are read as the [Notation guide](02-notation.md#test-vectors) says. Unless a setup says

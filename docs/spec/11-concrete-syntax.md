@@ -956,10 +956,10 @@ export connector FootprintX {
 }
 
 export board SomeBoard implements FootprintX {
-  mcu: mcu.SomeMcu;
-  pins { D2 = P0_02; D3 = P0_03; D4 = P0_04; D5 = P0_05; D6 = P0_06; D7 = P0_07; D8 = P0_08; };
+  mcu: mcu.Virtual;
+  pins { D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6; D7 = P7; D8 = P8; };
   FootprintX { p0 = D2; p1 = D3; p2 = D4; p3 = D5; p4 = D6; p5 = D7; p6 = D8; };
-  reserved: [P0_10, P0_11];
+  reserved: [P10, P11];
 }
 
 hardware Pad {

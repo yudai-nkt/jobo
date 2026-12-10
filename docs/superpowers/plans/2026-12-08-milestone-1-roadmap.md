@@ -20,7 +20,7 @@ build on the code as it is.
 | 2. Syntax | Lexer, parser and syntax tree for ch. 11 (constructs of step 1), syntax diagnostics, `jobo check` for syntax, the case runner | ch. 11 static vectors that are about syntax |
 | 3a. Names and types | `jobo-sema`: the standard library's modules, names, the program's keyset types, types with inference and coercions, the feature gate (Rule 7.26) | static vectors of ch. 3, 7, 10 and 11 about names and types |
 | 3b. Effects and static checks | Effects (ch. 6), compile-time evaluation and saturation, key intents, function declarations, exhaustiveness and termination, the static rules of ch. 5 | the rest of ch. 3, 5, 6 and 7 in step 1 |
-| 3c. Hardware and keymaps | Hardware (ch. 4), keymaps and grids (ch. 8), keymap totality, program assembly (Rules 10.8–10.13), the simulated MCU in `std.mcu` in full | ch. 4, 8 and 10 in step 1 |
+| 3c. Hardware and keymaps | Hardware (ch. 4), keymaps and grids (ch. 8), keymap totality, program assembly (Rules 10.8–10.13), `intrinsic.mcu` with `Virtual` (Rule 10.10) | ch. 4, 8 and 10 in step 1 |
 | 4. Runtime | `jobo-runtime` (`no_std`): queue, steps and timers, deferring and replay, claims and reports, with a test double for behaviors | none directly; unit tests derived from chapters 3 and 5 |
 | 5. IR and interpreter | Lowering to IR, `jobo-interp`, `jobo run`, the dynamic case runner | the dynamic vectors of step 1; the `order.md` timeline |
 
