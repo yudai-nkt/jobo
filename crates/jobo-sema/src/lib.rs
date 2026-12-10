@@ -20,8 +20,8 @@ mod types;
 mod walk;
 
 pub use diag::{
-    Code, DiagKind, Diagnostic, Effect, EffectKind, Expected, Immutable, Place, Setting, TypeDesc,
-    Witness,
+    CellProblem, Code, DiagKind, Diagnostic, Effect, EffectKind, Expected, Immutable, Place,
+    Reserver, Setting, TypeDesc, Witness,
 };
 pub use features::Feature;
 pub use jobo_diag::Severity;

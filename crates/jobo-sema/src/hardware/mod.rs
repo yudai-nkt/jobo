@@ -4,6 +4,7 @@
 //! rules of ch. 4 are checked on those.
 
 mod board;
+mod layout;
 mod mcu;
 mod wiring;
 

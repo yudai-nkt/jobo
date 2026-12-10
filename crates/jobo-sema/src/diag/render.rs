@@ -3,7 +3,9 @@
 use jobo_diag::Span;
 use jobo_diag::text::{quoted, slice};
 
-use super::{DiagKind, Effect, Expected, Immutable, Place, Reserver, Setting, TypeDesc, Witness};
+use super::{
+    CellProblem, DiagKind, Effect, Expected, Immutable, Place, Reserver, Setting, TypeDesc, Witness,
+};
 use crate::features::Feature;
 
 pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
@@ -263,6 +265,41 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             out.push_str("the declarations need a delivery bound of at least ");
             push_duration(out, *least);
             out.push_str(" (Rule 4.13)");
+        }
+        DiagKind::DuplicateWiring { .. } => {
+            quoted(out, own);
+            out.push_str(" has the wiring of another key; no two keys have the same wiring (Rule 4.4)");
+        }
+        DiagKind::NotRowAndColumn => {
+            out.push_str("a matrix key is wired to one row pin and one column pin of its matrix (Rule 4.6)");
+        }
+        DiagKind::DirectionRequired => {
+            out.push_str("a key of a duplex matrix states its direction, as `Mx(R0, C1, RowToCol)` (Rule 4.6)");
+        }
+        DiagKind::DirectionNotAllowed => {
+            out.push_str("only a key of a duplex matrix (`diodes: PerKey`) states a direction (Rule 4.6)");
+        }
+        DiagKind::MatrixGridShape { row } => {
+            out.push_str("row ");
+            jobo_diag::text::push_decimal(out, u64::from(*row));
+            out.push_str(" of the grid has no row pin, or more cells than the matrix has column pins (Rule 4.6)");
+        }
+        DiagKind::LayoutCell { row, problem } => {
+            quoted(out, own);
+            out.push_str(match problem {
+                CellProblem::NotAKey => " is not a physical key, in row ",
+                CellProblem::Repeated => " appears a second time in this layout, in row ",
+            });
+            jobo_diag::text::push_decimal(out, u64::from(*row));
+            out.push_str(" (Rule 4.8)");
+        }
+        DiagKind::MissingFromLayouts { key } => {
+            out.push_str("the key ");
+            quoted(out, key);
+            out.push_str(" appears in none of the keyboard's layouts (Rule 4.8)");
+        }
+        DiagKind::UnnamedLayout => {
+            out.push_str("a layout needs a name when the keyboard has more than one (Rule 4.8)");
         }
     }
 }

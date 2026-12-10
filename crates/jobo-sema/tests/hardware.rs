@@ -276,3 +276,140 @@ fn host_options_are_left_out() {
         .replace("usb()", "usb(remote_wakeup: true)");
     assert_eq!(found(&src), [(14, "left_out")]);
 }
+
+const MX: &str = "matrix Mx = matrix(rows: [D0, D1], cols: [D2, D3], diodes: ColToRow);";
+
+#[test]
+fn tv_4_7_duplicate_names_and_wiring() {
+    let src = hw(&[
+        MX,
+        "keys {",
+        "K0 = Mx(D0, D2);",
+        "K0 = Mx(D1, D3);",
+        "K1 = Mx(D0, D2);",
+        "};",
+    ]);
+    assert_eq!(
+        found(&src),
+        [(15, "duplicate_name"), (16, "duplicate_wiring")]
+    );
+}
+
+#[test]
+fn tv_4_8_a_matrix_key_between_two_row_pins() {
+    let src = hw(&[MX, "keys { K0 = Mx(D0, D1); };"]);
+    assert_eq!(found(&src), [(13, "not_row_and_column")]);
+}
+
+#[test]
+fn tv_4_9_duplex_matrix() {
+    let duplex = "matrix Mx = matrix(rows: [D0], cols: [D2], diodes: PerKey);";
+    let src = hw(&[
+        duplex,
+        "keys {",
+        "K0 = Mx(D0, D2, RowToCol);",
+        "K1 = Mx(D0, D2, ColToRow);",
+        "};",
+    ]);
+    assert_eq!(found(&src), []);
+    let src = hw(&[
+        duplex,
+        "keys {",
+        "K0 = Mx(D0, D2, RowToCol);",
+        "K1 = Mx(D0, D2, RowToCol);",
+        "};",
+    ]);
+    assert_eq!(found(&src), [(15, "duplicate_wiring")]);
+    // A duplex key states its direction; another key does not.
+    assert_eq!(
+        found(&hw(&[duplex, "keys { K0 = Mx(D0, D2); };"])),
+        [(13, "direction_required")]
+    );
+    assert_eq!(
+        found(&hw(&[MX, "keys { K0 = Mx(D0, D2, RowToCol); };"])),
+        [(13, "direction_not_allowed")]
+    );
+}
+
+#[test]
+fn tv_4_11_the_only_layout_misses_a_key() {
+    let src = hw(&[
+        "keys { K0 = direct(D0, active: Low); K1 = direct(D1, active: Low); K2 = direct(D2, active: Low); };",
+        "layout {",
+        "K0 K1 _;",
+        "K1 K9;",
+        "};",
+    ]);
+    assert_eq!(
+        found(&src),
+        [
+            (12, "missing_from_layouts"),
+            (15, "layout_cell"),
+            (15, "layout_cell")
+        ]
+    );
+}
+
+#[test]
+fn tv_4_17_an_extra_direct_pin_key_next_to_a_matrix() {
+    let src = hw(&[
+        "matrix Mx = matrix(rows: [D0, D1], cols: [D2, D3, D4], diodes: ColToRow);",
+        "keys {",
+        "Mx {",
+        "K00 K01 K02;",
+        "K10 K11 K12;",
+        "};",
+        "Kx = direct(D9, active: Low);",
+        "};",
+    ]);
+    assert_eq!(found(&src), []);
+}
+
+#[test]
+fn tv_4_42_layout_names() {
+    let keys = "keys { K0 = direct(D0, active: Low); K1 = direct(D1, active: Low); };";
+    let src = hw(&[keys, "layout { K0 K1; };", "layout split { K0 _ K1; };"]);
+    assert_eq!(found(&src), [(13, "unnamed_layout")]);
+    let src = hw(&[
+        keys,
+        "layout wide { K0 K1; };",
+        "layout split { K0 _ K1; };",
+    ]);
+    assert_eq!(found(&src), []);
+    let src = hw(&[
+        keys,
+        "layout split { K0 K1; };",
+        "layout split { K0 _ K1; };",
+    ]);
+    assert_eq!(found(&src), [(14, "duplicate_name")]);
+    assert_eq!(found(&hw(&[keys, "layout { K0 K1; };"])), []);
+}
+
+#[test]
+fn the_matrix_grid_shorthand_follows_the_pins() {
+    // Review Focus 4: row i is row pin i, cell j column pin j.
+    let one_row = "matrix Mx = matrix(rows: [D0], cols: [D2, D3], diodes: ColToRow);";
+    let src = hw(&[
+        one_row, "keys {", "Mx {", "K00 K01;", "K10 K11;", "};", "};",
+    ]);
+    assert_eq!(found(&src), [(16, "matrix_grid_shape")]);
+    let src = hw(&[one_row, "keys {", "Mx {", "K00 K01 K02;", "};", "};"]);
+    assert_eq!(found(&src), [(15, "matrix_grid_shape")]);
+    // A gap wires nothing.
+    let src = hw(&[one_row, "keys {", "Mx {", "K00 _;", "};", "};"]);
+    assert_eq!(found(&src), []);
+    // A duplex matrix's keys state directions, which the shorthand cannot.
+    let duplex = "matrix Mx = matrix(rows: [D0], cols: [D2, D3], diodes: PerKey);";
+    let src = hw(&[duplex, "keys {", "Mx {", "K00 K01;", "};", "};"]);
+    assert_eq!(found(&src), [(14, "direction_required")]);
+}
+
+#[test]
+fn a_pin_of_two_matrices() {
+    let src = hw(&[
+        "matrix A = matrix(rows: [D0], cols: [D1], diodes: ColToRow);",
+        "matrix B = matrix(rows: [D2], cols: [D0], diodes: ColToRow);",
+        "keys { KA = A(D0, D1); KB = B(D2, D0); };",
+    ]);
+    assert_eq!(found(&src), [(13, "pin_used_twice")]);
+}

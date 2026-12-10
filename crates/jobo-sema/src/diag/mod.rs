@@ -69,6 +69,14 @@ pub enum Code {
     ConnectorNotImplemented,
     BadResolution,
     LatencyBelowBound,
+    DuplicateWiring,
+    NotRowAndColumn,
+    DirectionRequired,
+    DirectionNotAllowed,
+    MatrixGridShape,
+    LayoutCell,
+    MissingFromLayouts,
+    UnnamedLayout,
 }
 
 impl Code {
@@ -132,6 +140,14 @@ impl Code {
             Code::ConnectorNotImplemented => "connector_not_implemented",
             Code::BadResolution => "bad_resolution",
             Code::LatencyBelowBound => "latency_below_bound",
+            Code::DuplicateWiring => "duplicate_wiring",
+            Code::NotRowAndColumn => "not_row_and_column",
+            Code::DirectionRequired => "direction_required",
+            Code::DirectionNotAllowed => "direction_not_allowed",
+            Code::MatrixGridShape => "matrix_grid_shape",
+            Code::LayoutCell => "layout_cell",
+            Code::MissingFromLayouts => "missing_from_layouts",
+            Code::UnnamedLayout => "unnamed_layout",
         }
     }
 }
@@ -201,6 +217,14 @@ impl DiagKind {
             DiagKind::ConnectorNotImplemented => Code::ConnectorNotImplemented,
             DiagKind::BadResolution => Code::BadResolution,
             DiagKind::LatencyBelowBound { .. } => Code::LatencyBelowBound,
+            DiagKind::DuplicateWiring { .. } => Code::DuplicateWiring,
+            DiagKind::NotRowAndColumn => Code::NotRowAndColumn,
+            DiagKind::DirectionRequired => Code::DirectionRequired,
+            DiagKind::DirectionNotAllowed => Code::DirectionNotAllowed,
+            DiagKind::MatrixGridShape { .. } => Code::MatrixGridShape,
+            DiagKind::LayoutCell { .. } => Code::LayoutCell,
+            DiagKind::MissingFromLayouts { .. } => Code::MissingFromLayouts,
+            DiagKind::UnnamedLayout => Code::UnnamedLayout,
         }
     }
 
@@ -232,7 +256,8 @@ impl jobo_diag::Kind for DiagKind {
             DiagKind::DuplicateName { first }
             | DiagKind::Shadowing { first }
             | DiagKind::DuplicateEntry { first }
-            | DiagKind::PinUsedTwice { first } => Some(*first),
+            | DiagKind::PinUsedTwice { first }
+            | DiagKind::DuplicateWiring { first } => Some(*first),
             _ => None,
         }
     }
@@ -394,6 +419,34 @@ pub enum DiagKind {
     /// A declared delivery bound below the least the declarations allow
     /// (Rule 4.13), in µs.
     LatencyBelowBound { least: u64 },
+    /// A second key at one wiring (Rule 4.4): its name; `first` is the
+    /// first key's.
+    DuplicateWiring { first: Span },
+    /// A matrix key whose pins are not a row pin and a column pin of its
+    /// matrix (Rule 4.6).
+    NotRowAndColumn,
+    /// A key of a duplex matrix without its direction (Rule 4.6).
+    DirectionRequired,
+    /// A direction on a key of a matrix that is not duplex (Rule 4.6).
+    DirectionNotAllowed,
+    /// A row of a matrix's grid shorthand beyond its row pins, or longer
+    /// than its column pins: the row, counted from 1.
+    MatrixGridShape { row: u32 },
+    /// A cell of a layout that is not a physical key, or names one the
+    /// layout already has (Rule 4.8): the row, counted from 1.
+    LayoutCell { row: u32, problem: CellProblem },
+    /// A key that no layout of the keyboard has (Rule 4.8): the key's
+    /// declaration.
+    MissingFromLayouts { key: String },
+    /// A layout without a name next to another layout (Rule 4.8).
+    UnnamedLayout,
+}
+
+/// What is wrong with a layout's cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellProblem {
+    NotAKey,
+    Repeated,
 }
 
 /// Who reserves a pin.

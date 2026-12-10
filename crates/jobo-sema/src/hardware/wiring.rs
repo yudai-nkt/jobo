@@ -3,9 +3,10 @@
 //! (Rule 4.2), and the pins' uses are checked (Rule 4.3).
 
 use jobo_syntax::Span;
-use jobo_syntax::ast::{Arg, Decl, DeclKind, Expr, ExprKind, Name, Part, PartKind};
+use jobo_syntax::ast::{Arg, Cell, Decl, DeclKind, Expr, ExprKind, Name, Part, PartKind};
 
 use super::board::{Board, Boards, PositionKind};
+use super::layout::{Layout, duplicate_names, layouts};
 use super::mcu::VIRTUAL;
 use super::{entity_of, lookup};
 use crate::diag::{DiagKind, Diagnostic, Expected, Reserver, Setting};
@@ -44,7 +45,43 @@ pub(crate) enum BoardChoice {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Wiring {
-    Direct { pin: u32, active: Level },
+    Direct {
+        pin: u32,
+        active: Level,
+    },
+    /// A key of matrix `matrix` at row `row` and column `col` (indices
+    /// into the matrix's pins), facing `dir` in a duplex matrix.
+    Matrix {
+        matrix: u32,
+        row: u32,
+        col: u32,
+        dir: Option<Dir>,
+    },
+}
+
+/// The direction of a matrix's diodes (Rule 4.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Dir {
+    RowToCol,
+    ColToRow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Diodes {
+    One(Dir),
+    /// A duplex matrix: each key states its direction.
+    PerKey,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Matrix {
+    pub name: Name,
+    pub rows: Vec<u32>,
+    pub cols: Vec<u32>,
+    pub diodes: Diodes,
+    /// Every pin resolved: keys of a matrix with an error are not
+    /// checked further (its error was reported).
+    pub ok: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -83,6 +120,8 @@ pub(crate) struct Hardware {
     pub latency: Option<u64>,
     /// The scan period, in µs.
     pub scan_period: u64,
+    pub matrices: Vec<Matrix>,
+    pub layouts: Vec<Layout>,
 }
 
 /// The least delivery bound the declarations allow (Rule 4.13): the
@@ -126,6 +165,7 @@ pub(crate) fn hardware_decls(
                 consts,
                 out: &mut *out,
                 uses: Vec::new(),
+                crossings: Vec::new(),
             };
             all.push(cx.hardware(DeclId(i as u32), name, parts));
         }
@@ -149,6 +189,8 @@ struct Cx<'a> {
     out: &'a mut Vec<Diagnostic>,
     /// The pins used so far, with the first use's span (Rule 4.3).
     uses: Vec<(u32, Span)>,
+    /// The matrix crossings wired so far (Rule 4.4).
+    crossings: Vec<((u32, u32, u32, Option<Dir>), Span)>,
 }
 
 impl Cx<'_> {
@@ -166,6 +208,8 @@ impl Cx<'_> {
             debounce: None,
             latency: None,
             scan_period: VIRTUAL.scan_period,
+            matrices: Vec::new(),
+            layouts: Vec::new(),
         };
         let mut board_given = false;
         let mut host_given = false;
@@ -190,6 +234,19 @@ impl Cx<'_> {
             Some(BoardChoice::Open(c)) => Pins::Connector(c),
             None => Pins::None,
         };
+        // Matrices next: keys refer to them.
+        for part in parts {
+            if let PartKind::Named {
+                kind,
+                name,
+                value: Some(value),
+            } = &part.kind
+                && kind.text == "matrix"
+            {
+                let m = self.matrix(&pins, name, value);
+                h.matrices.push(m);
+            }
+        }
         for part in parts {
             match &part.kind {
                 PartKind::Setting { label, .. } if label.text == "board" => {}
@@ -213,15 +270,23 @@ impl Cx<'_> {
                     for k in keys {
                         match &k.kind {
                             PartKind::Wiring { name, value } => {
-                                if let Some(key) = self.key(&pins, name, value) {
+                                if let Some(key) = self.key(&pins, &h.matrices, name, value) {
                                     h.keys.push(key);
                                 }
+                            }
+                            PartKind::Section {
+                                name: grid,
+                                second: None,
+                                parts: rows,
+                            } if h.matrices.iter().any(|m| m.name.text == grid.text) => {
+                                let m = h.matrices.iter().position(|m| m.name.text == grid.text);
+                                let mut keys = self.grid(&h.matrices, m.unwrap_or(0), k.span, rows);
+                                h.keys.append(&mut keys);
                             }
                             _ => self.report(k.span, DiagKind::UnknownSetting),
                         }
                     }
                 }
-                // Layouts and matrices: Task 3.
                 PartKind::Section { name: section, .. } if section.text == "layout" => {}
                 PartKind::Named { kind, .. } if kind.text == "matrix" => {}
                 PartKind::Named {
@@ -258,6 +323,8 @@ impl Cx<'_> {
                 self.report(name.span, DiagKind::MissingSetting { name: setting });
             }
         }
+        duplicate_names(self.p, decl, self.out);
+        h.layouts = layouts(self.p, decl, parts, self.out);
         if let (Some(declared), Some(span)) = (h.latency, latency_span) {
             let least = least_latency(&h);
             if declared < least {
@@ -413,10 +480,213 @@ impl Cx<'_> {
         }
     }
 
-    fn key(&mut self, pins: &Pins, name: &Name, value: &Expr) -> Option<Key> {
+    fn matrix(&mut self, pins: &Pins, name: &Name, value: &Expr) -> Matrix {
+        let mut m = Matrix {
+            name: name.clone(),
+            rows: Vec::new(),
+            cols: Vec::new(),
+            diodes: Diodes::PerKey,
+            ok: false,
+        };
+        let Some(("matrix", args)) = call(value) else {
+            self.report(value.span, DiagKind::UnknownSetting);
+            return m;
+        };
+        let Some(a) = self.args(
+            value.span,
+            args,
+            &[],
+            &["rows", "cols", "diodes"],
+            &["rows", "cols", "diodes"],
+        ) else {
+            return m;
+        };
+        let (Some(rows), Some(cols), Some(diodes)) = (a[0], a[1], a[2]) else {
+            return m;
+        };
+        let mut ok = true;
+        match &diodes.kind {
+            ExprKind::Name(n) if n.text == "RowToCol" => m.diodes = Diodes::One(Dir::RowToCol),
+            ExprKind::Name(n) if n.text == "ColToRow" => m.diodes = Diodes::One(Dir::ColToRow),
+            ExprKind::Name(n) if n.text == "PerKey" => m.diodes = Diodes::PerKey,
+            _ => {
+                self.report(
+                    diodes.span,
+                    DiagKind::NotA {
+                        expected: Expected::Diodes,
+                    },
+                );
+                ok = false;
+            }
+        }
+        for (list, into) in [(rows, 0), (cols, 1)] {
+            let ExprKind::List(items) = &list.kind else {
+                self.report(
+                    list.span,
+                    DiagKind::NotA {
+                        expected: Expected::PinList,
+                    },
+                );
+                ok = false;
+                continue;
+            };
+            for e in items {
+                match self.pin(pins, e) {
+                    Some(pin) => {
+                        self.use_pin(pins, pin, e.span, false);
+                        if into == 0 {
+                            m.rows.push(pin)
+                        } else {
+                            m.cols.push(pin)
+                        }
+                    }
+                    None => ok = false,
+                }
+            }
+        }
+        m.ok = ok && !matches!(pins, Pins::None);
+        m
+    }
+
+    /// A matrix key at row `row` and column `col` of matrix `matrix`,
+    /// unless another key has that crossing (Rule 4.4).
+    fn cross(&mut self, matrix: u32, row: u32, col: u32, dir: Option<Dir>, span: Span) -> bool {
+        let at = (matrix, row, col, dir);
+        if let Some(&(_, first)) = self.crossings.iter().find(|(c, _)| *c == at) {
+            self.report(span, DiagKind::DuplicateWiring { first });
+            return false;
+        }
+        self.crossings.push((at, span));
+        true
+    }
+
+    fn matrix_key(
+        &mut self,
+        pins: &Pins,
+        matrices: &[Matrix],
+        i: usize,
+        name: &Name,
+        value: &Expr,
+        args: &[Arg],
+    ) -> Option<Key> {
+        let a = self.args(
+            value.span,
+            args,
+            &["row", "col", "dir"],
+            &["debounce"],
+            &["row", "col"],
+        )?;
+        let m = &matrices[i];
+        if !m.ok {
+            return None;
+        }
+        let r = self.pin(pins, a[0]?);
+        let c = self.pin(pins, a[1]?);
+        let (r, c) = (r?, c?);
+        let (Some(row), Some(col)) = (
+            m.rows.iter().position(|&p| p == r),
+            m.cols.iter().position(|&p| p == c),
+        ) else {
+            self.report(value.span, DiagKind::NotRowAndColumn);
+            return None;
+        };
+        let dir = match (m.diodes, a[2]) {
+            (Diodes::PerKey, None) => {
+                self.report(value.span, DiagKind::DirectionRequired);
+                return None;
+            }
+            (Diodes::PerKey, Some(d)) => Some(self.dir(d)?),
+            (Diodes::One(_), Some(d)) => {
+                self.report(d.span, DiagKind::DirectionNotAllowed);
+                return None;
+            }
+            (Diodes::One(_), None) => None,
+        };
+        let debounce = match a[3] {
+            Some(d) => Some(self.debounce(d)?),
+            None => None,
+        };
+        if !self.cross(i as u32, row as u32, col as u32, dir, name.span) {
+            return None;
+        }
+        Some(Key {
+            name: name.clone(),
+            wiring: Wiring::Matrix {
+                matrix: i as u32,
+                row: row as u32,
+                col: col as u32,
+                dir,
+            },
+            debounce,
+        })
+    }
+
+    fn dir(&mut self, e: &Expr) -> Option<Dir> {
+        match &e.kind {
+            ExprKind::Name(n) if n.text == "RowToCol" => Some(Dir::RowToCol),
+            ExprKind::Name(n) if n.text == "ColToRow" => Some(Dir::ColToRow),
+            _ => {
+                self.report(
+                    e.span,
+                    DiagKind::NotA {
+                        expected: Expected::Direction,
+                    },
+                );
+                None
+            }
+        }
+    }
+
+    /// The grid shorthand `Mx { K00 K01; … }`: row `i` of the grid is row
+    /// pin `i`, cell `j` column pin `j`; a gap wires nothing.
+    fn grid(&mut self, matrices: &[Matrix], i: usize, span: Span, rows: &[Part]) -> Vec<Key> {
+        let m = &matrices[i];
+        let mut keys = Vec::new();
+        if m.diodes == Diodes::PerKey {
+            self.report(span, DiagKind::DirectionRequired);
+            return keys;
+        }
+        for (r, row) in rows.iter().enumerate() {
+            let PartKind::Row(cells) = &row.kind else {
+                self.report(row.span, DiagKind::UnknownSetting);
+                continue;
+            };
+            if r >= m.rows.len() || cells.len() > m.cols.len() {
+                self.report(row.span, DiagKind::MatrixGridShape { row: r as u32 + 1 });
+                continue;
+            }
+            for (c, cell) in cells.iter().enumerate() {
+                let Cell::Expr(Expr {
+                    kind: ExprKind::Name(name),
+                    ..
+                }) = cell
+                else {
+                    continue;
+                };
+                if m.ok && self.cross(i as u32, r as u32, c as u32, None, name.span) {
+                    keys.push(Key {
+                        name: name.clone(),
+                        wiring: Wiring::Matrix {
+                            matrix: i as u32,
+                            row: r as u32,
+                            col: c as u32,
+                            dir: None,
+                        },
+                        debounce: None,
+                    });
+                }
+            }
+        }
+        keys
+    }
+
+    fn key(&mut self, pins: &Pins, matrices: &[Matrix], name: &Name, value: &Expr) -> Option<Key> {
         let (callee, args) = call(value)?;
+        if let Some(i) = matrices.iter().position(|m| m.name.text == callee) {
+            return self.matrix_key(pins, matrices, i, name, value, args);
+        }
         if callee != "direct" {
-            // Matrix keys: Task 3.
+            self.report(value.span, DiagKind::UnknownSetting);
             return None;
         }
         let a = self.args(
