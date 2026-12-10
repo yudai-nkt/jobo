@@ -1,0 +1,321 @@
+//! Evaluating expressions: a walk over the tree. Expressions never wait.
+
+use jobo_ir::{
+    BehaviorValue, BinOp, CoerceKind, Expr, HostRead, OutputItem, Pattern, Program, Stmt, UnOp,
+    Value, arith,
+};
+use jobo_runtime::HostState;
+
+/// What evaluation passes up: `return` leaves the function.
+pub(crate) enum Flow {
+    Return(Value),
+}
+
+/// Where an expression is evaluated: the program, the frame's locals,
+/// host state, and the activation's own input source.
+pub(crate) struct Env<'a> {
+    pub program: &'a Program,
+    pub locals: &'a mut Vec<Value>,
+    pub host: HostState,
+    pub source: Option<u16>,
+}
+
+/// Calls function `func` of `program` with `args`.
+pub fn call(program: &Program, func: u32, args: Vec<Value>) -> Value {
+    call_with(program, func, args, HostState::default())
+}
+
+pub(crate) fn call_with(program: &Program, func: u32, args: Vec<Value>, host: HostState) -> Value {
+    let f = &program.functions[func as usize];
+    let mut locals = vec![Value::Unit; (f.locals as usize).max(args.len())];
+    for (i, a) in args.into_iter().enumerate() {
+        locals[i] = a;
+    }
+    let mut env = Env {
+        program,
+        locals: &mut locals,
+        host,
+        source: None,
+    };
+    match env.eval(&f.body) {
+        Ok(v) | Err(Flow::Return(v)) => v,
+    }
+}
+
+/// `v` with host keys and modifiers as the key intents they stand for,
+/// and outputs as what they hold, for equality (Rule 7.12).
+pub(crate) fn normal(v: &Value) -> Value {
+    match v {
+        Value::HostKey(k) => Value::Intent {
+            key: Some(*k),
+            add: 0,
+            suppress: 0,
+        },
+        Value::Modifier(m) => Value::Intent {
+            key: None,
+            add: 1 << m,
+            suppress: 0,
+        },
+        Value::Output(OutputItem::Intent { key, add, suppress }) => Value::Intent {
+            key: *key,
+            add: *add,
+            suppress: *suppress,
+        },
+        Value::Output(OutputItem::Consumer(c)) => Value::Consumer(*c),
+        Value::Variant(t, i, vs) => Value::Variant(*t, *i, vs.iter().map(normal).collect()),
+        Value::Record(t, vs) => Value::Record(*t, vs.iter().map(normal).collect()),
+        Value::Set(vs) => set(vs.iter().map(normal).collect()),
+        Value::Option(o) => Value::Option(o.as_ref().map(|x| Box::new(normal(x)))),
+        other => other.clone(),
+    }
+}
+
+fn set(mut vs: Vec<Value>) -> Value {
+    vs.sort();
+    vs.dedup();
+    Value::Set(vs)
+}
+
+/// The key intent a host key, modifier, intent or output of one is.
+pub(crate) fn intent_of(v: &Value) -> Option<(Option<u8>, u8, u8)> {
+    match normal(v) {
+        Value::Intent { key, add, suppress } => Some((key, add, suppress)),
+        _ => None,
+    }
+}
+
+impl Env<'_> {
+    pub(crate) fn eval(&mut self, e: &Expr) -> Result<Value, Flow> {
+        Ok(match e {
+            Expr::Const(v) => v.clone(),
+            Expr::Local(i) => self.locals[*i as usize].clone(),
+            Expr::SelfSource => self.source.map(Value::Source).unwrap_or(Value::Unit),
+            Expr::Call { func, args } => {
+                let mut vals = Vec::with_capacity(args.len());
+                for a in args {
+                    vals.push(self.eval(a)?);
+                }
+                call_with(self.program, *func, vals, self.host)
+            }
+            Expr::Behavior { id, args } => {
+                let mut vals = Vec::with_capacity(args.len());
+                for a in args {
+                    vals.push(self.eval(a)?);
+                }
+                Value::Behavior(BehaviorValue::Decl {
+                    id: *id,
+                    args: vals,
+                })
+            }
+            Expr::Unary(op, x) => {
+                let v = self.eval(x)?;
+                match (op, v) {
+                    (UnOp::Neg, Value::Int(n)) => Value::Int(arith::neg(n)),
+                    (UnOp::Not, Value::Bool(b)) => Value::Bool(!b),
+                    (UnOp::Size, Value::Set(vs)) => Value::Int(vs.len() as i32),
+                    (UnOp::SourceOfKey, Value::Key(k)) => Value::Source(k),
+                    _ => Value::Unit,
+                }
+            }
+            Expr::Binary(op, l, r) => self.binary(*op, l, r)?,
+            Expr::Field(x, i) => match self.eval(x)? {
+                Value::Record(_, vs) => vs.get(*i as usize).cloned().unwrap_or(Value::Unit),
+                _ => Value::Unit,
+            },
+            Expr::Record(t, es) => {
+                let mut vs = Vec::with_capacity(es.len());
+                for x in es {
+                    vs.push(self.eval(x)?);
+                }
+                Value::Record(*t, vs)
+            }
+            Expr::Variant(t, i, es) => {
+                let mut vs = Vec::with_capacity(es.len());
+                for x in es {
+                    vs.push(self.eval(x)?);
+                }
+                Value::Variant(*t, *i, vs)
+            }
+            Expr::Set(es) => {
+                let mut vs = Vec::with_capacity(es.len());
+                for x in es {
+                    vs.push(self.eval(x)?);
+                }
+                set(vs)
+            }
+            Expr::If(c, t, o) => match self.eval(c)? {
+                Value::Bool(true) => self.eval(t)?,
+                _ => self.eval(o)?,
+            },
+            Expr::Match(head, arms) => {
+                let v = self.eval(head)?;
+                for arm in arms {
+                    if self.matches(&arm.pattern, &v) {
+                        let pass = match &arm.guard {
+                            Some(g) => matches!(self.eval(g)?, Value::Bool(true)),
+                            None => true,
+                        };
+                        if pass {
+                            return self.eval(&arm.body);
+                        }
+                    }
+                }
+                Value::Unit
+            }
+            Expr::Block(stmts, tail) => {
+                for s in stmts {
+                    self.stmt(s)?;
+                }
+                match tail {
+                    Some(t) => self.eval(t)?,
+                    None => Value::Unit,
+                }
+            }
+            Expr::While(c, body) => {
+                while matches!(self.eval(c)?, Value::Bool(true)) {
+                    self.eval(body)?;
+                }
+                Value::Unit
+            }
+            Expr::For {
+                var,
+                start,
+                end,
+                body,
+            } => {
+                let (Value::Int(s), Value::Int(t)) = (self.eval(start)?, self.eval(end)?) else {
+                    return Ok(Value::Unit);
+                };
+                for i in s..t {
+                    self.locals[*var as usize] = Value::Int(i);
+                    self.eval(body)?;
+                }
+                Value::Unit
+            }
+            Expr::Coerce(kind, x) => coerce(*kind, self.eval(x)?),
+            Expr::Host(read) => Value::Bool(match read {
+                HostRead::Led(l) => self.host.leds & (1 << l) != 0,
+                HostRead::Suspended => self.host.suspended,
+            }),
+            Expr::Return(x) => return Err(Flow::Return(self.eval(x)?)),
+        })
+    }
+
+    pub(crate) fn stmt(&mut self, s: &Stmt) -> Result<(), Flow> {
+        match s {
+            Stmt::Let(i, e) | Stmt::Assign(i, e) => {
+                let v = self.eval(e)?;
+                self.locals[*i as usize] = v;
+            }
+            Stmt::Eval(e) => {
+                self.eval(e)?;
+            }
+            // Claims and takes are a behavior's, handled by the frame.
+            Stmt::Claim(_) | Stmt::End(_) | Stmt::Take => {}
+        }
+        Ok(())
+    }
+
+    fn binary(&mut self, op: BinOp, l: &Expr, r: &Expr) -> Result<Value, Flow> {
+        if let BinOp::And | BinOp::Or = op {
+            let Value::Bool(a) = self.eval(l)? else {
+                return Ok(Value::Unit);
+            };
+            if a == (op == BinOp::Or) {
+                return Ok(Value::Bool(a));
+            }
+            return self.eval(r);
+        }
+        let a = self.eval(l)?;
+        let b = self.eval(r)?;
+        use BinOp::*;
+        Ok(match (op, &a, &b) {
+            (Eq, _, _) => Value::Bool(normal(&a) == normal(&b)),
+            (Ne, _, _) => Value::Bool(normal(&a) != normal(&b)),
+            (Lt, Value::Int(x), Value::Int(y)) => Value::Bool(x < y),
+            (Le, Value::Int(x), Value::Int(y)) => Value::Bool(x <= y),
+            (Gt, Value::Int(x), Value::Int(y)) => Value::Bool(x > y),
+            (Ge, Value::Int(x), Value::Int(y)) => Value::Bool(x >= y),
+            (Lt, Value::Duration(x), Value::Duration(y)) => Value::Bool(x < y),
+            (Le, Value::Duration(x), Value::Duration(y)) => Value::Bool(x <= y),
+            (Gt, Value::Duration(x), Value::Duration(y)) => Value::Bool(x > y),
+            (Ge, Value::Duration(x), Value::Duration(y)) => Value::Bool(x >= y),
+            (In, _, Value::Set(vs)) => {
+                let x = normal(&a);
+                Value::Bool(vs.iter().any(|v| normal(v) == x))
+            }
+            (Union, Value::Set(x), Value::Set(y)) => set(x.iter().chain(y).cloned().collect()),
+            (Inter, Value::Set(x), Value::Set(y)) => {
+                Value::Set(x.iter().filter(|v| y.contains(v)).cloned().collect())
+            }
+            (Sub, Value::Set(x), Value::Set(y)) => {
+                Value::Set(x.iter().filter(|v| !y.contains(v)).cloned().collect())
+            }
+            (Add, Value::Int(x), Value::Int(y)) => Value::Int(arith::add(*x, *y)),
+            (Sub, Value::Int(x), Value::Int(y)) => Value::Int(arith::sub(*x, *y)),
+            (Mul, Value::Int(x), Value::Int(y)) => Value::Int(arith::mul(*x, *y)),
+            (Div, Value::Int(x), Value::Int(y)) => Value::Int(arith::div(*x, *y)),
+            (Rem, Value::Int(x), Value::Int(y)) => Value::Int(arith::rem(*x, *y)),
+            (Add, Value::Duration(x), Value::Duration(y)) => {
+                Value::Duration(arith::duration_add(*x, *y))
+            }
+            (Sub, Value::Duration(x), Value::Duration(y)) => {
+                Value::Duration(arith::duration_sub(*x, *y))
+            }
+            (Mul, Value::Duration(d), Value::Int(n)) | (Mul, Value::Int(n), Value::Duration(d)) => {
+                Value::Duration(arith::duration_mul(*d, *n))
+            }
+            // Key intents (Rule 3.12, #30): the right key, the union of
+            // adds and of suppresses, the addition winning.
+            (Add, _, _) => match (intent_of(&a), intent_of(&b)) {
+                (Some((kx, ax, sx)), Some((ky, ay, sy))) => {
+                    let add = ax | ay;
+                    Value::Intent {
+                        key: ky.or(kx),
+                        add,
+                        suppress: (sx | sy) & !add,
+                    }
+                }
+                _ => Value::Unit,
+            },
+            _ => Value::Unit,
+        })
+    }
+
+    /// Whether `v` matches `pat`, binding its variables.
+    pub(crate) fn matches(&mut self, pat: &Pattern, v: &Value) -> bool {
+        match (pat, v) {
+            (Pattern::Wild, _) => true,
+            (Pattern::Bind(i), _) => {
+                self.locals[*i as usize] = v.clone();
+                true
+            }
+            (Pattern::Value(x), _) => normal(x) == normal(v),
+            (Pattern::Variant(t, i, ps), Value::Variant(u, j, vs)) => {
+                t == u && i == j && ps.iter().zip(vs).all(|(p, x)| self.matches(p, x))
+            }
+            (Pattern::Record(t, ps), Value::Record(u, vs)) => {
+                t == u && ps.iter().zip(vs).all(|(p, x)| self.matches(p, x))
+            }
+            (Pattern::Some(p), Value::Option(Some(x))) => self.matches(p, x),
+            (Pattern::None, Value::Option(None)) => true,
+            (Pattern::SourceKey(k), Value::Source(s)) => k == s,
+            (Pattern::Or(ps), _) => ps.iter().any(|p| self.matches(p, v)),
+            _ => false,
+        }
+    }
+}
+
+/// A coercion of Rule 7.7 (or 8.4) at run time.
+pub(crate) fn coerce(kind: CoerceKind, v: Value) -> Value {
+    match (kind, v) {
+        (CoerceKind::IntentOf, v @ (Value::HostKey(_) | Value::Modifier(_))) => normal(&v),
+        (CoerceKind::OutputOf, Value::Intent { key, add, suppress }) => {
+            Value::Output(OutputItem::Intent { key, add, suppress })
+        }
+        (CoerceKind::OutputOf, Value::Consumer(c)) => Value::Output(OutputItem::Consumer(c)),
+        (CoerceKind::BehaviorOf, Value::Output(item)) => Value::Behavior(BehaviorValue::Hold(item)),
+        (CoerceKind::SomeOf, v) => Value::Option(Some(Box::new(v))),
+        (_, v) => v,
+    }
+}

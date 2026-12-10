@@ -8,6 +8,10 @@ use crate::value::Value;
 pub enum UnOp {
     Neg,
     Not,
+    /// `size(s)` (Rule 7.11).
+    Size,
+    /// `Key(k)`: the input source of a physical key (Rule 7.4).
+    SourceOfKey,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +90,10 @@ pub enum Expr {
         id: u32,
         args: Vec<Expr>,
     },
+    /// `return e;` in a function.
+    Return(Box<Expr>),
+    /// `self` in a behavior: its own input source.
+    SelfSource,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -113,6 +121,7 @@ pub enum Pattern {
 /// A pure function: its parameters are slots `0..params`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Function {
+    pub name: String,
     pub params: u32,
     pub locals: u32,
     pub body: Expr,

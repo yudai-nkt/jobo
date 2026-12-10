@@ -46,6 +46,15 @@ name = "jobo-diag"
 version = "0.1.0"
 
 [[package]]
+name = "jobo-interp"
+version = "0.1.0"
+dependencies = [
+ "jobo-ir",
+ "jobo-runtime",
+ "jobo-sema",
+]
+
+[[package]]
 name = "jobo-ir"
 version = "0.1.0"
 
@@ -58,6 +67,7 @@ name = "jobo-sema"
 version = "0.1.0"
 dependencies = [
  "jobo-diag",
+ "jobo-ir",
  "jobo-syntax",
 ]
 

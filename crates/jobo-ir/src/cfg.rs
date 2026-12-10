@@ -5,6 +5,7 @@ use crate::expr::{Expr, Pattern};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Behavior {
+    pub name: String,
     /// Parameters are slots `0..params`.
     pub params: u32,
     pub locals: u32,

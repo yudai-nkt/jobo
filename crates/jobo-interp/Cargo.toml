@@ -1,0 +1,17 @@
+[package]
+name = "jobo-interp"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+jobo-ir = { path = "../jobo-ir" }
+jobo-runtime = { path = "../jobo-runtime" }
+
+[dev-dependencies]
+jobo-sema = { path = "../jobo-sema" }
+
+[lints]
+workspace = true
