@@ -812,12 +812,14 @@ chapters 4 and 10; their spellings are:
 | link timeout | `link_timeout: 500ms;` inside `halves` | 4.19 |
 | delivery bound | `latency: 20ms;` | 4.13 |
 | boot keys | `boot_keys: #{K0};`, at most one key per half | 6.11 |
+| a board's MCU, printed names, connector positions and reserved pins | `mcu: mcu.Virtual;`, `pins { D2 = P2; };`, `FootprintX { p0 = D2; };`, `reserved: [P10, P11];` | 4.2, 10.10 |
+| a board's on-board parts | `parts { Led = P21; };`, each part named and wired to a pin | 4.3 |
+| a connector's positions | `positions { p0: Io; vcc: Power; gnd: Ground; };` | 4.2 |
 
 In a split keyboard, a pin reference is qualified by its half
 (`LeftHalf.D2`), except in host-half detection and handedness (Rule
-4.10). The parts of a board and of a connector —
-its MCU, printed pin names, connector positions, reserved pins and
-on-board parts (ch. 4, Concepts) — use the same forms (Examples).
+4.10). The parts of a board and of a connector (ch. 4, Concepts) use
+the same forms, as the last rows of the table show.
 
 *Reading:* a hardware declaration is a list of settings (`name:
 value;`), wirings (`K0 = …;`), named parts (`encoder E0 = …;`) and
@@ -960,6 +962,7 @@ export board VirtualBoard implements FootprintX {
   pins { D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6; D7 = P7; D8 = P8; };
   FootprintX { p0 = D2; p1 = D3; p2 = D4; p3 = D5; p4 = D6; p5 = D7; p6 = D8; };
   reserved: [P10, P11];
+  parts { Led = P21; };
 }
 
 hardware Pad {
@@ -1589,6 +1592,16 @@ Revisions to earlier chapters:
   verdict is a syntax error; the Test vectors section states its
   defaults; TV 11.27's mapping changes something, so it draws no
   warning; Rule 11.17's example passes a decision function.
+
+*With plan 3c of the implementation:*
+
+- Decided with the owner: a board's on-board parts are a section of
+  wirings, `parts { Led = P21; };`, like its printed names; each part
+  has a name, so the warning of Rule 4.3 names the part. A new part
+  kind (`led Led = P21;`) and a list of pins (`onboard: [P21];`) were
+  considered: the first changes the grammar and covers LEDs only, the
+  second cannot name the part. Rule 11.20's table shows the parts of
+  boards and connectors, which it had left to the examples.
 
 ## Open questions left
 
