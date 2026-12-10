@@ -30,7 +30,7 @@ fn with_hardware(rest: &str) -> String {
           encoder E0 = encoder(a: D6, b: D7, resolution: 4);\n\
           indicator I0 = led(D9, lit: High);\n\
           layout { K0 K1; };\n\
-          host: usb();\n\
+          debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb();\n\
         }\n\
         main = Firmware { hardware: Pad, keymap: keys };\n\
         // ----\n";

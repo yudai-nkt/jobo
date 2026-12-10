@@ -37,7 +37,7 @@ fn program(keymap: &str, rest: &str) -> String {
            keys {{ L0 = direct(D2, active: Low); L1 = direct(D3, active: Low); R0 = direct(D4, active: Low); R1 = direct(D5, active: Low); }};\n\
            encoder E0 = encoder(a: D6, b: D7, resolution: 4);\n\
            layout {{ L0 L1; R0 R1; }};\n\
-           host: usb();\n\
+           debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb();\n\
          }}\n\
          main = Firmware {{ hardware: Pad, keymap: keys }};\n\
          {keymap}\n\

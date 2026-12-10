@@ -28,7 +28,7 @@ fn with_hardware(rest: &str) -> String {
            board: B;\n\
            keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); };\n\
            layout { K0 K1; };\n\
-           host: usb();\n\
+           debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb();\n\
          }\n\
          main = Firmware { hardware: Pad, keymap: keys };\n\
          keymap keys { K0 => bootloader(); K1 => reset(); }\n\

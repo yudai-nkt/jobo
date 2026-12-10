@@ -90,3 +90,189 @@ fn a_board_implements_connectors_only() {
     let src = CONNECTORS.to_string() + "const C = 1;\nboard B implements C { mcu: mcu.Virtual; }\n";
     assert_eq!(found(&src), [(5, "not_a")]);
 }
+
+const DEBOUNCE: &str = "  debounce: debounce(press: eager(5ms), release: eager(5ms));\n";
+
+/// The connectors, the default board (with `edit`) and `hardware Pad`
+/// with `parts`, one per line from line 12, then `debounce` and
+/// `host: usb();`.
+fn with_parts(edit: &dyn Fn(String) -> String, parts: &[&str], debounce: &str) -> String {
+    let mut s = with_board(edit);
+    s.push_str("hardware Pad {\n  board: VirtualBoard;\n");
+    for p in parts {
+        s.push_str("  ");
+        s.push_str(p);
+        s.push('\n');
+    }
+    s.push_str(debounce);
+    s.push_str("  host: usb();\n}\n");
+    s
+}
+
+fn hw(parts: &[&str]) -> String {
+    with_parts(&|b| b, parts, DEBOUNCE)
+}
+
+#[test]
+fn tv_4_1_a_small_macropad() {
+    let src = hw(&[
+        "keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); K2 = direct(D4, active: Low); K3 = direct(D5, active: Low); KE = direct(D8, active: Low); };",
+        "encoder E0 = encoder(a: D6, b: D7, resolution: 4);",
+        "indicator CapsInd = led(D9, lit: High);",
+        "layout { K0 K1 KE; K2 K3 _; };",
+    ]);
+    assert_eq!(found(&src), []);
+}
+
+#[test]
+fn tv_4_2_one_pin_two_uses() {
+    let src = hw(&[
+        "keys { K0 = direct(D2, active: Low); };",
+        "indicator I0 = led(D2, lit: High);",
+    ]);
+    assert_eq!(found(&src), [(13, "pin_used_twice")]);
+}
+
+#[test]
+fn tv_4_3_a_missing_pin_and_a_reserved_pin() {
+    let src = hw(&[
+        "keys {",
+        "K0 = direct(P31, active: Low);",
+        "K1 = direct(P24, active: Low);",
+        "};",
+    ]);
+    assert_eq!(found(&src), [(13, "unknown_pin"), (14, "reserved_pin")]);
+}
+
+#[test]
+fn tv_4_4_two_names_for_one_pin() {
+    let src = hw(&[
+        "keys {",
+        "K0 = direct(D3, active: Low);",
+        "K1 = direct(FootprintX.p3, active: Low);",
+        "};",
+    ]);
+    assert_eq!(found(&src), [(14, "pin_used_twice")]);
+}
+
+#[test]
+fn tv_4_5_a_connector_the_board_does_not_implement() {
+    let src = hw(&["keys { K0 = direct(FootprintY.p1, active: Low); };"]);
+    assert_eq!(found(&src), [(12, "connector_not_implemented")]);
+}
+
+#[test]
+fn tv_4_6_a_key_on_an_on_board_part() {
+    let src = hw(&["keys { K0 = direct(P21, active: Low); };"]);
+    assert_eq!(found(&src), [(12, "on_board_part")]);
+    let a = check(&src);
+    assert!(a.is_accepted(), "a warning only");
+    // An indicator on the LED's pin is what the pin is for.
+    let src = hw(&[
+        "keys { K0 = direct(D2, active: Low); };",
+        "indicator I0 = led(P21, lit: High);",
+    ]);
+    assert_eq!(found(&src), []);
+}
+
+#[test]
+fn tv_4_12_encoder_resolution() {
+    let src = hw(&["encoder E0 = encoder(a: D6, b: D7, resolution: 3);"]);
+    assert_eq!(found(&src), [(12, "bad_resolution")]);
+    let src = hw(&["encoder E0 = encoder(a: D6, b: D7, resolution: 2, reversed: true);"]);
+    assert_eq!(found(&src), []);
+    // An encoder has no debounce setting (Rule 4.9).
+    let src = hw(&[
+        "encoder E0 = encoder(a: D6, b: D7, resolution: 4, debounce: debounce(press: eager(5ms), release: eager(5ms)));",
+    ]);
+    assert_eq!(found(&src), [(12, "unknown_argument")]);
+}
+
+const DEFERRED: &str = "  debounce: debounce(press: deferred(5ms), release: eager(5ms));\n";
+
+#[test]
+fn tv_4_13_delivery_bound_below_the_computed_one() {
+    let keys = "keys { K0 = direct(D2, active: Low); };";
+    let src = with_parts(&|b| b, &[keys, "latency: 2ms;"], DEFERRED);
+    assert_eq!(found(&src), [(13, "latency_below_bound")]);
+    let src = with_parts(&|b| b, &[keys, "latency: 20ms;"], DEFERRED);
+    assert_eq!(found(&src), []);
+    // The least bound is the scan period plus 5 ms: 6 ms.
+    let src = with_parts(&|b| b, &[keys, "latency: 6ms;"], DEFERRED);
+    assert_eq!(found(&src), []);
+    // With eager debounce, it is the scan period, 1 ms.
+    assert_eq!(found(&hw(&[keys, "latency: 1ms;"])), []);
+}
+
+#[test]
+fn a_key_override_counts_toward_the_least_bound() {
+    let key = "keys { K0 = direct(D2, active: Low, debounce: debounce(press: eager(5ms), release: deferred(8ms))); };";
+    assert_eq!(
+        found(&hw(&[key, "latency: 8ms;"])),
+        [(13, "latency_below_bound")]
+    );
+    assert_eq!(found(&hw(&[key, "latency: 9ms;"])), []);
+}
+
+#[test]
+fn tv_4_36_a_position_that_is_not_general_purpose() {
+    let src = hw(&["keys { K0 = direct(FootprintX.vcc, active: Low); };"]);
+    assert_eq!(found(&src), [(12, "not_general_purpose")]);
+}
+
+#[test]
+fn one_mistake_one_error() {
+    // Review Focus 1.
+    let src = hw(&["keys { K0 = direct(Q7, active: Low); K1 = direct(D2, active: Low); };"]);
+    assert_eq!(found(&src), [(12, "unknown_pin")]);
+    let src = hw(&["keys { K0 = direct(D2, active: Low); };", "colour: 3;"]);
+    assert_eq!(found(&src), [(13, "unknown_setting")]);
+}
+
+#[test]
+fn constants_in_hardware_values() {
+    // Review Focus 2.
+    let deb = "  debounce: debounce(press: deferred(Deb), release: eager(Deb));\n";
+    let src = |latency: &str| {
+        let mut s = with_parts(
+            &|b| b,
+            &["keys { K0 = direct(D2, active: Low); };", latency],
+            deb,
+        );
+        s.push_str("const Deb = 5ms;\n");
+        s
+    };
+    assert_eq!(found(&src("latency: 5ms;")), [(13, "latency_below_bound")]);
+    assert_eq!(found(&src("latency: 6ms;")), []);
+}
+
+#[test]
+fn a_pin_the_board_reserves() {
+    // Review Focus 5.
+    let src = with_parts(
+        &|b| b.replace("  parts", "  reserved: [P10];\n  parts"),
+        &["keys { K0 = direct(D10, active: Low); };"],
+        DEBOUNCE,
+    );
+    assert_eq!(found(&src), [(13, "reserved_pin")]);
+}
+
+#[test]
+fn required_settings() {
+    let keys = ["keys { K0 = direct(D2, active: Low); };"];
+    assert_eq!(
+        found(&with_parts(&|b| b, &keys, "")),
+        [(10, "missing_setting")]
+    );
+    let src = hw(&keys).replace("  host: usb();\n", "");
+    assert_eq!(found(&src), [(10, "missing_setting")]);
+    let src = hw(&keys).replace("  board: VirtualBoard;\n", "");
+    assert_eq!(found(&src), [(10, "missing_setting")]);
+}
+
+#[test]
+fn host_options_are_left_out() {
+    let src = hw(&["keys { K0 = direct(D2, active: Low); };"])
+        .replace("usb()", "usb(remote_wakeup: true)");
+    assert_eq!(found(&src), [(14, "left_out")]);
+}

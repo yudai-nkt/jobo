@@ -5,18 +5,23 @@
 
 mod board;
 mod mcu;
+mod wiring;
 
 use jobo_syntax::ast::{Expr, ExprKind};
 
 pub(crate) use mcu::MCUS;
 
+use std::collections::HashMap;
+
 use crate::diag::Diagnostic;
+use crate::eval::Value;
 use crate::names::{Entity, Lookup};
 use crate::program::Program;
 
 /// Checks the module's boards, connectors and hardware declarations.
-pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) {
-    board::boards(p, out);
+pub(crate) fn check(p: &Program, consts: &HashMap<u32, Value>, out: &mut Vec<Diagnostic>) {
+    let boards = board::boards(p, out);
+    wiring::hardware_decls(p, &boards, consts, out);
 }
 
 /// What a module-level name refers to, if it is not ambiguous.

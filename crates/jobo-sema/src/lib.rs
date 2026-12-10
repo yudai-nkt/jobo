@@ -133,7 +133,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     with_program(&parse.tree, loader, &mut errors, &mut |program, errors| {
         let lists = effects::check(program, errors);
         let consts = eval::check(program, &lists, errors);
-        hardware::check(program, errors);
+        hardware::check(program, &consts, errors);
         patterns::check(program, &consts, errors);
         control::check(program, errors);
         activation::check(program, errors);

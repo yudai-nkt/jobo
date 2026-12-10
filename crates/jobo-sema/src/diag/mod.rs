@@ -62,6 +62,13 @@ pub enum Code {
     MissingSetting,
     UnmappedPosition,
     NotA,
+    ReservedPin,
+    PinUsedTwice,
+    OnBoardPart,
+    NotGeneralPurpose,
+    ConnectorNotImplemented,
+    BadResolution,
+    LatencyBelowBound,
 }
 
 impl Code {
@@ -118,6 +125,13 @@ impl Code {
             Code::MissingSetting => "missing_setting",
             Code::UnmappedPosition => "unmapped_position",
             Code::NotA => "not_a",
+            Code::ReservedPin => "reserved_pin",
+            Code::PinUsedTwice => "pin_used_twice",
+            Code::OnBoardPart => "on_board_part",
+            Code::NotGeneralPurpose => "not_general_purpose",
+            Code::ConnectorNotImplemented => "connector_not_implemented",
+            Code::BadResolution => "bad_resolution",
+            Code::LatencyBelowBound => "latency_below_bound",
         }
     }
 }
@@ -179,12 +193,22 @@ impl DiagKind {
             DiagKind::MissingSetting { .. } => Code::MissingSetting,
             DiagKind::UnmappedPosition { .. } => Code::UnmappedPosition,
             DiagKind::NotA { .. } => Code::NotA,
+            DiagKind::MissingNamedArgument { .. } => Code::MissingArgument,
+            DiagKind::ReservedPin { .. } => Code::ReservedPin,
+            DiagKind::PinUsedTwice { .. } => Code::PinUsedTwice,
+            DiagKind::OnBoardPart { .. } => Code::OnBoardPart,
+            DiagKind::NotGeneralPurpose { .. } => Code::NotGeneralPurpose,
+            DiagKind::ConnectorNotImplemented => Code::ConnectorNotImplemented,
+            DiagKind::BadResolution => Code::BadResolution,
+            DiagKind::LatencyBelowBound { .. } => Code::LatencyBelowBound,
         }
     }
 
     pub fn severity(&self) -> Severity {
         match self {
-            DiagKind::ConstantSaturation | DiagKind::Unreachable => Severity::Warning,
+            DiagKind::ConstantSaturation | DiagKind::Unreachable | DiagKind::OnBoardPart { .. } => {
+                Severity::Warning
+            }
             _ => Severity::Error,
         }
     }
@@ -207,7 +231,8 @@ impl jobo_diag::Kind for DiagKind {
         match self {
             DiagKind::DuplicateName { first }
             | DiagKind::Shadowing { first }
-            | DiagKind::DuplicateEntry { first } => Some(*first),
+            | DiagKind::DuplicateEntry { first }
+            | DiagKind::PinUsedTwice { first } => Some(*first),
             _ => None,
         }
     }
@@ -350,6 +375,32 @@ pub enum DiagKind {
     UnmappedPosition { position: String },
     /// A name or value that is not the kind of thing its place needs.
     NotA { expected: Expected },
+    /// A parameter of the hardware vocabulary without an argument.
+    MissingNamedArgument { param: &'static str },
+    /// A pin reserved by the MCU or the board (Rule 4.3): the use.
+    ReservedPin { by: Reserver },
+    /// A pin with a use already (Rule 4.3): the second use; `first` is
+    /// the first.
+    PinUsedTwice { first: Span },
+    /// A key on a pin the board wires to an on-board part (Rule 4.3), a
+    /// warning: the pin reference.
+    OnBoardPart { part: String },
+    /// A connector position for power or ground (Rule 4.2).
+    NotGeneralPurpose { position: String },
+    /// A position of a connector the board does not implement (Rule 4.2).
+    ConnectorNotImplemented,
+    /// An encoder resolution other than 1, 2 or 4 (Rule 4.9).
+    BadResolution,
+    /// A declared delivery bound below the least the declarations allow
+    /// (Rule 4.13), in µs.
+    LatencyBelowBound { least: u64 },
+}
+
+/// Who reserves a pin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reserver {
+    Mcu,
+    Board,
 }
 
 /// A setting a declaration needs.

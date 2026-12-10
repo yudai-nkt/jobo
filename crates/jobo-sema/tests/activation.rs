@@ -28,7 +28,7 @@ fn program(entries: &str, rest: &str) -> String {
            board: Bd;\n\
            keys {{ K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); K2 = direct(D1, active: Low); }};\n\
            layout {{ K0 K1 K2; }};\n\
-           host: usb();\n\
+           debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb();\n\
          }}\n\
          main = Firmware {{ hardware: Pad, keymap: keys }};\n\
          keymap keys {{ {entries} _ => A; }}\n\

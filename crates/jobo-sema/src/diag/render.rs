@@ -3,7 +3,7 @@
 use jobo_diag::Span;
 use jobo_diag::text::{quoted, slice};
 
-use super::{DiagKind, Effect, Expected, Immutable, Place, Setting, TypeDesc, Witness};
+use super::{DiagKind, Effect, Expected, Immutable, Place, Reserver, Setting, TypeDesc, Witness};
 use crate::features::Feature;
 
 pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
@@ -226,6 +226,44 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             out.push_str(" is not ");
             out.push_str(expected_phrase(*expected));
         }
+        DiagKind::MissingNamedArgument { param } => {
+            out.push_str("no argument for the parameter ");
+            quoted(out, param);
+        }
+        DiagKind::ReservedPin { by } => {
+            quoted(out, own);
+            out.push_str(match by {
+                Reserver::Mcu => " is reserved by the MCU, for example for USB (Rule 4.3)",
+                Reserver::Board => " is reserved by the board (Rule 4.3)",
+            });
+        }
+        DiagKind::PinUsedTwice { .. } => {
+            quoted(out, own);
+            out.push_str(" resolves to a pin that already has a use; a pin has at most one (Rule 4.3)");
+        }
+        DiagKind::OnBoardPart { part } => {
+            quoted(out, own);
+            out.push_str(" is wired on the board to its part ");
+            quoted(out, part);
+            out.push_str(", so the key may misbehave (Rule 4.3)");
+        }
+        DiagKind::NotGeneralPurpose { position } => {
+            out.push_str("the position ");
+            quoted(out, position);
+            out.push_str(" is for power or ground, not a general-purpose pin (Rule 4.2)");
+        }
+        DiagKind::ConnectorNotImplemented => {
+            quoted(out, own);
+            out.push_str(" is a position of a connector the board does not implement (Rule 4.2)");
+        }
+        DiagKind::BadResolution => {
+            out.push_str("an encoder's resolution is 1, 2 or 4 (Rule 4.9)");
+        }
+        DiagKind::LatencyBelowBound { least } => {
+            out.push_str("the declarations need a delivery bound of at least ");
+            push_duration(out, *least);
+            out.push_str(" (Rule 4.13)");
+        }
     }
 }
 
@@ -311,6 +349,7 @@ fn desc_inner(out: &mut String, src: &str, t: &TypeDesc) {
 fn feature_phrase(f: Feature) -> &'static str {
     match f {
         Feature::State => "shared state (`state`, Rule 3.6)",
+        Feature::HostOptions => "an option of the host connection (Rules 4.21, 4.22)",
         Feature::Resident => "a resident behavior (Rule 3.10)",
         Feature::LayerBlock => "a layer block (Rule 8.6)",
         Feature::LayerChain => "a layer chain (Rule 8.7)",
@@ -354,5 +393,16 @@ fn expected_phrase(e: Expected) -> &'static str {
         Expected::Host => "a host connection, as `usb()` (Rule 4.21)",
         Expected::Int => "an integer known at compile time (Rule 7.10)",
         Expected::Bool => "`true` or `false` (Rule 4.9)",
+    }
+}
+
+/// A duration in µs, as a literal would write it (`6ms`, `1500us`).
+fn push_duration(out: &mut String, us: u64) {
+    if us % 1_000 == 0 {
+        jobo_diag::text::push_decimal(out, us / 1_000);
+        out.push_str("ms");
+    } else {
+        jobo_diag::text::push_decimal(out, us);
+        out.push_str("us");
     }
 }
