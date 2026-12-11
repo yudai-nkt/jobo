@@ -48,12 +48,61 @@ pub fn compile(src: &str) -> jobo_ir::Program {
     a.ir.expect("an accepted entry module has an IR")
 }
 
-/// The index of the function named `name`.
-pub fn func(ir: &jobo_ir::Program, name: &str) -> u32 {
-    ir.functions
+/// The IR and the symbols of `src`, which must be accepted.
+pub fn compile_with_symbols(src: &str) -> (jobo_ir::Program, jobo_ir::Symbols) {
+    let a = jobo_sema::check(src, &Modules(STD));
+    assert!(a.is_accepted(), "{:?}", a.lines(src));
+    (
+        a.ir.expect("an accepted entry module has an IR"),
+        a.symbols.expect("and its symbols"),
+    )
+}
+
+/// The index of the function named `name` in the program `src`.
+pub fn func(src: &str, name: &str) -> u32 {
+    let (_, symbols) = compile_with_symbols(src);
+    symbols
+        .functions
         .iter()
-        .position(|f| f.name == name)
+        .position(|f| f == name)
         .expect("a function of that name") as u32
 }
 
 pub mod run;
+
+/// The program of `docs/implementation/order.md`'s step 1, with the
+/// board its hardware names.
+pub const ORDER_MD: &str = "import intrinsic.mcu;\n\
+board VirtualBoard {\n\
+  mcu: mcu.Virtual;\n\
+  pins { D0 = P0; D1 = P1; D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6; D7 = P7; D8 = P8; D9 = P9; };\n\
+}\n\
+hardware Pad {\n\
+  board: VirtualBoard;\n\
+  keys {\n\
+    K0 = direct(D2, active: Low);\n\
+    K1 = direct(D3, active: Low);\n\
+    K2 = direct(D4, active: Low);\n\
+    K3 = direct(D5, active: Low);\n\
+    KE = direct(D8, active: Low);\n\
+  };\n\
+  encoder E0 = encoder(a: D6, b: D7, resolution: 4);\n\
+  indicator CapsInd = led(D9, lit: High);\n\
+  layout {\n\
+    K0 K1 KE;\n\
+    K2 K3 _;\n\
+  };\n\
+  debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
+  host: usb();\n\
+}\n\
+bind CapsInd = host.caps_lock;\n\
+keymap keys {\n\
+  K0     => A;\n\
+  K1     => LCtrl + C;\n\
+  K2     => CapsLock;\n\
+  K3     => bootloader();\n\
+  KE     => Mute;\n\
+  E0.cw  => VolumeUp;\n\
+  E0.ccw => VolumeDown;\n\
+}\n\
+main = Firmware { hardware: Pad, keymap: keys };\n";

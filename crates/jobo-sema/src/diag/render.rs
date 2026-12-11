@@ -382,6 +382,9 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(" is a pin name of the board's MCU, so it cannot be a printed name (Rule 4.2)");
         }
+        DiagKind::TimeOrder => {
+            out.push_str("this line is earlier than the line before it; lines are in timestamp order (Rule 6.12)");
+        }
         DiagKind::EmptyMatrix => {
             out.push_str("a matrix has at least one row pin and one column pin (Rule 4.6)");
         }

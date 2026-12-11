@@ -14,10 +14,7 @@ use crate::types::Ty;
 
 /// A behavior declaration as a control-flow graph.
 pub(crate) fn behavior(n: &Names, d: &Decl) -> Option<ir::Behavior> {
-    let DeclKind::Behavior {
-        name, params, body, ..
-    } = &d.kind
-    else {
+    let DeclKind::Behavior { params, body, .. } = &d.kind else {
         return None;
     };
     let mut b = Builder {
@@ -45,7 +42,6 @@ pub(crate) fn behavior(n: &Names, d: &Decl) -> Option<ir::Behavior> {
         })
         .collect();
     Some(ir::Behavior {
-        name: name.text.clone(),
         params: params.len() as u32,
         locals: b.lx.next,
         blocks,

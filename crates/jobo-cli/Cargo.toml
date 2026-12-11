@@ -12,6 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 jobo-conformance.workspace = true
+jobo-interp.workspace = true
+jobo-ir.workspace = true
 jobo-sema.workspace = true
 jobo-syntax.workspace = true
 

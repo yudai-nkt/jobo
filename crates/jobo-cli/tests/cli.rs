@@ -116,3 +116,47 @@ fn check_is_linear_in_errors() {
     assert_eq!(out.status.code(), Some(1));
     assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
 }
+
+#[test]
+fn run_prints_the_outputs() {
+    let src = "import intrinsic.mcu;\nboard Bd { mcu: mcu.Virtual; pins { D2 = P2; }; }\nhardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\nkeymap keys { K0 => LShift + A; }\nmain = Firmware { hardware: Pad, keymap: keys };\n";
+    let program = temp_file("run_kb.jobo", src.as_bytes());
+    let inputs = temp_file("run_kb.txt", b"0ms press K0;\n30ms release K0;\n");
+    let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(stdout, "0ms kb{LShift, A}\n30ms kb{}\n");
+}
+
+#[test]
+fn run_reports_on_stderr() {
+    // Review of #49: stdout carries the outputs only; diagnostics and
+    // mismatches go to stderr.
+    let src = "import intrinsic.mcu;\nboard Bd { mcu: mcu.Virtual; pins { D2 = P2; }; }\nhardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\nkeymap keys { K0 => A; }\nmain = Firmware { hardware: Pad, keymap: keys };\n";
+    let program = temp_file("run_err.jobo", src.as_bytes());
+    let mismatch = temp_file("run_err_mismatch.txt", b"0ms press K0 expect kb{B};\n");
+    let out = jobo(&["run", program.to_str().unwrap(), mismatch.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "0ms kb{A}\n");
+    assert!(String::from_utf8(out.stderr).unwrap().contains("mismatch"));
+    let bad = temp_file("run_err_bad.txt", b"0ms press K9;\n");
+    let out = jobo(&["run", program.to_str().unwrap(), bad.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
+    assert!(
+        String::from_utf8(out.stderr)
+            .unwrap()
+            .contains("unknown_name")
+    );
+    let rejected = temp_file("run_err_rejected.jobo", b"const X = ;\n");
+    let out = jobo(&["run", rejected.to_str().unwrap(), bad.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
+    // The diagnostics and their count, as `jobo check` prints them.
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    let last = stderr.lines().last().unwrap();
+    assert!(
+        last.ends_with(" error") || last.ends_with(" errors"),
+        "{stderr}"
+    );
+}

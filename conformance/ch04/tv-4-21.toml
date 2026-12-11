@@ -1,0 +1,24 @@
+id = "4.21"
+kind = "dynamic"
+follows_from = ["3.9", "4.14"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+outputs = ["kb{A}"]
+[[runs.rows]]
+t = "10"
+input = "led(Caps, on)"
+[[runs.rows]]
+t = "10"
+input = "release K0"
+outputs = ["kb{}"]
+[[runs.rows]]
+t = "10"
+input = "step(E0, cw)"
+outputs = ["cc{VolumeUp}", "cc{}"]
+[[runs.rows]]
+t = "10"
+input = "press K1"
+outputs = ["kb{B}"]

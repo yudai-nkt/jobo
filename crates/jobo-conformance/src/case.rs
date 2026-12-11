@@ -70,6 +70,11 @@ pub struct Case {
     /// Run only the parts stated at the layer boundary (design §6.3).
     #[serde(default)]
     pub boundary_only: bool,
+    /// A component the case needs that milestone 1 leaves out (design
+    /// §2, §5.3): `"input boundary"` or `"delivery"`. The case is skipped
+    /// with that reason; the drift check ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<String>,
     /// The vector's program: a module, or a complete program with the
     /// chapter's defaults and the vector's setup expanded (see the
     /// suite's README). It is not in the TOML file: it is read from the

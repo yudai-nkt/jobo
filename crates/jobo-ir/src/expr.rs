@@ -90,6 +90,13 @@ pub enum Expr {
         id: u32,
         args: Vec<Expr>,
     },
+    /// `intent(key, add: …, suppress: …)` (Rule 3.12): an
+    /// `Option<HostKey>` and two sets of modifiers.
+    Intent {
+        key: Box<Expr>,
+        add: Box<Expr>,
+        suppress: Box<Expr>,
+    },
     /// `return e;` in a function.
     Return(Box<Expr>),
     /// `self` in a behavior: its own input source.
@@ -121,7 +128,6 @@ pub enum Pattern {
 /// A pure function: its parameters are slots `0..params`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Function {
-    pub name: String,
     pub params: u32,
     pub locals: u32,
     pub body: Expr,

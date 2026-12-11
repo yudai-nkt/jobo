@@ -29,6 +29,8 @@ name = "jobo-cli"
 version = "0.1.0"
 dependencies = [
  "jobo-conformance",
+ "jobo-interp",
+ "jobo-ir",
  "jobo-sema",
  "jobo-syntax",
 ]

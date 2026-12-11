@@ -23,6 +23,7 @@ fn static_case() -> (String, Case) {
         follows_from: vec![n("3.8")],
         needs: vec![],
         boundary_only: false,
+        waits_for: None,
         program: Some("program".into()),
         spec_examples: None,
         static_expect: Some(StaticExpect {
@@ -51,6 +52,7 @@ fn dynamic_case() -> (String, Case) {
         follows_from: vec![n("3.13"), n("3.14")],
         needs: vec![],
         boundary_only: false,
+        waits_for: None,
         program: Some("program".into()),
         spec_examples: None,
         static_expect: None,

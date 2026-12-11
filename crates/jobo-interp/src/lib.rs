@@ -4,6 +4,8 @@
 
 mod eval;
 mod run;
+mod scenario;
 
 pub use eval::call;
 pub use run::Interp;
+pub use scenario::{Mismatch, compare, observed, run_scenario};

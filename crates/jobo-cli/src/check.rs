@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use jobo_conformance::Verdict;
 use jobo_conformance::examples::ExampleBlock;
-use jobo_conformance::run::{CheckOutcome, Checker};
+use jobo_conformance::run::{CheckOutcome, Checker, DynamicOutcome};
 use jobo_sema::{Line, Severity};
 use jobo_syntax::{LineIndex, parse_fragment};
 
@@ -86,18 +86,20 @@ impl jobo_sema::Loader for StdDir {
     }
 }
 
-/// `jobo check <file>`: exit 0 when accepted (perhaps with warnings), 1
-/// on any error, 2 when the file cannot be read.
-pub fn check_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
-    let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
-    let analysis = jobo_sema::check_bytes(&bytes, std_dir);
-    let positions = Positions::new(&bytes);
+/// What `jobo check` reports about a file: a line per diagnostic, then
+/// a summary of the count.
+pub struct Report {
+    pub lines: Vec<String>,
+    pub summary: String,
+    pub accepted: bool,
+}
+
+/// The report of `analysis` for `file`, whose bytes are `bytes`.
+pub fn report(file: &str, bytes: &[u8], analysis: &jobo_sema::Analysis) -> Report {
+    let positions = Positions::new(bytes);
     // A file that is not UTF-8 has one diagnostic, which quotes nothing.
-    let text = String::from_utf8_lossy(&bytes);
+    let text = String::from_utf8_lossy(bytes);
     let diagnostics = analysis.lines(&text);
-    for d in &diagnostics {
-        println!("{file}:{}", positions.render(d));
-    }
     let count = |severity| {
         diagnostics
             .iter()
@@ -106,17 +108,36 @@ pub fn check_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
     };
     let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
     let (errors, warnings) = (count(Severity::Error), count(Severity::Warning));
-    if errors == 0 {
-        if warnings == 0 {
-            println!("accepted");
-        } else {
-            println!("accepted, {}", plural(warnings, "warning"));
-        }
-        Ok(ExitCode::SUCCESS)
-    } else {
-        println!("{}", plural(errors, "error"));
-        Ok(ExitCode::from(1))
+    let summary = match (errors, warnings) {
+        (0, 0) => "accepted".to_string(),
+        (0, w) => format!("accepted, {}", plural(w, "warning")),
+        (e, _) => plural(e, "error"),
+    };
+    Report {
+        lines: diagnostics
+            .iter()
+            .map(|d| format!("{file}:{}", positions.render(d)))
+            .collect(),
+        summary,
+        accepted: errors == 0,
     }
+}
+
+/// `jobo check <file>`: exit 0 when accepted (perhaps with warnings), 1
+/// on any error, 2 when the file cannot be read.
+pub fn check_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
+    let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+    let analysis = jobo_sema::check_bytes(&bytes, std_dir);
+    let report = report(file, &bytes, &analysis);
+    for line in &report.lines {
+        println!("{line}");
+    }
+    println!("{}", report.summary);
+    Ok(if report.accepted {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
 }
 
 /// The checker of this stage: the parser and semantic analysis, with the
@@ -153,6 +174,53 @@ impl Checker for FrontEndChecker {
     /// TV 11.1: each block is read as a fragment (`parse_fragment`); any
     /// block that no reading accepts fails the case, with a note naming
     /// it and its first diagnostic.
+    fn run_dynamic(&self, program: &str, scenario: &str) -> DynamicOutcome {
+        let analysis = jobo_sema::check(program, &self.0);
+        if !analysis.is_accepted() {
+            let positions = Positions::new(program.as_bytes());
+            return DynamicOutcome::Rejected(
+                analysis
+                    .lines(program)
+                    .iter()
+                    .map(|l| positions.render(l))
+                    .collect(),
+            );
+        }
+        let (Some(ir), Some(symbols)) = (analysis.ir, analysis.symbols) else {
+            return DynamicOutcome::NotRunnable;
+        };
+        let s = match jobo_sema::scenario(&symbols, scenario) {
+            Ok(s) => s,
+            Err(errors) => {
+                let messages: Vec<String> = errors
+                    .iter()
+                    .map(|e| format!("[{}] {}", e.code, e.message))
+                    .collect();
+                return DynamicOutcome::BadScenario(messages.join("; "));
+            }
+        };
+        let got = jobo_interp::run_scenario(&ir, &s);
+        match jobo_interp::compare(&s, &got) {
+            None => DynamicOutcome::Passed,
+            Some(m) => {
+                let show = |x: &Option<(u64, jobo_ir::Expected)>| match x {
+                    Some((t, e)) => format!(
+                        "{} {}",
+                        crate::run::time(*t),
+                        crate::run::expected(&symbols, e)
+                    ),
+                    None => "nothing".into(),
+                };
+                DynamicOutcome::Mismatch(format!(
+                    "line {}: expected {}, got {}",
+                    m.line + 1,
+                    show(&m.expected),
+                    show(&m.got)
+                ))
+            }
+        }
+    }
+
     fn check_examples(&self, blocks: &[ExampleBlock]) -> CheckOutcome {
         let mut notes = Vec::new();
         for b in blocks {

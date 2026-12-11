@@ -1,0 +1,17 @@
+id = "3.11"
+kind = "dynamic"
+follows_from = ["3.4", "3.7", "3.9", "3.13", "3.14", "3.15", "3.16"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+outputs = ["cc{VolumeUp}"]
+[[runs.rows]]
+t = "50"
+input = "step(E0, cw)"
+outputs = ["cc{}", "cc{VolumeUp}"]
+[[runs.rows]]
+t = "100"
+input = "release K0"
+outputs = ["cc{}"]

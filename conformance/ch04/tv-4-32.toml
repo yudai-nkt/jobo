@@ -1,0 +1,26 @@
+id = "4.32"
+kind = "dynamic"
+follows_from = ["4.25"]
+needs = ["3.6"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K1"
+outputs = ["ind(LowerInd, on)"]
+[[runs.rows]]
+t = "10"
+input = "release K1"
+[[runs.rows]]
+t = "50"
+input = "press K2"
+[[runs.rows]]
+t = "60"
+input = "release K2"
+[[runs.rows]]
+t = "100"
+input = "press K3"
+outputs = ["ind(LowerInd, off)"]
+[[runs.rows]]
+t = "110"
+input = "release K3"

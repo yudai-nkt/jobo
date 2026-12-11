@@ -197,6 +197,30 @@ impl Env<'_> {
                 HostRead::Led(l) => self.host.leds & (1 << l) != 0,
                 HostRead::Suspended => self.host.suspended,
             }),
+            Expr::Intent { key, add, suppress } => {
+                let key = match self.eval(key)? {
+                    Value::Option(Some(k)) => match *k {
+                        Value::HostKey(k) => Some(k),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let bits = |v: Value| match v {
+                    Value::Set(ms) => ms.iter().fold(0u8, |b, m| match m {
+                        Value::Modifier(m) => b | (1 << m),
+                        _ => b,
+                    }),
+                    _ => 0,
+                };
+                let add = bits(self.eval(add)?);
+                let suppress = bits(self.eval(suppress)?);
+                // The addition wins (Rule 3.12).
+                Value::Intent {
+                    key,
+                    add,
+                    suppress: suppress & !add,
+                }
+            }
             Expr::Return(x) => return Err(Flow::Return(self.eval(x)?)),
         })
     }

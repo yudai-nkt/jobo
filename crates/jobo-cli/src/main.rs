@@ -4,12 +4,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 mod check;
+mod run;
 
 use jobo_conformance::drift::check_tree;
 use jobo_conformance::read_spec;
 use jobo_conformance::run::run_suite;
 
-const USAGE: &str = "usage: jobo check <file> [--std DIR]\n       jobo conformance <drift|list-vectors|run> [--root DIR]";
+const USAGE: &str = "usage: jobo check <file> [--std DIR]\n       jobo run <file> <inputs|-> [--std DIR]\n       jobo conformance <drift|list-vectors|run> [--root DIR]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -29,6 +30,12 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         [command, file, flag, dir] if command == "check" && flag == "--std" => {
             return check::check_file(file, &check::StdDir::locate(Some(Path::new(dir))));
+        }
+        [command, file, inputs] if command == "run" => {
+            return run::run_file(file, inputs, &check::StdDir::locate(None));
+        }
+        [command, file, inputs, flag, dir] if command == "run" && flag == "--std" => {
+            return run::run_file(file, inputs, &check::StdDir::locate(Some(Path::new(dir))));
         }
         _ => {}
     }

@@ -1,0 +1,27 @@
+id = "3.4"
+kind = "dynamic"
+follows_from = ["3.7", "3.9", "3.13", "3.14", "3.15", "3.16"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+outputs = ["kb{LShift}"]
+[[runs.rows]]
+t = "10"
+input = "press K1"
+[[runs.rows]]
+t = "20"
+input = "release K1"
+[[runs.rows]]
+t = "30"
+input = "press K2"
+outputs = ["kb{LShift, A}"]
+[[runs.rows]]
+t = "40"
+input = "release K2"
+outputs = ["kb{LShift}"]
+[[runs.rows]]
+t = "50"
+input = "release K0"
+outputs = ["kb{}"]

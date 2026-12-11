@@ -1,0 +1,14 @@
+id = "4.30"
+kind = "dynamic"
+follows_from = ["4.20", "4.23"]
+waits_for = "delivery"
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+outputs = ["kb{A}", "kb{}; again every 0.5 ms"]
+[[runs.rows]]
+t = "40.2"
+input = "release K0"
+outputs = ["— (the last committed report is kb{})"]

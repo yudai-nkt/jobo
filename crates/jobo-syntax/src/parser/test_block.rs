@@ -21,6 +21,12 @@ impl Parser<'_> {
         })
     }
 
+    /// Scenario lines to the end of the input: the items of a test block
+    /// without its braces (for `jobo run` and the conformance runner).
+    pub(crate) fn parse_scenario(&mut self) -> Vec<TestItem> {
+        self.parse_items_in(false, &mut |p| p.parse_test_item())
+    }
+
     /// `TestItem`
     fn parse_test_item(&mut self) -> Option<TestItem> {
         let t = self.peek();

@@ -4,7 +4,7 @@
 mod common;
 
 use common::run::{Row, run};
-use common::{compile, program};
+use common::{ORDER_MD, compile, program};
 use jobo_runtime::{
     ConsumerReport, Dir, Encoder, HostEvent, HostLed, Input, Key, KeyboardReport, Output, Time,
 };
@@ -29,43 +29,6 @@ fn kb(mods: u8, keys: &[u8]) -> Output {
 fn cc(bits: u64) -> Output {
     Output::Consumer(ConsumerReport(bits))
 }
-
-/// The program of `docs/implementation/order.md`'s step 1, with the
-/// board its hardware names.
-const ORDER_MD: &str = "import intrinsic.mcu;\n\
-board VirtualBoard {\n\
-  mcu: mcu.Virtual;\n\
-  pins { D0 = P0; D1 = P1; D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6; D7 = P7; D8 = P8; D9 = P9; };\n\
-}\n\
-hardware Pad {\n\
-  board: VirtualBoard;\n\
-  keys {\n\
-    K0 = direct(D2, active: Low);\n\
-    K1 = direct(D3, active: Low);\n\
-    K2 = direct(D4, active: Low);\n\
-    K3 = direct(D5, active: Low);\n\
-    KE = direct(D8, active: Low);\n\
-  };\n\
-  encoder E0 = encoder(a: D6, b: D7, resolution: 4);\n\
-  indicator CapsInd = led(D9, lit: High);\n\
-  layout {\n\
-    K0 K1 KE;\n\
-    K2 K3 _;\n\
-  };\n\
-  debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
-  host: usb();\n\
-}\n\
-bind CapsInd = host.caps_lock;\n\
-keymap keys {\n\
-  K0     => A;\n\
-  K1     => LCtrl + C;\n\
-  K2     => CapsLock;\n\
-  K3     => bootloader();\n\
-  KE     => Mute;\n\
-  E0.cw  => VolumeUp;\n\
-  E0.ccw => VolumeDown;\n\
-}\n\
-main = Firmware { hardware: Pad, keymap: keys };\n";
 
 #[test]
 fn the_timeline_of_order_md() {

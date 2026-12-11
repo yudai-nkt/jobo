@@ -1,0 +1,13 @@
+id = "3.2"
+kind = "dynamic"
+follows_from = ["3.7", "3.9", "3.12", "3.13", "3.14", "3.15"]
+needs = ["9.6"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+[[runs.rows]]
+t = "120"
+input = "release K0"
+outputs = ["kb{LShift, Equal}", "kb{}"]

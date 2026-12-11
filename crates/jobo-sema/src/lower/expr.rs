@@ -40,7 +40,8 @@ pub(crate) struct Lx<'c, 'a, 'p> {
 /// A function, a base block or a keymap declaration, as a function.
 pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Option<ir::Function> {
     let mut lx = Lx::new(n);
-    let (name, body, params) = match &d.kind {
+    // The names are the symbols' (`lower::lower`).
+    let (_name, body, params) = match &d.kind {
         DeclKind::Fn {
             name, params, body, ..
         } => {
@@ -78,8 +79,7 @@ pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Option<ir::Function> 
         },
         _ => return None,
     };
-    (!lx.unsupported).then(|| ir::Function {
-        name: name.text.clone(),
+    (!lx.unsupported).then_some(ir::Function {
         params,
         locals: lx.next,
         body,
@@ -562,6 +562,34 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                     }
                     (Vocab::Size, Some(x)) => {
                         ir::Expr::Unary(ir::UnOp::Size, Box::new(self.expr(x)))
+                    }
+                    (Vocab::Intent, _) => {
+                        let mut key = ir::Expr::Const(ir::Value::Option(None));
+                        let mut add = ir::Expr::Const(ir::Value::Set(Vec::new()));
+                        let mut suppress = ir::Expr::Const(ir::Value::Set(Vec::new()));
+                        for (i, a) in args.iter().enumerate() {
+                            match (i, a.label.as_ref().map(|l| l.text.as_str())) {
+                                (0, None) => {
+                                    let ty = self.ty(&a.value);
+                                    let lowered = self.expr(&a.value);
+                                    key = match ty {
+                                        Some(Ty::Option(_)) | None => lowered,
+                                        Some(_) => ir::Expr::Coerce(
+                                            ir::CoerceKind::SomeOf,
+                                            Box::new(lowered),
+                                        ),
+                                    };
+                                }
+                                (_, Some("add")) => add = self.expr(&a.value),
+                                (_, Some("suppress")) => suppress = self.expr(&a.value),
+                                _ => return self.give_up(),
+                            }
+                        }
+                        ir::Expr::Intent {
+                            key: Box::new(key),
+                            add: Box::new(add),
+                            suppress: Box::new(suppress),
+                        }
                     }
                     (Vocab::Bootloader, None) => {
                         ir::Expr::Const(ir::Value::Behavior(ir::BehaviorValue::Bootloader))
