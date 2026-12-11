@@ -5,9 +5,9 @@
 //! waits, branches or the behavior's end.
 
 pub mod arith;
+pub mod builtin_constants;
 mod cfg;
 mod expr;
-pub mod names;
 mod scenario;
 mod value;
 

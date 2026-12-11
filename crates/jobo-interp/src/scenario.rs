@@ -54,7 +54,7 @@ fn input_of(i: ScenarioInput) -> Input {
     }
 }
 
-/// A host LED by its index in `names::HOST_LEDS` (the runtime's order).
+/// A host LED by its index in `builtin_constants::HOST_LEDS` (the runtime's order).
 fn led(i: u8) -> HostLed {
     match i {
         0 => HostLed::Num,

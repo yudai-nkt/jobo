@@ -3,7 +3,7 @@
 mod common;
 
 use common::{ORDER_MD, compile_with_symbols};
-use jobo_ir::names::{self, HOST_KEYS};
+use jobo_ir::builtin_constants::{self, HOST_KEYS};
 
 #[test]
 fn the_symbols_of_order_md() {
@@ -17,5 +17,5 @@ fn the_symbols_of_order_md() {
 #[test]
 fn the_host_key_table() {
     assert_eq!(HOST_KEYS[53], "CapsLock");
-    assert_eq!(names::index(HOST_KEYS, "CapsLock"), Some(53));
+    assert_eq!(builtin_constants::index(HOST_KEYS, "CapsLock"), Some(53));
 }

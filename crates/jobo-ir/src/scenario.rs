@@ -17,7 +17,7 @@ pub struct ScenarioLine {
 }
 
 /// An input event (Rule 3.4): keys and encoders by index, host LEDs by
-/// their index in `names::HOST_LEDS`.
+/// their index in `builtin_constants::HOST_LEDS`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScenarioInput {
     Press(u16),

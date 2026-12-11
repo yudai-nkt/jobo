@@ -5,7 +5,7 @@ use std::io::Read;
 use std::process::ExitCode;
 
 use jobo_interp::{compare, observed, run_scenario};
-use jobo_ir::names::{CONSUMER_CONTROLS, HOST_KEYS, MODIFIERS};
+use jobo_ir::builtin_constants::{CONSUMER_CONTROLS, HOST_KEYS, MODIFIERS};
 use jobo_ir::{Expected, Symbols};
 
 use crate::check::{StdDir, diagnostic_lines};

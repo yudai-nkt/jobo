@@ -2,7 +2,7 @@
 //! the built-in names, for `jobo run` and the conformance runner (and
 //! later the lines of test blocks).
 
-use jobo_ir::names::{CONSUMER_CONTROLS, HOST_KEYS, HOST_LEDS, MODIFIERS, index};
+use jobo_ir::builtin_constants::{CONSUMER_CONTROLS, HOST_KEYS, HOST_LEDS, MODIFIERS, index};
 use jobo_ir::{Expected, Scenario, ScenarioInput, ScenarioLine, Symbols};
 use jobo_syntax::Span;
 use jobo_syntax::ast::{self, BinOp, Expr, ExprKind, TestInput, TestItem};

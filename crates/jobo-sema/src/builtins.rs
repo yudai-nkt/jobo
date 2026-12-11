@@ -1,7 +1,7 @@
 //! The language's own names (Rule 10.14): built-in types, the constants
 //! of the prelude (Rules 7.3, 7.17) and the vocabulary of chapters 3-8.
 
-pub(crate) use jobo_ir::names::{CONSUMER_CONTROLS, HOST_KEYS, HOST_LEDS, MODIFIERS};
+pub(crate) use jobo_ir::builtin_constants::{CONSUMER_CONTROLS, HOST_KEYS, HOST_LEDS, MODIFIERS};
 
 /// The built-in types (Rule 10.14); they cannot be shadowed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

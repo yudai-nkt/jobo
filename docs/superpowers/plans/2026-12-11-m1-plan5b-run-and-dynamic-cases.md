@@ -43,7 +43,7 @@ When this plan is done, milestone 1 is done.
 
   The parser's grammar for test lines (plan 2) is reused.
 - **Where things live:**
-  - built-in name tables: `jobo_ir::names`. Each table is the one
+  - built-in name tables: `jobo_ir::builtin_constants`. Each table is the one
     definition of what an IR number means: semantic analysis maps names
     to numbers through it, tools map numbers back to names, and a device
     back end will add HID usage codes to the same rows. A back end reads
