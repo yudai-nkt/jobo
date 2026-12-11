@@ -86,30 +86,20 @@ impl jobo_sema::Loader for StdDir {
     }
 }
 
-/// The diagnostics of `analysis` for `file` (whose bytes are `bytes`),
-/// one `file:line:col: severity[code]: message` each.
-pub fn diagnostic_lines(file: &str, bytes: &[u8], analysis: &jobo_sema::Analysis) -> Vec<String> {
-    let positions = Positions::new(bytes);
-    let text = String::from_utf8_lossy(bytes);
-    analysis
-        .lines(&text)
-        .iter()
-        .map(|d| format!("{file}:{}", positions.render(d)))
-        .collect()
+/// What `jobo check` reports about a file: a line per diagnostic, then
+/// a summary of the count.
+pub struct Report {
+    pub lines: Vec<String>,
+    pub summary: String,
+    pub accepted: bool,
 }
 
-/// `jobo check <file>`: exit 0 when accepted (perhaps with warnings), 1
-/// on any error, 2 when the file cannot be read.
-pub fn check_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
-    let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
-    let analysis = jobo_sema::check_bytes(&bytes, std_dir);
-    let positions = Positions::new(&bytes);
+/// The report of `analysis` for `file`, whose bytes are `bytes`.
+pub fn report(file: &str, bytes: &[u8], analysis: &jobo_sema::Analysis) -> Report {
+    let positions = Positions::new(bytes);
     // A file that is not UTF-8 has one diagnostic, which quotes nothing.
-    let text = String::from_utf8_lossy(&bytes);
+    let text = String::from_utf8_lossy(bytes);
     let diagnostics = analysis.lines(&text);
-    for d in &diagnostics {
-        println!("{file}:{}", positions.render(d));
-    }
     let count = |severity| {
         diagnostics
             .iter()
@@ -118,17 +108,36 @@ pub fn check_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
     };
     let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
     let (errors, warnings) = (count(Severity::Error), count(Severity::Warning));
-    if errors == 0 {
-        if warnings == 0 {
-            println!("accepted");
-        } else {
-            println!("accepted, {}", plural(warnings, "warning"));
-        }
-        Ok(ExitCode::SUCCESS)
-    } else {
-        println!("{}", plural(errors, "error"));
-        Ok(ExitCode::from(1))
+    let summary = match (errors, warnings) {
+        (0, 0) => "accepted".to_string(),
+        (0, w) => format!("accepted, {}", plural(w, "warning")),
+        (e, _) => plural(e, "error"),
+    };
+    Report {
+        lines: diagnostics
+            .iter()
+            .map(|d| format!("{file}:{}", positions.render(d)))
+            .collect(),
+        summary,
+        accepted: errors == 0,
     }
+}
+
+/// `jobo check <file>`: exit 0 when accepted (perhaps with warnings), 1
+/// on any error, 2 when the file cannot be read.
+pub fn check_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
+    let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+    let analysis = jobo_sema::check_bytes(&bytes, std_dir);
+    let report = report(file, &bytes, &analysis);
+    for line in &report.lines {
+        println!("{line}");
+    }
+    println!("{}", report.summary);
+    Ok(if report.accepted {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
 }
 
 /// The checker of this stage: the parser and semantic analysis, with the

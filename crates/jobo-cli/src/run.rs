@@ -8,7 +8,7 @@ use jobo_interp::{compare, observed, run_scenario};
 use jobo_ir::builtin_constants::{CONSUMER_CONTROLS, HOST_KEYS, MODIFIERS};
 use jobo_ir::{Expected, Symbols};
 
-use crate::check::{StdDir, diagnostic_lines};
+use crate::check::{StdDir, report};
 
 /// `jobo run <program> <inputs>`: `inputs` is a file of scenario lines,
 /// or `-` for standard input. The outputs go to stdout; diagnostics and a
@@ -18,10 +18,13 @@ pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCod
     let src = std::fs::read_to_string(program).map_err(|e| format!("{program}: {e}"))?;
     let analysis = jobo_sema::check(&src, std_dir);
     if !analysis.is_accepted() {
-        // Diagnostics go to stderr; stdout carries outputs only.
-        for line in diagnostic_lines(program, src.as_bytes(), &analysis) {
+        // The program's diagnostics explain the exit, so they go to
+        // stderr with their count; stdout carries outputs only.
+        let report = report(program, src.as_bytes(), &analysis);
+        for line in &report.lines {
             eprintln!("{line}");
         }
+        eprintln!("{}", report.summary);
         return Ok(ExitCode::from(1));
     }
     let (Some(ir), Some(symbols)) = (analysis.ir, analysis.symbols) else {

@@ -152,5 +152,11 @@ fn run_reports_on_stderr() {
     let out = jobo(&["run", rejected.to_str().unwrap(), bad.to_str().unwrap()]);
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
-    assert!(!out.stderr.is_empty());
+    // The diagnostics and their count, as `jobo check` prints them.
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    let last = stderr.lines().last().unwrap();
+    assert!(
+        last.ends_with(" error") || last.ends_with(" errors"),
+        "{stderr}"
+    );
 }
