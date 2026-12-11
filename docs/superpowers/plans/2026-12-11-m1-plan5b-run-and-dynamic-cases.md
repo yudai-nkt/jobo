@@ -3,7 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:**
-- A program runs from the command line: `jobo run prog.jobo inputs`,
+- A program runs from the command line: `jobo run prog.jobo inputs.txt`
+  (or `-` for standard input),
   with inputs and outputs written as test-block lines (Rule 11.21).
 - The conformance runner runs the dynamic cases of step 1. Their case
   files are written.
@@ -14,10 +15,10 @@ When this plan is done, milestone 1 is done.
 - **Name tables in `jobo-ir`.** The tables of built-in names (host keys,
   modifiers, consumer controls, host LEDs) move from `jobo-sema` to
   `jobo-ir`: they define what the IR's numbers mean.
-- **A program's names beside its IR.** The names of a program (keys,
-  encoders, indicators) are `ir::Names`, returned beside the IR. They
-  are not inside `ir::Program`, so an IR given to a device carries no
-  strings.
+- **A program's symbols beside its IR.** The names of a program (keys,
+  encoders, indicators, functions and behaviors) are `ir::Symbols`,
+  returned beside the IR. They are not inside `ir::Program`, so an IR
+  given to a device carries no strings.
 - **Lines resolved by `jobo-sema`.** `jobo-sema` reads test-block lines
   and resolves them into `ir::Scenario` data.
 - **Running in `jobo-interp`.** `jobo-interp` runs a scenario on the
@@ -42,10 +43,17 @@ When this plan is done, milestone 1 is done.
 
   The parser's grammar for test lines (plan 2) is reused.
 - **Where things live:**
-  - built-in name tables: `jobo_ir::names`;
-  - a program's names: `ir::Names`, returned as `Analysis.names`, never
-    inside `ir::Program`;
-  - resolving lines: `jobo-sema`;
+  - built-in name tables: `jobo_ir::names`. Each table is the one
+    definition of what an IR number means: semantic analysis maps names
+    to numbers through it, tools map numbers back to names, and a device
+    back end will add HID usage codes to the same rows. A back end reads
+    the IR without `jobo-sema`, so the definition cannot live there;
+  - a program's names: `ir::Symbols`, returned as `Analysis.symbols`.
+    The names of functions and behaviors move there too, out of
+    `ir::Function` and `ir::Behavior` (plan 5a), so that the IR itself
+    holds no strings;
+  - resolving lines: `jobo-sema`, since it is name resolution, and test
+    blocks will need it as diagnostics;
   - formatting: the CLI.
 
 ## Decisions made while planning
@@ -111,15 +119,18 @@ Each has a test in its task.
 **Interfaces:**
 - `pub mod names` with `HOST_KEYS`, `MODIFIERS`, `CONSUMER_CONTROLS` and
   `HOST_LEDS` (`&[&str]`), and `fn index(table, name) -> Option<usize>`.
-- `pub struct Names { pub keys: Vec<String>, pub encoders: Vec<String>, pub indicators: Vec<String> }`.
-- `Analysis.names: Option<jobo_ir::Names>`. It is `Some` whenever `ir` is.
+- `pub struct Symbols { pub keys: Vec<String>, pub encoders: Vec<String>, pub indicators: Vec<String>, pub functions: Vec<String>, pub behaviors: Vec<String> }`.
+  Each list is indexed like the IR.
+- `ir::Function` and `ir::Behavior` lose `name`.
+- `Analysis.symbols: Option<jobo_ir::Symbols>`. It is `Some` whenever
+  `ir` is. The test helper `func(ir, name)` looks names up there.
 
 - [ ] **Step 1:** Test: `order.md`'s program gives the names `K0 K1 K2 K3
   KE`, `E0` and `CapsInd`. In `HOST_KEYS`, `CapsLock` is at 53.
 - [ ] **Step 2:** Run. Expected: FAIL.
 - [ ] **Step 3:** Implement. Moving the tables changes no behavior.
 - [ ] **Step 4:** Run, then the whole workspace. Expected: PASS.
-- [ ] **Step 5:** Commit `refactor(ir): built-in name tables in jobo-ir; a program's names`.
+- [ ] **Step 5:** Commit `refactor(ir): built-in name tables in jobo-ir; a program's symbols`.
 
 ### Task 2: Scenario lines, resolved
 
@@ -139,7 +150,7 @@ Each has a test in its task.
     `Led(u8, bool)`, `Suspend` or `Resume`;
   - `Expected` is `Kb { mods: u8, keys: Vec<u8> }` (keys sorted),
     `Cc(Vec<u16>)` (sorted), `Ind(u16, bool)`, `Bootloader` or `Reset`.
-- `jobo_sema::scenario(names: &ir::Names, src: &str) -> Result<ir::Scenario, Vec<Line>>`.
+- `jobo_sema::scenario(symbols: &ir::Symbols, src: &str) -> Result<ir::Scenario, Vec<Line>>`.
   An unknown name is a diagnostic with a span (`unknown_name`).
 
 - [ ] **Step 1:** Tests:
@@ -167,8 +178,10 @@ Each has a test in its task.
 - `jobo_interp::compare(s: &Scenario, got: &[(u64, Output)]) -> Option<Mismatch>`.
   `Mismatch` holds the line index, the expected output and the actual
   one (or `None` for either side).
-- `jobo run <program> <inputs>` prints each output as `<t>ms <output>`
-  in Rule 11.21's syntax. Names come from the tables and `ir::Names`.
+- `jobo run <program> <inputs>` reads the input lines from the file
+  `<inputs>`, or from standard input when it is `-`. It prints each
+  output as `<t>ms <output>` in Rule 11.21's syntax. Names come from the
+  tables and `ir::Symbols`.
   A program with errors prints its diagnostics and exits 1.
 
 - [ ] **Step 1:** Tests:
