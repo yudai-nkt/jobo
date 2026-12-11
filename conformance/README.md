@@ -110,6 +110,11 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
 - A **test-block** case has a `[test_block]` table with `passes`.
 - `boundary_only = true` marks a ch. 4 vector run only at the layer
   boundary (design §6.3).
+- `waits_for = "input boundary"` or `"delivery"` marks a dynamic vector
+  that needs a component milestone 1 leaves out (design §2, §5.3):
+  debouncing and Rule 4.13's re-stamping, or Rules 4.20–4.23's delivery
+  (capacity, backlog, connection, suspend). The runner skips it with
+  that reason; the drift check ignores the field.
 
 ## Running the cases
 
@@ -123,10 +128,15 @@ case's program relies on beyond the vector's Follows-from line: a
 vector about coercions whose keymap calls `tap_or_hold` needs Rule 9.6,
 one that declares `state` needs Rule 3.6. The drift check does not
 compare `needs`. It is **skipped**, with the reason printed, when a
-rule is missing, when it is dynamic (the runner for dynamic cases comes
-with the interpreter) or a test block, or when it states `findings`
-(checked once semantic analysis exists). A case that runs **passes** when
-the verdict, the warnings and the marked error lines match. The command
+rule is missing, when it `waits_for` a component milestone 1 leaves out,
+when it is a test block, when it states `findings`, or when its program
+is accepted but the interpreter does not run it yet. A static case that
+runs **passes** when the verdict, the warnings and the marked error lines
+match. A dynamic case runs each of its runs: its rows become test-block
+lines (`t` in milliseconds becomes an exact `…us` literal), the program
+runs on the runtime, and it **passes** when the whole sequence of outputs
+equals the rows' outputs, in order (inside `kb{…}` and `cc{…}` the
+order does not matter). A failure names the first row that differs. The command
 prints each failure and skip, then the counts per chapter, and exits with
 1 if any case failed. CI runs it.
 

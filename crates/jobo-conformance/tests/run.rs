@@ -4,7 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use jobo_conformance::examples::ExampleBlock;
-use jobo_conformance::run::{CaseResult, CheckOutcome, Checker, run_suite};
+use jobo_conformance::run::{
+    CaseResult, CheckOutcome, Checker, DynamicOutcome, run_suite, scenario_of,
+};
+use jobo_conformance::table::{Row, Run};
 use jobo_conformance::{Case, Verdict};
 
 /// Answers with a fixed outcome per program text.
@@ -21,7 +24,17 @@ impl Checker for Fake {
     fn check_examples(&self, _blocks: &[ExampleBlock]) -> CheckOutcome {
         unreachable!()
     }
+    /// Passes the scenario `PASS` expects; anything else mismatches.
+    fn run_dynamic(&self, _program: &str, scenario: &str) -> DynamicOutcome {
+        if scenario == PASS {
+            DynamicOutcome::Passed
+        } else {
+            DynamicOutcome::Mismatch("line 2: expected 30ms kb{}, got nothing".into())
+        }
+    }
 }
+
+const PASS: &str = "0us press K0 expect kb{A};\n30000us release K0 expect kb{};\n";
 
 fn error_at(line: u32) -> CheckOutcome {
     CheckOutcome {
@@ -118,15 +131,12 @@ fn skips_unimplemented_rules() {
 }
 
 #[test]
-fn skips_dynamic_and_findings() {
-    let dynamic = "id = \"5.6\"\nkind = \"dynamic\"\nfollows_from = []\n[[runs]]\n";
+fn skips_findings() {
     let findings = "id = \"4.3\"\nkind = \"static\"\nfollows_from = []\n[static]\nverdict = \"error\"\nfindings = 2\n";
     let root = suite(
         "kinds",
         "",
         &[
-            ("ch05/tv-5-06.toml", dynamic),
-            ("ch05/tv-5-06.jobo", "p\n"),
             ("ch04/tv-4-03.toml", findings),
             ("ch04/tv-4-03.jobo", "p  //~ error\n"),
         ],
@@ -138,6 +148,72 @@ fn skips_dynamic_and_findings() {
             .iter()
             .all(|(_, r)| matches!(r, CaseResult::Skipped(_)))
     );
+}
+
+const DYNAMIC: &str = "id = \"5.6\"\nkind = \"dynamic\"\nfollows_from = []\n\
+[[runs]]\n[[runs.rows]]\nt = \"0\"\ninput = \"press K0\"\noutputs = [\"kb{A}\"]\n\
+[[runs.rows]]\nt = \"30\"\ninput = \"release K0\"\noutputs = [\"kb{}\"]\n";
+
+#[test]
+fn a_dynamic_case_runs() {
+    let root = suite(
+        "dyn-pass",
+        "",
+        &[("ch05/tv-5-06.toml", DYNAMIC), ("ch05/tv-5-06.jobo", "p\n")],
+    );
+    assert_eq!(only(&root, Fake(vec![])), CaseResult::Passed);
+}
+
+#[test]
+fn a_dynamic_case_fails_naming_its_line() {
+    let changed = DYNAMIC.replace("kb{}", "kb{B}");
+    let root = suite(
+        "dyn-fail",
+        "",
+        &[
+            ("ch05/tv-5-06.toml", &changed),
+            ("ch05/tv-5-06.jobo", "p\n"),
+        ],
+    );
+    match only(&root, Fake(vec![])) {
+        CaseResult::Failed(m) => assert!(m.contains("line 2"), "{m}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn waits_for_is_a_skip() {
+    // Review Focus 5.
+    let waiting = DYNAMIC.replace(
+        "follows_from = []\n",
+        "follows_from = []\nwaits_for = \"delivery\"\n",
+    );
+    let root = suite(
+        "dyn-wait",
+        "",
+        &[
+            ("ch05/tv-5-06.toml", &waiting),
+            ("ch05/tv-5-06.jobo", "p\n"),
+        ],
+    );
+    match only(&root, Fake(vec![])) {
+        CaseResult::Skipped(m) => assert!(m.contains("delivery"), "{m}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn row_times_in_microseconds() {
+    // Review Focus 1: milliseconds with fractions, read exactly.
+    let row = |t: &str| Row {
+        t: t.into(),
+        input: None,
+        outputs: vec![],
+    };
+    let run = Run {
+        rows: vec![row("60.5"), row("0.001"), row("200")],
+    };
+    assert_eq!(scenario_of(&run).unwrap(), "60500us;\n1us;\n200000us;\n");
 }
 
 fn load_error(name: &str, files: &[(&str, &str)]) -> String {

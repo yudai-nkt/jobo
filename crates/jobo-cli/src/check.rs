@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use jobo_conformance::Verdict;
 use jobo_conformance::examples::ExampleBlock;
-use jobo_conformance::run::{CheckOutcome, Checker};
+use jobo_conformance::run::{CheckOutcome, Checker, DynamicOutcome};
 use jobo_sema::{Line, Severity};
 use jobo_syntax::{LineIndex, parse_fragment};
 
@@ -153,6 +153,53 @@ impl Checker for FrontEndChecker {
     /// TV 11.1: each block is read as a fragment (`parse_fragment`); any
     /// block that no reading accepts fails the case, with a note naming
     /// it and its first diagnostic.
+    fn run_dynamic(&self, program: &str, scenario: &str) -> DynamicOutcome {
+        let analysis = jobo_sema::check(program, &self.0);
+        if !analysis.is_accepted() {
+            let positions = Positions::new(program.as_bytes());
+            return DynamicOutcome::Rejected(
+                analysis
+                    .lines(program)
+                    .iter()
+                    .map(|l| positions.render(l))
+                    .collect(),
+            );
+        }
+        let (Some(ir), Some(symbols)) = (analysis.ir, analysis.symbols) else {
+            return DynamicOutcome::NotRunnable;
+        };
+        let s = match jobo_sema::scenario(&symbols, scenario) {
+            Ok(s) => s,
+            Err(errors) => {
+                let messages: Vec<String> = errors
+                    .iter()
+                    .map(|e| format!("[{}] {}", e.code, e.message))
+                    .collect();
+                return DynamicOutcome::BadScenario(messages.join("; "));
+            }
+        };
+        let got = jobo_interp::run_scenario(&ir, &s);
+        match jobo_interp::compare(&s, &got) {
+            None => DynamicOutcome::Passed,
+            Some(m) => {
+                let show = |x: &Option<(u64, jobo_ir::Expected)>| match x {
+                    Some((t, e)) => format!(
+                        "{} {}",
+                        crate::run::time(*t),
+                        crate::run::expected(&symbols, e)
+                    ),
+                    None => "nothing".into(),
+                };
+                DynamicOutcome::Mismatch(format!(
+                    "line {}: expected {}, got {}",
+                    m.line + 1,
+                    show(&m.expected),
+                    show(&m.got)
+                ))
+            }
+        }
+    }
+
     fn check_examples(&self, blocks: &[ExampleBlock]) -> CheckOutcome {
         let mut notes = Vec::new();
         for b in blocks {

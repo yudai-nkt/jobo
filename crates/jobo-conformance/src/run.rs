@@ -22,11 +22,71 @@ pub struct CheckOutcome {
     pub notes: Vec<String>,
 }
 
+/// What running a dynamic case's program over one run's scenario gave.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DynamicOutcome {
+    Passed,
+    /// The first difference, described.
+    Mismatch(String),
+    /// The program was rejected: its diagnostics, briefly.
+    Rejected(Vec<String>),
+    /// The scenario's lines did not read or resolve.
+    BadScenario(String),
+    /// The program is accepted but cannot run yet (plan 5a's `ir: None`).
+    NotRunnable,
+}
+
 /// The implementation under test.
 pub trait Checker {
     fn check_program(&self, program: &str) -> CheckOutcome;
     /// TV 11.1: every block must be accepted by the grammar.
     fn check_examples(&self, blocks: &[ExampleBlock]) -> CheckOutcome;
+    /// Runs `program` over `scenario`, written as test-block lines (Rule
+    /// 11.21), and compares its outputs with the lines' expectations.
+    fn run_dynamic(&self, program: &str, scenario: &str) -> DynamicOutcome {
+        let _ = (program, scenario);
+        DynamicOutcome::NotRunnable
+    }
+}
+
+/// One run's rows as scenario lines: `t` in milliseconds (fractions
+/// allowed) becomes an exact `…us` literal, then the input and `expect`
+/// with the outputs.
+pub fn scenario_of(run: &crate::Run) -> Result<String, Error> {
+    let mut out = String::new();
+    for row in &run.rows {
+        out.push_str(&format!("{}us", micros(&row.t)?));
+        if let Some(input) = &row.input {
+            out.push(' ');
+            out.push_str(input);
+        }
+        if !row.outputs.is_empty() {
+            out.push_str(" expect ");
+            out.push_str(&row.outputs.join(", "));
+        }
+        out.push_str(";\n");
+    }
+    Ok(out)
+}
+
+/// Milliseconds, as a decimal with up to three fraction digits, in µs.
+fn micros(t: &str) -> Result<u64, Error> {
+    let bad = || {
+        Error::new(format!(
+            "a row's time `{t}` is not milliseconds with up to three decimals"
+        ))
+    };
+    let (whole, frac) = t.split_once('.').unwrap_or((t, ""));
+    if frac.len() > 3 || whole.is_empty() {
+        return Err(bad());
+    }
+    let whole: u64 = whole.parse().map_err(|_| bad())?;
+    let frac: u64 = if frac.is_empty() {
+        0
+    } else {
+        format!("{frac:0<3}").parse().map_err(|_| bad())?
+    };
+    Ok(whole * 1_000 + frac)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,12 +187,13 @@ fn run_case(
             missing.join(", ")
         )));
     }
+    if let Some(component) = &case.waits_for {
+        return Ok(CaseResult::Skipped(format!(
+            "waits for the {component}, which milestone 1 leaves out"
+        )));
+    }
     let expect = match (case.kind, &case.static_expect) {
-        (Kind::Dynamic, _) => {
-            return Ok(CaseResult::Skipped(
-                "the runner for dynamic cases comes in plan 5".into(),
-            ));
-        }
+        (Kind::Dynamic, _) => return run_dynamic(case, checker),
         (Kind::TestBlock, _) => {
             return Ok(CaseResult::Skipped("test blocks are a later item".into()));
         }
@@ -164,6 +225,40 @@ fn run_case(
         .map(error_markers)
         .unwrap_or_default();
     Ok(compare(expect, &marked, &outcome))
+}
+
+/// Runs each run of a dynamic case; all must pass.
+fn run_dynamic(case: &Case, checker: &dyn Checker) -> Result<CaseResult, Error> {
+    let program = case.program.as_deref().unwrap_or("");
+    let runs = case.runs.as_deref().unwrap_or(&[]);
+    for (i, run) in runs.iter().enumerate() {
+        let which = if runs.len() > 1 {
+            format!("run {}: ", i + 1)
+        } else {
+            String::new()
+        };
+        match checker.run_dynamic(program, &scenario_of(run)?) {
+            DynamicOutcome::Passed => {}
+            DynamicOutcome::Mismatch(m) => return Ok(CaseResult::Failed(format!("{which}{m}"))),
+            DynamicOutcome::Rejected(notes) => {
+                return Ok(CaseResult::Failed(format!(
+                    "{which}the program is rejected\n    {}",
+                    notes.join("\n    ")
+                )));
+            }
+            DynamicOutcome::BadScenario(m) => {
+                return Ok(CaseResult::Failed(format!(
+                    "{which}its rows do not read: {m}"
+                )));
+            }
+            DynamicOutcome::NotRunnable => {
+                return Ok(CaseResult::Skipped(
+                    "the interpreter does not run this program yet".into(),
+                ));
+            }
+        }
+    }
+    Ok(CaseResult::Passed)
 }
 
 /// Compares an outcome with a case: the verdict, the warnings, and for an
