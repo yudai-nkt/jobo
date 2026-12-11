@@ -1,0 +1,16 @@
+id = "6.32"
+kind = "dynamic"
+follows_from = ["6.9"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K1"
+outputs = ["kb{B}"]
+[[runs.rows]]
+t = "10"
+input = "press K0"
+outputs = ["kb{B, A}", "kb{B}", "bootloader"]
+[[runs.rows]]
+t = "20"
+input = "release K1"

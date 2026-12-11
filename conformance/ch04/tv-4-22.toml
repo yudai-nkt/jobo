@@ -1,0 +1,14 @@
+id = "4.22"
+kind = "dynamic"
+follows_from = ["4.14", "4.15"]
+waits_for = "input boundary"
+
+[[runs]]
+[[runs.rows]]
+t = "20"
+input = "step(E0, cw)"
+outputs = ["cc{VolumeUp}", "cc{}"]
+[[runs.rows]]
+t = "20"
+input = "step(E0, cw)"
+outputs = ["cc{VolumeUp}", "cc{}"]

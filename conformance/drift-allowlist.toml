@@ -6,3 +6,47 @@
 # [[entry]]
 # id = "9.6"
 # reason = "a row spans a range of times"
+
+[[entry]]
+id = "4.20"
+reason = "the table gives physical times and the boundary in words; the case waits for the input boundary"
+
+[[entry]]
+id = "4.23"
+reason = "the table gives physical times and the boundary in words; the case waits for the input boundary"
+
+[[entry]]
+id = "4.27"
+reason = "the table has a column of delivered reports; the case waits for delivery"
+
+[[entry]]
+id = "4.28"
+reason = "the table has a column of delivered reports; the case waits for delivery"
+
+[[entry]]
+id = "4.29"
+reason = "the table has a column of delivered reports; the case waits for delivery"
+
+[[entry]]
+id = "4.38"
+reason = "the table gives physical times and the boundary in words; the case waits for the input boundary"
+
+[[entry]]
+id = "4.41"
+reason = "the table has a column of delivered reports; the case waits for delivery"
+
+[[entry]]
+id = "4.18"
+reason = "the table gives physical times and the boundary in words; the case waits for the input boundary"
+
+[[entry]]
+id = "4.19"
+reason = "the table gives physical times and the boundary in words; the case waits for the input boundary"
+
+[[entry]]
+id = "4.21"
+reason = "the input column is headed \"in delivered order\"; the rows are written out as the table gives them"
+
+[[entry]]
+id = "4.30"
+reason = "an output is stated in words (\"again every 0.5 ms\"); the case waits for delivery"

@@ -1,0 +1,35 @@
+import intrinsic.mcu;
+
+board Bd {
+  mcu: mcu.Virtual;
+  pins {
+    D0 = P0; D1 = P1; D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6; D7 = P7;
+    D8 = P8; D9 = P9; D10 = P10; D11 = P11; D12 = P12;
+  };
+}
+
+hardware Pad {
+  board: Bd;
+  keys {
+    K0 = direct(D0, active: Low); K1 = direct(D1, active: Low);
+    K2 = direct(D2, active: Low); K3 = direct(D3, active: Low);
+    K4 = direct(D4, active: Low); K5 = direct(D5, active: Low);
+    K6 = direct(D6, active: Low); K7 = direct(D7, active: Low);
+    K8 = direct(D8, active: Low); K9 = direct(D9, active: Low);
+  };
+  encoder E0 = encoder(a: D10, b: D11, resolution: 4);
+  debounce: debounce(press: eager(5ms), release: eager(5ms));
+  host: usb();
+}
+
+/// What a key without an entry does: nothing.
+behavior nothing() { }
+
+keymap keys {
+  K0 => A;
+  K1 => B;
+  E0.cw => VolumeUp;
+  _ => nothing();
+}
+
+main = Firmware { hardware: Pad, keymap: keys };

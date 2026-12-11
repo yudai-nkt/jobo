@@ -1,0 +1,29 @@
+id = "4.31"
+kind = "dynamic"
+follows_from = ["3.5", "4.24", "4.25"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+outputs = ["kb{CapsLock}"]
+[[runs.rows]]
+t = "10"
+input = "release K0"
+outputs = ["kb{}"]
+[[runs.rows]]
+t = "12"
+input = "led(Caps, on)"
+outputs = ["ind(CapsInd, on)"]
+[[runs.rows]]
+t = "100"
+input = "press K0"
+outputs = ["kb{CapsLock}"]
+[[runs.rows]]
+t = "110"
+input = "release K0"
+outputs = ["kb{}"]
+[[runs.rows]]
+t = "112"
+input = "led(Caps, off)"
+outputs = ["ind(CapsInd, off)"]
