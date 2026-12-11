@@ -55,7 +55,12 @@ pub trait Checker {
 pub fn scenario_of(run: &crate::Run) -> Result<String, Error> {
     let mut out = String::new();
     for row in &run.rows {
-        out.push_str(&format!("{}us", micros(&row.t)?));
+        // A row with no time states that nothing happens at all.
+        if row.t == "—" && row.input.is_none() && row.outputs.is_empty() {
+            continue;
+        }
+        let t = if row.t == "start" { 0 } else { micros(&row.t)? };
+        out.push_str(&format!("{t}us"));
         if let Some(input) = &row.input {
             out.push(' ');
             out.push_str(input);
