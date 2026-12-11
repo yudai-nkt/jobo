@@ -105,7 +105,7 @@ fn matches(on: On, own: Source, e: &Event) -> bool {
 impl Behaviors for Double {
     type Behavior = Source;
 
-    fn keymap(&mut self, source: Source) -> Source {
+    fn keymap(&mut self, source: Source, _host: &HostState) -> Source {
         self.keymap_calls += 1;
         source
     }

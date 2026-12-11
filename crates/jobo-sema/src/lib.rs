@@ -13,6 +13,7 @@ mod features;
 mod graph;
 mod hardware;
 mod infer;
+mod lower;
 mod modules;
 mod names;
 mod patterns;
@@ -35,6 +36,9 @@ use jobo_syntax::{Parse, Span, ast};
 pub struct Analysis {
     pub syntax: Vec<jobo_syntax::Diagnostic>,
     pub semantic: Vec<Diagnostic>,
+    /// The program lowered to the IR: for an accepted entry module whose
+    /// constructs the lowering handles.
+    pub ir: Option<jobo_ir::Program>,
 }
 
 /// One diagnostic of an analysis, rendered.
@@ -128,9 +132,11 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         return Analysis {
             syntax: parse.diagnostics,
             semantic: Vec::new(),
+            ir: None,
         };
     }
     let mut errors = Vec::new();
+    let mut ir = None;
     with_program(&parse.tree, loader, &mut errors, &mut |program, errors| {
         let lists = effects::check(program, errors);
         let consts = eval::check(program, &lists, errors);
@@ -139,10 +145,14 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         patterns::check(program, &consts, errors);
         control::check(program, errors);
         activation::check(program, errors);
+        if !errors.iter().any(|d| d.severity() == Severity::Error) {
+            ir = lower::lower(program, &consts, &lowered);
+        }
     });
     Analysis {
         syntax: Vec::new(),
         semantic: errors,
+        ir,
     }
 }
 

@@ -297,7 +297,9 @@ impl Body {
                 );
                 cx.error_ty()
             }
-            Entity::Fn(_) | Entity::Behavior(_) | Entity::Base(_) => {
+            // A keymap appears as a name only in `main`, which `assembly`
+            // checks; elsewhere it would be a function value.
+            Entity::Fn(_) | Entity::Behavior(_) | Entity::Base(_) | Entity::Keymap(_) => {
                 cx.report(
                     span,
                     DiagKind::LeftOut {
@@ -307,11 +309,7 @@ impl Body {
                 cx.error_ty()
             }
             Entity::Error => cx.error_ty(),
-            // Hardware, keymaps and boards appear in `main` and in
-            // hardware parts, which are checked with ch. 4 (plan 3c).
-            Entity::Hardware(_) | Entity::Keymap(_) | Entity::Board(_) | Entity::Mcu(_) => {
-                cx.error_ty()
-            }
+
             _ => {
                 cx.report(span, DiagKind::NotAValue);
                 cx.error_ty()

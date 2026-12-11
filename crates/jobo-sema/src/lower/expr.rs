@@ -1,0 +1,809 @@
+//! Lowering expressions, patterns and functions. Coercions (Rule 7.7)
+//! become explicit `Coerce` nodes where an expression's type differs from
+//! its site's.
+
+use std::collections::HashMap;
+
+use jobo_ir as ir;
+use jobo_syntax::ast::{
+    Arg, BinOp, Block, Cell, Decl, DeclKind, Expr, ExprKind, Grid, KeymapForm, MatchBody,
+    MatchItemKind, Part, PartKind, Pattern, PatternKind, PrefixOp, Stmt, TopItem,
+};
+
+use crate::builtins::{Constant, HOST_FIELDS, Limit, Vocab};
+use crate::eval::Value;
+use crate::infer::DeclTy;
+use crate::names::{DeclId, Entity, LocalId};
+use crate::program::Program;
+use crate::types::Ty;
+
+/// What every lowering context shares.
+pub(crate) struct Names<'a, 'p> {
+    pub p: &'a Program<'p>,
+    pub consts: &'a HashMap<u32, Value>,
+    pub funcs: &'a HashMap<u32, u32>,
+    pub behaviors: &'a HashMap<u32, u32>,
+    pub keys: u16,
+}
+
+/// Lowering one function or behavior: its local slots.
+pub(crate) struct Lx<'c, 'a, 'p> {
+    pub n: &'c Names<'a, 'p>,
+    slots: HashMap<LocalId, u32>,
+    pub next: u32,
+    /// Something the lowering does not handle was met.
+    pub unsupported: bool,
+    /// The function's result type, the site of its `return`s.
+    ret: Option<Ty>,
+}
+
+/// A function, a base block or a keymap declaration, as a function.
+pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Option<ir::Function> {
+    let mut lx = Lx::new(n);
+    let (name, body, params) = match &d.kind {
+        DeclKind::Fn {
+            name, params, body, ..
+        } => {
+            for q in params {
+                lx.param(q.name.span);
+            }
+            let ret = match n.p.decl_ty(id) {
+                Some(DeclTy::Callable { ret, .. }) => Some(n.p.types.get(*ret).clone()),
+                _ => None,
+            };
+            lx.ret = ret.clone();
+            (name, lx.block(body, ret.as_ref()), params.len() as u32)
+        }
+        DeclKind::Base { name, param, body } => {
+            match param {
+                Some(q) => lx.param(q.name.span),
+                None => lx.next = 1,
+            }
+            (name, lx.entries(body), 1)
+        }
+        DeclKind::Keymap { name, form } => match form {
+            KeymapForm::Match { param, body } => {
+                match param {
+                    Some(q) => lx.param(q.name.span),
+                    None => lx.next = 1,
+                }
+                (name, lx.entries(body), 1)
+            }
+            KeymapForm::Expr { params, value } => {
+                for q in params {
+                    lx.param(q.name.span);
+                }
+                (name, lx.at(value, Some(&Ty::Behavior)), params.len() as u32)
+            }
+        },
+        _ => return None,
+    };
+    (!lx.unsupported).then(|| ir::Function {
+        name: name.text.clone(),
+        params,
+        locals: lx.next,
+        body,
+    })
+}
+
+impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
+    pub(crate) fn new(n: &'c Names<'a, 'p>) -> Self {
+        Lx {
+            n,
+            slots: HashMap::new(),
+            next: 0,
+            unsupported: false,
+            ret: None,
+        }
+    }
+
+    fn p(&self) -> &'a Program<'p> {
+        self.n.p
+    }
+
+    /// The next slot, for the parameter declared at `span`.
+    pub(crate) fn param(&mut self, span: jobo_syntax::Span) {
+        if let Entity::Local(l) = self.p().entity(span) {
+            self.slot(l);
+        } else {
+            self.next += 1;
+        }
+    }
+
+    pub(crate) fn slot(&mut self, l: LocalId) -> u32 {
+        if let Some(&s) = self.slots.get(&l) {
+            return s;
+        }
+        let s = self.next;
+        self.next += 1;
+        self.slots.insert(l, s);
+        s
+    }
+
+    fn slot_of(&mut self, name: &jobo_syntax::ast::Name) -> u32 {
+        match self.p().local(name) {
+            Some(l) => self.slot(l),
+            None => {
+                self.unsupported = true;
+                0
+            }
+        }
+    }
+
+    fn give_up(&mut self) -> ir::Expr {
+        self.unsupported = true;
+        ir::Expr::Const(ir::Value::Unit)
+    }
+
+    fn ty(&self, e: &Expr) -> Option<Ty> {
+        self.p().ty_at(e.span).cloned()
+    }
+
+    /// `e` at a site of type `want`: coercions are made explicit.
+    pub(crate) fn at(&mut self, e: &Expr, want: Option<&Ty>) -> ir::Expr {
+        match &e.kind {
+            // The site reaches the branches and the block's value.
+            ExprKind::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                let c = self.at(cond, Some(&Ty::Bool));
+                let t = self.block(then, want);
+                let o = match otherwise {
+                    Some(o) => self.at(o, want),
+                    None => ir::Expr::Const(ir::Value::Unit),
+                };
+                ir::Expr::If(Box::new(c), Box::new(t), Box::new(o))
+            }
+            ExprKind::Block(b) => self.block(b, want),
+            ExprKind::Match { head, body } => {
+                let head_ty = self.ty(head);
+                let h = self.expr(head);
+                let arms = self.arms(body, head_ty.as_ref(), want);
+                ir::Expr::Match(Box::new(h), arms)
+            }
+            ExprKind::Call { callee, args }
+                if matches!(self.p().entity(callee.span), Entity::Vocab(Vocab::Some))
+                    && matches!(want, Some(Ty::Option(_)))
+                    && args.len() == 1 =>
+            {
+                let Some(Ty::Option(t)) = want else {
+                    unreachable!()
+                };
+                let inner = self.p().types.get(*t).clone();
+                let x = self.at(&args[0].value, Some(&inner));
+                ir::Expr::Coerce(ir::CoerceKind::SomeOf, Box::new(x))
+            }
+            _ => {
+                let lowered = self.expr(e);
+                match (self.ty(e), want) {
+                    (Some(from), Some(to)) => self.coerce(lowered, &from, to),
+                    _ => lowered,
+                }
+            }
+        }
+    }
+
+    /// Rule 7.7's (and 8.4's) coercions from `from` to `to`.
+    pub(crate) fn coerce(&self, e: ir::Expr, from: &Ty, to: &Ty) -> ir::Expr {
+        use ir::CoerceKind::*;
+        let wrap = |k, e| ir::Expr::Coerce(k, Box::new(e));
+        if from == to {
+            return e;
+        }
+        match (from, to) {
+            (Ty::Option(_), _) | (Ty::Error | Ty::Var(_), _) | (_, Ty::Error | Ty::Var(_)) => e,
+            (_, Ty::Option(t)) => {
+                let inner = self.p().types.get(*t).clone();
+                wrap(SomeOf, self.coerce(e, from, &inner))
+            }
+            (Ty::HostKey | Ty::Modifier, Ty::KeyIntent) => wrap(IntentOf, e),
+            (Ty::HostKey | Ty::Modifier, Ty::Output) => wrap(OutputOf, wrap(IntentOf, e)),
+            (Ty::KeyIntent | Ty::ConsumerControl, Ty::Output) => wrap(OutputOf, e),
+            (
+                Ty::HostKey | Ty::Modifier | Ty::KeyIntent | Ty::ConsumerControl | Ty::Output,
+                Ty::Behavior,
+            ) => wrap(BehaviorOf, self.coerce(e, from, &Ty::Output)),
+            _ => e,
+        }
+    }
+
+    /// A block: its statements, and its last expression statement as
+    /// its value (at the site `want`).
+    pub(crate) fn block(&mut self, b: &Block, want: Option<&Ty>) -> ir::Expr {
+        let mut stmts = Vec::new();
+        let last = b.items.len().checked_sub(1);
+        let mut tail = None;
+        for (i, item) in b.items.iter().enumerate() {
+            match &item.stmt {
+                Stmt::Expr(e) if Some(i) == last => tail = Some(Box::new(self.at(e, want))),
+                s => {
+                    if let Some(st) = self.stmt(s) {
+                        stmts.push(st);
+                    }
+                }
+            }
+        }
+        ir::Expr::Block(stmts, tail)
+    }
+
+    /// A statement of a function body.
+    pub(crate) fn stmt(&mut self, s: &Stmt) -> Option<ir::Stmt> {
+        Some(match s {
+            Stmt::Let { name, value, .. } => {
+                let want = self
+                    .p()
+                    .local(name)
+                    .and_then(|l| self.p().typed.locals.get(&l))
+                    .map(|t| self.p().types.get(*t).clone());
+                let v = self.at(value, want.as_ref());
+                ir::Stmt::Let(self.slot_of(name), v)
+            }
+            Stmt::Assign { place, value, .. } => {
+                let ExprKind::Name(name) = &place.kind else {
+                    self.unsupported = true;
+                    return None;
+                };
+                let want = self.ty(place);
+                let v = self.at(value, want.as_ref());
+                ir::Stmt::Assign(self.slot_of(name), v)
+            }
+            Stmt::Expr(e) => ir::Stmt::Eval(self.expr(e)),
+            Stmt::Return(Some(e), _) => {
+                let ret = self.ret.clone();
+                ir::Stmt::Eval(ir::Expr::Return(Box::new(self.at(e, ret.as_ref()))))
+            }
+            Stmt::Return(None, _) => {
+                ir::Stmt::Eval(ir::Expr::Return(Box::new(ir::Expr::Const(ir::Value::Unit))))
+            }
+            Stmt::Elided(_) => return None,
+            _ => {
+                self.unsupported = true;
+                return None;
+            }
+        })
+    }
+
+    /// The branches of a keymap's or base block's `match` on its first
+    /// parameter, as a function body (Rules 8.1, 8.5).
+    fn entries(&mut self, body: &MatchBody) -> ir::Expr {
+        let head_ty = self.p().table.program_keyset.map(Ty::InputSource);
+        let arms = self.arms(body, head_ty.as_ref(), Some(&Ty::Behavior));
+        ir::Expr::Match(Box::new(ir::Expr::Local(0)), arms)
+    }
+
+    /// A `match`'s arms; grids stand for one arm per cell (Rule 8.3).
+    pub(crate) fn arms(
+        &mut self,
+        body: &MatchBody,
+        head: Option<&Ty>,
+        want: Option<&Ty>,
+    ) -> Vec<ir::Arm> {
+        let mut arms = Vec::new();
+        for item in &body.items {
+            match &item.kind {
+                MatchItemKind::Branch(b) => {
+                    let pattern = self.pattern(&b.pattern, head);
+                    let guard = b.guard.as_ref().map(|g| self.at(g, Some(&Ty::Bool)));
+                    let body = match &b.body {
+                        Stmt::Expr(e) => self.at(e, want),
+                        s => {
+                            let st = self.stmt(s);
+                            ir::Expr::Block(st.into_iter().collect(), None)
+                        }
+                    };
+                    arms.push(ir::Arm {
+                        pattern,
+                        guard,
+                        body,
+                    });
+                }
+                MatchItemKind::Grid(g) => {
+                    let source = matches!(head, Some(Ty::InputSource(_)));
+                    for (key, cell) in self.grid(g) {
+                        let pattern = if source {
+                            ir::Pattern::SourceKey(key)
+                        } else {
+                            ir::Pattern::Value(ir::Value::Key(key))
+                        };
+                        let body = self.at(cell, want);
+                        arms.push(ir::Arm {
+                            pattern,
+                            guard: None,
+                            body,
+                        });
+                    }
+                }
+                MatchItemKind::Elided(_) => self.unsupported = true,
+            }
+        }
+        arms
+    }
+
+    /// A grid's cells with the keys at their places in the layout (the
+    /// shape was checked, Rule 8.3).
+    fn grid<'g>(&mut self, g: &'g Grid) -> Vec<(u16, &'g Expr)> {
+        let p = self.p();
+        let Some(ks) = p.table.program_keyset else {
+            self.unsupported = true;
+            return Vec::new();
+        };
+        let info = &p.table.keysets[ks.0 as usize];
+        let parts: &[Part] = match &p.module.items[info.decl.0 as usize] {
+            TopItem::Decl(d) => match &d.kind {
+                DeclKind::Hardware { parts, .. } | DeclKind::Keyset { parts, .. } => parts,
+                _ => &[],
+            },
+            _ => &[],
+        };
+        let layout = parts.iter().find_map(|part| match &part.kind {
+            PartKind::Section {
+                name,
+                second,
+                parts,
+            } if name.text == "layout"
+                && g.name
+                    .as_ref()
+                    .is_none_or(|n| second.as_ref().is_some_and(|s| s.text == n.text)) =>
+            {
+                Some(parts)
+            }
+            _ => None,
+        });
+        let Some(layout) = layout else {
+            self.unsupported = true;
+            return Vec::new();
+        };
+        let rows = layout.iter().filter_map(|part| match &part.kind {
+            PartKind::Row(cells) => Some(cells),
+            _ => None,
+        });
+        let mut out = Vec::new();
+        for (layout_row, grid_row) in rows.zip(&g.rows) {
+            for (l, c) in layout_row.iter().zip(grid_row) {
+                if let (Cell::Expr(l), Cell::Expr(c)) = (l, c)
+                    && let ExprKind::Name(n) = &l.kind
+                    && let Some(i) = info.keys.iter().position(|k| k.text == n.text)
+                {
+                    out.push((i as u16, c));
+                }
+            }
+        }
+        out
+    }
+
+    /// An expression, without a site.
+    pub(crate) fn expr(&mut self, e: &Expr) -> ir::Expr {
+        let p = self.p();
+        match &e.kind {
+            ExprKind::Int(n) => {
+                ir::Expr::Const(ir::Value::Int(i32::try_from(*n).unwrap_or(i32::MAX)))
+            }
+            ExprKind::Duration(d) => ir::Expr::Const(ir::Value::Duration(*d)),
+            ExprKind::Bool(b) => ir::Expr::Const(ir::Value::Bool(*b)),
+            ExprKind::Unit => ir::Expr::Const(ir::Value::Unit),
+            ExprKind::SelfValue => ir::Expr::SelfSource,
+            ExprKind::Name(_) => self.name(e.span),
+            ExprKind::Field { expr, name } => {
+                if p.res.entities.contains_key(&e.span) {
+                    return self.name(e.span);
+                }
+                match p.entity(expr.span) {
+                    Entity::Vocab(Vocab::Host) => {
+                        match HOST_FIELDS.iter().position(|f| *f == name.text) {
+                            Some(5) => ir::Expr::Host(ir::HostRead::Suspended),
+                            Some(i) => ir::Expr::Host(ir::HostRead::Led(i as u8)),
+                            None => self.give_up(),
+                        }
+                    }
+                    Entity::Encoder(_, i) => {
+                        let ccw = u16::from(name.text == "ccw");
+                        ir::Expr::Const(ir::Value::Source(self.n.keys + 2 * i as u16 + ccw))
+                    }
+                    _ => match self.ty(expr) {
+                        Some(Ty::Record(t)) => {
+                            let fields = &p.info.defs[t.0 as usize].fields;
+                            match fields.iter().position(|(f, _)| *f == name.text) {
+                                Some(i) => ir::Expr::Field(Box::new(self.expr(expr)), i as u32),
+                                None => self.give_up(),
+                            }
+                        }
+                        _ => self.give_up(),
+                    },
+                }
+            }
+            ExprKind::Binary { op, lhs, rhs } => {
+                let intent = matches!(self.ty(e), Some(Ty::KeyIntent)) && *op == BinOp::Add;
+                let side = |lx: &mut Self, x: &Expr| {
+                    if intent {
+                        lx.at(x, Some(&Ty::KeyIntent))
+                    } else {
+                        lx.expr(x)
+                    }
+                };
+                let l = side(self, lhs);
+                let r = side(self, rhs);
+                ir::Expr::Binary(bin(*op), Box::new(l), Box::new(r))
+            }
+            ExprKind::Prefix { op, expr } => {
+                let op = match op {
+                    PrefixOp::Neg => ir::UnOp::Neg,
+                    PrefixOp::Not => ir::UnOp::Not,
+                };
+                ir::Expr::Unary(op, Box::new(self.expr(expr)))
+            }
+            ExprKind::Call { callee, args } => self.call(e, callee, args),
+            ExprKind::Set(es) => {
+                let elem = match self.ty(e) {
+                    Some(Ty::Set(t)) => Some(p.types.get(t).clone()),
+                    _ => None,
+                };
+                ir::Expr::Set(es.iter().map(|x| self.at(x, elem.as_ref())).collect())
+            }
+            ExprKind::Record { fields, .. } => {
+                let Some(Ty::Record(t)) = self.ty(e) else {
+                    return self.give_up();
+                };
+                let defs = p.info.defs[t.0 as usize].fields.clone();
+                let mut vals = Vec::new();
+                for (f, fty) in &defs {
+                    match fields.iter().find(|(l, _)| l.text == *f) {
+                        Some((_, x)) => {
+                            let want = p.types.get(*fty).clone();
+                            vals.push(self.at(x, Some(&want)));
+                        }
+                        None => return self.give_up(),
+                    }
+                }
+                ir::Expr::Record(t.0, vals)
+            }
+            ExprKind::Block(_) | ExprKind::If { .. } | ExprKind::Match { .. } => self.at(e, None),
+            ExprKind::While { cond, body } => {
+                let c = self.at(cond, Some(&Ty::Bool));
+                let b = self.block(body, None);
+                ir::Expr::While(Box::new(c), Box::new(b))
+            }
+            ExprKind::For {
+                var,
+                start,
+                end: Some(end),
+                body,
+            } => {
+                let v = self.slot_of(var);
+                let s = self.expr(start);
+                let t = self.expr(end);
+                let b = self.block(body, None);
+                ir::Expr::For {
+                    var: v,
+                    start: Box::new(s),
+                    end: Box::new(t),
+                    body: Box::new(b),
+                }
+            }
+            _ => self.give_up(),
+        }
+    }
+
+    /// A name, or a qualified name, as a value.
+    fn name(&mut self, span: jobo_syntax::Span) -> ir::Expr {
+        let p = self.p();
+        match p.entity(span) {
+            Entity::Local(l) => ir::Expr::Local(self.slot(l)),
+            Entity::Const(d) => match self.n.consts.get(&d.0).and_then(|v| value(v, self.n)) {
+                Some(v) => {
+                    let declared = match p.decl_ty(d) {
+                        Some(DeclTy::Value(t)) => Some(p.types.get(*t).clone()),
+                        _ => None,
+                    };
+                    match (value_ty(&v), declared) {
+                        (Some(from), Some(to)) => self.coerce(ir::Expr::Const(v), &from, &to),
+                        _ => ir::Expr::Const(v),
+                    }
+                }
+                None => self.give_up(),
+            },
+            Entity::Variant(t, i) => ir::Expr::Const(ir::Value::Variant(t.0, i, Vec::new())),
+            Entity::Constant(c) => ir::Expr::Const(constant(c)),
+            Entity::Limit(l) => ir::Expr::Const(match l {
+                Limit::IntMin => ir::Value::Int(i32::MIN),
+                Limit::IntMax => ir::Value::Int(i32::MAX),
+                Limit::DurationMax => ir::Value::Duration(ir::arith::DURATION_MAX),
+            }),
+            Entity::Key(_, i) => ir::Expr::Const(ir::Value::Key(i as u16)),
+            Entity::Vocab(Vocab::None) => ir::Expr::Const(ir::Value::Option(None)),
+            _ => self.give_up(),
+        }
+    }
+
+    fn call(&mut self, e: &Expr, callee: &Expr, args: &[Arg]) -> ir::Expr {
+        let p = self.p();
+        match p.entity(callee.span) {
+            Entity::Fn(d) | Entity::Base(d) | Entity::Keymap(d) => {
+                let Some(&func) = self.n.funcs.get(&d.0) else {
+                    return self.give_up();
+                };
+                let Some(args) = self.arguments(d, args) else {
+                    return self.give_up();
+                };
+                ir::Expr::Call { func, args }
+            }
+            Entity::Behavior(d) => {
+                let Some(&id) = self.n.behaviors.get(&d.0) else {
+                    return self.give_up();
+                };
+                let Some(args) = self.arguments(d, args) else {
+                    return self.give_up();
+                };
+                ir::Expr::Behavior { id, args }
+            }
+            Entity::Variant(t, i) => {
+                let tys = p.info.defs[t.0 as usize].variants[i as usize].clone();
+                let vals = args
+                    .iter()
+                    .zip(&tys)
+                    .map(|(a, ty)| {
+                        let want = p.types.get(*ty).clone();
+                        self.at(&a.value, Some(&want))
+                    })
+                    .collect();
+                ir::Expr::Variant(t.0, i, vals)
+            }
+            Entity::Vocab(v) => {
+                let first = args.first().map(|a| &a.value);
+                match (v, first) {
+                    (Vocab::Some, Some(x)) => {
+                        let inner = self.expr(x);
+                        ir::Expr::Coerce(ir::CoerceKind::SomeOf, Box::new(inner))
+                    }
+                    (Vocab::Kb | Vocab::Consumer, Some(x)) => self.at(x, Some(&Ty::Output)),
+                    (Vocab::Key, Some(x)) => {
+                        ir::Expr::Unary(ir::UnOp::SourceOfKey, Box::new(self.expr(x)))
+                    }
+                    (Vocab::Size, Some(x)) => {
+                        ir::Expr::Unary(ir::UnOp::Size, Box::new(self.expr(x)))
+                    }
+                    (Vocab::Bootloader, None) => {
+                        ir::Expr::Const(ir::Value::Behavior(ir::BehaviorValue::Bootloader))
+                    }
+                    (Vocab::Reset, None) => {
+                        ir::Expr::Const(ir::Value::Behavior(ir::BehaviorValue::Reset))
+                    }
+                    _ => {
+                        let _ = e;
+                        self.give_up()
+                    }
+                }
+            }
+            _ => self.give_up(),
+        }
+    }
+
+    /// The arguments of a call of declaration `d`, in parameter order,
+    /// each at its parameter's type (Rule 11.12: positional first, then
+    /// named).
+    fn arguments(&mut self, d: DeclId, args: &[Arg]) -> Option<Vec<ir::Expr>> {
+        let p = self.p();
+        let Some(DeclTy::Callable { params, .. }) = p.decl_ty(d) else {
+            return None;
+        };
+        let params = params.clone();
+        let mut slots: Vec<Option<ir::Expr>> = vec![None; params.len()];
+        let mut next = 0;
+        for a in args {
+            let i = match &a.label {
+                None => {
+                    next += 1;
+                    next - 1
+                }
+                Some(l) => params.iter().position(|q| q.label == l.text)?,
+            };
+            let want = p.types.get(params.get(i)?.ty).clone();
+            *slots.get_mut(i)? = Some(self.at(&a.value, Some(&want)));
+        }
+        slots.into_iter().collect()
+    }
+
+    /// A pattern on a value of type `head`.
+    pub(crate) fn pattern(&mut self, pat: &Pattern, head: Option<&Ty>) -> ir::Pattern {
+        let p = self.p();
+        match &pat.kind {
+            PatternKind::Wildcard => ir::Pattern::Wild,
+            PatternKind::Bind(name) => ir::Pattern::Bind(self.slot_of(name)),
+            PatternKind::Int(n) => {
+                ir::Pattern::Value(ir::Value::Int(i32::try_from(*n).unwrap_or(i32::MAX)))
+            }
+            PatternKind::Duration(d) => ir::Pattern::Value(ir::Value::Duration(*d)),
+            PatternKind::Bool(b) => ir::Pattern::Value(ir::Value::Bool(*b)),
+            PatternKind::Unit => ir::Pattern::Value(ir::Value::Unit),
+            PatternKind::Or(ps) => {
+                ir::Pattern::Or(ps.iter().map(|q| self.pattern(q, head)).collect())
+            }
+            PatternKind::Record { fields, .. } => {
+                let Some(Ty::Record(t)) = head else {
+                    self.unsupported = true;
+                    return ir::Pattern::Wild;
+                };
+                let defs = p.info.defs[t.0 as usize].fields.clone();
+                let subs = defs
+                    .iter()
+                    .map(|(f, fty)| match fields.iter().find(|(l, _)| l.text == *f) {
+                        Some((_, Some(q))) => {
+                            let ty = p.types.get(*fty).clone();
+                            self.pattern(q, Some(&ty))
+                        }
+                        Some((l, None)) => ir::Pattern::Bind(self.slot_of(l)),
+                        None => ir::Pattern::Wild,
+                    })
+                    .collect();
+                ir::Pattern::Record(t.0, subs)
+            }
+            PatternKind::Path { path, args } => {
+                let none: &[Pattern] = &[];
+                let args = args.as_deref().unwrap_or(none);
+                match p.entity(pat.span) {
+                    Entity::Variant(t, i) => {
+                        let tys = p.info.defs[t.0 as usize].variants[i as usize].clone();
+                        let subs = tys
+                            .iter()
+                            .enumerate()
+                            .map(|(j, ty)| match args.get(j) {
+                                Some(a) => {
+                                    let ty = p.types.get(*ty).clone();
+                                    self.pattern(a, Some(&ty))
+                                }
+                                None => ir::Pattern::Wild,
+                            })
+                            .collect();
+                        ir::Pattern::Variant(t.0, i, subs)
+                    }
+                    Entity::Key(_, i) => match head {
+                        Some(Ty::InputSource(_)) => ir::Pattern::SourceKey(i as u16),
+                        _ => ir::Pattern::Value(ir::Value::Key(i as u16)),
+                    },
+                    Entity::Encoder(_, e) => {
+                        let at = |ccw: u16| {
+                            ir::Pattern::Value(ir::Value::Source(self.n.keys + 2 * e as u16 + ccw))
+                        };
+                        match path.last().map(|n| n.text.as_str()) {
+                            Some("cw") => at(0),
+                            Some("ccw") => at(1),
+                            _ => ir::Pattern::Or(vec![at(0), at(1)]),
+                        }
+                    }
+                    Entity::Constant(c) => ir::Pattern::Value(constant(c)),
+                    Entity::Const(d) => {
+                        match self.n.consts.get(&d.0).and_then(|v| value(v, self.n)) {
+                            Some(v) => ir::Pattern::Value(v),
+                            None => {
+                                self.unsupported = true;
+                                ir::Pattern::Wild
+                            }
+                        }
+                    }
+                    Entity::Vocab(Vocab::None) => ir::Pattern::None,
+                    Entity::Vocab(Vocab::Some) => {
+                        let inner = match head {
+                            Some(Ty::Option(t)) => Some(p.types.get(*t).clone()),
+                            _ => None,
+                        };
+                        match args.first() {
+                            Some(a) => ir::Pattern::Some(Box::new(self.pattern(a, inner.as_ref()))),
+                            None => ir::Pattern::Some(Box::new(ir::Pattern::Wild)),
+                        }
+                    }
+                    _ => {
+                        self.unsupported = true;
+                        ir::Pattern::Wild
+                    }
+                }
+            }
+            PatternKind::Elided | PatternKind::Error => {
+                self.unsupported = true;
+                ir::Pattern::Wild
+            }
+        }
+    }
+}
+
+fn bin(op: BinOp) -> ir::BinOp {
+    use ir::BinOp as B;
+    match op {
+        BinOp::Or => B::Or,
+        BinOp::And => B::And,
+        BinOp::Eq => B::Eq,
+        BinOp::Ne => B::Ne,
+        BinOp::Lt => B::Lt,
+        BinOp::Le => B::Le,
+        BinOp::Gt => B::Gt,
+        BinOp::Ge => B::Ge,
+        BinOp::In => B::In,
+        BinOp::Union => B::Union,
+        BinOp::Inter => B::Inter,
+        BinOp::Add => B::Add,
+        BinOp::Sub => B::Sub,
+        BinOp::Mul => B::Mul,
+        BinOp::Div => B::Div,
+        BinOp::Rem => B::Rem,
+    }
+}
+
+/// A built-in constant (Rule 7.3) as a value.
+fn constant(c: Constant) -> ir::Value {
+    match c {
+        Constant::HostKey(k) => ir::Value::HostKey(k as u8),
+        Constant::Modifier(m) => ir::Value::Modifier(m),
+        Constant::Consumer(c) => ir::Value::Consumer(u16::from(c)),
+        Constant::HostLed(l) => ir::Value::HostLed(l),
+    }
+}
+
+/// A compile-time value as a run-time one; `None` for a behavior, whose
+/// structure only the evaluator knows.
+fn value(v: &Value, n: &Names) -> Option<ir::Value> {
+    Some(match v {
+        Value::Int(i) => ir::Value::Int(*i),
+        Value::Duration(d) => ir::Value::Duration(*d),
+        Value::Bool(b) => ir::Value::Bool(*b),
+        Value::Unit => ir::Value::Unit,
+        Value::HostKey(k) => ir::Value::HostKey(*k as u8),
+        Value::Modifier(m) => ir::Value::Modifier(*m),
+        Value::Consumer(c) => ir::Value::Consumer(u16::from(*c)),
+        Value::HostLed(l) => ir::Value::HostLed(*l),
+        Value::KeyIntent { key, add, suppress } => ir::Value::Intent {
+            key: key.map(|k| k as u8),
+            add: *add,
+            suppress: *suppress,
+        },
+        Value::Output(inner) => ir::Value::Output(match value(inner, n)? {
+            ir::Value::Intent { key, add, suppress } => {
+                ir::OutputItem::Intent { key, add, suppress }
+            }
+            ir::Value::HostKey(k) => ir::OutputItem::Intent {
+                key: Some(k),
+                add: 0,
+                suppress: 0,
+            },
+            ir::Value::Modifier(m) => ir::OutputItem::Intent {
+                key: None,
+                add: 1 << m,
+                suppress: 0,
+            },
+            ir::Value::Consumer(c) => ir::OutputItem::Consumer(c),
+            _ => return None,
+        }),
+        Value::Variant(t, i, vs) => ir::Value::Variant(
+            t.0,
+            *i,
+            vs.iter().map(|x| value(x, n)).collect::<Option<_>>()?,
+        ),
+        Value::Record(t, vs) => {
+            ir::Value::Record(t.0, vs.iter().map(|x| value(x, n)).collect::<Option<_>>()?)
+        }
+        Value::Set(vs) => ir::Value::Set(vs.iter().map(|x| value(x, n)).collect::<Option<_>>()?),
+        Value::Option(o) => ir::Value::Option(match o {
+            Some(x) => Some(Box::new(value(x, n)?)),
+            None => None,
+        }),
+        Value::Key(_, i) => ir::Value::Key(*i as u16),
+        Value::SourceKey(_, i) => ir::Value::Source(*i as u16),
+        Value::SourceStep(_, e, cw) => ir::Value::Source(n.keys + 2 * *e as u16 + u16::from(!cw)),
+        Value::Behavior => return None,
+    })
+}
+
+/// The type a scalar run-time value has as the evaluator gives it, for
+/// coercing a constant to its declared type.
+fn value_ty(v: &ir::Value) -> Option<Ty> {
+    Some(match v {
+        ir::Value::Int(_) => Ty::Int,
+        ir::Value::Duration(_) => Ty::Duration,
+        ir::Value::Bool(_) => Ty::Bool,
+        ir::Value::HostKey(_) => Ty::HostKey,
+        ir::Value::Modifier(_) => Ty::Modifier,
+        ir::Value::Consumer(_) => Ty::ConsumerControl,
+        ir::Value::Intent { .. } => Ty::KeyIntent,
+        ir::Value::Output(_) => Ty::Output,
+        _ => return None,
+    })
+}

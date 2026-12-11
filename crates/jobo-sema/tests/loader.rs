@@ -67,7 +67,7 @@ fn a_declaration_of_a_later_step_is_left_out_at_the_import() {
 fn intrinsic_mcu_is_the_implementations() {
     assert_eq!(
         found(
-            "import intrinsic.mcu;\nboard B { mcu: mcu.Virtual; pins { D0 = P0; }; }",
+            "import intrinsic.mcu;\nboard Bd { mcu: mcu.Virtual; pins { D0 = P0; }; }",
             &[]
         ),
         []

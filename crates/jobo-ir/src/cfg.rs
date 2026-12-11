@@ -1,0 +1,86 @@
+//! Behaviors as control-flow graphs of basic blocks. A frame is resumed
+//! from its block, its position and its locals.
+
+use crate::expr::{Expr, Pattern};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Behavior {
+    pub name: String,
+    /// Parameters are slots `0..params`.
+    pub params: u32,
+    pub locals: u32,
+    pub blocks: Vec<Block>,
+    pub entry: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Block {
+    pub stmts: Vec<Stmt>,
+    pub term: Term,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Stmt {
+    Let(u32, Expr),
+    Assign(u32, Expr),
+    Claim(Expr),
+    End(Expr),
+    /// Takes the press being reacted to (Rule 5.5).
+    Take,
+    Eval(Expr),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Term {
+    Goto(u32),
+    If(Expr, u32, u32),
+    /// Arms in order, each with an optional guard and its block.
+    Match(Expr, Vec<(Pattern, Option<Expr>, u32)>),
+    /// A wait (Rule 5.3): its outcomes in order, and its timeout's
+    /// duration and block.
+    Wait {
+        outcomes: Vec<WaitArm>,
+        timeout: Option<Timeout>,
+    },
+    Finish,
+    Bootloader,
+    Reset,
+}
+
+/// A wait's timeout: its duration, its branch's guard, and its block.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Timeout {
+    pub duration: Expr,
+    pub guard: Option<Expr>,
+    pub block: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct WaitArm {
+    pub outcome: Outcome,
+    pub guard: Option<Expr>,
+    pub block: u32,
+}
+
+/// What a wait's outcome waits for (Rule 5.3).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Outcome {
+    Press(Subject),
+    Release(Subject),
+    /// A host LED, by index, turning on (`Some(true)`), off, or either.
+    Led(u8, Option<bool>),
+    Suspend,
+    Resume,
+}
+
+/// Whose press or release.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Subject {
+    /// The activation's own input source.
+    SelfSource,
+    /// Any other input source, matched against the pattern if given
+    /// (binding it, e.g. `press(other k)`).
+    Other(Option<Pattern>),
+    /// A source the pattern matches.
+    Source(Pattern),
+}

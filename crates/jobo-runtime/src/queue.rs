@@ -172,7 +172,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             i += 1;
         }
         if let (Event::Press(s), false) = (e, taken) {
-            let behavior = b.keymap(s);
+            let behavior = b.keymap(s, &self.host);
             let i = self.push();
             let id = self.queue[i].id;
             let mut r = Reaction {

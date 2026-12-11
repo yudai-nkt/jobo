@@ -22,9 +22,9 @@ fn found(src: &str) -> Vec<(u32, &'static str)> {
 fn with_hardware(rest: &str) -> String {
     let mut s = String::from(
         "import intrinsic.mcu;\n\
-         board B { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; D9 = P9; }; }\n\
+         board Bd { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; D9 = P9; }; }\n\
          hardware Pad {\n\
-           board: B;\n\
+           board: Bd;\n\
            keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); };\n\
            indicator CapsInd = led(D9, lit: High);\n\
            layout { K0 K1; };\n\
@@ -171,4 +171,30 @@ fn more_features_of_later_steps() {
         found("connector Footprint { positions { p0: Io; p1: Io; }; }"),
         []
     );
+}
+
+#[test]
+fn a_board_is_not_a_value() {
+    // A board, hardware or MCU name used as a value is an error, not a
+    // silent error type (found by plan 5a: `_ => B` with a board `B`).
+    let src = "import intrinsic.mcu;\n\
+        board B { mcu: mcu.Virtual; pins { D2 = P2; }; }\n\
+        hardware Pad { board: B; keys { K0 = direct(D2, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\n\
+        main = Firmware { hardware: Pad, keymap: keys };\n\
+        keymap keys { _ => B; }\n\
+        const H = Pad;";
+    assert_eq!(found(src), [(5, "not_a_value"), (6, "not_a_value")]);
+}
+
+#[test]
+fn a_keymap_is_not_a_value() {
+    // Final review of plan 5a, Important 5: like a function or behavior
+    // used as a value, it is left out (Rule 7.26), not silently typed.
+    let src = "import intrinsic.mcu;\n\
+        board Bd { mcu: mcu.Virtual; pins { D2 = P2; }; }\n\
+        hardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\n\
+        main = Firmware { hardware: Pad, keymap: keys };\n\
+        keymap keys { K0 => k2; }\n\
+        keymap k2 { _ => C; }";
+    assert_eq!(found(src), [(5, "left_out")]);
 }

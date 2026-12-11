@@ -23,9 +23,9 @@ fn found(src: &str) -> Vec<(u32, &'static str)> {
 /// indicator I0, followed by `rest`; its lines start at line 13.
 fn with_hardware(rest: &str) -> String {
     let head = "import intrinsic.mcu;\n\
-        board B { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; D6 = P6; D7 = P7; D9 = P9; }; }\n\
+        board Bd { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; D6 = P6; D7 = P7; D9 = P9; }; }\n\
         hardware Pad {\n\
-          board: B;\n\
+          board: Bd;\n\
           keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); };\n\
           encoder E0 = encoder(a: D6, b: D7, resolution: 4);\n\
           indicator I0 = led(D9, lit: High);\n\
