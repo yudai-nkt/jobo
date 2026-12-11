@@ -9,8 +9,8 @@ use jobo_ir::Value;
 const KEYS: &str = "keymap keys { _ => A; }";
 
 fn run(rest: &str, name: &str, args: Vec<Value>) -> Value {
-    let ir = compile(&program(KEYS, rest));
-    call(&ir, func(&ir, name), args)
+    let src = program(KEYS, rest);
+    call(&compile(&src), func(&src, name), args)
 }
 
 #[test]
@@ -27,8 +27,9 @@ fn run_time_arithmetic_saturates() {
 #[test]
 fn a_match_with_a_guard() {
     let src = "type L = Base | Nav | Sym;\nfn f(l: L, n: Int) -> Int { match l { Base => 0; Nav if n > 2 => 1; _ => 2; }; }";
-    let ir = compile(&program(KEYS, src));
-    let f = func(&ir, "f");
+    let src = program(KEYS, src);
+    let ir = compile(&src);
+    let f = func(&src, "f");
     assert_eq!(
         call(&ir, f, vec![Value::Variant(0, 1, vec![]), Value::Int(3)]),
         Value::Int(1)

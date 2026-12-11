@@ -7,6 +7,7 @@
 pub mod arith;
 mod cfg;
 mod expr;
+pub mod names;
 mod value;
 
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
@@ -27,4 +28,19 @@ pub struct Program {
     pub keys: u16,
     pub encoders: u16,
     pub indicators: u16,
+}
+
+/// A program's names, by the IR's numbers: what tools show and read, and
+/// nothing a run needs. It is kept apart from [`Program`], so an IR given
+/// to a device carries no strings.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Symbols {
+    /// Physical keys, by declaration index.
+    pub keys: Vec<String>,
+    pub encoders: Vec<String>,
+    pub indicators: Vec<String>,
+    /// Indexed like `Program::functions`.
+    pub functions: Vec<String>,
+    /// Indexed like `Program::behaviors`.
+    pub behaviors: Vec<String>,
 }

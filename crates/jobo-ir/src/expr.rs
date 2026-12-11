@@ -121,7 +121,6 @@ pub enum Pattern {
 /// A pure function: its parameters are slots `0..params`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Function {
-    pub name: String,
     pub params: u32,
     pub locals: u32,
     pub body: Expr,

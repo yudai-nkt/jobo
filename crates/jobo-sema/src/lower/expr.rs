@@ -40,7 +40,8 @@ pub(crate) struct Lx<'c, 'a, 'p> {
 /// A function, a base block or a keymap declaration, as a function.
 pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Option<ir::Function> {
     let mut lx = Lx::new(n);
-    let (name, body, params) = match &d.kind {
+    // The names are the symbols' (`lower::lower`).
+    let (_name, body, params) = match &d.kind {
         DeclKind::Fn {
             name, params, body, ..
         } => {
@@ -78,8 +79,7 @@ pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Option<ir::Function> 
         },
         _ => return None,
     };
-    (!lx.unsupported).then(|| ir::Function {
-        name: name.text.clone(),
+    (!lx.unsupported).then_some(ir::Function {
         params,
         locals: lx.next,
         body,

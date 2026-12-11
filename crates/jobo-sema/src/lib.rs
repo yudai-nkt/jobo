@@ -39,6 +39,9 @@ pub struct Analysis {
     /// The program lowered to the IR: for an accepted entry module whose
     /// constructs the lowering handles.
     pub ir: Option<jobo_ir::Program>,
+    /// The names of the IR's keys, encoders, indicators, functions and
+    /// behaviors: `Some` whenever `ir` is.
+    pub symbols: Option<jobo_ir::Symbols>,
 }
 
 /// One diagnostic of an analysis, rendered.
@@ -133,10 +136,11 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
             syntax: parse.diagnostics,
             semantic: Vec::new(),
             ir: None,
+            symbols: None,
         };
     }
     let mut errors = Vec::new();
-    let mut ir = None;
+    let mut lowered_ir = None;
     with_program(&parse.tree, loader, &mut errors, &mut |program, errors| {
         let lists = effects::check(program, errors);
         let consts = eval::check(program, &lists, errors);
@@ -146,13 +150,14 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         control::check(program, errors);
         activation::check(program, errors);
         if !errors.iter().any(|d| d.severity() == Severity::Error) {
-            ir = lower::lower(program, &consts, &lowered);
+            lowered_ir = lower::lower(program, &consts, &lowered);
         }
     });
     Analysis {
         syntax: Vec::new(),
         semantic: errors,
-        ir,
+        symbols: lowered_ir.as_ref().map(|(_, s)| s.clone()),
+        ir: lowered_ir.map(|(p, _)| p),
     }
 }
 

@@ -17,13 +17,14 @@ use crate::program::Program;
 
 pub(crate) use expr::Lx;
 
-/// The IR of the program, or `None` when it uses something the lowering
-/// does not handle yet (it never panics on an accepted program).
+/// The IR of the program and its symbols, or `None` when it uses
+/// something the lowering does not handle yet (it never panics on an
+/// accepted program).
 pub(crate) fn lower(
     p: &Program,
     consts: &HashMap<u32, Value>,
     _hw: &Lowered,
-) -> Option<ir::Program> {
+) -> Option<(ir::Program, ir::Symbols)> {
     let ks = p.table.program_keyset?;
     let keyset = &p.table.keysets[ks.0 as usize];
     let keys = keyset.keys.len() as u16;
@@ -58,18 +59,31 @@ pub(crate) fn lower(
         indicators: keyset.indicators.len() as u16,
         ..ir::Program::default()
     };
+    let text = |names: &[jobo_syntax::ast::Name]| names.iter().map(|n| n.text.clone()).collect();
+    let mut symbols = ir::Symbols {
+        keys: text(&keyset.keys),
+        encoders: text(&keyset.encoders),
+        indicators: text(&keyset.indicators),
+        ..ir::Symbols::default()
+    };
     let mut ok = true;
     for i in 0..p.module.items.len() {
         let Some(d) = p.checked(i) else { continue };
         match &d.kind {
-            DeclKind::Fn { .. } | DeclKind::Base { .. } | DeclKind::Keymap { .. } => {
-                match expr::function(&cx, DeclId(i as u32), d) {
-                    Some(f) => program.functions.push(f),
-                    None => ok = false,
+            DeclKind::Fn { name, .. }
+            | DeclKind::Base { name, .. }
+            | DeclKind::Keymap { name, .. } => match expr::function(&cx, DeclId(i as u32), d) {
+                Some(f) => {
+                    program.functions.push(f);
+                    symbols.functions.push(name.text.clone());
                 }
-            }
-            DeclKind::Behavior { .. } => match behavior::behavior(&cx, d) {
-                Some(b) => program.behaviors.push(b),
+                None => ok = false,
+            },
+            DeclKind::Behavior { name, .. } => match behavior::behavior(&cx, d) {
+                Some(b) => {
+                    program.behaviors.push(b);
+                    symbols.behaviors.push(name.text.clone());
+                }
                 None => ok = false,
             },
             _ => {}
@@ -78,7 +92,6 @@ pub(crate) fn lower(
     // The keymap `main` names, and the bindings by indicator.
     program.keymap = main_keymap(p).and_then(|d| funcs.get(&d.0).copied())?;
     let off = ir::Function {
-        name: String::new(),
         params: 0,
         locals: 0,
         body: ir::Expr::Const(ir::Value::Bool(false)),
@@ -94,14 +107,13 @@ pub(crate) fn lower(
             let e = lx.at(value, Some(&crate::types::Ty::Bool));
             ok &= !lx.unsupported;
             program.bindings[n as usize] = ir::Function {
-                name: String::new(),
                 params: 0,
                 locals: lx.next,
                 body: e,
             };
         }
     }
-    ok.then_some(program)
+    ok.then_some((program, symbols))
 }
 
 /// The keymap declaration `main` names.
