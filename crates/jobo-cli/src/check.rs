@@ -86,6 +86,18 @@ impl jobo_sema::Loader for StdDir {
     }
 }
 
+/// The diagnostics of `analysis` for `file` (whose bytes are `bytes`),
+/// one `file:line:col: severity[code]: message` each.
+pub fn diagnostic_lines(file: &str, bytes: &[u8], analysis: &jobo_sema::Analysis) -> Vec<String> {
+    let positions = Positions::new(bytes);
+    let text = String::from_utf8_lossy(bytes);
+    analysis
+        .lines(&text)
+        .iter()
+        .map(|d| format!("{file}:{}", positions.render(d)))
+        .collect()
+}
+
 /// `jobo check <file>`: exit 0 when accepted (perhaps with warnings), 1
 /// on any error, 2 when the file cannot be read.
 pub fn check_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {

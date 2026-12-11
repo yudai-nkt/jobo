@@ -8,17 +8,21 @@ use jobo_interp::{compare, observed, run_scenario};
 use jobo_ir::names::{CONSUMER_CONTROLS, HOST_KEYS, MODIFIERS};
 use jobo_ir::{Expected, Symbols};
 
-use crate::check::{StdDir, check_file};
+use crate::check::{StdDir, diagnostic_lines};
 
 /// `jobo run <program> <inputs>`: `inputs` is a file of scenario lines,
-/// or `-` for standard input. Exit 0 when the program ran and every
+/// or `-` for standard input. The outputs go to stdout; diagnostics and a
+/// mismatch go to stderr. Exit 0 when the program ran and every
 /// expectation the lines state held; 1 for errors or a mismatch.
 pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
     let src = std::fs::read_to_string(program).map_err(|e| format!("{program}: {e}"))?;
     let analysis = jobo_sema::check(&src, std_dir);
     if !analysis.is_accepted() {
-        // The diagnostics, as `jobo check` prints them.
-        return check_file(program, std_dir);
+        // Diagnostics go to stderr; stdout carries outputs only.
+        for line in diagnostic_lines(program, src.as_bytes(), &analysis) {
+            eprintln!("{line}");
+        }
+        return Ok(ExitCode::from(1));
     }
     let (Some(ir), Some(symbols)) = (analysis.ir, analysis.symbols) else {
         return Err(format!(
@@ -40,7 +44,7 @@ pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCod
             let index = jobo_syntax::LineIndex::new(&lines);
             for e in &errors {
                 let (line, col) = index.line_col(e.span.start);
-                println!(
+                eprintln!(
                     "{inputs}:{line}:{col}: {}[{}]: {}",
                     e.severity.as_str(),
                     e.code,
@@ -60,7 +64,7 @@ pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCod
             Some((t, e)) => format!("{} {}", time(*t), expected(&symbols, e)),
             None => "nothing".into(),
         };
-        println!(
+        eprintln!(
             "mismatch at line {}: expected {}, got {}",
             m.line + 1,
             show(&m.expected),
