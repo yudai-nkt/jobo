@@ -18,6 +18,7 @@ mod modules;
 mod names;
 mod patterns;
 mod program;
+mod scenario;
 mod types;
 mod walk;
 
@@ -28,6 +29,7 @@ pub use diag::{
 pub use features::Feature;
 pub use jobo_diag::Severity;
 use jobo_syntax::{Parse, Span, ast};
+pub use scenario::scenario;
 
 /// The result of checking a module: the syntax errors, or, when there
 /// are none, the semantic diagnostics. A program is accepted when it has

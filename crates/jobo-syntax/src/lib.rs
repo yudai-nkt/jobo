@@ -38,6 +38,19 @@ pub fn parse_expr(src: &str) -> Parse<ast::Expr> {
     })
 }
 
+/// Parses scenario lines: the items of a test block (Rule 11.21),
+/// without the block around them.
+pub fn parse_scenario(src: &str) -> Parse<Vec<ast::TestItem>> {
+    parser::on_parser_stack(|| {
+        let mut p = Parser::new(src, LexOptions::default());
+        let tree = p.parse_scenario();
+        Parse {
+            tree,
+            diagnostics: p.finish(),
+        }
+    })
+}
+
 /// Parses a module (Rule 11.8).
 pub fn parse_module(src: &str) -> Parse<ast::Module> {
     parser::on_parser_stack(|| {

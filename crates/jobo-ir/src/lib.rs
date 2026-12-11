@@ -8,10 +8,12 @@ pub mod arith;
 mod cfg;
 mod expr;
 pub mod names;
+mod scenario;
 mod value;
 
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 pub use expr::{Arm, BinOp, CoerceKind, Expr, Function, HostRead, Pattern, UnOp};
+pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
 pub use value::{BehaviorValue, OutputItem, Value};
 
 /// A lowered entry module.
