@@ -91,6 +91,7 @@ pub enum Code {
     NoLayout,
     ShadowsPin,
     EmptyMatrix,
+    TimeOrder,
 }
 
 impl Code {
@@ -176,6 +177,7 @@ impl Code {
             Code::NoLayout => "no_layout",
             Code::ShadowsPin => "shadows_pin",
             Code::EmptyMatrix => "empty_matrix",
+            Code::TimeOrder => "time_order",
         }
     }
 }
@@ -267,6 +269,7 @@ impl DiagKind {
             DiagKind::NoLayout => Code::NoLayout,
             DiagKind::ShadowsPin => Code::ShadowsPin,
             DiagKind::EmptyMatrix => Code::EmptyMatrix,
+            DiagKind::TimeOrder => Code::TimeOrder,
             DiagKind::DuplicatePart { .. } | DiagKind::SecondMain { .. } => Code::DuplicateName,
         }
     }
@@ -527,6 +530,8 @@ pub enum DiagKind {
     ShadowsPin,
     /// A matrix without row pins or without column pins (Rule 4.6).
     EmptyMatrix,
+    /// A scenario line earlier than the line before it (Rule 6.12).
+    TimeOrder,
     /// A key, encoder or indicator name, or a layout name, declared
     /// again in one declaration (Rules 4.4, 4.8).
     DuplicatePart { first: Span, part: PartName },

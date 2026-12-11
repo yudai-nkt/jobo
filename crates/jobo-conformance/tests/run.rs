@@ -323,7 +323,13 @@ fn skips_until_needs_are_implemented() {
 #[test]
 fn rows_at_the_start_and_rows_of_nothing() {
     // TV 4.33's only row is `— | — | —`; "start" is the start of a run.
-    let row = |t: &str, outputs: Vec<String>| Row { t: t.into(), input: None, outputs };
-    let run = Run { rows: vec![row("—", vec![]), row("start", vec!["kb{}".into()])] };
+    let row = |t: &str, outputs: Vec<String>| Row {
+        t: t.into(),
+        input: None,
+        outputs,
+    };
+    let run = Run {
+        rows: vec![row("—", vec![]), row("start", vec!["kb{}".into()])],
+    };
     assert_eq!(scenario_of(&run).unwrap(), "0us expect kb{};\n");
 }

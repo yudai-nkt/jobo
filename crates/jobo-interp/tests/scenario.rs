@@ -32,12 +32,12 @@ fn the_timeline_of_order_md_compares_equal() {
 
 #[test]
 fn several_lines_at_one_time_are_one_batch() {
-    // Review Focus 2: the release of K0 is ordered before K1's press
-    // (Rule 4.14), and the expectations follow across the two lines.
+    // Review Focus 2: the expectations follow across the two lines.
     let src = program("keymap keys { K0 => A; K1 => B; _ => C; }", "");
     let (ir, s) = scenario(
         &src,
-        "0ms press K0 expect kb{A};\n10ms press K1 expect kb{};\n10ms release K0 expect kb{B};",
+        // Rule 4.14's order at one time: the release, then the press.
+        "0ms press K0 expect kb{A};\n10ms release K0 expect kb{};\n10ms press K1 expect kb{B};",
     );
     assert_eq!(compare(&s, &run_scenario(&ir, &s)), None);
 }
@@ -61,4 +61,21 @@ fn a_line_without_input_fires_a_timer() {
     let (ir, s) = scenario(&src, "0ms press K0;\n200ms expect kb{A};");
     assert_eq!(compare(&s, &run_scenario(&ir, &s)), None);
     let _ = compile(&src);
+}
+
+#[test]
+fn timestamp_zero_is_always_processed() {
+    // Final review, Important 1 (Rules 4.25, 6.12): bindings are evaluated
+    // when timestamp 0 finishes, even with no line at 0.
+    let src = program("keymap keys { _ => C; }", "").replace(
+        "bind CapsInd = host.caps_lock;",
+        "bind CapsInd = !host.caps_lock;",
+    );
+    let (ir, s) = scenario(&src, "");
+    assert_eq!(
+        run_scenario(&ir, &s),
+        [(0, jobo_runtime::Output::Indicator { index: 0, on: true })]
+    );
+    let (ir, s) = scenario(&src, "10ms press K0;");
+    assert_eq!(run_scenario(&ir, &s)[0].0, 0);
 }

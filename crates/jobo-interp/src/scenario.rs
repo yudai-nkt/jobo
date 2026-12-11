@@ -13,15 +13,20 @@ use crate::run::Interp;
 const ACTIVATIONS: usize = 64;
 const CLAIMS: usize = 256;
 
-/// Runs `s` on `program`: lines with one timestamp are one batch; a line
-/// without input lets the timers up to its time expire. It stops after
-/// the last line.
+/// Runs `s` on `program`: timestamp 0 first, then the lines; lines with
+/// one timestamp are one batch; a line without input lets the timers up
+/// to its time expire. It stops after the last line.
 pub fn run_scenario(program: &Program, s: &Scenario) -> Vec<(u64, Output)> {
     let mut interp = Interp::new(program);
     let mut acts = vec![ActivationSlot::default(); ACTIVATIONS];
     let mut claims = vec![ClaimSlot::default(); CLAIMS];
     let mut rt = Runtime::new(program.indicators, &mut acts, &mut claims);
     let mut got = Vec::new();
+    // A scenario runs at least to the end of timestamp 0 (Rule 6.12),
+    // where the bindings are first evaluated (Rule 4.25).
+    if s.lines.first().is_none_or(|l| l.at != 0) {
+        rt.process(0, &mut [], &mut interp, &mut |t, o| got.push((t, o)));
+    }
     let mut i = 0;
     while i < s.lines.len() {
         let at = s.lines[i].at;

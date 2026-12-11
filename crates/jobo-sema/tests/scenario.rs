@@ -87,3 +87,11 @@ fn an_unknown_name() {
     assert_eq!(err.len(), 1);
     assert_eq!(err[0].code, "unknown_name");
 }
+
+#[test]
+fn times_go_forward() {
+    // Final review, Important 2 (Rule 6.12): it panicked in the runtime.
+    let err = jobo_sema::scenario(&symbols(), "10ms press K0;\n5ms release K0;").unwrap_err();
+    assert_eq!(err.len(), 1);
+    assert_eq!(err[0].code, "time_order");
+}

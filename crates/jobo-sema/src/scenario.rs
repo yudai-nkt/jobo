@@ -28,7 +28,7 @@ pub fn scenario(symbols: &Symbols, src: &str) -> Result<Scenario, Vec<Line>> {
             .collect());
     }
     let mut out = Vec::new();
-    let mut lines = Vec::new();
+    let mut lines: Vec<ScenarioLine> = Vec::new();
     for item in &parse.tree {
         match item {
             TestItem::Line {
@@ -36,6 +36,16 @@ pub fn scenario(symbols: &Symbols, src: &str) -> Result<Scenario, Vec<Line>> {
                 input,
                 expect,
             } => {
+                // In timestamp order (Rule 6.12).
+                if lines.last().is_some_and(|l| l.at > *time) {
+                    let span = match input {
+                        Some(TestInput::Press(e) | TestInput::Release(e)) => e.span,
+                        Some(TestInput::Step { encoder, .. }) => encoder.span,
+                        Some(TestInput::Led { led, .. }) => led.span,
+                        _ => Span::new(0, 0),
+                    };
+                    out.push(Diagnostic::new(span, DiagKind::TimeOrder));
+                }
                 let input = input
                     .as_ref()
                     .and_then(|i| resolve_input(symbols, i, &mut out));
