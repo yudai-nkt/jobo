@@ -186,3 +186,34 @@ fn behavior_arguments_by_label() {
         })
     );
 }
+
+#[test]
+fn the_intent_constructor() {
+    // Rule 3.12's `intent(k, add:, suppress:)`; found by TV 3.7.
+    let v = run(
+        "fn f() -> KeyIntent { intent(Delete, suppress: #{LShift, RShift}); }",
+        "f",
+        vec![],
+    );
+    assert_eq!(
+        v,
+        Value::Intent {
+            key: Some(72),
+            add: 0,
+            suppress: (1 << 1) | (1 << 5)
+        }
+    );
+    let v = run(
+        "fn f() -> KeyIntent { intent(None, add: #{LCtrl}); }",
+        "f",
+        vec![],
+    );
+    assert_eq!(
+        v,
+        Value::Intent {
+            key: None,
+            add: 1,
+            suppress: 0
+        }
+    );
+}

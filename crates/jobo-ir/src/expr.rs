@@ -90,6 +90,13 @@ pub enum Expr {
         id: u32,
         args: Vec<Expr>,
     },
+    /// `intent(key, add: …, suppress: …)` (Rule 3.12): an
+    /// `Option<HostKey>` and two sets of modifiers.
+    Intent {
+        key: Box<Expr>,
+        add: Box<Expr>,
+        suppress: Box<Expr>,
+    },
     /// `return e;` in a function.
     Return(Box<Expr>),
     /// `self` in a behavior: its own input source.
