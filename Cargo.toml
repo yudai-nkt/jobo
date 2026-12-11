@@ -15,6 +15,8 @@ jobo-conformance = { path = "crates/jobo-conformance" }
 jobo-sema = { path = "crates/jobo-sema" }
 jobo-diag = { path = "crates/jobo-diag" }
 jobo-syntax = { path = "crates/jobo-syntax" }
+jobo-ir = { path = "crates/jobo-ir" }
+jobo-interp = { path = "crates/jobo-interp" }
 
 [workspace.lints.clippy]
 all = "warn"
