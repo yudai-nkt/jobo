@@ -28,8 +28,9 @@ pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCod
         return Ok(ExitCode::from(1));
     }
     let (Some(ir), Some(symbols)) = (analysis.ir, analysis.symbols) else {
+        // An accepted program has an IR unless it has no `main`.
         return Err(format!(
-            "{program}: the program uses something the interpreter does not run yet"
+            "{program}: it has no `main`, so there is nothing to run"
         ));
     };
     let lines = if inputs == "-" {
@@ -57,7 +58,12 @@ pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCod
             return Ok(ExitCode::from(1));
         }
     };
-    let got = run_scenario(&ir, &scenario);
+    let got = run_scenario(&ir, &scenario).map_err(|f| {
+        format!(
+            "{program}: internal error: the interpreter met ill-formed IR ({})",
+            fault(f)
+        )
+    })?;
     for (t, o) in &got {
         println!("{} {}", time(*t), expected(&symbols, &observed(o)));
     }
@@ -111,5 +117,17 @@ pub fn expected(symbols: &Symbols, e: &Expected) -> String {
         }
         Expected::Bootloader => "bootloader".into(),
         Expected::Reset => "reset".into(),
+    }
+}
+
+/// What an interpreter fault says about the IR.
+pub fn fault(f: jobo_interp::Fault) -> &'static str {
+    use jobo_interp::Fault::*;
+    match f {
+        Operand => "a value of the wrong kind",
+        Slot => "a local slot outside its frame",
+        Callable => "a function, behavior or block that does not exist",
+        NotBehavior => "the keymap gave no behavior",
+        NotItem => "a claim of something that is no output item",
     }
 }

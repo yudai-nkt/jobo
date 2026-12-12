@@ -43,8 +43,11 @@ pub enum Feature {
     /// An import of a module outside the standard library and the
     /// package `intrinsic` (Rule 10.3).
     UserImport,
-    /// An imported declaration that uses a feature of a later step.
+    /// An imported declaration that uses a feature of a later step, or
+    /// that this implementation cannot run.
     Imported,
+    /// A construct this implementation checks but cannot run yet.
+    NotRun,
     /// `@expect`, `@promote` (Rule 7.25).
     Annotation,
     /// A `keyset` declaration (Rules 10.6, 10.7).

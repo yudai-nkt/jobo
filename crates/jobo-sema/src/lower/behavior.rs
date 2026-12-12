@@ -9,13 +9,17 @@ use jobo_syntax::ast::{
 
 use super::expr::{Lx, Names};
 use crate::builtins::{Constant, Vocab};
+use crate::features::Feature;
 use crate::names::Entity;
 use crate::types::Ty;
 
 /// A behavior declaration as a control-flow graph.
-pub(crate) fn behavior(n: &Names, d: &Decl) -> Option<ir::Behavior> {
+pub(crate) fn behavior(
+    n: &Names,
+    d: &Decl,
+) -> Result<ir::Behavior, Vec<(jobo_syntax::Span, Feature)>> {
     let DeclKind::Behavior { params, body, .. } = &d.kind else {
-        return None;
+        return Err(vec![(d.span, Feature::NotRun)]);
     };
     let mut b = Builder {
         lx: Lx::new(n),
@@ -26,10 +30,11 @@ pub(crate) fn behavior(n: &Names, d: &Decl) -> Option<ir::Behavior> {
     for q in params {
         b.lx.param(q.name.span);
     }
+    b.lx.here = d.span;
     b.block(body);
     b.seal(ir::Term::Finish);
-    if b.lx.unsupported {
-        return None;
+    if !b.lx.gaps.is_empty() {
+        return Err(b.lx.gaps);
     }
     let blocks = b
         .blocks
@@ -41,7 +46,7 @@ pub(crate) fn behavior(n: &Names, d: &Decl) -> Option<ir::Behavior> {
             })
         })
         .collect();
-    Some(ir::Behavior {
+    Ok(ir::Behavior {
         params: params.len() as u32,
         locals: b.lx.next,
         blocks,
@@ -103,6 +108,12 @@ impl Builder<'_, '_, '_> {
     /// may claim or wait), `bootloader()`/`reset()`, or a value computed
     /// for nothing.
     fn expr_stmt(&mut self, e: &Expr) {
+        let outer = std::mem::replace(&mut self.lx.here, e.span);
+        self.expr_stmt_here(e);
+        self.lx.here = outer;
+    }
+
+    fn expr_stmt_here(&mut self, e: &Expr) {
         let p = self.lx.n.p;
         if p.typed.actions.contains(&e.span)
             && let ExprKind::Call { callee, .. } = &e.kind
@@ -110,7 +121,7 @@ impl Builder<'_, '_, '_> {
             match p.entity(callee.span) {
                 Entity::Vocab(Vocab::Bootloader) => self.seal(ir::Term::Bootloader),
                 Entity::Vocab(Vocab::Reset) => self.seal(ir::Term::Reset),
-                _ => self.lx.unsupported = true,
+                _ => self.lx.gap(),
             }
             self.cur = self.new_block();
             return;
@@ -134,7 +145,7 @@ impl Builder<'_, '_, '_> {
                         match self.outcome(o) {
                             Some(Ok(outcome)) => arms.push(outcome),
                             Some(Err(d)) => timeout = Some((d, blk)),
-                            None => self.lx.unsupported = true,
+                            None => self.lx.gap(),
                         }
                     }
                     let guard = br.guard.as_ref().map(|g| self.lx.at(g, Some(&Ty::Bool)));
@@ -155,7 +166,7 @@ impl Builder<'_, '_, '_> {
                     bodies.push((blk, &br.body));
                 }
                 if timeouts.len() > 1 {
-                    self.lx.unsupported = true;
+                    self.lx.gap();
                 }
                 let timeout = timeouts.pop();
                 self.seal(ir::Term::Wait { outcomes, timeout });
@@ -192,7 +203,7 @@ impl Builder<'_, '_, '_> {
                 let mut bodies = Vec::new();
                 for item in &body.items {
                     let MatchItemKind::Branch(br) = &item.kind else {
-                        self.lx.unsupported = true;
+                        self.lx.gap();
                         continue;
                     };
                     let blk = self.new_block();

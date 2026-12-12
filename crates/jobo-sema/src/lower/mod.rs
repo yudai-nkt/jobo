@@ -4,53 +4,74 @@
 
 mod behavior;
 mod expr;
+mod reach;
 
 use std::collections::HashMap;
 
 use jobo_ir as ir;
-use jobo_syntax::ast::{DeclKind, ExprKind, TopItem};
+use jobo_syntax::Span;
+use jobo_syntax::ast::{Decl, DeclKind, ExprKind, TopItem};
 
+use crate::diag::{DiagKind, Diagnostic};
 use crate::eval::Value;
-use crate::hardware::{self, Lowered};
+use crate::features::Feature;
+use crate::hardware;
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
+use crate::units::Units;
+use reach::{Callable, Index};
 
 pub(crate) use expr::Lx;
 
 /// The IR of the program and its symbols, or `None` when it uses
 /// something the lowering does not handle yet (it never panics on an
-/// accepted program).
+/// accepted program). The IR holds the entry module's functions and
+/// behaviors, then the library's that the program reaches (`reach`).
 pub(crate) fn lower(
     p: &Program,
     consts: &HashMap<u32, Value>,
-    _hw: &Lowered,
+    units: &Units,
+    out: &mut Vec<Diagnostic>,
 ) -> Option<(ir::Program, ir::Symbols)> {
     let ks = p.table.program_keyset?;
     let keyset = &p.table.keysets[ks.0 as usize];
     let keys = keyset.keys.len() as u16;
-    // Indices of callables: functions (with base blocks and keymaps) and
-    // behaviors, in declaration order.
-    let mut funcs: HashMap<u32, u32> = HashMap::new();
-    let mut behaviors: HashMap<u32, u32> = HashMap::new();
+    // The numbers of callables: the entry module's functions (with base
+    // blocks and keymaps) and behaviors in declaration order, then the
+    // library's in the order first reached.
+    let mut index = Index::default();
+    let entry = |item| Callable { unit: None, item };
     for i in 0..p.module.items.len() {
         let Some(d) = p.checked(i) else { continue };
         match d.kind {
             DeclKind::Fn { .. } | DeclKind::Base { .. } | DeclKind::Keymap { .. } => {
-                let n = funcs.len() as u32;
-                funcs.insert(i as u32, n);
+                let n = index.funcs.len() as u32;
+                index.funcs.insert(entry(i as u32), n);
             }
             DeclKind::Behavior { .. } => {
-                let n = behaviors.len() as u32;
-                behaviors.insert(i as u32, n);
+                let n = index.behaviors.len() as u32;
+                index.behaviors.insert(entry(i as u32), n);
             }
             _ => {}
         }
     }
+    let reached = reach::reachable(p, units);
+    for c in &reached {
+        let Some(u) = c.unit else { continue };
+        let list = match reach::kind(units, u, c.item) {
+            Some(true) => &mut index.behaviors,
+            Some(false) => &mut index.funcs,
+            None => continue,
+        };
+        let n = list.len() as u32;
+        list.insert(*c, n);
+    }
     let cx = expr::Names {
         p,
         consts,
-        funcs: &funcs,
-        behaviors: &behaviors,
+        unit: None,
+        units,
+        index: &index,
         keys,
     };
     let mut program = ir::Program {
@@ -69,28 +90,69 @@ pub(crate) fn lower(
     let mut ok = true;
     for i in 0..p.module.items.len() {
         let Some(d) = p.checked(i) else { continue };
-        match &d.kind {
-            DeclKind::Fn { name, .. }
-            | DeclKind::Base { name, .. }
-            | DeclKind::Keymap { name, .. } => match expr::function(&cx, DeclId(i as u32), d) {
-                Some(f) => {
-                    program.functions.push(f);
-                    symbols.functions.push(name.text.clone());
-                }
-                None => ok = false,
-            },
-            DeclKind::Behavior { name, .. } => match behavior::behavior(&cx, d) {
-                Some(b) => {
-                    program.behaviors.push(b);
-                    symbols.behaviors.push(name.text.clone());
-                }
-                None => ok = false,
-            },
-            _ => {}
+        if let Err(spans) = callable(&cx, i as u32, d, None, &mut program, &mut symbols) {
+            not_run(spans, out);
+            ok = false;
+        }
+    }
+    let mut failed: Vec<Callable> = Vec::new();
+    for c in &reached {
+        let Some(u) = c.unit else { continue };
+        let unit = &units.list[u.0 as usize];
+        let view = unit.checked.view(&unit.module.tree);
+        let ucx = expr::Names {
+            p: &view,
+            consts: &unit.consts,
+            unit: Some(u),
+            units,
+            index: &index,
+            keys,
+        };
+        let path = unit.path.join(".");
+        // A library declaration is trusted (Rule 9.1): one that has an
+        // error or a gap fails, and is reported where it is used.
+        let fine = match view.checked(c.item as usize) {
+            Some(d) => {
+                let has_error = unit.has_error_in(d.span);
+                callable(&ucx, c.item, d, Some(&path), &mut program, &mut symbols).is_ok()
+                    && !has_error
+            }
+            None => false,
+        };
+        if !fine {
+            failed.push(*c);
+        }
+    }
+    // A library callable that calls a failed one fails too.
+    loop {
+        let more: Vec<Callable> = reached
+            .iter()
+            .filter(|c| !failed.contains(c))
+            .filter(|c| {
+                reach::callees(**c, units)
+                    .iter()
+                    .any(|x| failed.contains(x))
+            })
+            .copied()
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        failed.extend(more);
+    }
+    for (span, c) in reach::entry_uses(p, units) {
+        if failed.contains(&c) {
+            out.push(Diagnostic::new(
+                span,
+                DiagKind::LeftOut {
+                    feature: Feature::Imported,
+                },
+            ));
+            ok = false;
         }
     }
     // The keymap `main` names, and the bindings by indicator.
-    program.keymap = main_keymap(p).and_then(|d| funcs.get(&d.0).copied())?;
+    program.keymap = main_keymap(p).and_then(|d| index.funcs.get(&entry(d.0)).copied())?;
     let off = ir::Function {
         params: 0,
         locals: 0,
@@ -104,8 +166,12 @@ pub(crate) fn lower(
             && k == ks
         {
             let mut lx = Lx::new(&cx);
+            lx.here = value.span;
             let e = lx.at(value, Some(&crate::types::Ty::Bool));
-            ok &= !lx.unsupported;
+            if !lx.gaps.is_empty() {
+                not_run(std::mem::take(&mut lx.gaps), out);
+                ok = false;
+            }
             program.bindings[n as usize] = ir::Function {
                 params: 0,
                 locals: lx.next,
@@ -114,6 +180,54 @@ pub(crate) fn lower(
         }
     }
     ok.then_some((program, symbols))
+}
+
+/// What the lowering cannot handle is left out (Rule 7.26).
+fn not_run(gaps: Vec<(Span, Feature)>, out: &mut Vec<Diagnostic>) {
+    for (span, feature) in gaps {
+        out.push(Diagnostic::new(span, DiagKind::LeftOut { feature }));
+    }
+}
+
+/// Lowers declaration `item` if it is a callable, adding it and its name
+/// (qualified by `path` for a library's); the spans of its gaps if it
+/// cannot be lowered.
+fn callable(
+    cx: &expr::Names,
+    item: u32,
+    d: &Decl,
+    path: Option<&str>,
+    program: &mut ir::Program,
+    symbols: &mut ir::Symbols,
+) -> Result<(), Vec<(Span, Feature)>> {
+    let name = |n: &jobo_syntax::ast::Name| match path {
+        Some(path) => {
+            let mut s = String::from(path);
+            s.push('.');
+            s.push_str(&n.text);
+            s
+        }
+        None => n.text.clone(),
+    };
+    match &d.kind {
+        DeclKind::Fn { name: n, .. }
+        | DeclKind::Base { name: n, .. }
+        | DeclKind::Keymap { name: n, .. } => match expr::function(cx, DeclId(item), d) {
+            Ok(f) => {
+                program.functions.push(f);
+                symbols.functions.push(name(n));
+                Ok(())
+            }
+            Err(spans) => Err(spans),
+        },
+        DeclKind::Behavior { name: n, .. } => {
+            let b = behavior::behavior(cx, d)?;
+            program.behaviors.push(b);
+            symbols.behaviors.push(name(n));
+            Ok(())
+        }
+        _ => Ok(()),
+    }
 }
 
 /// The keymap declaration `main` names.

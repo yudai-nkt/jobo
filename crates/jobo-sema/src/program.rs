@@ -56,6 +56,12 @@ impl Program<'_> {
         self.typed.decls.get(&d.0)
     }
 
+    /// The signature of imported declaration `i` of module `m`, as
+    /// typing used it here.
+    pub(crate) fn imported_ty(&self, m: u32, i: u32) -> Option<&DeclTy> {
+        self.typed.imported.get(&(m, i))
+    }
+
     /// Whether a value of `ty` holds a behavior or a function: `Behavior`
     /// itself, a function type, or a record, enumeration or option with
     /// one in it (Rule 6.3).

@@ -1,0 +1,150 @@
+//! Lowering the declarations of imported modules that a program reaches
+//! (plan 6).
+#![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
+
+use jobo_sema::{Modules, check};
+
+const PRE: &str = "import intrinsic.mcu;\n\
+board Bd { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; }; }\n\
+hardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\n";
+
+const MAIN: &str = "main = Firmware { hardware: Pad, keymap: keys };\n";
+
+const NOOP: (&str, &str) = (
+    "std.behaviors",
+    "export behavior noop() { }\nexport behavior other() { claim A; }\n",
+);
+
+const M: (&str, &str) = (
+    "std.m",
+    "export fn twice(k: HostKey) -> KeyIntent { shifted(k); }\n\
+     fn shifted(k: HostKey) -> KeyIntent { LShift + k; }\n",
+);
+
+fn accepted(
+    imports: &str,
+    body: &str,
+    modules: &[(&str, &str)],
+) -> (jobo_ir::Program, jobo_ir::Symbols) {
+    let src = format!("{imports}{PRE}{body}{MAIN}");
+    let a = check(&src, &Modules(modules));
+    assert!(a.is_accepted(), "{:?}", a.lines(&src));
+    (a.ir.expect("an IR"), a.symbols.expect("symbols"))
+}
+
+#[test]
+fn noop_is_lowered() {
+    let (_, symbols) = accepted(
+        "import std.behaviors.{noop};\n",
+        "keymap keys { K0 => noop(); K1 => A; }\n",
+        &[NOOP],
+    );
+    assert_eq!(symbols.behaviors, vec!["std.behaviors.noop".to_string()]);
+}
+
+#[test]
+fn only_what_is_reached_is_lowered() {
+    let (ir, _) = accepted(
+        "import std.behaviors.{noop};\n",
+        "keymap keys { K0 => noop(); K1 => A; }\n",
+        &[NOOP],
+    );
+    assert_eq!(ir.behaviors.len(), 1);
+}
+
+#[test]
+fn a_helper_is_reached() {
+    let (_, symbols) = accepted(
+        "import std.m;\n",
+        "keymap keys { K0 => m.twice(A); K1 => B; }\n",
+        &[M],
+    );
+    let n = symbols.functions.len();
+    assert!(n >= 2, "{:?}", symbols.functions);
+    assert_eq!(
+        symbols.functions[n - 2..],
+        ["std.m.twice".to_string(), "std.m.shifted".to_string()]
+    );
+}
+
+#[test]
+fn one_module_is_one_unit() {
+    let (ir, _) = accepted(
+        "import std.behaviors;\nimport std.behaviors.{noop};\n",
+        "keymap keys { K0 => noop(); K1 => behaviors.noop(); }\n",
+        &[NOOP],
+    );
+    assert_eq!(ir.behaviors.len(), 1);
+}
+
+#[test]
+fn the_entry_modules_numbers_do_not_move() {
+    let (_, symbols) = accepted(
+        "import std.m;\n",
+        "fn mine() -> HostKey { C; }\nkeymap keys { K0 => m.twice(mine()); K1 => B; }\n",
+        &[M],
+    );
+    assert_eq!(symbols.functions[0], "mine");
+}
+
+const BROKEN: (&str, &str) = (
+    "std.m",
+    "export fn f() -> HostKey { g(); }\nfn g() -> HostKey { 1; }\n",
+);
+
+#[test]
+fn a_gap_in_the_library_is_reported_at_the_use() {
+    let body = "keymap keys { K0 => m.f(); K1 => A; }\n";
+    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    let a = check(&src, &Modules(&[BROKEN]));
+    assert!(!a.is_accepted());
+    let lines = a.lines(&src);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0].code, "left_out");
+    let at = src.find("m.f()").unwrap() as u32;
+    assert!(
+        lines[0].span.start >= at && lines[0].span.start < at + 5,
+        "{lines:?}"
+    );
+    assert!(a.ir.is_none());
+}
+
+#[test]
+fn an_unused_library_error_is_not_reported() {
+    let (ir, _) = accepted(
+        "import std.m;\n",
+        "keymap keys { K0 => B; K1 => A; }\n",
+        &[BROKEN],
+    );
+    assert!(ir.functions.len() == 1);
+}
+
+#[test]
+fn a_library_warning_is_no_error() {
+    // Final review, Important 2.
+    let (ir, _) = accepted(
+        "import std.m;\n",
+        "keymap keys { K0 => if m.big() > 0 { A; } else { B; }; K1 => C; }\n",
+        &[("std.m", "export fn big() -> Int { 2_000_000_000 * 2; }\n")],
+    );
+    assert_eq!(ir.functions.len(), 2);
+}
+
+#[test]
+fn a_library_constant_with_an_error_is_reported_at_the_use() {
+    // Final review, Important 3.
+    let body = "keymap keys { K0 => m.Bad; K1 => A; }\n";
+    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    let a = check(
+        &src,
+        &Modules(&[("std.m", "export const Bad: HostKey = 1;\n")]),
+    );
+    assert!(!a.is_accepted());
+    let lines = a.lines(&src);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0].code, "left_out");
+    assert!(lines[0].message.contains("import"), "{lines:?}");
+    let at = src.find("m.Bad").unwrap() as u32;
+    assert_eq!(lines[0].span.start, at, "{lines:?}");
+    assert!(a.ir.is_none());
+}

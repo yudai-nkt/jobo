@@ -434,7 +434,20 @@ impl Body {
                     _ => None,
                 }
             }
-            Entity::Imported(m, i) => imported_signature(cx, m, i, callee.span),
+            Entity::Imported(m, i) => {
+                let sig = imported_signature(cx, m, i, callee.span);
+                // The lowering places arguments with it.
+                if let Some((params, ret)) = &sig {
+                    cx.typed.imported.insert(
+                        (m, i),
+                        DeclTy::Callable {
+                            params: params.clone(),
+                            ret: *ret,
+                        },
+                    );
+                }
+                sig
+            }
             Entity::LeftOut => {
                 cx.report(
                     callee.span,

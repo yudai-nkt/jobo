@@ -1,0 +1,60 @@
+//! Every accepted conformance program runs its behaviors without a
+//! fault: each key is pressed and released, each encoder stepped both
+//! ways (plan 6, final review).
+#![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
+
+mod common;
+
+use jobo_interp::run_scenario;
+use jobo_sema::{Modules, check};
+
+#[test]
+fn accepted_programs_run_without_a_fault() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance");
+    let mut ran = 0;
+    let mut failed = Vec::new();
+    let mut chapters: Vec<_> = std::fs::read_dir(&root)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_dir())
+        .collect();
+    chapters.sort();
+    for chapter in chapters {
+        let mut files: Vec<_> = std::fs::read_dir(&chapter)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "jobo"))
+            .collect();
+        files.sort();
+        for file in files {
+            let src = std::fs::read_to_string(&file).unwrap();
+            let a = check(&src, &Modules(common::STD));
+            if !a.is_accepted() {
+                continue;
+            }
+            let (Some(ir), Some(symbols)) = (a.ir, a.symbols) else {
+                continue;
+            };
+            let mut lines = String::new();
+            let mut t = 0;
+            for k in &symbols.keys {
+                lines.push_str(&format!("{t}ms press {k};\n{}ms release {k};\n", t + 10));
+                t += 20;
+            }
+            for e in &symbols.encoders {
+                lines.push_str(&format!(
+                    "{t}ms step({e}, cw);\n{}ms step({e}, ccw);\n",
+                    t + 10
+                ));
+                t += 20;
+            }
+            let s = jobo_sema::scenario(&symbols, &lines).expect("the lines resolve");
+            ran += 1;
+            if let Err(f) = run_scenario(&ir, &s) {
+                failed.push(format!("{}: {f:?}", file.display()));
+            }
+        }
+    }
+    assert!(ran > 30, "only {ran} programs ran");
+    assert!(failed.is_empty(), "{failed:#?}");
+}

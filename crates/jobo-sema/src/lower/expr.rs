@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use jobo_ir as ir;
+use jobo_syntax::Span;
 use jobo_syntax::ast::{
     Arg, BinOp, Block, Cell, Decl, DeclKind, Expr, ExprKind, Grid, KeymapForm, MatchBody,
     MatchItemKind, Part, PartKind, Pattern, PatternKind, PrefixOp, Stmt, TopItem,
@@ -12,18 +13,48 @@ use jobo_syntax::ast::{
 
 use crate::builtins::{Constant, HOST_FIELDS, Limit, Vocab};
 use crate::eval::Value;
-use crate::infer::DeclTy;
+use crate::features::Feature;
+use crate::infer::{DeclTy, ParamTy};
+use crate::lower::reach::{self, Callable, Index};
 use crate::names::{DeclId, Entity, LocalId};
 use crate::program::Program;
 use crate::types::Ty;
+use crate::units::{UnitId, Units};
 
-/// What every lowering context shares.
+/// What every lowering context shares: the module being lowered (the
+/// entry module, or a unit), and the numbers of every callable.
 pub(crate) struct Names<'a, 'p> {
     pub p: &'a Program<'p>,
+    /// The module's constants.
     pub consts: &'a HashMap<u32, Value>,
-    pub funcs: &'a HashMap<u32, u32>,
-    pub behaviors: &'a HashMap<u32, u32>,
+    /// The unit `p` is; `None` for the entry module.
+    pub unit: Option<UnitId>,
+    pub units: &'a Units,
+    pub index: &'a Index,
     pub keys: u16,
+}
+
+impl Names<'_, '_> {
+    /// The IR's number of the function (`false`) or behavior (`true`)
+    /// declared as item `item` of this module.
+    fn number(&self, behavior: bool, item: u32) -> Option<u32> {
+        self.callable_number(
+            behavior,
+            Callable {
+                unit: self.unit,
+                item,
+            },
+        )
+    }
+
+    fn callable_number(&self, behavior: bool, c: Callable) -> Option<u32> {
+        let list = if behavior {
+            &self.index.behaviors
+        } else {
+            &self.index.funcs
+        };
+        list.get(&c).copied()
+    }
 }
 
 /// Lowering one function or behavior: its local slots.
@@ -31,15 +62,23 @@ pub(crate) struct Lx<'c, 'a, 'p> {
     pub n: &'c Names<'a, 'p>,
     slots: HashMap<LocalId, u32>,
     pub next: u32,
-    /// Something the lowering does not handle was met.
-    pub unsupported: bool,
+    /// Where the lowering met something it does not handle (Rule 7.26),
+    /// with what to call it.
+    pub gaps: Vec<(Span, Feature)>,
+    /// The construct being lowered: where a gap is.
+    pub here: Span,
     /// The function's result type, the site of its `return`s.
     ret: Option<Ty>,
 }
 
 /// A function, a base block or a keymap declaration, as a function.
-pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Option<ir::Function> {
+pub(crate) fn function(
+    n: &Names,
+    id: DeclId,
+    d: &Decl,
+) -> Result<ir::Function, Vec<(Span, Feature)>> {
     let mut lx = Lx::new(n);
+    lx.here = d.span;
     // The names are the symbols' (`lower::lower`).
     let (_name, body, params) = match &d.kind {
         DeclKind::Fn {
@@ -77,9 +116,12 @@ pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Option<ir::Function> 
                 (name, lx.at(value, Some(&Ty::Behavior)), params.len() as u32)
             }
         },
-        _ => return None,
+        _ => return Err(vec![(d.span, Feature::NotRun)]),
     };
-    (!lx.unsupported).then_some(ir::Function {
+    if !lx.gaps.is_empty() {
+        return Err(lx.gaps);
+    }
+    Ok(ir::Function {
         params,
         locals: lx.next,
         body,
@@ -92,7 +134,8 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             n,
             slots: HashMap::new(),
             next: 0,
-            unsupported: false,
+            gaps: Vec::new(),
+            here: Span::new(0, 0),
             ret: None,
         }
     }
@@ -124,14 +167,26 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         match self.p().local(name) {
             Some(l) => self.slot(l),
             None => {
-                self.unsupported = true;
+                self.gap();
                 0
             }
         }
     }
 
+    /// Notes a gap at the construct being lowered.
+    pub(crate) fn gap(&mut self) {
+        self.gap_as(Feature::NotRun);
+    }
+
+    fn gap_as(&mut self, feature: Feature) {
+        let here = self.here;
+        if !self.gaps.iter().any(|(s, _)| *s == here) {
+            self.gaps.push((here, feature));
+        }
+    }
+
     fn give_up(&mut self) -> ir::Expr {
-        self.unsupported = true;
+        self.gap();
         ir::Expr::Const(ir::Value::Unit)
     }
 
@@ -141,6 +196,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
 
     /// `e` at a site of type `want`: coercions are made explicit.
     pub(crate) fn at(&mut self, e: &Expr, want: Option<&Ty>) -> ir::Expr {
+        let outer = std::mem::replace(&mut self.here, e.span);
+        let lowered = self.at_here(e, want);
+        self.here = outer;
+        lowered
+    }
+
+    fn at_here(&mut self, e: &Expr, want: Option<&Ty>) -> ir::Expr {
         match &e.kind {
             // The site reaches the branches and the block's value.
             ExprKind::If {
@@ -212,6 +274,8 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     /// A block: its statements, and its last expression statement as
     /// its value (at the site `want`).
     pub(crate) fn block(&mut self, b: &Block, want: Option<&Ty>) -> ir::Expr {
+        // A statement has no span of its own: a gap in one is the block's.
+        let outer = std::mem::replace(&mut self.here, b.span);
         let mut stmts = Vec::new();
         let last = b.items.len().checked_sub(1);
         let mut tail = None;
@@ -225,6 +289,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 }
             }
         }
+        self.here = outer;
         ir::Expr::Block(stmts, tail)
     }
 
@@ -242,7 +307,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             }
             Stmt::Assign { place, value, .. } => {
                 let ExprKind::Name(name) = &place.kind else {
-                    self.unsupported = true;
+                    self.gap();
                     return None;
                 };
                 let want = self.ty(place);
@@ -259,7 +324,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             }
             Stmt::Elided(_) => return None,
             _ => {
-                self.unsupported = true;
+                self.gap();
                 return None;
             }
         })
@@ -315,7 +380,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         });
                     }
                 }
-                MatchItemKind::Elided(_) => self.unsupported = true,
+                MatchItemKind::Elided(_) => self.gap(),
             }
         }
         arms
@@ -326,7 +391,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     fn grid<'g>(&mut self, g: &'g Grid) -> Vec<(u16, &'g Expr)> {
         let p = self.p();
         let Some(ks) = p.table.program_keyset else {
-            self.unsupported = true;
+            self.gap();
             return Vec::new();
         };
         let info = &p.table.keysets[ks.0 as usize];
@@ -352,7 +417,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             _ => None,
         });
         let Some(layout) = layout else {
-            self.unsupported = true;
+            self.gap();
             return Vec::new();
         };
         let rows = layout.iter().filter_map(|part| match &part.kind {
@@ -375,6 +440,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
 
     /// An expression, without a site.
     pub(crate) fn expr(&mut self, e: &Expr) -> ir::Expr {
+        let outer = std::mem::replace(&mut self.here, e.span);
+        let lowered = self.expr_here(e);
+        self.here = outer;
+        lowered
+    }
+
+    fn expr_here(&mut self, e: &Expr) -> ir::Expr {
         let p = self.p();
         match &e.kind {
             ExprKind::Int(n) => {
@@ -512,30 +584,98 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             }),
             Entity::Key(_, i) => ir::Expr::Const(ir::Value::Key(i as u16)),
             Entity::Vocab(Vocab::None) => ir::Expr::Const(ir::Value::Option(None)),
+            Entity::Imported(m, i) => match self.imported_const(m, i) {
+                Some((v, Some(to))) => match value_ty(&v) {
+                    Some(from) => self.coerce(ir::Expr::Const(v), &from, &to),
+                    None => ir::Expr::Const(v),
+                },
+                Some((v, None)) => ir::Expr::Const(v),
+                // A library constant with an error is reported where it
+                // is used (Rule 9.1).
+                None => {
+                    self.gap_as(Feature::Imported);
+                    ir::Expr::Const(ir::Value::Unit)
+                }
+            },
             _ => self.give_up(),
         }
+    }
+
+    /// The value of imported constant `i` of module `m`, from the unit
+    /// that declares it, with its declared type if it is a scalar one.
+    fn imported_const(&self, m: u32, i: u32) -> Option<(ir::Value, Option<Ty>)> {
+        let u = self.n.units.of(self.p().table, m)?;
+        let unit = &self.n.units.list[u.0 as usize];
+        if unit.has_error_in(unit.module.decl(i)?.span) {
+            return None;
+        }
+        let v = value(unit.consts.get(&i)?, self.n)?;
+        let view = unit.checked.view(&unit.module.tree);
+        let declared = match view.decl_ty(DeclId(i)) {
+            Some(DeclTy::Value(t)) => Some(view.types.get(*t).clone()),
+            _ => None,
+        };
+        // A type of the unit's own (a user type, an option or a set)
+        // means nothing in this module's types.
+        let declared = declared.filter(|t| {
+            matches!(
+                t,
+                Ty::Int
+                    | Ty::Duration
+                    | Ty::Bool
+                    | Ty::HostKey
+                    | Ty::Modifier
+                    | Ty::ConsumerControl
+                    | Ty::KeyIntent
+                    | Ty::Output
+            )
+        });
+        Some((v, declared))
     }
 
     fn call(&mut self, e: &Expr, callee: &Expr, args: &[Arg]) -> ir::Expr {
         let p = self.p();
         match p.entity(callee.span) {
             Entity::Fn(d) | Entity::Base(d) | Entity::Keymap(d) => {
-                let Some(&func) = self.n.funcs.get(&d.0) else {
+                let Some(func) = self.n.number(false, d.0) else {
                     return self.give_up();
                 };
-                let Some(args) = self.arguments(d, args) else {
+                let Some(args) = self.arguments(p.decl_ty(d), args) else {
                     return self.give_up();
                 };
                 ir::Expr::Call { func, args }
             }
             Entity::Behavior(d) => {
-                let Some(&id) = self.n.behaviors.get(&d.0) else {
+                let Some(id) = self.n.number(true, d.0) else {
                     return self.give_up();
                 };
-                let Some(args) = self.arguments(d, args) else {
+                let Some(args) = self.arguments(p.decl_ty(d), args) else {
                     return self.give_up();
                 };
                 ir::Expr::Behavior { id, args }
+            }
+            Entity::Imported(m, i) => {
+                let Some(u) = self.n.units.of(p.table, m) else {
+                    return self.give_up();
+                };
+                let Some(behavior) = reach::kind(self.n.units, u, i) else {
+                    return self.give_up();
+                };
+                let c = Callable {
+                    unit: Some(u),
+                    item: i,
+                };
+                let Some(n) = self.n.callable_number(behavior, c) else {
+                    return self.give_up();
+                };
+                let Some(args) = self.arguments(p.imported_ty(m, i), args) else {
+                    return self.give_up();
+                };
+                if behavior {
+                    ir::Expr::Behavior { id: n, args }
+                } else {
+                    ir::Expr::Call { func: n, args }
+                }
             }
             Entity::Variant(t, i) => {
                 let tys = p.info.defs[t.0 as usize].variants[i as usize].clone();
@@ -607,15 +747,15 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         }
     }
 
-    /// The arguments of a call of declaration `d`, in parameter order,
-    /// each at its parameter's type (Rule 11.12: positional first, then
-    /// named).
-    fn arguments(&mut self, d: DeclId, args: &[Arg]) -> Option<Vec<ir::Expr>> {
+    /// The arguments of a call of a callable whose type is `ty`, in
+    /// parameter order, each at its parameter's type (Rule 11.12:
+    /// positional first, then named).
+    fn arguments(&mut self, ty: Option<&DeclTy>, args: &[Arg]) -> Option<Vec<ir::Expr>> {
         let p = self.p();
-        let Some(DeclTy::Callable { params, .. }) = p.decl_ty(d) else {
+        let Some(DeclTy::Callable { params, .. }) = ty else {
             return None;
         };
-        let params = params.clone();
+        let params: Vec<ParamTy> = params.clone();
         let mut slots: Vec<Option<ir::Expr>> = vec![None; params.len()];
         let mut next = 0;
         for a in args {
@@ -634,6 +774,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
 
     /// A pattern on a value of type `head`.
     pub(crate) fn pattern(&mut self, pat: &Pattern, head: Option<&Ty>) -> ir::Pattern {
+        let outer = std::mem::replace(&mut self.here, pat.span);
+        let lowered = self.pattern_here(pat, head);
+        self.here = outer;
+        lowered
+    }
+
+    fn pattern_here(&mut self, pat: &Pattern, head: Option<&Ty>) -> ir::Pattern {
         let p = self.p();
         match &pat.kind {
             PatternKind::Wildcard => ir::Pattern::Wild,
@@ -649,7 +796,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             }
             PatternKind::Record { fields, .. } => {
                 let Some(Ty::Record(t)) = head else {
-                    self.unsupported = true;
+                    self.gap();
                     return ir::Pattern::Wild;
                 };
                 let defs = p.info.defs[t.0 as usize].fields.clone();
@@ -704,11 +851,18 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         match self.n.consts.get(&d.0).and_then(|v| value(v, self.n)) {
                             Some(v) => ir::Pattern::Value(v),
                             None => {
-                                self.unsupported = true;
+                                self.gap();
                                 ir::Pattern::Wild
                             }
                         }
                     }
+                    Entity::Imported(m, i) => match self.imported_const(m, i) {
+                        Some((v, _)) => ir::Pattern::Value(v),
+                        None => {
+                            self.gap();
+                            ir::Pattern::Wild
+                        }
+                    },
                     Entity::Vocab(Vocab::None) => ir::Pattern::None,
                     Entity::Vocab(Vocab::Some) => {
                         let inner = match head {
@@ -721,13 +875,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         }
                     }
                     _ => {
-                        self.unsupported = true;
+                        self.gap();
                         ir::Pattern::Wild
                     }
                 }
             }
             PatternKind::Elided | PatternKind::Error => {
-                self.unsupported = true;
+                self.gap();
                 ir::Pattern::Wild
             }
         }

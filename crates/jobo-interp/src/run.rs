@@ -9,11 +9,14 @@ use jobo_runtime::{
 };
 
 use crate::eval::{Env, call_with, normal};
+use crate::fault::{Fault, First};
 
 /// The interpreter of one program.
 pub struct Interp<'p> {
     program: &'p Program,
     frames: HashMap<u16, Frame>,
+    /// The first fault of the run: ill-formed IR.
+    fault: First,
 }
 
 struct Frame {
@@ -38,7 +41,13 @@ impl<'p> Interp<'p> {
         Interp {
             program,
             frames: HashMap::new(),
+            fault: First::default(),
         }
+    }
+
+    /// The first fault of the run, if the IR turned out ill-formed.
+    pub fn fault(&self) -> Option<Fault> {
+        self.fault.get()
     }
 
     /// Runs `act`'s frame from block `block` until a wait or the end.
@@ -56,31 +65,34 @@ impl<'p> Interp<'p> {
             locals: &mut frame.locals,
             host: r.host(),
             source: Some(frame.source),
+            fault: &self.fault,
         };
-        let ending = loop {
+        // `return` in a behavior ends it (Rule 5.12): at the top of a
+        // block the lowering makes it `Term::Finish`; nested in an
+        // expression it is a `Flow::Return` from evaluation.
+        let ending = 'run: loop {
             let Some(b) = behavior.blocks.get(block as usize) else {
+                env.fail(Fault::Callable);
                 break Ending::Finish;
             };
             for s in &b.stmts {
                 match s {
-                    Stmt::Claim(e) => {
-                        if let Ok(v) = env.eval(e)
-                            && let Some(item) = item_of(&v)
-                        {
-                            r.claim(item);
-                        }
-                    }
-                    Stmt::End(e) => {
-                        if let Ok(v) = env.eval(e)
-                            && let Some(item) = item_of(&v)
-                        {
-                            r.end(item);
+                    Stmt::Claim(e) | Stmt::End(e) => {
+                        let Ok(v) = env.eval(e) else {
+                            break 'run Ending::Finish;
+                        };
+                        match (item_of(&v), s) {
+                            (Some(item), Stmt::Claim(_)) => r.claim(item),
+                            (Some(item), _) => r.end(item),
+                            (None, _) => {
+                                env.fail(Fault::NotItem);
+                            }
                         }
                     }
                     Stmt::Take => *took = true,
                     other => {
                         if env.stmt(other).is_err() {
-                            // `return` in a behavior's statement: it ends.
+                            break 'run Ending::Finish;
                         }
                     }
                 }
@@ -88,18 +100,24 @@ impl<'p> Interp<'p> {
             match &b.term {
                 Term::Goto(next) => block = *next,
                 Term::If(c, t, o) => {
-                    block = match env.eval(c) {
-                        Ok(Value::Bool(true)) => *t,
-                        _ => *o,
+                    block = match env.cond(c) {
+                        Ok(true) => *t,
+                        Ok(false) => *o,
+                        Err(_) => break Ending::Finish,
                     }
                 }
                 Term::Match(head, arms) => {
-                    let v = env.eval(head).unwrap_or(Value::Unit);
+                    let Ok(v) = env.eval(head) else {
+                        break Ending::Finish;
+                    };
                     let mut next = None;
                     for (pat, guard, target) in arms {
                         if env.matches(pat, &v) {
                             let pass = match guard {
-                                Some(g) => matches!(env.eval(g), Ok(Value::Bool(true))),
+                                Some(g) => match env.cond(g) {
+                                    Ok(pass) => pass,
+                                    Err(_) => break 'run Ending::Finish,
+                                },
                                 None => true,
                             };
                             if pass {
@@ -117,7 +135,11 @@ impl<'p> Interp<'p> {
                     let timeout = match timeout {
                         Some(t) => match env.eval(&t.duration) {
                             Ok(Value::Duration(us)) => Some(us),
-                            _ => None,
+                            Ok(_) => {
+                                env.fail(Fault::Operand);
+                                None
+                            }
+                            Err(_) => break Ending::Finish,
                         },
                         None => None,
                     };
@@ -157,12 +179,13 @@ impl Behaviors for Interp<'_> {
             self.program.keymap,
             vec![Value::Source(index)],
             *host,
+            &self.fault,
         ) {
             Value::Behavior(b) => b,
-            // Not a behavior: an accepted program's keymap gives one, so
-            // this is a lowering bug.
+            // An accepted program's keymap gives a behavior: anything
+            // else is ill-formed IR. The stand-in finishes at once.
             _ => {
-                debug_assert!(false, "the keymap gave a value that is not a behavior");
+                self.fault.record(Fault::NotBehavior);
                 BehaviorValue::Decl {
                     id: u32::MAX,
                     args: Vec::new(),
@@ -196,6 +219,7 @@ impl Behaviors for Interp<'_> {
             BehaviorValue::Reset => Ending::Reset,
             BehaviorValue::Decl { id, args } => {
                 let Some(behavior) = self.program.behaviors.get(id as usize) else {
+                    self.fault.record(Fault::Callable);
                     return Ending::Finish;
                 };
                 let mut locals = vec![Value::Unit; (behavior.locals as usize).max(args.len())];
@@ -255,6 +279,7 @@ impl Behaviors for Interp<'_> {
             locals: &mut frame.locals,
             host: r.host(),
             source: Some(own),
+            fault: &self.fault,
         };
         let mut target = None;
         for arm in outcomes {
@@ -279,7 +304,7 @@ impl Behaviors for Interp<'_> {
             };
             let pass = hit
                 && match &arm.guard {
-                    Some(g) => matches!(env.eval(g), Ok(Value::Bool(true))),
+                    Some(g) => matches!(env.cond(g), Ok(true)),
                     None => true,
                 };
             if pass {
@@ -327,9 +352,10 @@ impl Behaviors for Interp<'_> {
                 locals: &mut frame.locals,
                 host: r.host(),
                 source: Some(frame.source),
+                fault: &self.fault,
             };
             // A false guard: the timeout does not end the wait (Rule 5.3).
-            if !matches!(env.eval(g), Ok(Value::Bool(true))) {
+            if !matches!(env.cond(g), Ok(true)) {
                 return Ending::Wait { timeout: None };
             }
         }
@@ -347,8 +373,9 @@ impl Behaviors for Interp<'_> {
             locals: &mut locals,
             host: *host,
             source: None,
+            fault: &self.fault,
         };
-        matches!(env.eval(&binding.body), Ok(Value::Bool(true)))
+        matches!(env.cond(&binding.body), Ok(true))
     }
 }
 
