@@ -83,7 +83,7 @@ fn a_behavior_parameter_is_tapped_as_a_behavior() {
     // Rule 5.11: the operand's type decides, not its value. Tapping a
     // behavior is a become (Rule 5.10), which comes with tap-hold.
     let src = program(
-        "behavior pick(x b: Behavior) {\n  tap b;\n}\nkeymap keys { K0 => pick(x: A); _ => B; }",
+        "behavior pick(b: Behavior) {\n  tap b;\n}\nkeymap keys { K0 => pick(A); _ => B; }",
     );
     let a = check(&src);
     let lines = a.lines(&src);

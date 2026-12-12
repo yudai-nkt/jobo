@@ -68,11 +68,10 @@ pub(crate) fn call_with(
         host,
         source: None,
         fault,
-        // The trait object's lifetime shortened to this call's.
-        act: match act {
-            Some(a) => Some(a),
-            None => None,
-        },
+        // `&mut` is invariant in what it points to, so the trait object's
+        // lifetime (the caller's) does not shorten to this `Env`'s by
+        // itself; the cast is a coercion site that shortens it.
+        act: act.map(|a| a as &mut dyn Act),
     };
     match env.eval(&f.body) {
         Ok(v) | Err(Flow::Return(v)) => v,
