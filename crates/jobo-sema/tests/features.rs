@@ -141,19 +141,32 @@ fn scoped_add_is_still_left_out() {
 }
 
 #[test]
-fn a_state_program_is_not_run_yet() {
-    // Until the lowering handles state (m2-plan2a, Task 5): left out,
-    // never a panic.
+fn a_state_program_is_lowered() {
     let src = program(
         "state lower: Bool = false;\n\
          behavior hold() involves await, writes {\n  scoped lower := true;\n  match await { release(self) => (); };\n}\n\
          keymap keys { K0 => hold(); _ => if lower { B; } else { C; }; }",
     );
     let a = check(&src);
-    let codes: Vec<&str> = a.lines(&src).iter().map(|l| l.code).collect();
-    assert!(
-        !codes.is_empty() && codes.iter().all(|c| *c == "left_out"),
-        "{codes:?}"
+    assert_eq!(a.lines(&src), []);
+    let ir = a.ir.expect("lowered");
+    assert_eq!(ir.states, [jobo_ir::Value::Bool(false)]);
+    assert_eq!(a.symbols.expect("symbols").states, ["lower"]);
+}
+
+#[test]
+fn a_state_initial_value_is_at_its_type() {
+    // Rule 7.7: the initializer is a coercion site of the state's type.
+    let src = program("state k: KeyIntent = A;\nkeymap keys { _ => k; }");
+    let a = check(&src);
+    assert_eq!(a.lines(&src), []);
+    let ir = a.ir.expect("lowered");
+    assert_eq!(
+        ir.states,
+        [jobo_ir::Value::Intent {
+            key: Some(0),
+            add: 0,
+            suppress: 0
+        }]
     );
-    assert!(a.ir.is_none());
 }

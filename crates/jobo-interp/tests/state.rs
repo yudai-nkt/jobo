@@ -174,3 +174,108 @@ fn base_value_ignores_live_scoped_writes() {
     let got = run(&p, &rows(&[(0, P0)]));
     assert_eq!(got, [(0, Output::Indicator { index: 0, on: true })]);
 }
+
+mod from_source {
+    use super::common::run::{Row, run};
+    use super::common::{compile, program};
+    use jobo_runtime::{Input, Key, KeyboardReport, Output, Time};
+
+    const MS: Time = 1_000;
+    const A: u8 = 0;
+    const B: u8 = 1;
+
+    fn kb(keys: &[u8]) -> Output {
+        let mut r = KeyboardReport::default();
+        for &k in keys {
+            r.keys[k as usize / 64] |= 1 << (k % 64);
+        }
+        Output::Keyboard(r)
+    }
+
+    fn rows(inputs: &[(Time, Input)]) -> Vec<Row> {
+        inputs
+            .iter()
+            .map(|(t, i)| Row::At(t * MS, vec![*i]))
+            .collect()
+    }
+
+    fn p(n: u16) -> Input {
+        Input::Press(Key(n))
+    }
+
+    fn r(n: u16) -> Input {
+        Input::Release(Key(n))
+    }
+
+    const STATE: &str = "state lower: Bool = false;\n\
+        behavior hold_lower() involves await, writes {\n\
+          scoped lower := true;\n\
+          match await { release(self) => (); };\n\
+        }\n\
+        behavior gate() involves await, claim, reads {\n\
+          match await { release(self) if lower => { tap B; }; release(self) => (); };\n\
+        }\n\
+        behavior lock_lower() involves writes, reads { lower := !base_value(lower); }\n";
+
+    const KEYMAP: &str = "keymap keys {\n\
+        K0 => if lower { B; } else { A; };\n\
+        K1 => hold_lower();\n\
+        K2 => gate();\n\
+        K3 => lock_lower();\n\
+        _ => A;\n\
+        }";
+
+    #[test]
+    fn tv_3_1_one_key_two_outputs_by_state() {
+        let ir = compile(&program(KEYMAP, STATE));
+        let got = run(
+            &ir,
+            &rows(&[
+                (0, p(0)),
+                (50, r(0)),
+                (100, p(1)),
+                (150, p(0)),
+                (200, r(0)),
+                (250, r(1)),
+            ]),
+        );
+        assert_eq!(
+            got,
+            [
+                (0, kb(&[A])),
+                (50 * MS, kb(&[])),
+                (150 * MS, kb(&[B])),
+                (200 * MS, kb(&[])),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_guard_reads_state() {
+        let ir = compile(&program(KEYMAP, STATE));
+        let got = run(
+            &ir,
+            &rows(&[
+                (0, p(1)),
+                (10, p(2)),
+                (20, r(2)),
+                (30, r(1)),
+                (40, p(2)),
+                (50, r(2)),
+            ]),
+        );
+        assert_eq!(got, [(20 * MS, kb(&[B])), (20 * MS, kb(&[]))]);
+    }
+
+    #[test]
+    fn lock_reads_the_base_value() {
+        // As TV 6.26: under the scoped write, `lower` reads true but its
+        // base value is false, so the lock sets the base value to true.
+        let ir = compile(&program(KEYMAP, STATE));
+        let got = run(
+            &ir,
+            &rows(&[(0, p(1)), (10, p(3)), (20, r(1)), (30, p(0)), (40, r(0))]),
+        );
+        assert_eq!(got, [(30 * MS, kb(&[B])), (40 * MS, kb(&[]))]);
+    }
+}

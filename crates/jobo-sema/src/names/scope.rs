@@ -133,6 +133,7 @@ impl Resolver<'_> {
                 self.params(param.as_slice());
                 self.match_body(body, true);
             }
+            DeclKind::State { value, .. } => self.expr(value),
             DeclKind::Bind { target, value } => {
                 self.expr(target);
                 self.expr(value);
@@ -144,7 +145,6 @@ impl Resolver<'_> {
             | DeclKind::Keyset { .. }
             | DeclKind::Board { .. }
             | DeclKind::Connector { .. }
-            | DeclKind::State { .. }
             | DeclKind::Layer { .. }
             | DeclKind::Resident { .. }
             | DeclKind::Mapping { .. } => {}

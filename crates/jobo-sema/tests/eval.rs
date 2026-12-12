@@ -285,3 +285,12 @@ fn a_pattern_binding_is_not_compile_time() {
         [(1, "divisor_not_constant")]
     );
 }
+
+#[test]
+fn a_state_initializer_must_be_compile_time() {
+    assert_eq!(
+        found("state x: Bool = host.caps_lock;"),
+        [(1, "not_compile_time")]
+    );
+    assert_eq!(found("const N = 2;\nstate y: Int = N * 3;"), []);
+}

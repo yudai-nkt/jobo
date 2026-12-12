@@ -177,3 +177,8 @@ fn base_value_of_a_local_is_an_error() {
     let src = "fn g() -> Int involves reads {\n  var v = 1;\n  base_value(v);\n}";
     assert_eq!(found(src), [(3, "not_state")]);
 }
+
+#[test]
+fn a_state_initializer_is_resolved() {
+    assert_eq!(found("state k: Bool = nope;"), [(1, "unknown_name")]);
+}

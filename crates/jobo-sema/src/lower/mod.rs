@@ -55,6 +55,16 @@ pub(crate) fn lower(
             _ => {}
         }
     }
+    // The shared state variables, in declaration order (Rule 3.6).
+    let mut states = HashMap::new();
+    for i in 0..p.module.items.len() {
+        if let Some(d) = p.checked(i)
+            && let DeclKind::State { .. } = d.kind
+        {
+            let n = states.len() as u32;
+            states.insert(i as u32, n);
+        }
+    }
     let reached = reach::reachable(p, units);
     for c in &reached {
         let Some(u) = c.unit else { continue };
@@ -73,6 +83,7 @@ pub(crate) fn lower(
         units,
         index: &index,
         keys,
+        states: &states,
     };
     let mut program = ir::Program {
         keys,
@@ -95,6 +106,22 @@ pub(crate) fn lower(
             ok = false;
         }
     }
+    for i in 0..p.module.items.len() {
+        let Some(d) = p.checked(i) else { continue };
+        if let DeclKind::State { name, .. } = &d.kind {
+            match initial(&cx, i as u32) {
+                Some(v) => {
+                    program.states.push(v);
+                    symbols.states.push(name.text.clone());
+                }
+                None => {
+                    not_run(vec![(name.span, Feature::NotRun)], out);
+                    ok = false;
+                }
+            }
+        }
+    }
+    let no_states = HashMap::new();
     let mut failed: Vec<Callable> = Vec::new();
     for c in &reached {
         let Some(u) = c.unit else { continue };
@@ -107,6 +134,7 @@ pub(crate) fn lower(
             units,
             index: &index,
             keys,
+            states: &no_states,
         };
         let path = unit.path.join(".");
         // A library declaration is trusted (Rule 9.1): one that has an
@@ -180,6 +208,30 @@ pub(crate) fn lower(
         }
     }
     ok.then_some((program, symbols))
+}
+
+/// The initial value of state `item`, at its declared type (Rule 3.6).
+fn initial(cx: &expr::Names, item: u32) -> Option<ir::Value> {
+    let v = expr::value(cx.consts.get(&item)?, cx)?;
+    let declared = match cx.p.decl_ty(DeclId(item)) {
+        Some(crate::infer::DeclTy::Value(t)) => cx.p.types.get(*t).clone(),
+        _ => return None,
+    };
+    let lx = Lx::new(cx);
+    let e = match expr::value_ty(&v) {
+        Some(from) => lx.coerce(ir::Expr::Const(v), &from, &declared),
+        None => ir::Expr::Const(v),
+    };
+    fold(e)
+}
+
+/// A constant made of coercions of a value, as that value.
+fn fold(e: ir::Expr) -> Option<ir::Value> {
+    match e {
+        ir::Expr::Const(v) => Some(v),
+        ir::Expr::Coerce(k, x) => fold(*x).map(|v| v.coerced(k)),
+        _ => None,
+    }
 }
 
 /// What the lowering cannot handle is left out (Rule 7.26).

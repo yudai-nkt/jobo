@@ -503,16 +503,7 @@ impl Env<'_> {
 
 /// A coercion of Rule 7.7 (or 8.4) at run time.
 pub(crate) fn coerce(kind: CoerceKind, v: Value) -> Value {
-    match (kind, v) {
-        (CoerceKind::IntentOf, v @ (Value::HostKey(_) | Value::Modifier(_))) => normal(&v),
-        (CoerceKind::OutputOf, Value::Intent { key, add, suppress }) => {
-            Value::Output(OutputItem::Intent { key, add, suppress })
-        }
-        (CoerceKind::OutputOf, Value::Consumer(c)) => Value::Output(OutputItem::Consumer(c)),
-        (CoerceKind::BehaviorOf, Value::Output(item)) => Value::Behavior(BehaviorValue::Hold(item)),
-        (CoerceKind::SomeOf, v) => Value::Option(Some(Box::new(v))),
-        (_, v) => v,
-    }
+    v.coerced(kind)
 }
 
 /// The claimable item an output value stands for (Rule 3.11).
