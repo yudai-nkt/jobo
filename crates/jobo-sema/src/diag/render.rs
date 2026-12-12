@@ -137,6 +137,7 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
                 Place::Function => "a function cannot perform ",
                 Place::Keymap => "the keymap performs no effects, and this performs ",
                 Place::Binding => "an indicator binding performs no effects, and this performs ",
+                Place::Guard => "a wait's guard may only read shared state, and this performs ",
             });
             quoted(out, effect.as_str());
             out.push_str(match place {
@@ -144,11 +145,17 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
                     ": only a behavior waits, enters the bootloader or resets (Rule 6.5)"
                 }
                 Place::Keymap | Place::Binding => "; it may call only pure functions (Rule 6.5)",
+                Place::Guard => {
+                    "; it is evaluated each time an event is offered, and must not act (Rule 5.3)"
+                }
             });
         }
         DiagKind::AfterBootloader => {
             out.push_str("nothing may follow `bootloader(…)` or `reset()` in its block (Rule 6.9)")
         }
+        DiagKind::TapInFunction => out.push_str(
+            "a function cannot tap a behavior: only a behavior changes into another (Rule 6.5)",
+        ),
         DiagKind::AfterBecome => out.push_str(
             "nothing may follow `become` or a tap of a behavior in its block: they end the behavior's code (Rule 5.17)",
         ),

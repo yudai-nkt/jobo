@@ -25,7 +25,8 @@ pub(crate) trait Act {
 
 /// Where an expression is evaluated: the program, the frame's locals,
 /// host state, the activation's own input source, and the reaction it
-/// runs in (`None` for a keymap or an indicator's binding).
+/// runs in (`None` for a keymap, an indicator's binding or a wait's
+/// guard).
 pub(crate) struct Env<'a> {
     pub program: &'a Program,
     pub locals: &'a mut Vec<Value>,

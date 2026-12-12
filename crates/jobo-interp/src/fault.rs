@@ -19,7 +19,8 @@ pub enum Fault {
     /// `claim`, `end` or `tap` of a value that is no output item.
     NotItem,
     /// `claim`, `end`, `tap` or `take` outside a behavior's reaction: in
-    /// a keymap or an indicator's binding.
+    /// a keymap, an indicator's binding or a wait's guard, which the
+    /// effect checks keep pure (Rules 5.3, 6.5).
     NoReaction,
 }
 

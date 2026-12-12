@@ -178,3 +178,11 @@ fn a_statement_after_an_if_that_taps_a_behavior() {
         []
     );
 }
+
+#[test]
+fn a_parenthesized_behavior_tap_ends_the_code() {
+    assert_eq!(
+        found("behavior b(x: Behavior) involves x, claim {\n  tap (x);\n  tap A;\n}"),
+        [(3, "after_become")]
+    );
+}

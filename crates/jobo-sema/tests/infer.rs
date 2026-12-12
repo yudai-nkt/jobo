@@ -214,3 +214,13 @@ fn tap_of_an_int_is_a_type_error() {
 fn a_behavior_is_tapped() {
     assert_eq!(found("behavior n() { }\nbehavior b() { tap n(); }"), []);
 }
+
+#[test]
+fn a_parenthesized_name_has_its_type() {
+    // A parenthesized name is the name: `(a)` is an `Int`.
+    assert_eq!(
+        found("fn f(a: Int) -> Bool { (a); }"),
+        [(1, "type_mismatch")]
+    );
+    assert_eq!(found("behavior b() { tap (A); claim (LShift); }"), []);
+}
