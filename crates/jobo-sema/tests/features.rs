@@ -89,7 +89,9 @@ fn a_behavior_parameter_is_tapped_as_a_behavior() {
     let lines = a.lines(&src);
     assert_eq!(found(&src), [(5, "left_out")], "{lines:?}");
     assert!(
-        lines[0].message.contains("tapping a behavior (Rules 5.10, 5.11)"),
+        lines[0]
+            .message
+            .contains("tapping a behavior (Rules 5.10, 5.11)"),
         "{lines:?}"
     );
 }
@@ -104,8 +106,9 @@ fn the_not_run_phrase_reads() {
     );
     let lines = check(&src).lines(&src);
     assert!(
-        lines.iter().any(|l| l.message
-            == "running this construct is not implemented yet (Rule 7.26)"),
+        lines
+            .iter()
+            .any(|l| l.message == "running this construct is not implemented yet (Rule 7.26)"),
         "{lines:?}"
     );
 }

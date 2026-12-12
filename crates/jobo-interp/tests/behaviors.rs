@@ -258,10 +258,7 @@ fn a_loop_that_waits_keeps_its_locals() {
 // ---- `tap` of an output item (Rules 3.15, 5.11) ----
 
 fn press_release(at: Time) -> [Row; 2] {
-    [
-        Row::At(0, vec![press(0)]),
-        Row::At(at, vec![release(0)]),
-    ]
+    [Row::At(0, vec![press(0)]), Row::At(at, vec![release(0)])]
 }
 
 #[test]

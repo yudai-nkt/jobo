@@ -152,10 +152,7 @@ impl Body {
             }
             Stmt::Expr(e) => self.expr_stmt(cx, e),
             // Left out (Rule 7.26), or nothing to type.
-            Stmt::Become(_)
-            | Stmt::Scoped { .. }
-            | Stmt::Take(_)
-            | Stmt::Elided(_) => {}
+            Stmt::Become(_) | Stmt::Scoped { .. } | Stmt::Take(_) | Stmt::Elided(_) => {}
         }
     }
 }
