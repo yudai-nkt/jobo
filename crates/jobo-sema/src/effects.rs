@@ -21,6 +21,7 @@ use crate::walk::{self, Node};
 const AWAIT: u8 = 1;
 const CLAIM: u8 = 1 << 1;
 const READS: u8 = 1 << 2;
+const WRITES: u8 = 1 << 3;
 const HOST: u8 = 1 << 4;
 const SYSTEM: u8 = 1 << 5;
 
@@ -361,9 +362,28 @@ impl<'p> Fx<'p> {
                 ops.push(Op { span, fx, read });
             }
         };
+        // The state variables that plain and scoped writes write: their
+        // names there are no reads.
+        let mut written = HashSet::new();
+        walk::decl(d, &mut |n| {
+            if let Node::Stmt(Stmt::Assign { place, .. } | Stmt::Scoped { place, .. }) = n
+                && let Some(span) = self.state_root(place)
+            {
+                written.insert(span);
+            }
+        });
         walk::decl(d, &mut |n| match n {
             Node::Expr(e) => match &e.kind {
                 ExprKind::Wait { .. } => op(e.span, Effects::of(AWAIT), false),
+                // Reading shared state; the keymap and the bindings may,
+                // since the language gives it to them (Rule 6.5).
+                // `base_value(x)` reads through its argument.
+                ExprKind::Name(_)
+                    if matches!(p.entity(e.span), Entity::State(_))
+                        && !written.contains(&e.span) =>
+                {
+                    op(e.span, Effects::of(READS), true)
+                }
                 ExprKind::Field { expr, .. }
                     if matches!(expr.kind, ExprKind::Name(_))
                         && p.entity(expr.span) == Entity::Vocab(Vocab::Host) =>
@@ -384,6 +404,11 @@ impl<'p> Fx<'p> {
             },
             Node::Stmt(s) => match s {
                 Stmt::Take(span) => op(*span, Effects::of(AWAIT), false),
+                Stmt::Assign { place, .. } | Stmt::Scoped { place, .. }
+                    if self.state_root(place).is_some() =>
+                {
+                    op(place.span, Effects::of(WRITES), false)
+                }
                 Stmt::Claim(e) | Stmt::End(e) => op(e.span, Effects::of(CLAIM), false),
                 Stmt::Tap(e) => {
                     let fx = if matches!(p.ty_at(e.span), Some(Ty::Behavior)) {
@@ -402,6 +427,19 @@ impl<'p> Fx<'p> {
             Node::Pattern { .. } => {}
         });
         ops
+    }
+
+    /// The name of the state variable that `place` writes, if it is one
+    /// (`x` of `x := v` or `x.f := v`).
+    fn state_root(&self, place: &Expr) -> Option<Span> {
+        let mut root = place;
+        while let ExprKind::Field { expr, .. } = &root.kind {
+            root = expr;
+        }
+        match self.p.entity(root.span) {
+            Entity::State(_) => Some(root.span),
+            _ => None,
+        }
     }
 
     /// The keymap, a base block or a binding: no effects, except reading
