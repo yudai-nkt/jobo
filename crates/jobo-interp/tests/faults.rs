@@ -1,0 +1,84 @@
+//! Ill-formed IR is a fault the interpreter reports, not a wrong value
+//! or a panic (plan 6).
+
+mod common;
+
+use jobo_interp::{Fault, call, run_scenario};
+use jobo_ir::{BinOp, Expr, Function, Program, Scenario, ScenarioInput, ScenarioLine, UnOp, Value};
+
+fn function(body: Expr) -> Function {
+    Function {
+        params: 0,
+        locals: 0,
+        body,
+    }
+}
+
+fn program(functions: Vec<Function>) -> Program {
+    Program {
+        functions,
+        keys: 1,
+        ..Program::default()
+    }
+}
+
+#[test]
+fn an_operand_of_the_wrong_kind_is_a_fault() {
+    let p = program(vec![function(Expr::Unary(
+        UnOp::Neg,
+        Box::new(Expr::Const(Value::Bool(true))),
+    ))]);
+    assert_eq!(call(&p, 0, Vec::new()), Err(Fault::Operand));
+    let p = program(vec![function(Expr::Binary(
+        BinOp::Add,
+        Box::new(Expr::Const(Value::Int(1))),
+        Box::new(Expr::Const(Value::Bool(true))),
+    ))]);
+    assert_eq!(call(&p, 0, Vec::new()), Err(Fault::Operand));
+}
+
+#[test]
+fn an_ill_formed_program_is_a_fault() {
+    let p = program(vec![function(Expr::Local(9))]);
+    assert_eq!(call(&p, 0, Vec::new()), Err(Fault::Slot));
+    let p = program(vec![function(Expr::Call {
+        func: 7,
+        args: Vec::new(),
+    })]);
+    assert_eq!(call(&p, 0, Vec::new()), Err(Fault::Callable));
+    assert_eq!(call(&p, 3, Vec::new()), Err(Fault::Callable));
+}
+
+#[test]
+fn a_keymap_that_gives_no_behavior_is_a_fault() {
+    let p = Program {
+        keymap: 0,
+        ..program(vec![Function {
+            params: 1,
+            locals: 1,
+            body: Expr::Const(Value::Int(1)),
+        }])
+    };
+    let s = Scenario {
+        lines: vec![ScenarioLine {
+            at: 0,
+            input: Some(ScenarioInput::Press(0)),
+            expect: Vec::new(),
+        }],
+    };
+    assert_eq!(run_scenario(&p, &s), Err(Fault::NotBehavior));
+}
+
+#[test]
+fn a_well_formed_program_has_no_fault() {
+    let src = common::program("keymap keys { K0 => A; _ => B; }", "");
+    let ir = common::compile(&src);
+    let s = Scenario {
+        lines: vec![ScenarioLine {
+            at: 0,
+            input: Some(ScenarioInput::Press(0)),
+            expect: Vec::new(),
+        }],
+    };
+    assert!(run_scenario(&ir, &s).is_ok());
+}

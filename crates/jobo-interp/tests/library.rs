@@ -17,7 +17,7 @@ fn runs(imports: &str, keymap: &str, modules: &[(&str, &str)], lines: &str) {
     assert!(a.is_accepted(), "{:?}", a.lines(&src));
     let (ir, symbols) = (a.ir.expect("an IR"), a.symbols.expect("symbols"));
     let s = jobo_sema::scenario(&symbols, lines).expect("the lines resolve");
-    let got = run_scenario(&ir, &s);
+    let got = run_scenario(&ir, &s).expect("well-formed IR");
     assert_eq!(compare(&s, &got), None, "{got:?}");
 }
 

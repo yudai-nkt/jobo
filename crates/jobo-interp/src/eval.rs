@@ -6,6 +6,8 @@ use jobo_ir::{
 };
 use jobo_runtime::HostState;
 
+use crate::fault::{Fault, First};
+
 /// What evaluation passes up: `return` leaves the function.
 pub(crate) enum Flow {
     Return(Value),
@@ -18,15 +20,30 @@ pub(crate) struct Env<'a> {
     pub locals: &'a mut Vec<Value>,
     pub host: HostState,
     pub source: Option<u16>,
+    pub fault: &'a First,
 }
 
 /// Calls function `func` of `program` with `args`.
-pub fn call(program: &Program, func: u32, args: Vec<Value>) -> Value {
-    call_with(program, func, args, HostState::default())
+pub fn call(program: &Program, func: u32, args: Vec<Value>) -> Result<Value, Fault> {
+    let first = First::default();
+    let v = call_with(program, func, args, HostState::default(), &first);
+    match first.get() {
+        Some(f) => Err(f),
+        None => Ok(v),
+    }
 }
 
-pub(crate) fn call_with(program: &Program, func: u32, args: Vec<Value>, host: HostState) -> Value {
-    let f = &program.functions[func as usize];
+pub(crate) fn call_with(
+    program: &Program,
+    func: u32,
+    args: Vec<Value>,
+    host: HostState,
+    fault: &First,
+) -> Value {
+    let Some(f) = program.functions.get(func as usize) else {
+        fault.record(Fault::Callable);
+        return Value::Unit;
+    };
     let mut locals = vec![Value::Unit; (f.locals as usize).max(args.len())];
     for (i, a) in args.into_iter().enumerate() {
         locals[i] = a;
@@ -36,6 +53,7 @@ pub(crate) fn call_with(program: &Program, func: u32, args: Vec<Value>, host: Ho
         locals: &mut locals,
         host,
         source: None,
+        fault,
     };
     match env.eval(&f.body) {
         Ok(v) | Err(Flow::Return(v)) => v,
@@ -85,19 +103,61 @@ pub(crate) fn intent_of(v: &Value) -> Option<(Option<u8>, u8, u8)> {
 }
 
 impl Env<'_> {
+    /// Records `f`; the value stands in for the one that could not be
+    /// computed.
+    pub(crate) fn fail(&self, f: Fault) -> Value {
+        self.fault.record(f);
+        Value::Unit
+    }
+
+    /// The local in slot `i`.
+    fn local(&self, i: u32) -> Value {
+        match self.locals.get(i as usize) {
+            Some(v) => v.clone(),
+            None => self.fail(Fault::Slot),
+        }
+    }
+
+    /// Sets slot `i` to `v`.
+    pub(crate) fn set(&mut self, i: u32, v: Value) {
+        match self.locals.get_mut(i as usize) {
+            Some(slot) => *slot = v,
+            None => {
+                self.fail(Fault::Slot);
+            }
+        }
+    }
+
+    /// `e`, which must be a `Bool`.
+    pub(crate) fn cond(&mut self, e: &Expr) -> Result<bool, Flow> {
+        Ok(match self.eval(e)? {
+            Value::Bool(b) => b,
+            _ => {
+                self.fail(Fault::Operand);
+                false
+            }
+        })
+    }
+
     pub(crate) fn eval(&mut self, e: &Expr) -> Result<Value, Flow> {
         Ok(match e {
             Expr::Const(v) => v.clone(),
-            Expr::Local(i) => self.locals[*i as usize].clone(),
-            Expr::SelfSource => self.source.map(Value::Source).unwrap_or(Value::Unit),
+            Expr::Local(i) => self.local(*i),
+            Expr::SelfSource => match self.source {
+                Some(s) => Value::Source(s),
+                None => self.fail(Fault::Operand),
+            },
             Expr::Call { func, args } => {
                 let mut vals = Vec::with_capacity(args.len());
                 for a in args {
                     vals.push(self.eval(a)?);
                 }
-                call_with(self.program, *func, vals, self.host)
+                call_with(self.program, *func, vals, self.host, self.fault)
             }
             Expr::Behavior { id, args } => {
+                if *id as usize >= self.program.behaviors.len() {
+                    return Ok(self.fail(Fault::Callable));
+                }
                 let mut vals = Vec::with_capacity(args.len());
                 for a in args {
                     vals.push(self.eval(a)?);
@@ -114,13 +174,16 @@ impl Env<'_> {
                     (UnOp::Not, Value::Bool(b)) => Value::Bool(!b),
                     (UnOp::Size, Value::Set(vs)) => Value::Int(vs.len() as i32),
                     (UnOp::SourceOfKey, Value::Key(k)) => Value::Source(k),
-                    _ => Value::Unit,
+                    _ => self.fail(Fault::Operand),
                 }
             }
             Expr::Binary(op, l, r) => self.binary(*op, l, r)?,
             Expr::Field(x, i) => match self.eval(x)? {
-                Value::Record(_, vs) => vs.get(*i as usize).cloned().unwrap_or(Value::Unit),
-                _ => Value::Unit,
+                Value::Record(_, vs) => match vs.get(*i as usize) {
+                    Some(v) => v.clone(),
+                    None => self.fail(Fault::Operand),
+                },
+                _ => self.fail(Fault::Operand),
             },
             Expr::Record(t, es) => {
                 let mut vs = Vec::with_capacity(es.len());
@@ -143,16 +206,19 @@ impl Env<'_> {
                 }
                 set(vs)
             }
-            Expr::If(c, t, o) => match self.eval(c)? {
-                Value::Bool(true) => self.eval(t)?,
-                _ => self.eval(o)?,
-            },
+            Expr::If(c, t, o) => {
+                if self.cond(c)? {
+                    self.eval(t)?
+                } else {
+                    self.eval(o)?
+                }
+            }
             Expr::Match(head, arms) => {
                 let v = self.eval(head)?;
                 for arm in arms {
                     if self.matches(&arm.pattern, &v) {
                         let pass = match &arm.guard {
-                            Some(g) => matches!(self.eval(g)?, Value::Bool(true)),
+                            Some(g) => self.cond(g)?,
                             None => true,
                         };
                         if pass {
@@ -172,7 +238,7 @@ impl Env<'_> {
                 }
             }
             Expr::While(c, body) => {
-                while matches!(self.eval(c)?, Value::Bool(true)) {
+                while self.cond(c)? {
                     self.eval(body)?;
                 }
                 Value::Unit
@@ -184,10 +250,10 @@ impl Env<'_> {
                 body,
             } => {
                 let (Value::Int(s), Value::Int(t)) = (self.eval(start)?, self.eval(end)?) else {
-                    return Ok(Value::Unit);
+                    return Ok(self.fail(Fault::Operand));
                 };
                 for i in s..t {
-                    self.locals[*var as usize] = Value::Int(i);
+                    self.set(*var, Value::Int(i));
                     self.eval(body)?;
                 }
                 Value::Unit
@@ -201,9 +267,16 @@ impl Env<'_> {
                 let key = match self.eval(key)? {
                     Value::Option(Some(k)) => match *k {
                         Value::HostKey(k) => Some(k),
-                        _ => None,
+                        _ => {
+                            self.fail(Fault::Operand);
+                            None
+                        }
                     },
-                    _ => None,
+                    Value::Option(None) => None,
+                    _ => {
+                        self.fail(Fault::Operand);
+                        None
+                    }
                 };
                 let bits = |v: Value| match v {
                     Value::Set(ms) => ms.iter().fold(0u8, |b, m| match m {
@@ -229,7 +302,7 @@ impl Env<'_> {
         match s {
             Stmt::Let(i, e) | Stmt::Assign(i, e) => {
                 let v = self.eval(e)?;
-                self.locals[*i as usize] = v;
+                self.set(*i, v);
             }
             Stmt::Eval(e) => {
                 self.eval(e)?;
@@ -242,13 +315,11 @@ impl Env<'_> {
 
     fn binary(&mut self, op: BinOp, l: &Expr, r: &Expr) -> Result<Value, Flow> {
         if let BinOp::And | BinOp::Or = op {
-            let Value::Bool(a) = self.eval(l)? else {
-                return Ok(Value::Unit);
-            };
+            let a = self.cond(l)?;
             if a == (op == BinOp::Or) {
                 return Ok(Value::Bool(a));
             }
-            return self.eval(r);
+            return Ok(Value::Bool(self.cond(r)?));
         }
         let a = self.eval(l)?;
         let b = self.eval(r)?;
@@ -300,9 +371,9 @@ impl Env<'_> {
                         suppress: (sx | sy) & !add,
                     }
                 }
-                _ => Value::Unit,
+                _ => self.fail(Fault::Operand),
             },
-            _ => Value::Unit,
+            _ => self.fail(Fault::Operand),
         })
     }
 
@@ -311,7 +382,7 @@ impl Env<'_> {
         match (pat, v) {
             (Pattern::Wild, _) => true,
             (Pattern::Bind(i), _) => {
-                self.locals[*i as usize] = v.clone();
+                self.set(*i, v.clone());
                 true
             }
             (Pattern::Value(x), _) => normal(x) == normal(v),

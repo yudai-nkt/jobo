@@ -6,6 +6,7 @@ use jobo_runtime::{
     ActivationSlot, ClaimSlot, Dir, Encoder, HostEvent, HostLed, Input, Key, Output, Runtime,
 };
 
+use crate::fault::Fault;
 use crate::run::Interp;
 
 /// The slots a scenario runs with. Milestone 1 runs on the development
@@ -15,8 +16,9 @@ const CLAIMS: usize = 256;
 
 /// Runs `s` on `program`: timestamp 0 first, then the lines; lines with
 /// one timestamp are one batch; a line without input lets the timers up
-/// to its time expire. It stops after the last line.
-pub fn run_scenario(program: &Program, s: &Scenario) -> Vec<(u64, Output)> {
+/// to its time expire. It stops after the last line. It fails if the IR
+/// turned out ill-formed.
+pub fn run_scenario(program: &Program, s: &Scenario) -> Result<Vec<(u64, Output)>, Fault> {
     let mut interp = Interp::new(program);
     let mut acts = vec![ActivationSlot::default(); ACTIVATIONS];
     let mut claims = vec![ClaimSlot::default(); CLAIMS];
@@ -39,7 +41,10 @@ pub fn run_scenario(program: &Program, s: &Scenario) -> Vec<(u64, Output)> {
         }
         rt.process(at, &mut batch, &mut interp, &mut |t, o| got.push((t, o)));
     }
-    got
+    match interp.fault() {
+        Some(f) => Err(f),
+        None => Ok(got),
+    }
 }
 
 fn input_of(i: ScenarioInput) -> Input {

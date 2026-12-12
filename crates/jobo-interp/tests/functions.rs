@@ -10,7 +10,7 @@ const KEYS: &str = "keymap keys { _ => A; }";
 
 fn run(rest: &str, name: &str, args: Vec<Value>) -> Value {
     let src = program(KEYS, rest);
-    call(&compile(&src), func(&src, name), args)
+    call(&compile(&src), func(&src, name), args).expect("well-formed IR")
 }
 
 #[test]
@@ -32,15 +32,15 @@ fn a_match_with_a_guard() {
     let f = func(&src, "f");
     assert_eq!(
         call(&ir, f, vec![Value::Variant(0, 1, vec![]), Value::Int(3)]),
-        Value::Int(1)
+        Ok(Value::Int(1))
     );
     assert_eq!(
         call(&ir, f, vec![Value::Variant(0, 1, vec![]), Value::Int(1)]),
-        Value::Int(2)
+        Ok(Value::Int(2))
     );
     assert_eq!(
         call(&ir, f, vec![Value::Variant(0, 0, vec![]), Value::Int(9)]),
-        Value::Int(0)
+        Ok(Value::Int(0))
     );
 }
 
@@ -179,7 +179,7 @@ fn behavior_arguments_by_label() {
         suppress: 0,
     };
     assert_eq!(
-        call(&ir, ir.keymap, vec![Value::Source(0)]),
+        call(&ir, ir.keymap, vec![Value::Source(0)]).expect("well-formed IR"),
         Value::Behavior(BehaviorValue::Decl {
             id: 0,
             args: vec![hold(a), hold(lshift), Value::Duration(200_000)]

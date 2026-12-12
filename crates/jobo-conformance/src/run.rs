@@ -36,6 +36,8 @@ pub enum DynamicOutcome {
     NoMain,
     /// The checker runs no programs (the trait's default).
     Unsupported,
+    /// The interpreter met ill-formed IR: what was wrong.
+    Fault(String),
 }
 
 /// The implementation under test.
@@ -260,6 +262,11 @@ fn run_dynamic(case: &Case, checker: &dyn Checker) -> Result<CaseResult, Error> 
             }
             DynamicOutcome::Unsupported => {
                 return Ok(CaseResult::Skipped("this checker runs no programs".into()));
+            }
+            DynamicOutcome::Fault(f) => {
+                return Ok(CaseResult::Failed(format!(
+                    "{which}the interpreter met ill-formed IR: {f}"
+                )));
             }
             DynamicOutcome::NoMain => {
                 return Ok(CaseResult::Failed(format!(

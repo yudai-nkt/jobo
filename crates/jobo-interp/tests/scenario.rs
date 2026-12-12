@@ -26,7 +26,7 @@ fn the_timeline_of_order_md_compares_equal() {
         430ms release K2 expect kb{};\n\
         500ms press K3 expect bootloader;";
     let (ir, s) = scenario(ORDER_MD, lines);
-    let got = run_scenario(&ir, &s);
+    let got = run_scenario(&ir, &s).expect("well-formed IR");
     assert_eq!(compare(&s, &got), None);
 }
 
@@ -39,7 +39,10 @@ fn several_lines_at_one_time_are_one_batch() {
         // Rule 4.14's order at one time: the release, then the press.
         "0ms press K0 expect kb{A};\n10ms release K0 expect kb{};\n10ms press K1 expect kb{B};",
     );
-    assert_eq!(compare(&s, &run_scenario(&ir, &s)), None);
+    assert_eq!(
+        compare(&s, &run_scenario(&ir, &s).expect("well-formed IR")),
+        None
+    );
 }
 
 #[test]
@@ -47,9 +50,12 @@ fn reports_are_sets_but_their_order_counts() {
     // Review Focus 3.
     let src = program("keymap keys { K0 => LShift + B; _ => C; }", "");
     let (ir, s) = scenario(&src, "0ms press K0 expect kb{B, LShift};");
-    assert_eq!(compare(&s, &run_scenario(&ir, &s)), None);
+    assert_eq!(
+        compare(&s, &run_scenario(&ir, &s).expect("well-formed IR")),
+        None
+    );
     let (ir, s) = scenario(&src, "0ms press K0 expect kb{}, kb{LShift, B};");
-    let m = compare(&s, &run_scenario(&ir, &s)).expect("a mismatch");
+    let m = compare(&s, &run_scenario(&ir, &s).expect("well-formed IR")).expect("a mismatch");
     assert_eq!(m.line, 0);
 }
 
@@ -59,7 +65,10 @@ fn a_line_without_input_fires_a_timer() {
     let rest = "behavior b() { match await { release(self) => (); after(200ms) => { claim A; match await { release(self) => (); }; }; }; }";
     let src = program("keymap keys { K0 => b(); _ => C; }", rest);
     let (ir, s) = scenario(&src, "0ms press K0;\n200ms expect kb{A};");
-    assert_eq!(compare(&s, &run_scenario(&ir, &s)), None);
+    assert_eq!(
+        compare(&s, &run_scenario(&ir, &s).expect("well-formed IR")),
+        None
+    );
     let _ = compile(&src);
 }
 
@@ -73,9 +82,9 @@ fn timestamp_zero_is_always_processed() {
     );
     let (ir, s) = scenario(&src, "");
     assert_eq!(
-        run_scenario(&ir, &s),
+        run_scenario(&ir, &s).expect("well-formed IR"),
         [(0, jobo_runtime::Output::Indicator { index: 0, on: true })]
     );
     let (ir, s) = scenario(&src, "10ms press K0;");
-    assert_eq!(run_scenario(&ir, &s)[0].0, 0);
+    assert_eq!(run_scenario(&ir, &s).expect("well-formed IR")[0].0, 0);
 }
