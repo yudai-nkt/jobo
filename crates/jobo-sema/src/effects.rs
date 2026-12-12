@@ -20,6 +20,7 @@ use crate::walk::{self, Node};
 /// [`KINDS`].
 const AWAIT: u8 = 1;
 const CLAIM: u8 = 1 << 1;
+const READS: u8 = 1 << 2;
 const HOST: u8 = 1 << 4;
 const SYSTEM: u8 = 1 << 5;
 
@@ -201,6 +202,10 @@ impl<'p> Fx<'p> {
         let written = written.map(|names| self.written_list(&scope, params, names, function, out));
         let ops = self.perform(&scope, d);
         let is_fn = function.is_some();
+        guards(d, &ops, out);
+        if is_fn {
+            taps_of_behaviors(p, d, out);
+        }
         let list = match written {
             Some(w) => {
                 for op in &ops {
@@ -644,6 +649,50 @@ pub(crate) fn arguments<'a>(params: &[Param], args: &'a [Arg]) -> Vec<Option<&'a
     given
 }
 
+/// Rule 5.3: a wait's guard may read shared state and performs no other
+/// effect, also through the functions it calls. One error per guard.
+fn guards(d: &Decl, ops: &[Op], out: &mut Vec<Diagnostic>) {
+    let mut spans: Vec<Span> = Vec::new();
+    walk::decl(d, &mut |n| {
+        if let Node::Expr(Expr {
+            kind: ExprKind::Wait { branches, .. },
+            ..
+        }) = n
+        {
+            spans.extend(
+                branches
+                    .iter()
+                    .filter_map(|b| b.guard.as_ref().map(|g| g.span)),
+            );
+        }
+    });
+    for g in spans {
+        let inside = ops.iter().find(|op| {
+            g.start <= op.span.start && op.span.end <= g.end && op.fx.kinds & !READS != 0
+        });
+        if let Some(op) = inside {
+            out.push(Diagnostic::new(
+                op.span,
+                DiagKind::EffectNotAllowedHere {
+                    effect: first_kind(op.fx.kinds & !READS),
+                    place: Place::Guard,
+                },
+            ));
+        }
+    }
+}
+
+/// Rule 6.5: tapping a behavior occurs only in a behavior's body.
+fn taps_of_behaviors(p: &Program, d: &Decl, out: &mut Vec<Diagnostic>) {
+    walk::decl(d, &mut |n| {
+        if let Node::Stmt(Stmt::Tap(e)) = n
+            && matches!(p.ty_at(e.span), Some(Ty::Behavior))
+        {
+            out.push(Diagnostic::new(e.span, DiagKind::TapInFunction));
+        }
+    });
+}
+
 /// Rule 6.9: no statement after `bootloader(…)` or `reset()` in its
 /// block. Only the block that holds it: a statement after an `if` whose
 /// branch enters the bootloader is allowed.
@@ -662,21 +711,7 @@ fn after_bootloader(p: &Program, d: &Decl, out: &mut Vec<Diagnostic>) {
             ));
         }
     };
-    let mut blocks: Vec<&Block> = Vec::new();
-    if let DeclKind::Fn { body, .. } | DeclKind::Behavior { body, .. } = &d.kind {
-        blocks.push(body);
-    }
-    walk::decl(d, &mut |n| {
-        if let Node::Expr(e) = n {
-            match &e.kind {
-                ExprKind::Block(b) | ExprKind::Loop(b) => blocks.push(b),
-                ExprKind::If { then, .. } => blocks.push(then),
-                ExprKind::While { body, .. } | ExprKind::For { body, .. } => blocks.push(body),
-                _ => {}
-            }
-        }
-    });
-    for b in blocks {
+    for b in walk::blocks(d) {
         check(b);
     }
 }

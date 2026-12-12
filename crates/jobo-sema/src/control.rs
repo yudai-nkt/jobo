@@ -51,6 +51,7 @@ pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) {
         };
         loops(p, d, &claims, out);
         behavior_calls(p, d, out);
+        after_ending(p, d, out);
         if let DeclKind::Fn { body, .. } = &d.kind {
             let open = claims
                 .block(Some(Vec::new()), body)
@@ -185,6 +186,27 @@ fn behavior_calls(p: &Program, d: &Decl, out: &mut Vec<Diagnostic>) {
     for b in unit {
         if let Some(Stmt::Expr(e)) = b.items.last().map(|it| &it.stmt) {
             stmt(e);
+        }
+    }
+}
+
+/// Rule 5.17: no statement after `become`, or after a tap of a behavior,
+/// in its block. Only the block that holds it: a statement after an `if`
+/// whose branch ends the code is allowed.
+fn after_ending(p: &Program, d: &Decl, out: &mut Vec<Diagnostic>) {
+    for b in walk::blocks(d) {
+        let ends = b.items.iter().position(|it| match &it.stmt {
+            Stmt::Become(_) => true,
+            Stmt::Tap(e) => matches!(p.ty_at(e.span), Some(Ty::Behavior)),
+            _ => false,
+        });
+        if let Some(i) = ends
+            && let Some(next) = b.items.get(i + 1)
+        {
+            out.push(Diagnostic::new(
+                crate::effects::stmt_span(&next.stmt),
+                DiagKind::AfterBecome,
+            ));
         }
     }
 }

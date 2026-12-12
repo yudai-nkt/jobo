@@ -3,12 +3,12 @@
 
 use std::collections::HashMap;
 
-use jobo_ir::{BehaviorValue, Outcome, OutputItem, Program, Stmt, Subject, Term, Value};
+use jobo_ir::{BehaviorValue, Outcome, OutputItem, Program, Subject, Term, Value};
 use jobo_runtime::{
     ActId, Behaviors, Ending, Event, HostEvent, HostLed, HostState, Item, Offer, Reaction, Source,
 };
 
-use crate::eval::{Env, call_with, normal};
+use crate::eval::{Act, Env, call_with, item_of};
 use crate::fault::{Fault, First};
 
 /// The interpreter of one program.
@@ -60,12 +60,15 @@ impl<'p> Interp<'p> {
             return Ending::Finish;
         };
         let behavior = &program.behaviors[id as usize];
+        let host = r.host();
+        let mut acting = Acting { r, took: false };
         let mut env = Env {
             program,
             locals: &mut frame.locals,
-            host: r.host(),
+            host,
             source: Some(frame.source),
             fault: &self.fault,
+            act: Some(&mut acting),
         };
         // `return` in a behavior ends it (Rule 5.12): at the top of a
         // block the lowering makes it `Term::Finish`; nested in an
@@ -76,25 +79,8 @@ impl<'p> Interp<'p> {
                 break Ending::Finish;
             };
             for s in &b.stmts {
-                match s {
-                    Stmt::Claim(e) | Stmt::End(e) => {
-                        let Ok(v) = env.eval(e) else {
-                            break 'run Ending::Finish;
-                        };
-                        match (item_of(&v), s) {
-                            (Some(item), Stmt::Claim(_)) => r.claim(item),
-                            (Some(item), _) => r.end(item),
-                            (None, _) => {
-                                env.fail(Fault::NotItem);
-                            }
-                        }
-                    }
-                    Stmt::Take => *took = true,
-                    other => {
-                        if env.stmt(other).is_err() {
-                            break 'run Ending::Finish;
-                        }
-                    }
+                if env.stmt(s).is_err() {
+                    break 'run Ending::Finish;
                 }
             }
             match &b.term {
@@ -143,6 +129,7 @@ impl<'p> Interp<'p> {
                         },
                         None => None,
                     };
+                    *took |= acting.took;
                     frame.block = block;
                     return Ending::Wait { timeout };
                 }
@@ -151,21 +138,34 @@ impl<'p> Interp<'p> {
                 Term::Reset => break Ending::Reset,
             }
         };
+        *took |= acting.took;
         self.frames.remove(&act.0);
         ending
     }
 }
 
-/// The claimable item an output value stands for (Rule 3.11).
-fn item_of(v: &Value) -> Option<Item> {
-    match normal(v) {
-        Value::Intent { key, add, suppress } => Some(match (key, add, suppress) {
-            (Some(k), 0, 0) => Item::HostKey(k),
-            (None, m, 0) if m.count_ones() == 1 => Item::Modifier(m.trailing_zeros() as u8),
-            _ => Item::Intent { key, add, suppress },
-        }),
-        Value::Consumer(c) => Some(Item::Consumer(c)),
-        _ => None,
+/// The activation's side of a reaction, as the code sees it.
+struct Acting<'x, 'r, 's> {
+    r: &'x mut Reaction<'r, 's>,
+    /// `take` ran (Rule 5.5).
+    took: bool,
+}
+
+impl Act for Acting<'_, '_, '_> {
+    fn claim(&mut self, item: Item) {
+        self.r.claim(item);
+    }
+
+    fn end(&mut self, item: Item) {
+        self.r.end(item);
+    }
+
+    fn tap(&mut self, item: Item) {
+        self.r.tap(item);
+    }
+
+    fn take(&mut self) {
+        self.took = true;
     }
 }
 
@@ -180,6 +180,7 @@ impl Behaviors for Interp<'_> {
             vec![Value::Source(index)],
             *host,
             &self.fault,
+            None,
         ) {
             Value::Behavior(b) => b,
             // An accepted program's keymap gives a behavior: anything
@@ -280,6 +281,7 @@ impl Behaviors for Interp<'_> {
             host: r.host(),
             source: Some(own),
             fault: &self.fault,
+            act: None,
         };
         let mut target = None;
         for arm in outcomes {
@@ -353,6 +355,7 @@ impl Behaviors for Interp<'_> {
                 host: r.host(),
                 source: Some(frame.source),
                 fault: &self.fault,
+                act: None,
             };
             // A false guard: the timeout does not end the wait (Rule 5.3).
             if !matches!(env.cond(g), Ok(true)) {
@@ -374,6 +377,7 @@ impl Behaviors for Interp<'_> {
             host: *host,
             source: None,
             fault: &self.fault,
+            act: None,
         };
         matches!(env.cond(&binding.body), Ok(true))
     }

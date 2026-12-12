@@ -194,3 +194,33 @@ fn functions_are_not_values_yet() {
     );
     assert_eq!(found("import std.behaviors.{noop};\nconst B = noop();"), []);
 }
+
+// ---- `tap` (Rule 5.11) ----
+
+#[test]
+fn tap_takes_an_output_item() {
+    assert_eq!(
+        found("behavior b() { tap A; tap LCtrl + C; tap VolumeUp; tap LShift; }"),
+        []
+    );
+}
+
+#[test]
+fn tap_of_an_int_is_a_type_error() {
+    assert_eq!(found("behavior b() { tap 3; }"), [(1, "type_mismatch")]);
+}
+
+#[test]
+fn a_behavior_is_tapped() {
+    assert_eq!(found("behavior n() { }\nbehavior b() { tap n(); }"), []);
+}
+
+#[test]
+fn a_parenthesized_name_has_its_type() {
+    // A parenthesized name is the name: `(a)` is an `Int`.
+    assert_eq!(
+        found("fn f(a: Int) -> Bool { (a); }"),
+        [(1, "type_mismatch")]
+    );
+    assert_eq!(found("behavior b() { tap (A); claim (LShift); }"), []);
+}

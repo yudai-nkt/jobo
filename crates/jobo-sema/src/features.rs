@@ -28,8 +28,9 @@ pub enum Feature {
     Defer,
     /// `become` (Rule 5.10).
     Become,
-    /// `tap` (Rule 5.11).
-    Tap,
+    /// `tap` of a behavior, which is a `become` (Rules 5.10, 5.11). The
+    /// operand's type tells, so the lowering reports it, not the gate.
+    TapBehavior,
     /// `test` blocks (Rules 6.12, 10.15).
     TestBlock,
     /// `fn(…) { … }` as a value (Rule 7.13).
@@ -265,9 +266,8 @@ impl Walk<'_> {
                 self.expr(value);
             }
             Stmt::Scoped { place, .. } => self.report(place.span, Feature::ScopedAdd),
-            Stmt::Tap(e) => self.report(e.span, Feature::Tap),
             Stmt::Become(e) => self.report(e.span, Feature::Become),
-            Stmt::Claim(e) | Stmt::End(e) | Stmt::Expr(e) => self.expr(e),
+            Stmt::Tap(e) | Stmt::Claim(e) | Stmt::End(e) | Stmt::Expr(e) => self.expr(e),
             Stmt::Return(Some(e), _) => self.expr(e),
             Stmt::Return(None, _) | Stmt::Take(_) | Stmt::Elided(_) => {}
         }

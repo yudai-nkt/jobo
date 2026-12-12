@@ -25,9 +25,7 @@ hardware Pad {
 /// What a key without an entry does: nothing.
 behavior nothing() { }
 
-/// `tap A`/`tap B` (a later step) written as claims ended at once: the
-/// same outputs.
-behavior slow() { match await { release(self) => { claim A; end A; }; after(5000s) => { claim B; end B; }; }; }
+behavior slow() { match await { release(self) => tap A; after(5000s) => tap B; }; }
 
 keymap keys {
   K0 => slow();

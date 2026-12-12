@@ -137,6 +137,7 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
                 Place::Function => "a function cannot perform ",
                 Place::Keymap => "the keymap performs no effects, and this performs ",
                 Place::Binding => "an indicator binding performs no effects, and this performs ",
+                Place::Guard => "a wait's guard may only read shared state, and this performs ",
             });
             quoted(out, effect.as_str());
             out.push_str(match place {
@@ -144,11 +145,20 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
                     ": only a behavior waits, enters the bootloader or resets (Rule 6.5)"
                 }
                 Place::Keymap | Place::Binding => "; it may call only pure functions (Rule 6.5)",
+                Place::Guard => {
+                    "; it is evaluated each time an event is offered, and must not act (Rule 5.3)"
+                }
             });
         }
         DiagKind::AfterBootloader => {
             out.push_str("nothing may follow `bootloader(…)` or `reset()` in its block (Rule 6.9)")
         }
+        DiagKind::TapInFunction => out.push_str(
+            "a function cannot tap a behavior: only a behavior changes into another (Rule 6.5)",
+        ),
+        DiagKind::AfterBecome => out.push_str(
+            "nothing may follow `become` or a tap of a behavior in its block: they end the behavior's code (Rule 5.17)",
+        ),
         DiagKind::DivisorNotConstant => {
             quoted(out, own);
             out.push_str(" is not compile-time evaluable, and a divisor must be (Rule 7.8)");
@@ -494,7 +504,7 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::Mapping => "an output mapping (Rule 5.16)",
         Feature::Defer => "deferring (Rules 5.6, 5.7, 5.13)",
         Feature::Become => "`become` (Rule 5.10)",
-        Feature::Tap => "`tap` (Rule 5.11)",
+        Feature::TapBehavior => "tapping a behavior (Rules 5.10, 5.11)",
         Feature::TestBlock => "a test block (Rule 6.12)",
         Feature::AnonymousFunction => "an anonymous function (Rule 7.13)",
         Feature::FunctionType => "a function type (Rule 7.13)",
@@ -502,7 +512,7 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::Export => "`export` (Rule 10.4)",
         Feature::UserImport => "importing a module outside the standard library (Rule 10.3)",
         Feature::Imported => "what this import brings in",
-        Feature::NotRun => "a construct this implementation does not run yet",
+        Feature::NotRun => "running this construct",
         Feature::Annotation => "an annotation (Rule 7.25)",
         Feature::Keyset => "a keyset declaration (Rules 10.6, 10.7)",
         Feature::ClaimChange => "a claim-change outcome, `began` or `ended` (Rule 5.15)",

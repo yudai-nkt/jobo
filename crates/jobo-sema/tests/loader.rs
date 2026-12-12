@@ -50,8 +50,8 @@ fn what_the_loader_gives_is_what_is_imported() {
 #[test]
 fn a_declaration_of_a_later_step_is_left_out_at_the_import() {
     // Each declaration on its own: `noop` is usable although `later` of the
-    // same module uses `tap` (Rule 5.11).
-    let lib = "export behavior noop() { }\nexport behavior later() { tap A; }";
+    // same module uses `become` (Rule 5.10).
+    let lib = "export behavior noop() { }\nexport behavior later() { become noop(); }";
     let m = [("std.behaviors", lib)];
     assert_eq!(
         found("import std.behaviors.{noop};\nconst B = noop();", &m),

@@ -254,3 +254,92 @@ fn a_loop_that_waits_keeps_its_locals() {
     );
     assert!(got.contains(&(2 * MS, kb(0, &[B, C]))), "{got:?}");
 }
+
+// ---- `tap` of an output item (Rules 3.15, 5.11) ----
+
+fn press_release(at: Time) -> [Row; 2] {
+    [Row::At(0, vec![press(0)]), Row::At(at, vec![release(0)])]
+}
+
+#[test]
+fn a_tap_outputs_a_press_and_release() {
+    // The shape of TV 3.13.
+    let got = go(
+        "keymap keys { K0 => t(); _ => B; }",
+        "behavior t() { tap A; }",
+        &press_release(50 * MS),
+    );
+    assert_eq!(got, [(0, kb(0, &[A])), (0, kb(0, &[]))]);
+}
+
+#[test]
+fn a_tap_of_a_claimed_item() {
+    // Rule 3.16: the item stays claimed, so the tap outputs only the
+    // release-and-press pair.
+    let got = go(
+        "keymap keys { K0 => t(); _ => B; }",
+        "behavior t() { claim A; tap A; match await { release(self) => (); }; }",
+        &press_release(10 * MS),
+    );
+    assert_eq!(
+        got,
+        [
+            (0, kb(0, &[A])),
+            (0, kb(0, &[])),
+            (0, kb(0, &[A])),
+            (10 * MS, kb(0, &[]))
+        ]
+    );
+}
+
+#[test]
+fn a_function_taps_for_its_behavior() {
+    // The shape of TV 6.20.
+    let got = go(
+        "keymap keys { K0 => w(); _ => A; }",
+        "fn word(a: HostKey, b: HostKey) involves claim { tap a; tap b; }\n\
+         behavior w() involves await, claim { match await { release(self) => word(B, C); }; }",
+        &press_release(10 * MS),
+    );
+    assert_eq!(
+        got,
+        [
+            (10 * MS, kb(0, &[B])),
+            (10 * MS, kb(0, &[])),
+            (10 * MS, kb(0, &[C])),
+            (10 * MS, kb(0, &[]))
+        ]
+    );
+}
+
+#[test]
+fn a_claim_in_a_function_is_the_behaviors() {
+    // Finishing ends the claim (Rule 5.12).
+    let got = go(
+        "keymap keys { K0 => h(); _ => B; }",
+        "fn hold(k: HostKey) involves claim { claim k; }\n\
+         behavior h() involves await, claim { hold(A); match await { release(self) => (); }; }",
+        &press_release(10 * MS),
+    );
+    assert_eq!(got, [(0, kb(0, &[A])), (10 * MS, kb(0, &[]))]);
+}
+
+#[test]
+fn a_tap_in_an_expression_block() {
+    let got = go(
+        "keymap keys { K0 => e(); _ => B; }",
+        "behavior e() { let n = { tap A; 1; }; }",
+        &press_release(10 * MS),
+    );
+    assert_eq!(got, [(0, kb(0, &[A])), (0, kb(0, &[]))]);
+}
+
+#[test]
+fn a_tapped_intent() {
+    let got = go(
+        "keymap keys { K0 => i(); _ => B; }",
+        "behavior i() { tap LShift + C; }",
+        &press_release(10 * MS),
+    );
+    assert_eq!(got, [(0, kb(1 << LSHIFT, &[C])), (0, kb(0, &[]))]);
+}

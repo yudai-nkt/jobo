@@ -81,15 +81,6 @@ impl Builder<'_, '_, '_> {
 
     fn stmt(&mut self, s: &Stmt) {
         match s {
-            Stmt::Claim(e) => {
-                let v = self.lx.at(e, Some(&Ty::Output));
-                self.stmts.push(ir::Stmt::Claim(v));
-            }
-            Stmt::End(e) => {
-                let v = self.lx.at(e, Some(&Ty::Output));
-                self.stmts.push(ir::Stmt::End(v));
-            }
-            Stmt::Take(_) => self.stmts.push(ir::Stmt::Take),
             Stmt::Expr(e) => self.expr_stmt(e),
             Stmt::Return(None, _) => {
                 self.seal(ir::Term::Finish);

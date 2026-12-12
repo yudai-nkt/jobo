@@ -4,7 +4,7 @@ use jobo_ir::{
     BehaviorValue, BinOp, CoerceKind, Expr, HostRead, OutputItem, Pattern, Program, Stmt, UnOp,
     Value, arith,
 };
-use jobo_runtime::HostState;
+use jobo_runtime::{HostState, Item};
 
 use crate::fault::{Fault, First};
 
@@ -13,20 +13,33 @@ pub(crate) enum Flow {
     Return(Value),
 }
 
+/// What a behavior's code does to its activation (Rules 3.13, 3.15,
+/// 5.5): it belongs to the reaction, so a function the behavior calls
+/// does it too.
+pub(crate) trait Act {
+    fn claim(&mut self, item: Item);
+    fn end(&mut self, item: Item);
+    fn tap(&mut self, item: Item);
+    fn take(&mut self);
+}
+
 /// Where an expression is evaluated: the program, the frame's locals,
-/// host state, and the activation's own input source.
+/// host state, the activation's own input source, and the reaction it
+/// runs in (`None` for a keymap, an indicator's binding or a wait's
+/// guard).
 pub(crate) struct Env<'a> {
     pub program: &'a Program,
     pub locals: &'a mut Vec<Value>,
     pub host: HostState,
     pub source: Option<u16>,
     pub fault: &'a First,
+    pub act: Option<&'a mut dyn Act>,
 }
 
 /// Calls function `func` of `program` with `args`.
 pub fn call(program: &Program, func: u32, args: Vec<Value>) -> Result<Value, Fault> {
     let first = First::default();
-    let v = call_with(program, func, args, HostState::default(), &first);
+    let v = call_with(program, func, args, HostState::default(), &first, None);
     match first.get() {
         Some(f) => Err(f),
         None => Ok(v),
@@ -39,6 +52,7 @@ pub(crate) fn call_with(
     args: Vec<Value>,
     host: HostState,
     fault: &First,
+    act: Option<&mut (dyn Act + '_)>,
 ) -> Value {
     let Some(f) = program.functions.get(func as usize) else {
         fault.record(Fault::Callable);
@@ -54,6 +68,10 @@ pub(crate) fn call_with(
         host,
         source: None,
         fault,
+        // `&mut` is invariant in what it points to, so the trait object's
+        // lifetime (the caller's) does not shorten to this `Env`'s by
+        // itself; the cast is a coercion site that shortens it.
+        act: act.map(|a| a as &mut dyn Act),
     };
     match env.eval(&f.body) {
         Ok(v) | Err(Flow::Return(v)) => v,
@@ -152,7 +170,14 @@ impl Env<'_> {
                 for a in args {
                     vals.push(self.eval(a)?);
                 }
-                call_with(self.program, *func, vals, self.host, self.fault)
+                call_with(
+                    self.program,
+                    *func,
+                    vals,
+                    self.host,
+                    self.fault,
+                    self.act.as_deref_mut(),
+                )
             }
             Expr::Behavior { id, args } => {
                 if *id as usize >= self.program.behaviors.len() {
@@ -307,8 +332,28 @@ impl Env<'_> {
             Stmt::Eval(e) => {
                 self.eval(e)?;
             }
-            // Claims and takes are a behavior's, handled by the frame.
-            Stmt::Claim(_) | Stmt::End(_) | Stmt::Take => {}
+            Stmt::Claim(e) | Stmt::End(e) | Stmt::Tap(e) => {
+                let v = self.eval(e)?;
+                let Some(item) = item_of(&v) else {
+                    self.fail(Fault::NotItem);
+                    return Ok(());
+                };
+                let Some(act) = self.act.as_deref_mut() else {
+                    self.fail(Fault::NoReaction);
+                    return Ok(());
+                };
+                match s {
+                    Stmt::Claim(_) => act.claim(item),
+                    Stmt::End(_) => act.end(item),
+                    _ => act.tap(item),
+                }
+            }
+            Stmt::Take => match self.act.as_deref_mut() {
+                Some(act) => act.take(),
+                None => {
+                    self.fail(Fault::NoReaction);
+                }
+            },
         }
         Ok(())
     }
@@ -412,5 +457,18 @@ pub(crate) fn coerce(kind: CoerceKind, v: Value) -> Value {
         (CoerceKind::BehaviorOf, Value::Output(item)) => Value::Behavior(BehaviorValue::Hold(item)),
         (CoerceKind::SomeOf, v) => Value::Option(Some(Box::new(v))),
         (_, v) => v,
+    }
+}
+
+/// The claimable item an output value stands for (Rule 3.11).
+pub(crate) fn item_of(v: &Value) -> Option<Item> {
+    match normal(v) {
+        Value::Intent { key, add, suppress } => Some(match (key, add, suppress) {
+            (Some(k), 0, 0) => Item::HostKey(k),
+            (None, m, 0) if m.count_ones() == 1 => Item::Modifier(m.trailing_zeros() as u8),
+            _ => Item::Intent { key, add, suppress },
+        }),
+        Value::Consumer(c) => Some(Item::Consumer(c)),
+        _ => None,
     }
 }

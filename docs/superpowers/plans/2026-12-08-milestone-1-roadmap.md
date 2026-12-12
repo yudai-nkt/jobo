@@ -27,3 +27,9 @@ build on the code as it is.
 Plan 4 depends only on plan 1, so it may be done before plan 3. Plan 3 was
 split into three parts when it was planned (118 static vectors outside
 ch. 11), each written after the one before is merged.
+
+**Status (2026-12-12): done.** Plan 4 was carried out as 4a only (its
+step-3 parts went to milestone 2), plan 5 as 5a and 5b, and plan 6
+(library lowering, interpreter faults, failure messages on stderr)
+closed what plans 4a and 5 left open. Milestone 2 continues in
+[2026-12-12-milestone-2-roadmap.md](2026-12-12-milestone-2-roadmap.md).

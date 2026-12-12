@@ -251,3 +251,31 @@ fn a_behavior_parameter_may_be_listed() {
         []
     );
 }
+
+// ---- Final review of milestone 2, plan 1 ----
+
+#[test]
+fn a_guard_performs_no_effect_but_reads() {
+    // Rule 5.3: a wait's guard may read shared state and must perform no
+    // other effect, also through the functions it calls.
+    let src = "fn f() -> Bool involves claim {\n  tap A;\n  true;\n}\n\
+               behavior b() {\n  match await { release(self) if f() => tap B; };\n}";
+    assert_eq!(found(src), [(6, "effect_not_allowed_here")]);
+    let inline =
+        "behavior b() {\n  match await { release(self) if { claim A; end A; true; } => (); };\n}";
+    assert_eq!(found(inline), [(2, "effect_not_allowed_here")]);
+    let timeout = "fn f() -> Bool involves claim { tap A; true; }\n\
+                   behavior b() {\n  match await { after(10ms) if f() => (); };\n}";
+    assert_eq!(found(timeout), [(3, "effect_not_allowed_here")]);
+}
+
+#[test]
+fn a_function_does_not_tap_a_behavior() {
+    // Rule 6.5: tapping a behavior occurs only in a behavior's body.
+    let src = "behavior nothing() { }\nfn g() {\n  tap nothing();\n}";
+    assert_eq!(found(src), [(3, "tap_in_function")]);
+    let param = "fn f(x: Behavior) involves x {\n  tap x;\n}";
+    assert_eq!(found(param), [(2, "tap_in_function")]);
+    // Tapping an output item is a claim, which a function may do.
+    assert_eq!(found("fn h() involves claim { tap A; }"), []);
+}

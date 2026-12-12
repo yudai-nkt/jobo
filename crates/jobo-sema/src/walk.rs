@@ -35,6 +35,27 @@ pub(crate) fn decl<'a>(d: &'a Decl, f: &mut dyn FnMut(Node<'a>)) {
     }
 }
 
+/// Every block of a function's or behavior's body whose statements run in
+/// order: the body, and the blocks of blocks, `if` branches and loops in
+/// it. Rules 5.17 and 6.9 forbid a statement after one that ends the code.
+pub(crate) fn blocks(d: &Decl) -> Vec<&Block> {
+    let mut blocks: Vec<&Block> = Vec::new();
+    if let DeclKind::Fn { body, .. } | DeclKind::Behavior { body, .. } = &d.kind {
+        blocks.push(body);
+    }
+    decl(d, &mut |n| {
+        if let Node::Expr(e) = n {
+            match &e.kind {
+                ExprKind::Block(b) | ExprKind::Loop(b) => blocks.push(b),
+                ExprKind::If { then, .. } => blocks.push(then),
+                ExprKind::While { body, .. } | ExprKind::For { body, .. } => blocks.push(body),
+                _ => {}
+            }
+        }
+    });
+    blocks
+}
+
 pub(crate) fn block<'a>(b: &'a Block, f: &mut dyn FnMut(Node<'a>)) {
     for item in &b.items {
         stmt(&item.stmt, f);

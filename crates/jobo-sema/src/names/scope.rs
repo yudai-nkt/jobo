@@ -226,7 +226,13 @@ impl Resolver<'_> {
     fn expr(&mut self, e: &Expr) {
         match &e.kind {
             ExprKind::Name(n) => {
-                self.value_name(n);
+                let entity = self.value_name(n);
+                // A parenthesized name is the name: its expression's span
+                // is wider, and the passes after this one look a name
+                // expression up by that span.
+                if e.span != n.span {
+                    self.record(e.span, entity);
+                }
             }
             ExprKind::Field { expr, name } => self.field(e.span, expr, name),
             ExprKind::Binary { lhs, rhs, .. } => {
