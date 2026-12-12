@@ -128,6 +128,7 @@ pub fn fault(f: jobo_interp::Fault) -> &'static str {
         Slot => "a local slot outside its frame",
         Callable => "a function, behavior or block that does not exist",
         NotBehavior => "the keymap gave no behavior",
-        NotItem => "a claim of something that is no output item",
+        NotItem => "a claim or tap of something that is no output item",
+        NoReaction => "a claim, tap or take outside a behavior's reaction",
     }
 }

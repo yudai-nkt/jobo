@@ -16,8 +16,11 @@ pub enum Fault {
     Callable,
     /// The keymap gave a value that is not a behavior.
     NotBehavior,
-    /// `claim` or `end` of a value that is no output item.
+    /// `claim`, `end` or `tap` of a value that is no output item.
     NotItem,
+    /// `claim`, `end`, `tap` or `take` outside a behavior's reaction: in
+    /// a keymap or an indicator's binding.
+    NoReaction,
 }
 
 /// The first fault of a run.

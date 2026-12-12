@@ -96,12 +96,11 @@ fn a_behavior_parameter_is_tapped_as_a_behavior() {
 
 #[test]
 fn the_not_run_phrase_reads() {
-    // A claim in a function is not run before plan 1's Task 2; any
-    // `NotRun` gap will do here.
+    // An assignment to a field is not run yet; any `NotRun` gap will do.
     let src = program(
-        "fn hold(k: HostKey) involves claim { claim k; }\n\
-         behavior h() involves claim { hold(A); }\n\
-         keymap keys { K0 => h(); _ => B; }",
+        "type P = { a: Int };\n\
+         fn f() -> Int { var p = P { a: 1 }; p.a := 2; p.a; }\n\
+         keymap keys { _ => B; }",
     );
     let lines = check(&src).lines(&src);
     assert!(
@@ -109,4 +108,12 @@ fn the_not_run_phrase_reads() {
             == "running this construct is not implemented yet (Rule 7.26)"),
         "{lines:?}"
     );
+}
+
+#[test]
+fn a_tap_of_an_item_is_lowered() {
+    let src = program("behavior t() { tap A; }\nkeymap keys { K0 => t(); _ => B; }");
+    let a = check(&src);
+    assert_eq!(a.lines(&src), []);
+    assert!(a.ir.is_some());
 }

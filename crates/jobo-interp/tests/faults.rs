@@ -4,7 +4,9 @@
 mod common;
 
 use jobo_interp::{Fault, call, run_scenario};
-use jobo_ir::{BinOp, Expr, Function, Program, Scenario, ScenarioInput, ScenarioLine, UnOp, Value};
+use jobo_ir::{
+    BinOp, Expr, Function, Program, Scenario, ScenarioInput, ScenarioLine, Stmt, UnOp, Value,
+};
 
 fn function(body: Expr) -> Function {
     Function {
@@ -81,4 +83,15 @@ fn a_well_formed_program_has_no_fault() {
         }],
     };
     assert!(run_scenario(&ir, &s).is_ok());
+}
+
+#[test]
+fn a_claim_outside_a_reaction_is_a_fault() {
+    // A keymap or an indicator's binding runs outside any reaction; the
+    // effect checks never let an accepted program claim there.
+    let p = program(vec![function(Expr::Block(
+        vec![Stmt::Claim(Expr::Const(Value::HostKey(0)))],
+        None,
+    ))]);
+    assert_eq!(call(&p, 0, Vec::new()), Err(Fault::NoReaction));
 }

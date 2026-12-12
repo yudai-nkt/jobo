@@ -24,6 +24,8 @@ pub enum Stmt {
     Assign(u32, Expr),
     Claim(Expr),
     End(Expr),
+    /// Taps an output item or key intent (Rules 3.15, 5.11).
+    Tap(Expr),
     /// Takes the press being reacted to (Rule 5.5).
     Take,
     Eval(Expr),
