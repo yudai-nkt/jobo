@@ -44,15 +44,53 @@ pub(crate) fn reachable(p: &Program, units: &Units) -> Vec<Callable> {
     while next < found.len() {
         let c = found[next];
         next += 1;
-        let Some(u) = c.unit else { continue };
-        let unit = &units.list[u.0 as usize];
-        let Some(decl) = unit.module.decl(c.item) else {
-            continue;
-        };
-        let view = unit.checked.view(&unit.module.tree);
-        uses(&view, Some(decl.span), Some(u), units, &mut found);
+        for callee in callees(c, units) {
+            if !found.contains(&callee) {
+                found.push(callee);
+            }
+        }
     }
     found
+}
+
+/// The library callables that library callable `c` refers to, in source
+/// order; nothing for one of the entry module.
+pub(crate) fn callees(c: Callable, units: &Units) -> Vec<Callable> {
+    let mut found = Vec::new();
+    let Some(u) = c.unit else { return found };
+    let unit = &units.list[u.0 as usize];
+    let Some(decl) = unit.module.decl(c.item) else {
+        return found;
+    };
+    let view = unit.checked.view(&unit.module.tree);
+    uses(&view, Some(decl.span), Some(u), units, &mut found);
+    found
+}
+
+/// The entry module's references to library callables, with their
+/// spans, in source order.
+pub(crate) fn entry_uses(p: &Program, units: &Units) -> Vec<(Span, Callable)> {
+    let mut refs: Vec<(Span, Callable)> = p
+        .res
+        .entities
+        .iter()
+        .filter_map(|(s, e)| match *e {
+            Entity::Imported(m, i) => {
+                let u = units.of(p.table, m)?;
+                kind(units, u, i)?;
+                Some((
+                    *s,
+                    Callable {
+                        unit: Some(u),
+                        item: i,
+                    },
+                ))
+            }
+            _ => None,
+        })
+        .collect();
+    refs.sort_by_key(|(s, _)| (s.start, s.end));
+    refs
 }
 
 /// Adds the library callables that `p` (of `unit`) refers to inside

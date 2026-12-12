@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use jobo_ir as ir;
+use jobo_syntax::Span;
 use jobo_syntax::ast::{
     Arg, BinOp, Block, Cell, Decl, DeclKind, Expr, ExprKind, Grid, KeymapForm, MatchBody,
     MatchItemKind, Part, PartKind, Pattern, PatternKind, PrefixOp, Stmt, TopItem,
@@ -60,15 +61,18 @@ pub(crate) struct Lx<'c, 'a, 'p> {
     pub n: &'c Names<'a, 'p>,
     slots: HashMap<LocalId, u32>,
     pub next: u32,
-    /// Something the lowering does not handle was met.
-    pub unsupported: bool,
+    /// Where the lowering met something it does not handle (Rule 7.26).
+    pub gaps: Vec<Span>,
+    /// The construct being lowered: where a gap is.
+    pub here: Span,
     /// The function's result type, the site of its `return`s.
     ret: Option<Ty>,
 }
 
 /// A function, a base block or a keymap declaration, as a function.
-pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Option<ir::Function> {
+pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Result<ir::Function, Vec<Span>> {
     let mut lx = Lx::new(n);
+    lx.here = d.span;
     // The names are the symbols' (`lower::lower`).
     let (_name, body, params) = match &d.kind {
         DeclKind::Fn {
@@ -106,9 +110,12 @@ pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Option<ir::Function> 
                 (name, lx.at(value, Some(&Ty::Behavior)), params.len() as u32)
             }
         },
-        _ => return None,
+        _ => return Err(vec![d.span]),
     };
-    (!lx.unsupported).then_some(ir::Function {
+    if !lx.gaps.is_empty() {
+        return Err(lx.gaps);
+    }
+    Ok(ir::Function {
         params,
         locals: lx.next,
         body,
@@ -121,7 +128,8 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             n,
             slots: HashMap::new(),
             next: 0,
-            unsupported: false,
+            gaps: Vec::new(),
+            here: Span::new(0, 0),
             ret: None,
         }
     }
@@ -153,14 +161,22 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         match self.p().local(name) {
             Some(l) => self.slot(l),
             None => {
-                self.unsupported = true;
+                self.gap();
                 0
             }
         }
     }
 
+    /// Notes a gap at the construct being lowered.
+    pub(crate) fn gap(&mut self) {
+        let here = self.here;
+        if !self.gaps.contains(&here) {
+            self.gaps.push(here);
+        }
+    }
+
     fn give_up(&mut self) -> ir::Expr {
-        self.unsupported = true;
+        self.gap();
         ir::Expr::Const(ir::Value::Unit)
     }
 
@@ -170,6 +186,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
 
     /// `e` at a site of type `want`: coercions are made explicit.
     pub(crate) fn at(&mut self, e: &Expr, want: Option<&Ty>) -> ir::Expr {
+        let outer = std::mem::replace(&mut self.here, e.span);
+        let lowered = self.at_here(e, want);
+        self.here = outer;
+        lowered
+    }
+
+    fn at_here(&mut self, e: &Expr, want: Option<&Ty>) -> ir::Expr {
         match &e.kind {
             // The site reaches the branches and the block's value.
             ExprKind::If {
@@ -241,6 +264,8 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     /// A block: its statements, and its last expression statement as
     /// its value (at the site `want`).
     pub(crate) fn block(&mut self, b: &Block, want: Option<&Ty>) -> ir::Expr {
+        // A statement has no span of its own: a gap in one is the block's.
+        let outer = std::mem::replace(&mut self.here, b.span);
         let mut stmts = Vec::new();
         let last = b.items.len().checked_sub(1);
         let mut tail = None;
@@ -254,6 +279,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 }
             }
         }
+        self.here = outer;
         ir::Expr::Block(stmts, tail)
     }
 
@@ -271,7 +297,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             }
             Stmt::Assign { place, value, .. } => {
                 let ExprKind::Name(name) = &place.kind else {
-                    self.unsupported = true;
+                    self.gap();
                     return None;
                 };
                 let want = self.ty(place);
@@ -288,7 +314,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             }
             Stmt::Elided(_) => return None,
             _ => {
-                self.unsupported = true;
+                self.gap();
                 return None;
             }
         })
@@ -344,7 +370,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         });
                     }
                 }
-                MatchItemKind::Elided(_) => self.unsupported = true,
+                MatchItemKind::Elided(_) => self.gap(),
             }
         }
         arms
@@ -355,7 +381,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     fn grid<'g>(&mut self, g: &'g Grid) -> Vec<(u16, &'g Expr)> {
         let p = self.p();
         let Some(ks) = p.table.program_keyset else {
-            self.unsupported = true;
+            self.gap();
             return Vec::new();
         };
         let info = &p.table.keysets[ks.0 as usize];
@@ -381,7 +407,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             _ => None,
         });
         let Some(layout) = layout else {
-            self.unsupported = true;
+            self.gap();
             return Vec::new();
         };
         let rows = layout.iter().filter_map(|part| match &part.kind {
@@ -404,6 +430,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
 
     /// An expression, without a site.
     pub(crate) fn expr(&mut self, e: &Expr) -> ir::Expr {
+        let outer = std::mem::replace(&mut self.here, e.span);
+        let lowered = self.expr_here(e);
+        self.here = outer;
+        lowered
+    }
+
+    fn expr_here(&mut self, e: &Expr) -> ir::Expr {
         let p = self.p();
         match &e.kind {
             ExprKind::Int(n) => {
@@ -723,6 +756,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
 
     /// A pattern on a value of type `head`.
     pub(crate) fn pattern(&mut self, pat: &Pattern, head: Option<&Ty>) -> ir::Pattern {
+        let outer = std::mem::replace(&mut self.here, pat.span);
+        let lowered = self.pattern_here(pat, head);
+        self.here = outer;
+        lowered
+    }
+
+    fn pattern_here(&mut self, pat: &Pattern, head: Option<&Ty>) -> ir::Pattern {
         let p = self.p();
         match &pat.kind {
             PatternKind::Wildcard => ir::Pattern::Wild,
@@ -738,7 +778,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             }
             PatternKind::Record { fields, .. } => {
                 let Some(Ty::Record(t)) = head else {
-                    self.unsupported = true;
+                    self.gap();
                     return ir::Pattern::Wild;
                 };
                 let defs = p.info.defs[t.0 as usize].fields.clone();
@@ -793,7 +833,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         match self.n.consts.get(&d.0).and_then(|v| value(v, self.n)) {
                             Some(v) => ir::Pattern::Value(v),
                             None => {
-                                self.unsupported = true;
+                                self.gap();
                                 ir::Pattern::Wild
                             }
                         }
@@ -801,7 +841,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                     Entity::Imported(m, i) => match self.imported_const(m, i) {
                         Some((v, _)) => ir::Pattern::Value(v),
                         None => {
-                            self.unsupported = true;
+                            self.gap();
                             ir::Pattern::Wild
                         }
                     },
@@ -817,13 +857,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         }
                     }
                     _ => {
-                        self.unsupported = true;
+                        self.gap();
                         ir::Pattern::Wild
                     }
                 }
             }
             PatternKind::Elided | PatternKind::Error => {
-                self.unsupported = true;
+                self.gap();
                 ir::Pattern::Wild
             }
         }

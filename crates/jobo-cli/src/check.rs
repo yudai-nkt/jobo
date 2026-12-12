@@ -186,8 +186,9 @@ impl Checker for FrontEndChecker {
                     .collect(),
             );
         }
+        // An accepted program has an IR unless it has no `main`.
         let (Some(ir), Some(symbols)) = (analysis.ir, analysis.symbols) else {
-            return DynamicOutcome::NotRunnable;
+            return DynamicOutcome::NoMain;
         };
         let s = match jobo_sema::scenario(&symbols, scenario) {
             Ok(s) => s,

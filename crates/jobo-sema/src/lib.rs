@@ -157,7 +157,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     activation::check(program, errors);
     let mut lowered_ir = None;
     if !errors.iter().any(|d| d.severity() == Severity::Error) {
-        lowered_ir = lower::lower(program, &consts, &units);
+        lowered_ir = lower::lower(program, &consts, &units, errors);
     }
     let errors = std::mem::take(errors);
     Analysis {

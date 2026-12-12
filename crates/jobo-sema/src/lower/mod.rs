@@ -9,9 +9,12 @@ mod reach;
 use std::collections::HashMap;
 
 use jobo_ir as ir;
+use jobo_syntax::Span;
 use jobo_syntax::ast::{Decl, DeclKind, ExprKind, TopItem};
 
+use crate::diag::{DiagKind, Diagnostic};
 use crate::eval::Value;
+use crate::features::Feature;
 use crate::hardware;
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
@@ -28,6 +31,7 @@ pub(crate) fn lower(
     p: &Program,
     consts: &HashMap<u32, Value>,
     units: &Units,
+    out: &mut Vec<Diagnostic>,
 ) -> Option<(ir::Program, ir::Symbols)> {
     let ks = p.table.program_keyset?;
     let keyset = &p.table.keysets[ks.0 as usize];
@@ -86,8 +90,12 @@ pub(crate) fn lower(
     let mut ok = true;
     for i in 0..p.module.items.len() {
         let Some(d) = p.checked(i) else { continue };
-        ok &= callable(&cx, i as u32, d, None, &mut program, &mut symbols);
+        if let Err(spans) = callable(&cx, i as u32, d, None, &mut program, &mut symbols) {
+            not_run(spans, out);
+            ok = false;
+        }
     }
+    let mut failed: Vec<Callable> = Vec::new();
     for c in &reached {
         let Some(u) = c.unit else { continue };
         let unit = &units.list[u.0 as usize];
@@ -101,10 +109,50 @@ pub(crate) fn lower(
             keys,
         };
         let path = unit.path.join(".");
-        ok &= match view.checked(c.item as usize) {
-            Some(d) => callable(&ucx, c.item, d, Some(&path), &mut program, &mut symbols),
+        // A library declaration is trusted (Rule 9.1): one that has an
+        // error or a gap fails, and is reported where it is used.
+        let fine = match view.checked(c.item as usize) {
+            Some(d) => {
+                let has_error = unit
+                    .errors
+                    .iter()
+                    .any(|e| d.span.start <= e.span.start && e.span.end <= d.span.end);
+                callable(&ucx, c.item, d, Some(&path), &mut program, &mut symbols).is_ok()
+                    && !has_error
+            }
             None => false,
         };
+        if !fine {
+            failed.push(*c);
+        }
+    }
+    // A library callable that calls a failed one fails too.
+    loop {
+        let more: Vec<Callable> = reached
+            .iter()
+            .filter(|c| !failed.contains(c))
+            .filter(|c| {
+                reach::callees(**c, units)
+                    .iter()
+                    .any(|x| failed.contains(x))
+            })
+            .copied()
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        failed.extend(more);
+    }
+    for (span, c) in reach::entry_uses(p, units) {
+        if failed.contains(&c) {
+            out.push(Diagnostic::new(
+                span,
+                DiagKind::LeftOut {
+                    feature: Feature::Imported,
+                },
+            ));
+            ok = false;
+        }
     }
     // The keymap `main` names, and the bindings by indicator.
     program.keymap = main_keymap(p).and_then(|d| index.funcs.get(&entry(d.0)).copied())?;
@@ -121,8 +169,12 @@ pub(crate) fn lower(
             && k == ks
         {
             let mut lx = Lx::new(&cx);
+            lx.here = value.span;
             let e = lx.at(value, Some(&crate::types::Ty::Bool));
-            ok &= !lx.unsupported;
+            if !lx.gaps.is_empty() {
+                not_run(std::mem::take(&mut lx.gaps), out);
+                ok = false;
+            }
             program.bindings[n as usize] = ir::Function {
                 params: 0,
                 locals: lx.next,
@@ -133,8 +185,21 @@ pub(crate) fn lower(
     ok.then_some((program, symbols))
 }
 
+/// What the lowering cannot handle is left out (Rule 7.26).
+fn not_run(spans: Vec<Span>, out: &mut Vec<Diagnostic>) {
+    for span in spans {
+        out.push(Diagnostic::new(
+            span,
+            DiagKind::LeftOut {
+                feature: Feature::NotRun,
+            },
+        ));
+    }
+}
+
 /// Lowers declaration `item` if it is a callable, adding it and its name
-/// (qualified by `path` for a library's); false if it cannot be lowered.
+/// (qualified by `path` for a library's); the spans of its gaps if it
+/// cannot be lowered.
 fn callable(
     cx: &expr::Names,
     item: u32,
@@ -142,7 +207,7 @@ fn callable(
     path: Option<&str>,
     program: &mut ir::Program,
     symbols: &mut ir::Symbols,
-) -> bool {
+) -> Result<(), Vec<Span>> {
     let name = |n: &jobo_syntax::ast::Name| match path {
         Some(path) => {
             let mut s = String::from(path);
@@ -156,22 +221,20 @@ fn callable(
         DeclKind::Fn { name: n, .. }
         | DeclKind::Base { name: n, .. }
         | DeclKind::Keymap { name: n, .. } => match expr::function(cx, DeclId(item), d) {
-            Some(f) => {
+            Ok(f) => {
                 program.functions.push(f);
                 symbols.functions.push(name(n));
-                true
+                Ok(())
             }
-            None => false,
+            Err(spans) => Err(spans),
         },
-        DeclKind::Behavior { name: n, .. } => match behavior::behavior(cx, d) {
-            Some(b) => {
-                program.behaviors.push(b);
-                symbols.behaviors.push(name(n));
-                true
-            }
-            None => false,
-        },
-        _ => true,
+        DeclKind::Behavior { name: n, .. } => {
+            let b = behavior::behavior(cx, d)?;
+            program.behaviors.push(b);
+            symbols.behaviors.push(name(n));
+            Ok(())
+        }
+        _ => Ok(()),
     }
 }
 

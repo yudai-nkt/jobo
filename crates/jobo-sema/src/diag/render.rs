@@ -502,6 +502,7 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::Export => "`export` (Rule 10.4)",
         Feature::UserImport => "importing a module outside the standard library (Rule 10.3)",
         Feature::Imported => "what this import brings in",
+        Feature::NotRun => "a construct this implementation does not run yet",
         Feature::Annotation => "an annotation (Rule 7.25)",
         Feature::Keyset => "a keyset declaration (Rules 10.6, 10.7)",
         Feature::ClaimChange => "a claim-change outcome, `began` or `ended` (Rule 5.15)",

@@ -140,6 +140,14 @@ milestone 1 an **IR interpreter** executes it on top of the runtime. A
 device back end (generated Rust, an interpreter on the device, or WASM)
 is chosen after milestone 1; whichever it is, it drives the same runtime.
 
+Imported modules, the standard library's included, are checked with the
+entry module's passes, each module once. The IR holds the entry module's
+functions and behaviors, then the library's that the program reaches, so
+an unused library declaration costs nothing. A construct the lowering
+cannot handle is an error (Rule 7.26), so a program that is accepted
+always runs; a problem inside a library declaration is reported where
+the program uses it (Rule 9.1).
+
 ### 4.5 Test vectors as data
 
 | Considered | Why not chosen |

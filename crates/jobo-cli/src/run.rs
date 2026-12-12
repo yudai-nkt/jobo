@@ -28,8 +28,9 @@ pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCod
         return Ok(ExitCode::from(1));
     }
     let (Some(ir), Some(symbols)) = (analysis.ir, analysis.symbols) else {
+        // An accepted program has an IR unless it has no `main`.
         return Err(format!(
-            "{program}: the program uses something the interpreter does not run yet"
+            "{program}: it has no `main`, so there is nothing to run"
         ));
     };
     let lines = if inputs == "-" {

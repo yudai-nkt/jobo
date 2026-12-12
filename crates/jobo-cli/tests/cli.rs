@@ -160,3 +160,49 @@ fn run_reports_on_stderr() {
         "{stderr}"
     );
 }
+
+#[test]
+fn run_says_when_there_is_no_main() {
+    let program = temp_file("no_main.jobo", b"const X = 1;\n");
+    let inputs = temp_file("no_main.txt", b"");
+    let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("no `main`"), "{stderr}");
+}
+
+#[test]
+fn accepted_programs_with_main_run() {
+    // Plan 6: what `jobo check` accepts, `jobo run` runs.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let std_dir = root.join("std");
+    let empty = temp_file("accepted_run.txt", b"");
+    let mut failed = Vec::new();
+    for chapter in std::fs::read_dir(root.join("conformance")).unwrap() {
+        let chapter = chapter.unwrap().path();
+        if !chapter.is_dir() {
+            continue;
+        }
+        for file in std::fs::read_dir(&chapter).unwrap() {
+            let file = file.unwrap().path();
+            if file.extension().is_none_or(|e| e != "jobo") {
+                continue;
+            }
+            let src = std::fs::read_to_string(&file).unwrap();
+            if !src.lines().any(|l| l.starts_with("main =")) {
+                continue;
+            }
+            let f = file.to_str().unwrap();
+            let std_arg = std_dir.to_str().unwrap();
+            if jobo(&["check", f, "--std", std_arg]).status.code() != Some(0) {
+                continue;
+            }
+            let out = jobo(&["run", f, empty.to_str().unwrap(), "--std", std_arg]);
+            if out.status.code() != Some(0) {
+                failed.push(format!("{f}: {}", String::from_utf8_lossy(&out.stderr)));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}

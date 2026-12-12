@@ -86,3 +86,35 @@ fn the_entry_modules_numbers_do_not_move() {
     );
     assert_eq!(symbols.functions[0], "mine");
 }
+
+const BROKEN: (&str, &str) = (
+    "std.m",
+    "export fn f() -> HostKey { g(); }\nfn g() -> HostKey { 1; }\n",
+);
+
+#[test]
+fn a_gap_in_the_library_is_reported_at_the_use() {
+    let body = "keymap keys { K0 => m.f(); K1 => A; }\n";
+    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    let a = check(&src, &Modules(&[BROKEN]));
+    assert!(!a.is_accepted());
+    let lines = a.lines(&src);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0].code, "left_out");
+    let at = src.find("m.f()").unwrap() as u32;
+    assert!(
+        lines[0].span.start >= at && lines[0].span.start < at + 5,
+        "{lines:?}"
+    );
+    assert!(a.ir.is_none());
+}
+
+#[test]
+fn an_unused_library_error_is_not_reported() {
+    let (ir, _) = accepted(
+        "import std.m;\n",
+        "keymap keys { K0 => B; K1 => A; }\n",
+        &[BROKEN],
+    );
+    assert!(ir.functions.len() == 1);
+}

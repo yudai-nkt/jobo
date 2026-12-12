@@ -32,8 +32,10 @@ pub enum DynamicOutcome {
     Rejected(Vec<String>),
     /// The scenario's lines did not read or resolve.
     BadScenario(String),
-    /// The program is accepted but cannot run yet (plan 5a's `ir: None`).
-    NotRunnable,
+    /// The program is accepted but has no `main`, so nothing runs.
+    NoMain,
+    /// The checker runs no programs (the trait's default).
+    Unsupported,
 }
 
 /// The implementation under test.
@@ -45,7 +47,7 @@ pub trait Checker {
     /// 11.21), and compares its outputs with the lines' expectations.
     fn run_dynamic(&self, program: &str, scenario: &str) -> DynamicOutcome {
         let _ = (program, scenario);
-        DynamicOutcome::NotRunnable
+        DynamicOutcome::Unsupported
     }
 }
 
@@ -256,10 +258,13 @@ fn run_dynamic(case: &Case, checker: &dyn Checker) -> Result<CaseResult, Error> 
                     "{which}its rows do not read: {m}"
                 )));
             }
-            DynamicOutcome::NotRunnable => {
-                return Ok(CaseResult::Skipped(
-                    "the interpreter does not run this program yet".into(),
-                ));
+            DynamicOutcome::Unsupported => {
+                return Ok(CaseResult::Skipped("this checker runs no programs".into()));
+            }
+            DynamicOutcome::NoMain => {
+                return Ok(CaseResult::Failed(format!(
+                    "{which}the program has no `main`"
+                )));
             }
         }
     }
