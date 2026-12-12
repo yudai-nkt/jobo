@@ -54,29 +54,32 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         "drift" => {
             let drifts = check_tree(&spec_dir, &root.join("conformance")).map_err(|e| e.message)?;
-            for d in &drifts {
-                println!("{d}");
+            if drifts.is_empty() {
+                println!("0 drifts");
+                return Ok(ExitCode::SUCCESS);
             }
-            println!(
+            // What explains a non-zero exit goes to stderr (#50).
+            for d in &drifts {
+                eprintln!("{d}");
+            }
+            eprintln!(
                 "{} drift{}",
                 drifts.len(),
                 if drifts.len() == 1 { "" } else { "s" }
             );
-            Ok(if drifts.is_empty() {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::from(1)
-            })
+            Ok(ExitCode::from(1))
         }
         "run" => {
             let checker = check::FrontEndChecker(check::StdDir(root.join("std")));
             let report = run_suite(&root, &checker).map_err(|e| e.message)?;
-            print!("{report}");
-            Ok(if report.failed() == 0 {
-                ExitCode::SUCCESS
+            if report.failed() == 0 {
+                print!("{report}");
+                Ok(ExitCode::SUCCESS)
             } else {
-                ExitCode::from(1)
-            })
+                // A report with a failure explains the exit (#50).
+                eprint!("{report}");
+                Ok(ExitCode::from(1))
+            }
         }
         _ => Err(USAGE.into()),
     }

@@ -75,8 +75,8 @@ fn check_reports_line() {
     let f = temp_file("line", b"const A = 1;\nconst D2 = 200m;\n");
     let out = jobo(&["check", f.to_str().unwrap()]);
     assert_eq!(out.status.code(), Some(1));
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains(":2:12: error[bad_literal]"), "{stdout}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains(":2:12: error[bad_literal]"), "{stderr}");
 }
 
 #[test]
@@ -84,8 +84,8 @@ fn check_invalid_utf8() {
     let f = temp_file("utf8", b"const A = 1;\n\xff\n");
     let out = jobo(&["check", f.to_str().unwrap()]);
     assert_eq!(out.status.code(), Some(1));
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains(":2:1: error[invalid_utf8]"), "{stdout}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains(":2:1: error[invalid_utf8]"), "{stderr}");
 }
 
 #[test]
@@ -205,4 +205,77 @@ fn accepted_programs_with_main_run() {
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+#[test]
+fn check_reports_errors_on_stderr() {
+    // #50: what explains a non-zero exit goes to stderr.
+    let program = temp_file("check_err.jobo", b"const X = ;\n");
+    let out = jobo(&["check", program.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    let last = stderr.lines().last().unwrap();
+    assert!(
+        last.ends_with(" error") || last.ends_with(" errors"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn check_reports_warnings_on_stderr() {
+    let program = temp_file("check_warn.jobo", b"const BIG = 2_000_000_000 * 2;\n");
+    let out = jobo(&["check", program.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "accepted, 1 warning\n"
+    );
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("warning"), "{stderr}");
+}
+
+/// A repository tree with a vector that has no case file (a drift) and
+/// one whose case states the wrong verdict (a failure).
+fn broken_suite(name: &str) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("jobo-cli-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let put = |path: &str, text: &str| {
+        let p = root.join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    };
+    put(
+        "docs/spec/03-a.md",
+        "# 3. A chapter\n\n## Test vectors\n\n### TV 3.1 \u{2014} A static vector *(static)*\n\n```\nconst X = 1;\n```\n\nExpected: **accepted**. Follows from: Rule 3.8.\n\n### TV 3.2 \u{2014} A vector without a case *(static)*\n\n```\nconst Y = 1;\n```\n\nExpected: **accepted**. Follows from: Rule 3.8.\n",
+    );
+    put("conformance/implemented.toml", "rules = [\"3.8\"]\n");
+    put("conformance/pending.toml", "vectors = []\n");
+    put("conformance/drift-allowlist.toml", "");
+    put(
+        "conformance/ch03/tv-3-01.toml",
+        "id = \"3.1\"\nkind = \"static\"\nfollows_from = [\"3.8\"]\n\n[static]\nverdict = \"error\"\n",
+    );
+    put("conformance/ch03/tv-3-01.jobo", "const X = 2; //~ error\n");
+    root
+}
+
+#[test]
+fn drift_reports_on_stderr() {
+    let root = broken_suite("drift_stderr");
+    let out = jobo(&["conformance", "drift", "--root", root.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("drift"), "{stderr}");
+}
+
+#[test]
+fn conformance_run_reports_a_failure_on_stderr() {
+    let root = broken_suite("run_stderr");
+    let out = jobo(&["conformance", "run", "--root", root.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("total"), "{stderr}");
 }

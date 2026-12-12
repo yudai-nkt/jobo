@@ -129,15 +129,18 @@ pub fn check_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
     let analysis = jobo_sema::check_bytes(&bytes, std_dir);
     let report = report(file, &bytes, &analysis);
+    // Diagnostics go to stderr; the summary goes with them when the
+    // check fails, and to stdout when it passes (#50).
     for line in &report.lines {
-        println!("{line}");
+        eprintln!("{line}");
     }
-    println!("{}", report.summary);
-    Ok(if report.accepted {
-        ExitCode::SUCCESS
+    if report.accepted {
+        println!("{}", report.summary);
+        Ok(ExitCode::SUCCESS)
     } else {
-        ExitCode::from(1)
-    })
+        eprintln!("{}", report.summary);
+        Ok(ExitCode::from(1))
+    }
 }
 
 /// The checker of this stage: the parser and semantic analysis, with the
