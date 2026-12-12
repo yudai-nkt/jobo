@@ -20,8 +20,6 @@ mod patterns;
 mod program;
 mod scenario;
 mod types;
-// Read by the lowering from plan 6's Task 2 on.
-#[allow(dead_code)]
 mod units;
 mod walk;
 

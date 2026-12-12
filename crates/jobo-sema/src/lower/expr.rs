@@ -12,18 +12,47 @@ use jobo_syntax::ast::{
 
 use crate::builtins::{Constant, HOST_FIELDS, Limit, Vocab};
 use crate::eval::Value;
-use crate::infer::DeclTy;
+use crate::infer::{DeclTy, ParamTy};
+use crate::lower::reach::{self, Callable, Index};
 use crate::names::{DeclId, Entity, LocalId};
 use crate::program::Program;
 use crate::types::Ty;
+use crate::units::{UnitId, Units};
 
-/// What every lowering context shares.
+/// What every lowering context shares: the module being lowered (the
+/// entry module, or a unit), and the numbers of every callable.
 pub(crate) struct Names<'a, 'p> {
     pub p: &'a Program<'p>,
+    /// The module's constants.
     pub consts: &'a HashMap<u32, Value>,
-    pub funcs: &'a HashMap<u32, u32>,
-    pub behaviors: &'a HashMap<u32, u32>,
+    /// The unit `p` is; `None` for the entry module.
+    pub unit: Option<UnitId>,
+    pub units: &'a Units,
+    pub index: &'a Index,
     pub keys: u16,
+}
+
+impl Names<'_, '_> {
+    /// The IR's number of the function (`false`) or behavior (`true`)
+    /// declared as item `item` of this module.
+    fn number(&self, behavior: bool, item: u32) -> Option<u32> {
+        self.callable_number(
+            behavior,
+            Callable {
+                unit: self.unit,
+                item,
+            },
+        )
+    }
+
+    fn callable_number(&self, behavior: bool, c: Callable) -> Option<u32> {
+        let list = if behavior {
+            &self.index.behaviors
+        } else {
+            &self.index.funcs
+        };
+        list.get(&c).copied()
+    }
 }
 
 /// Lowering one function or behavior: its local slots.
@@ -512,30 +541,90 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             }),
             Entity::Key(_, i) => ir::Expr::Const(ir::Value::Key(i as u16)),
             Entity::Vocab(Vocab::None) => ir::Expr::Const(ir::Value::Option(None)),
+            Entity::Imported(m, i) => match self.imported_const(m, i) {
+                Some((v, Some(to))) => match value_ty(&v) {
+                    Some(from) => self.coerce(ir::Expr::Const(v), &from, &to),
+                    None => ir::Expr::Const(v),
+                },
+                Some((v, None)) => ir::Expr::Const(v),
+                None => self.give_up(),
+            },
             _ => self.give_up(),
         }
+    }
+
+    /// The value of imported constant `i` of module `m`, from the unit
+    /// that declares it, with its declared type if it is a scalar one.
+    fn imported_const(&self, m: u32, i: u32) -> Option<(ir::Value, Option<Ty>)> {
+        let u = self.n.units.of(self.p().table, m)?;
+        let unit = &self.n.units.list[u.0 as usize];
+        let v = value(unit.consts.get(&i)?, self.n)?;
+        let view = unit.checked.view(&unit.module.tree);
+        let declared = match view.decl_ty(DeclId(i)) {
+            Some(DeclTy::Value(t)) => Some(view.types.get(*t).clone()),
+            _ => None,
+        };
+        // A type of the unit's own (a user type, an option or a set)
+        // means nothing in this module's types.
+        let declared = declared.filter(|t| {
+            matches!(
+                t,
+                Ty::Int
+                    | Ty::Duration
+                    | Ty::Bool
+                    | Ty::HostKey
+                    | Ty::Modifier
+                    | Ty::ConsumerControl
+                    | Ty::KeyIntent
+                    | Ty::Output
+            )
+        });
+        Some((v, declared))
     }
 
     fn call(&mut self, e: &Expr, callee: &Expr, args: &[Arg]) -> ir::Expr {
         let p = self.p();
         match p.entity(callee.span) {
             Entity::Fn(d) | Entity::Base(d) | Entity::Keymap(d) => {
-                let Some(&func) = self.n.funcs.get(&d.0) else {
+                let Some(func) = self.n.number(false, d.0) else {
                     return self.give_up();
                 };
-                let Some(args) = self.arguments(d, args) else {
+                let Some(args) = self.arguments(p.decl_ty(d), args) else {
                     return self.give_up();
                 };
                 ir::Expr::Call { func, args }
             }
             Entity::Behavior(d) => {
-                let Some(&id) = self.n.behaviors.get(&d.0) else {
+                let Some(id) = self.n.number(true, d.0) else {
                     return self.give_up();
                 };
-                let Some(args) = self.arguments(d, args) else {
+                let Some(args) = self.arguments(p.decl_ty(d), args) else {
                     return self.give_up();
                 };
                 ir::Expr::Behavior { id, args }
+            }
+            Entity::Imported(m, i) => {
+                let Some(u) = self.n.units.of(p.table, m) else {
+                    return self.give_up();
+                };
+                let Some(behavior) = reach::kind(self.n.units, u, i) else {
+                    return self.give_up();
+                };
+                let c = Callable {
+                    unit: Some(u),
+                    item: i,
+                };
+                let Some(n) = self.n.callable_number(behavior, c) else {
+                    return self.give_up();
+                };
+                let Some(args) = self.arguments(p.imported_ty(m, i), args) else {
+                    return self.give_up();
+                };
+                if behavior {
+                    ir::Expr::Behavior { id: n, args }
+                } else {
+                    ir::Expr::Call { func: n, args }
+                }
             }
             Entity::Variant(t, i) => {
                 let tys = p.info.defs[t.0 as usize].variants[i as usize].clone();
@@ -607,15 +696,15 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         }
     }
 
-    /// The arguments of a call of declaration `d`, in parameter order,
-    /// each at its parameter's type (Rule 11.12: positional first, then
-    /// named).
-    fn arguments(&mut self, d: DeclId, args: &[Arg]) -> Option<Vec<ir::Expr>> {
+    /// The arguments of a call of a callable whose type is `ty`, in
+    /// parameter order, each at its parameter's type (Rule 11.12:
+    /// positional first, then named).
+    fn arguments(&mut self, ty: Option<&DeclTy>, args: &[Arg]) -> Option<Vec<ir::Expr>> {
         let p = self.p();
-        let Some(DeclTy::Callable { params, .. }) = p.decl_ty(d) else {
+        let Some(DeclTy::Callable { params, .. }) = ty else {
             return None;
         };
-        let params = params.clone();
+        let params: Vec<ParamTy> = params.clone();
         let mut slots: Vec<Option<ir::Expr>> = vec![None; params.len()];
         let mut next = 0;
         for a in args {
@@ -709,6 +798,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                             }
                         }
                     }
+                    Entity::Imported(m, i) => match self.imported_const(m, i) {
+                        Some((v, _)) => ir::Pattern::Value(v),
+                        None => {
+                            self.unsupported = true;
+                            ir::Pattern::Wild
+                        }
+                    },
                     Entity::Vocab(Vocab::None) => ir::Pattern::None,
                     Entity::Vocab(Vocab::Some) => {
                         let inner = match head {

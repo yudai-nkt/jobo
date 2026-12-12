@@ -25,6 +25,9 @@ pub(crate) struct Unit {
     pub checked: Checked,
     /// The values of its constants, by item.
     pub consts: HashMap<u32, eval::Value>,
+    // Read from plan 6's Task 3 on, which reports a failed library
+    // declaration at its uses.
+    #[allow(dead_code)]
     pub errors: Vec<Diagnostic>,
 }
 

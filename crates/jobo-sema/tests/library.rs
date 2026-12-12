@@ -1,0 +1,88 @@
+//! Lowering the declarations of imported modules that a program reaches
+//! (plan 6).
+#![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
+
+use jobo_sema::{Modules, check};
+
+const PRE: &str = "import intrinsic.mcu;\n\
+board Bd { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; }; }\n\
+hardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\n";
+
+const MAIN: &str = "main = Firmware { hardware: Pad, keymap: keys };\n";
+
+const NOOP: (&str, &str) = (
+    "std.behaviors",
+    "export behavior noop() { }\nexport behavior other() { claim A; }\n",
+);
+
+const M: (&str, &str) = (
+    "std.m",
+    "export fn twice(k: HostKey) -> KeyIntent { shifted(k); }\n\
+     fn shifted(k: HostKey) -> KeyIntent { LShift + k; }\n",
+);
+
+fn accepted(
+    imports: &str,
+    body: &str,
+    modules: &[(&str, &str)],
+) -> (jobo_ir::Program, jobo_ir::Symbols) {
+    let src = format!("{imports}{PRE}{body}{MAIN}");
+    let a = check(&src, &Modules(modules));
+    assert!(a.is_accepted(), "{:?}", a.lines(&src));
+    (a.ir.expect("an IR"), a.symbols.expect("symbols"))
+}
+
+#[test]
+fn noop_is_lowered() {
+    let (_, symbols) = accepted(
+        "import std.behaviors.{noop};\n",
+        "keymap keys { K0 => noop(); K1 => A; }\n",
+        &[NOOP],
+    );
+    assert_eq!(symbols.behaviors, vec!["std.behaviors.noop".to_string()]);
+}
+
+#[test]
+fn only_what_is_reached_is_lowered() {
+    let (ir, _) = accepted(
+        "import std.behaviors.{noop};\n",
+        "keymap keys { K0 => noop(); K1 => A; }\n",
+        &[NOOP],
+    );
+    assert_eq!(ir.behaviors.len(), 1);
+}
+
+#[test]
+fn a_helper_is_reached() {
+    let (_, symbols) = accepted(
+        "import std.m;\n",
+        "keymap keys { K0 => m.twice(A); K1 => B; }\n",
+        &[M],
+    );
+    let n = symbols.functions.len();
+    assert!(n >= 2, "{:?}", symbols.functions);
+    assert_eq!(
+        symbols.functions[n - 2..],
+        ["std.m.twice".to_string(), "std.m.shifted".to_string()]
+    );
+}
+
+#[test]
+fn one_module_is_one_unit() {
+    let (ir, _) = accepted(
+        "import std.behaviors;\nimport std.behaviors.{noop};\n",
+        "keymap keys { K0 => noop(); K1 => behaviors.noop(); }\n",
+        &[NOOP],
+    );
+    assert_eq!(ir.behaviors.len(), 1);
+}
+
+#[test]
+fn the_entry_modules_numbers_do_not_move() {
+    let (_, symbols) = accepted(
+        "import std.m;\n",
+        "fn mine() -> HostKey { C; }\nkeymap keys { K0 => m.twice(mine()); K1 => B; }\n",
+        &[M],
+    );
+    assert_eq!(symbols.functions[0], "mine");
+}
