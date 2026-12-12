@@ -8,8 +8,8 @@ use jobo_syntax::Span;
 use jobo_syntax::ast::*;
 
 use super::{Entity, LocalId, LocalInfo, LocalKind, Lookup, ModuleTable, Resolutions};
-use crate::builtins;
-use crate::diag::{DiagKind, Diagnostic, Immutable};
+use crate::builtins::{self, Vocab};
+use crate::diag::{DiagKind, Diagnostic, Immutable, StateUse};
 use crate::features::Gate;
 
 pub(super) fn resolve_bodies(
@@ -192,6 +192,7 @@ impl Resolver<'_> {
             Stmt::Scoped { place, value, .. } => {
                 self.expr(place);
                 self.expr(value);
+                self.check_state(place, StateUse::Scoped);
             }
             Stmt::Return(e, _) => {
                 if let Some(e) = e {
@@ -217,10 +218,24 @@ impl Resolver<'_> {
                 LocalKind::Param => Immutable::Parameter,
                 LocalKind::Let | LocalKind::Loop | LocalKind::Pattern => Immutable::Let,
             },
-            Some(Entity::Error) | None => return,
+            // A plain write of shared state (Rule 3.6).
+            Some(Entity::State(_) | Entity::Error) | None => return,
             Some(_) => Immutable::Declaration,
         };
         self.error(place.span, DiagKind::AssignToImmutable { what });
+    }
+
+    /// `e` must be a shared state variable, by its bare name (Rule 6.7).
+    fn check_state(&mut self, e: &Expr, what: StateUse) {
+        if let ExprKind::Name(n) = &e.kind
+            && matches!(
+                self.res.entities.get(&n.span),
+                Some(Entity::State(_) | Entity::Error) | None
+            )
+        {
+            return;
+        }
+        self.error(e.span, DiagKind::NotState { what });
     }
 
     fn expr(&mut self, e: &Expr) {
@@ -243,6 +258,12 @@ impl Resolver<'_> {
             ExprKind::Call { callee, args } => {
                 self.expr(callee);
                 args.iter().for_each(|a| self.expr(&a.value));
+                if let ExprKind::Name(n) = &callee.kind
+                    && self.res.entities.get(&n.span) == Some(&Entity::Vocab(Vocab::BaseValue))
+                    && let [a] = args.as_slice()
+                {
+                    self.check_state(&a.value, StateUse::BaseValue);
+                }
             }
             ExprKind::Set(xs) | ExprKind::List(xs) => xs.iter().for_each(|x| self.expr(x)),
             ExprKind::Record { path, fields } => {

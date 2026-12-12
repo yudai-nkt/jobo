@@ -138,7 +138,6 @@ impl Walk<'_> {
             self.report(a.span, Feature::Annotation);
         }
         let whole = match &d.kind {
-            DeclKind::State { .. } => Some(Feature::State),
             DeclKind::Resident { .. } => Some(Feature::Resident),
             DeclKind::Layer { .. } => Some(Feature::LayerBlock),
             DeclKind::Mapping { .. } => Some(Feature::Mapping),
@@ -163,6 +162,10 @@ impl Walk<'_> {
                 if let Some(t) = ty {
                     self.ty(t);
                 }
+                self.expr(value);
+            }
+            DeclKind::State { ty, value, .. } => {
+                self.ty(ty);
                 self.expr(value);
             }
             DeclKind::Main { value } => self.expr(value),
@@ -200,8 +203,7 @@ impl Walk<'_> {
             DeclKind::Hardware { parts, .. }
             | DeclKind::Board { parts, .. }
             | DeclKind::Connector { parts, .. } => self.parts(parts),
-            DeclKind::State { .. }
-            | DeclKind::Resident { .. }
+            DeclKind::Resident { .. }
             | DeclKind::Layer { .. }
             | DeclKind::Mapping { .. }
             | DeclKind::Keyset { .. } => {}
@@ -262,6 +264,15 @@ impl Walk<'_> {
                 self.expr(value);
             }
             Stmt::Assign { place, value, .. } => {
+                self.expr(place);
+                self.expr(value);
+            }
+            // A scoped write (Rule 6.7); a scoped add comes with layers.
+            Stmt::Scoped {
+                place,
+                op: AssignOp::Set,
+                value,
+            } => {
                 self.expr(place);
                 self.expr(value);
             }

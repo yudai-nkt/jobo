@@ -190,6 +190,19 @@ pub(crate) fn check(
                     pass.constant(i, value);
                 }
             }
+            // Shared state holds finite data only (Rule 7.18); its initial
+            // value is a compile-time value (Rule 3.6).
+            DeclKind::State { name, value, .. } => {
+                let compile_time = match p.decl_ty(DeclId(i)) {
+                    Some(crate::infer::DeclTy::Value(t)) => p.holds_behavior(*t),
+                    _ => false,
+                };
+                if compile_time {
+                    pass.report(name.span, DiagKind::CompileTimeState);
+                } else {
+                    pass.constant(i, value);
+                }
+            }
             DeclKind::Fn { params, .. } | DeclKind::Behavior { params, .. } => {
                 let marked = params.iter().map(|q| q.is_const).collect();
                 pass.ct.insert(i, marked);

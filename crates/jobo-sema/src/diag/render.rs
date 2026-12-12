@@ -5,7 +5,7 @@ use jobo_diag::text::{quoted, slice};
 
 use super::{
     CellProblem, DiagKind, Effect, Expected, GridProblem, Immutable, PartName, Place, Reserver,
-    Setting, TypeDesc, Witness,
+    Setting, StateUse, TypeDesc, Witness,
 };
 use crate::features::Feature;
 
@@ -43,9 +43,17 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             Immutable::Let => "only a variable declared with `var` can be assigned (Rule 7.5)",
             Immutable::Parameter => "a parameter cannot be assigned (Rule 7.5)",
             Immutable::Declaration => {
-                "only a local variable declared with `var` can be assigned (Rule 7.5)"
+                "only a local variable declared with `var`, or a shared state variable, can be \
+                 assigned (Rules 7.5, 3.6)"
             }
         }),
+        DiagKind::NotState { what } => out.push_str(match what {
+            StateUse::Scoped => "`scoped` writes only a shared state variable (Rule 6.7)",
+            StateUse::BaseValue => "`base_value` reads only a shared state variable (Rule 6.7)",
+        }),
+        DiagKind::CompileTimeState => {
+            out.push_str("shared state cannot hold a behavior or a function (Rule 7.18)")
+        }
         DiagKind::DuplicateEntry { key, .. } => {
             quoted(out, key.as_deref().unwrap_or(own));
             out.push_str(" already has an entry in this keymap (Rule 7.17)");

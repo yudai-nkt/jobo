@@ -159,3 +159,21 @@ fn locals_are_scoped() {
     let src = "fn f(b: Bool) -> Int {\n  if b { let y = 1; y; } else { let y = 2; y; };\n}\nfn g() -> Int { y; }";
     assert_eq!(found(src), [(4, "unknown_name")]);
 }
+
+#[test]
+fn a_state_can_be_assigned() {
+    let src = "state x: Bool = false;\nfn f() involves writes { x := true; }";
+    assert_eq!(found(src), []);
+}
+
+#[test]
+fn a_scoped_place_must_be_a_state() {
+    let src = "behavior b() involves writes {\n  var v = 1;\n  scoped v := 2;\n}";
+    assert_eq!(found(src), [(3, "not_state")]);
+}
+
+#[test]
+fn base_value_of_a_local_is_an_error() {
+    let src = "fn g() -> Int involves reads {\n  var v = 1;\n  base_value(v);\n}";
+    assert_eq!(found(src), [(3, "not_state")]);
+}

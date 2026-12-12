@@ -19,6 +19,8 @@ pub enum Code {
     AmbiguousVariant,
     Shadowing,
     AssignToImmutable,
+    NotState,
+    CompileTimeState,
     DuplicateEntry,
     RecursiveType,
     NotEnumerable,
@@ -107,6 +109,8 @@ impl Code {
             Code::AmbiguousVariant => "ambiguous_variant",
             Code::Shadowing => "shadowing",
             Code::AssignToImmutable => "assign_to_immutable",
+            Code::NotState => "not_state",
+            Code::CompileTimeState => "compile_time_state",
             Code::DuplicateEntry => "duplicate_entry",
             Code::RecursiveType => "recursive_type",
             Code::NotEnumerable => "not_enumerable",
@@ -200,6 +204,8 @@ impl DiagKind {
             DiagKind::AmbiguousVariant => Code::AmbiguousVariant,
             DiagKind::Shadowing { .. } => Code::Shadowing,
             DiagKind::AssignToImmutable { .. } => Code::AssignToImmutable,
+            DiagKind::NotState { .. } => Code::NotState,
+            DiagKind::CompileTimeState => Code::CompileTimeState,
             DiagKind::DuplicateEntry { .. } => Code::DuplicateEntry,
             DiagKind::RecursiveType => Code::RecursiveType,
             DiagKind::NotEnumerable => Code::NotEnumerable,
@@ -340,6 +346,11 @@ pub enum DiagKind {
     Shadowing { first: Span },
     /// An assignment to something that is not a `var` (Rule 7.5).
     AssignToImmutable { what: Immutable },
+    /// A `scoped` place, or the argument of `base_value`, that is not a
+    /// shared state variable (Rule 6.7).
+    NotState { what: StateUse },
+    /// A shared state variable of a compile-time type (Rule 7.18).
+    CompileTimeState,
     /// A second keymap entry for one input source (Rule 7.17).
     /// `key`: the key's name, when the span is a grid's cell.
     DuplicateEntry { first: Span, key: Option<String> },
@@ -718,6 +729,15 @@ pub enum TypeDesc {
     Fn(Vec<TypeDesc>, Box<TypeDesc>),
     /// Not determined yet.
     Unknown,
+}
+
+/// Where a shared state variable was required.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StateUse {
+    /// The place of `scoped x := v`.
+    Scoped,
+    /// The argument of `base_value(x)`.
+    BaseValue,
 }
 
 /// What an assignment's place is, when it cannot be assigned.

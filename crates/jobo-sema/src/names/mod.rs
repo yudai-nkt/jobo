@@ -44,6 +44,8 @@ pub(crate) enum Entity {
     Behavior(DeclId),
     Keymap(DeclId),
     Base(DeclId),
+    /// A shared state variable (Rule 3.6).
+    State(DeclId),
     Hardware(DeclId),
     Board(DeclId),
     Connector(DeclId),
@@ -276,8 +278,8 @@ fn declare(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut
             }
             DeclKind::Board { name, .. } => (name, Entity::Board(id)),
             DeclKind::Connector { name, .. } => (name, Entity::Connector(id)),
-            DeclKind::State { name, .. }
-            | DeclKind::Layer { name, .. }
+            DeclKind::State { name, .. } => (name, Entity::State(id)),
+            DeclKind::Layer { name, .. }
             | DeclKind::Resident { name, .. }
             | DeclKind::Mapping { name, .. } => (name, Entity::Error),
             DeclKind::Main { .. } | DeclKind::Bind { .. } => continue,

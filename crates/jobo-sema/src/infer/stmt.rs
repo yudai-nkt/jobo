@@ -110,6 +110,8 @@ impl Body {
                 let written = match &place.kind {
                     ExprKind::Name(n) => match cx.entity(n.span) {
                         Entity::Local(l) => self.written.contains(&l),
+                        // A state's type is always written (Rule 3.6).
+                        Entity::State(_) => true,
                         _ => false,
                     },
                     _ => false,
@@ -152,7 +154,13 @@ impl Body {
             }
             Stmt::Expr(e) => self.expr_stmt(cx, e),
             // Left out (Rule 7.26), or nothing to type.
-            Stmt::Become(_) | Stmt::Scoped { .. } | Stmt::Take(_) | Stmt::Elided(_) => {}
+            // A scoped write's value is a coercion site of the state's
+            // type, as a plain write's is (Rule 7.7).
+            Stmt::Scoped { place, value, .. } => {
+                let p = self.expr(cx, place);
+                self.expr_at(cx, value, p);
+            }
+            Stmt::Become(_) | Stmt::Take(_) | Stmt::Elided(_) => {}
         }
     }
 }
