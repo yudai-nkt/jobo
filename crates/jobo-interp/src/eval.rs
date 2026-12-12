@@ -21,12 +21,34 @@ pub(crate) trait Act {
     fn end(&mut self, item: Item);
     fn tap(&mut self, item: Item);
     fn take(&mut self);
+    /// What shared state variable `var` reads (Rule 6.7).
+    fn read(&self, var: u32) -> Value;
+    fn base(&self, var: u32) -> Value;
+    fn write(&mut self, var: u32, v: Value);
+    fn scoped(&mut self, var: u32, v: Value);
+}
+
+/// Shared state as the keymap and the indicator bindings see it: read
+/// only, given by the language (Rules 3.8, 4.25, 6.5).
+pub(crate) trait View {
+    fn read(&self, var: u32) -> Value;
+    fn base(&self, var: u32) -> Value;
+}
+
+impl View for jobo_runtime::State<'_, Value> {
+    fn read(&self, var: u32) -> Value {
+        jobo_runtime::State::read(self, var).clone()
+    }
+
+    fn base(&self, var: u32) -> Value {
+        jobo_runtime::State::base(self, var).clone()
+    }
 }
 
 /// Where an expression is evaluated: the program, the frame's locals,
 /// host state, the activation's own input source, and the reaction it
 /// runs in (`None` for a keymap, an indicator's binding or a wait's
-/// guard).
+/// guard), or else the view of shared state it is given.
 pub(crate) struct Env<'a> {
     pub program: &'a Program,
     pub locals: &'a mut Vec<Value>,
@@ -34,12 +56,21 @@ pub(crate) struct Env<'a> {
     pub source: Option<u16>,
     pub fault: &'a First,
     pub act: Option<&'a mut dyn Act>,
+    pub view: Option<&'a dyn View>,
 }
 
 /// Calls function `func` of `program` with `args`.
 pub fn call(program: &Program, func: u32, args: Vec<Value>) -> Result<Value, Fault> {
     let first = First::default();
-    let v = call_with(program, func, args, HostState::default(), &first, None);
+    let v = call_with(
+        program,
+        func,
+        args,
+        HostState::default(),
+        &first,
+        None,
+        None,
+    );
     match first.get() {
         Some(f) => Err(f),
         None => Ok(v),
@@ -53,6 +84,7 @@ pub(crate) fn call_with(
     host: HostState,
     fault: &First,
     act: Option<&mut (dyn Act + '_)>,
+    view: Option<&dyn View>,
 ) -> Value {
     let Some(f) = program.functions.get(func as usize) else {
         fault.record(Fault::Callable);
@@ -72,6 +104,7 @@ pub(crate) fn call_with(
         // lifetime (the caller's) does not shorten to this `Env`'s by
         // itself; the cast is a coercion site that shortens it.
         act: act.map(|a| a as &mut dyn Act),
+        view,
     };
     match env.eval(&f.body) {
         Ok(v) | Err(Flow::Return(v)) => v,
@@ -161,6 +194,16 @@ impl Env<'_> {
         Ok(match e {
             Expr::Const(v) => v.clone(),
             Expr::Local(i) => self.local(*i),
+            Expr::State(var) | Expr::BaseValue(var) => {
+                let base = matches!(e, Expr::BaseValue(_));
+                match (&self.act, self.view) {
+                    (Some(a), _) if base => a.base(*var),
+                    (Some(a), _) => a.read(*var),
+                    (None, Some(v)) if base => v.base(*var),
+                    (None, Some(v)) => v.read(*var),
+                    (None, None) => self.fail(Fault::NoState),
+                }
+            }
             Expr::SelfSource => match self.source {
                 Some(s) => Value::Source(s),
                 None => self.fail(Fault::Operand),
@@ -177,6 +220,7 @@ impl Env<'_> {
                     self.host,
                     self.fault,
                     self.act.as_deref_mut(),
+                    self.view,
                 )
             }
             Expr::Behavior { id, args } => {
@@ -346,6 +390,17 @@ impl Env<'_> {
                     Stmt::Claim(_) => act.claim(item),
                     Stmt::End(_) => act.end(item),
                     _ => act.tap(item),
+                }
+            }
+            Stmt::Write(var, e) | Stmt::Scoped(var, e) => {
+                let v = self.eval(e)?;
+                let Some(act) = self.act.as_deref_mut() else {
+                    self.fail(Fault::NoReaction);
+                    return Ok(());
+                };
+                match s {
+                    Stmt::Write(..) => act.write(*var, v),
+                    _ => act.scoped(*var, v),
                 }
             }
             Stmt::Take => match self.act.as_deref_mut() {

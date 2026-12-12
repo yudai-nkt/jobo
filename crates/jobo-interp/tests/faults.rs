@@ -52,6 +52,12 @@ fn an_ill_formed_program_is_a_fault() {
 }
 
 #[test]
+fn reading_state_without_state_is_a_fault() {
+    let p = program(vec![function(Expr::State(0))]);
+    assert_eq!(call(&p, 0, Vec::new()), Err(Fault::NoState));
+}
+
+#[test]
 fn a_keymap_that_gives_no_behavior_is_a_fault() {
     let p = Program {
         keymap: 0,

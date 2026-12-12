@@ -30,6 +30,9 @@ pub struct Program {
     pub keys: u16,
     pub encoders: u16,
     pub indicators: u16,
+    /// Each shared state variable's initial value, by variable (Rule
+    /// 3.6).
+    pub states: Vec<Value>,
 }
 
 /// A program's names, by the IR's numbers: what tools show and read, and
@@ -45,4 +48,6 @@ pub struct Symbols {
     pub functions: Vec<String>,
     /// Indexed like `Program::behaviors`.
     pub behaviors: Vec<String>,
+    /// Indexed like `Program::states`.
+    pub states: Vec<String>,
 }

@@ -28,6 +28,10 @@ pub enum Stmt {
     Tap(Expr),
     /// Takes the press being reacted to (Rule 5.5).
     Take,
+    /// A plain write of a shared state variable (Rule 3.6).
+    Write(u32, Expr),
+    /// A scoped write of a shared state variable (Rule 6.7).
+    Scoped(u32, Expr),
     Eval(Expr),
 }
 

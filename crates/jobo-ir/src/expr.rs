@@ -74,7 +74,7 @@ pub enum Expr {
     Set(Vec<Expr>),
     If(Box<Expr>, Box<Expr>, Box<Expr>),
     Match(Box<Expr>, Vec<Arm>),
-    /// Statements (only `Let`, `Assign` and `Eval`), then the value.
+    /// Statements, then the value.
     Block(Vec<Stmt>, Option<Box<Expr>>),
     While(Box<Expr>, Box<Expr>),
     For {
@@ -101,6 +101,10 @@ pub enum Expr {
     Return(Box<Expr>),
     /// `self` in a behavior: its own input source.
     SelfSource,
+    /// What a shared state variable reads (Rule 6.7).
+    State(u32),
+    /// `base_value(x)`: a variable's base value (Rule 6.7).
+    BaseValue(u32),
 }
 
 #[derive(Debug, Clone, PartialEq)]
