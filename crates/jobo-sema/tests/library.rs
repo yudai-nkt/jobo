@@ -118,3 +118,33 @@ fn an_unused_library_error_is_not_reported() {
     );
     assert!(ir.functions.len() == 1);
 }
+
+#[test]
+fn a_library_warning_is_no_error() {
+    // Final review, Important 2.
+    let (ir, _) = accepted(
+        "import std.m;\n",
+        "keymap keys { K0 => if m.big() > 0 { A; } else { B; }; K1 => C; }\n",
+        &[("std.m", "export fn big() -> Int { 2_000_000_000 * 2; }\n")],
+    );
+    assert_eq!(ir.functions.len(), 2);
+}
+
+#[test]
+fn a_library_constant_with_an_error_is_reported_at_the_use() {
+    // Final review, Important 3.
+    let body = "keymap keys { K0 => m.Bad; K1 => A; }\n";
+    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    let a = check(
+        &src,
+        &Modules(&[("std.m", "export const Bad: HostKey = 1;\n")]),
+    );
+    assert!(!a.is_accepted());
+    let lines = a.lines(&src);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0].code, "left_out");
+    assert!(lines[0].message.contains("import"), "{lines:?}");
+    let at = src.find("m.Bad").unwrap() as u32;
+    assert_eq!(lines[0].span.start, at, "{lines:?}");
+    assert!(a.ir.is_none());
+}

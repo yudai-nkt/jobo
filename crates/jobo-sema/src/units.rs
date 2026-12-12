@@ -68,6 +68,18 @@ pub(crate) fn load(entry: &ModuleTable, loader: &dyn Loader) -> Units {
     units
 }
 
+impl Unit {
+    /// Whether the unit has an error inside `span` (warnings do not
+    /// count).
+    pub(crate) fn has_error_in(&self, span: jobo_syntax::Span) -> bool {
+        self.errors.iter().any(|e| {
+            e.severity() == jobo_diag::Severity::Error
+                && span.start <= e.span.start
+                && e.span.end <= span.end
+        })
+    }
+}
+
 impl Units {
     /// The unit of `table.imported[m]`, by its path.
     pub(crate) fn of(&self, table: &ModuleTable, m: u32) -> Option<UnitId> {

@@ -13,6 +13,7 @@ use jobo_syntax::ast::{
 
 use crate::builtins::{Constant, HOST_FIELDS, Limit, Vocab};
 use crate::eval::Value;
+use crate::features::Feature;
 use crate::infer::{DeclTy, ParamTy};
 use crate::lower::reach::{self, Callable, Index};
 use crate::names::{DeclId, Entity, LocalId};
@@ -61,8 +62,9 @@ pub(crate) struct Lx<'c, 'a, 'p> {
     pub n: &'c Names<'a, 'p>,
     slots: HashMap<LocalId, u32>,
     pub next: u32,
-    /// Where the lowering met something it does not handle (Rule 7.26).
-    pub gaps: Vec<Span>,
+    /// Where the lowering met something it does not handle (Rule 7.26),
+    /// with what to call it.
+    pub gaps: Vec<(Span, Feature)>,
     /// The construct being lowered: where a gap is.
     pub here: Span,
     /// The function's result type, the site of its `return`s.
@@ -70,7 +72,11 @@ pub(crate) struct Lx<'c, 'a, 'p> {
 }
 
 /// A function, a base block or a keymap declaration, as a function.
-pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Result<ir::Function, Vec<Span>> {
+pub(crate) fn function(
+    n: &Names,
+    id: DeclId,
+    d: &Decl,
+) -> Result<ir::Function, Vec<(Span, Feature)>> {
     let mut lx = Lx::new(n);
     lx.here = d.span;
     // The names are the symbols' (`lower::lower`).
@@ -110,7 +116,7 @@ pub(crate) fn function(n: &Names, id: DeclId, d: &Decl) -> Result<ir::Function, 
                 (name, lx.at(value, Some(&Ty::Behavior)), params.len() as u32)
             }
         },
-        _ => return Err(vec![d.span]),
+        _ => return Err(vec![(d.span, Feature::NotRun)]),
     };
     if !lx.gaps.is_empty() {
         return Err(lx.gaps);
@@ -169,9 +175,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
 
     /// Notes a gap at the construct being lowered.
     pub(crate) fn gap(&mut self) {
+        self.gap_as(Feature::NotRun);
+    }
+
+    fn gap_as(&mut self, feature: Feature) {
         let here = self.here;
-        if !self.gaps.contains(&here) {
-            self.gaps.push(here);
+        if !self.gaps.iter().any(|(s, _)| *s == here) {
+            self.gaps.push((here, feature));
         }
     }
 
@@ -580,7 +590,12 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                     None => ir::Expr::Const(v),
                 },
                 Some((v, None)) => ir::Expr::Const(v),
-                None => self.give_up(),
+                // A library constant with an error is reported where it
+                // is used (Rule 9.1).
+                None => {
+                    self.gap_as(Feature::Imported);
+                    ir::Expr::Const(ir::Value::Unit)
+                }
             },
             _ => self.give_up(),
         }
@@ -591,6 +606,9 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     fn imported_const(&self, m: u32, i: u32) -> Option<(ir::Value, Option<Ty>)> {
         let u = self.n.units.of(self.p().table, m)?;
         let unit = &self.n.units.list[u.0 as usize];
+        if unit.has_error_in(unit.module.decl(i)?.span) {
+            return None;
+        }
         let v = value(unit.consts.get(&i)?, self.n)?;
         let view = unit.checked.view(&unit.module.tree);
         let declared = match view.decl_ty(DeclId(i)) {

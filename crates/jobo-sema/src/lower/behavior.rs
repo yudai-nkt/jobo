@@ -9,13 +9,17 @@ use jobo_syntax::ast::{
 
 use super::expr::{Lx, Names};
 use crate::builtins::{Constant, Vocab};
+use crate::features::Feature;
 use crate::names::Entity;
 use crate::types::Ty;
 
 /// A behavior declaration as a control-flow graph.
-pub(crate) fn behavior(n: &Names, d: &Decl) -> Result<ir::Behavior, Vec<jobo_syntax::Span>> {
+pub(crate) fn behavior(
+    n: &Names,
+    d: &Decl,
+) -> Result<ir::Behavior, Vec<(jobo_syntax::Span, Feature)>> {
     let DeclKind::Behavior { params, body, .. } = &d.kind else {
-        return Err(vec![d.span]);
+        return Err(vec![(d.span, Feature::NotRun)]);
     };
     let mut b = Builder {
         lx: Lx::new(n),

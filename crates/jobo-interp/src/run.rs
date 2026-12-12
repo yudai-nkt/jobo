@@ -67,7 +67,10 @@ impl<'p> Interp<'p> {
             source: Some(frame.source),
             fault: &self.fault,
         };
-        let ending = loop {
+        // `return` in a behavior ends it (Rule 5.12): at the top of a
+        // block the lowering makes it `Term::Finish`; nested in an
+        // expression it is a `Flow::Return` from evaluation.
+        let ending = 'run: loop {
             let Some(b) = behavior.blocks.get(block as usize) else {
                 env.fail(Fault::Callable);
                 break Ending::Finish;
@@ -75,11 +78,8 @@ impl<'p> Interp<'p> {
             for s in &b.stmts {
                 match s {
                     Stmt::Claim(e) | Stmt::End(e) => {
-                        // A behavior's statement never returns: the
-                        // lowering ends a behavior with `Term::Finish`.
                         let Ok(v) = env.eval(e) else {
-                            env.fail(Fault::Operand);
-                            continue;
+                            break 'run Ending::Finish;
                         };
                         match (item_of(&v), s) {
                             (Some(item), Stmt::Claim(_)) => r.claim(item),
@@ -92,7 +92,7 @@ impl<'p> Interp<'p> {
                     Stmt::Take => *took = true,
                     other => {
                         if env.stmt(other).is_err() {
-                            env.fail(Fault::Operand);
+                            break 'run Ending::Finish;
                         }
                     }
                 }
@@ -102,16 +102,22 @@ impl<'p> Interp<'p> {
                 Term::If(c, t, o) => {
                     block = match env.cond(c) {
                         Ok(true) => *t,
-                        _ => *o,
+                        Ok(false) => *o,
+                        Err(_) => break Ending::Finish,
                     }
                 }
                 Term::Match(head, arms) => {
-                    let v = env.eval(head).unwrap_or(Value::Unit);
+                    let Ok(v) = env.eval(head) else {
+                        break Ending::Finish;
+                    };
                     let mut next = None;
                     for (pat, guard, target) in arms {
                         if env.matches(pat, &v) {
                             let pass = match guard {
-                                Some(g) => matches!(env.cond(g), Ok(true)),
+                                Some(g) => match env.cond(g) {
+                                    Ok(pass) => pass,
+                                    Err(_) => break 'run Ending::Finish,
+                                },
                                 None => true,
                             };
                             if pass {
@@ -129,10 +135,11 @@ impl<'p> Interp<'p> {
                     let timeout = match timeout {
                         Some(t) => match env.eval(&t.duration) {
                             Ok(Value::Duration(us)) => Some(us),
-                            _ => {
+                            Ok(_) => {
                                 env.fail(Fault::Operand);
                                 None
                             }
+                            Err(_) => break Ending::Finish,
                         },
                         None => None,
                     };

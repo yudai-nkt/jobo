@@ -113,10 +113,7 @@ pub(crate) fn lower(
         // error or a gap fails, and is reported where it is used.
         let fine = match view.checked(c.item as usize) {
             Some(d) => {
-                let has_error = unit
-                    .errors
-                    .iter()
-                    .any(|e| d.span.start <= e.span.start && e.span.end <= d.span.end);
+                let has_error = unit.has_error_in(d.span);
                 callable(&ucx, c.item, d, Some(&path), &mut program, &mut symbols).is_ok()
                     && !has_error
             }
@@ -186,14 +183,9 @@ pub(crate) fn lower(
 }
 
 /// What the lowering cannot handle is left out (Rule 7.26).
-fn not_run(spans: Vec<Span>, out: &mut Vec<Diagnostic>) {
-    for span in spans {
-        out.push(Diagnostic::new(
-            span,
-            DiagKind::LeftOut {
-                feature: Feature::NotRun,
-            },
-        ));
+fn not_run(gaps: Vec<(Span, Feature)>, out: &mut Vec<Diagnostic>) {
+    for (span, feature) in gaps {
+        out.push(Diagnostic::new(span, DiagKind::LeftOut { feature }));
     }
 }
 
@@ -207,7 +199,7 @@ fn callable(
     path: Option<&str>,
     program: &mut ir::Program,
     symbols: &mut ir::Symbols,
-) -> Result<(), Vec<Span>> {
+) -> Result<(), Vec<(Span, Feature)>> {
     let name = |n: &jobo_syntax::ast::Name| match path {
         Some(path) => {
             let mut s = String::from(path);

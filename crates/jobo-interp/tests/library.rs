@@ -17,7 +17,7 @@ fn runs(imports: &str, keymap: &str, modules: &[(&str, &str)], lines: &str) {
     assert!(a.is_accepted(), "{:?}", a.lines(&src));
     let (ir, symbols) = (a.ir.expect("an IR"), a.symbols.expect("symbols"));
     let s = jobo_sema::scenario(&symbols, lines).expect("the lines resolve");
-    let got = run_scenario(&ir, &s).expect("well-formed IR");
+    let got = run_scenario(&ir, &s).unwrap_or_else(|f| panic!("{f:?} in {keymap}"));
     assert_eq!(compare(&s, &got), None, "{got:?}");
 }
 
@@ -69,4 +69,29 @@ fn a_library_constant_is_a_value() {
         &[("std.k", "export const Hot: HostKey = B;\n")],
         "0ms press K0 expect kb{B};",
     );
+}
+
+#[test]
+fn a_return_inside_an_expression_ends_the_behavior() {
+    // Final review, Critical 1: `return` nested in a loop, a claim's
+    // operand or a `let` ends the behavior; it is no fault.
+    let behaviors = "behavior b(x: Int) involves claim, await { for i in 0..3 { if i == x { return; }; }; claim A; match await { release(self) => (); }; }\n\
+        behavior c(x: Bool) involves claim, await { claim if x { return; } else { B; }; match await { release(self) => (); }; }\n\
+        behavior d(x: Bool) involves claim, await { let k: HostKey = if x { return; } else { C; }; claim k; match await { release(self) => (); }; }\n";
+    for (keymap, lines) in [
+        (
+            "keymap keys { K0 => b(1); K1 => b(9); }\n",
+            "0ms press K0;\n10ms release K0;\n20ms press K1 expect kb{A};\n30ms release K1 expect kb{};",
+        ),
+        (
+            "keymap keys { K0 => c(true); K1 => c(false); }\n",
+            "0ms press K0;\n10ms release K0;\n20ms press K1 expect kb{B};\n30ms release K1 expect kb{};",
+        ),
+        (
+            "keymap keys { K0 => d(true); K1 => d(false); }\n",
+            "0ms press K0;\n10ms release K0;\n20ms press K1 expect kb{C};\n30ms release K1 expect kb{};",
+        ),
+    ] {
+        runs("", &format!("{behaviors}{keymap}"), &[], lines);
+    }
 }

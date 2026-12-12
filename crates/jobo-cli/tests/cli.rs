@@ -174,7 +174,10 @@ fn run_says_when_there_is_no_main() {
 
 #[test]
 fn accepted_programs_with_main_run() {
-    // Plan 6: what `jobo check` accepts, `jobo run` runs.
+    // Plan 6: what `jobo check` accepts, `jobo run` runs. With no input
+    // only timestamp 0 runs: this checks that an IR exists and the
+    // command's plumbing; `jobo-interp`'s `conformance_programs` test
+    // runs every key's behavior.
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let std_dir = root.join("std");
     let empty = temp_file("accepted_run.txt", b"");
