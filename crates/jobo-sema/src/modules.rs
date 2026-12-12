@@ -25,6 +25,8 @@ pub(crate) enum ModuleRef {
 /// A module the loader gave, parsed, with what of it a later step has.
 #[derive(Debug)]
 pub(crate) struct Imported {
+    /// Its path (`["std", "behaviors"]`), which identifies it.
+    pub path: Vec<String>,
     pub tree: ast::Module,
     pub gate: Gate,
 }
@@ -63,7 +65,11 @@ pub(crate) fn load(loader: &dyn Loader, path: &[&str]) -> Option<Imported> {
     let tree = jobo_syntax::parse_module(&src).tree;
     let mut ignored = Vec::new();
     let gate = features::gate(&tree, true, &mut ignored);
-    Some(Imported { tree, gate })
+    Some(Imported {
+        path: path.iter().map(|p| String::from(*p)).collect(),
+        tree,
+        gate,
+    })
 }
 
 fn decl_name(kind: &DeclKind) -> Option<&str> {

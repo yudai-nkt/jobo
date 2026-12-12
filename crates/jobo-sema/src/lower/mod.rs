@@ -11,9 +11,10 @@ use jobo_ir as ir;
 use jobo_syntax::ast::{DeclKind, ExprKind, TopItem};
 
 use crate::eval::Value;
-use crate::hardware::{self, Lowered};
+use crate::hardware;
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
+use crate::units::Units;
 
 pub(crate) use expr::Lx;
 
@@ -23,7 +24,7 @@ pub(crate) use expr::Lx;
 pub(crate) fn lower(
     p: &Program,
     consts: &HashMap<u32, Value>,
-    _hw: &Lowered,
+    _units: &Units,
 ) -> Option<(ir::Program, ir::Symbols)> {
     let ks = p.table.program_keyset?;
     let keyset = &p.table.keysets[ks.0 as usize];
