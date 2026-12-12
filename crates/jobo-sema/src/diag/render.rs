@@ -4,8 +4,8 @@ use jobo_diag::Span;
 use jobo_diag::text::{quoted, slice};
 
 use super::{
-    CellProblem, DiagKind, Effect, Expected, GridProblem, Immutable, PartName, Place, Reserver,
-    Setting, StateUse, TypeDesc, Witness,
+    CellProblem, CompileTimeSite, DiagKind, Effect, Expected, GridProblem, Immutable, PartName,
+    Place, Reserver, Setting, StateUse, TypeDesc, Witness,
 };
 use crate::features::Feature;
 
@@ -172,9 +172,19 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             out.push_str(" is not compile-time evaluable, and a divisor must be (Rule 7.8)");
         }
         DiagKind::DivisionByZero => out.push_str("this divides by zero (Rule 7.8)"),
-        DiagKind::NotCompileTime => {
+        DiagKind::NotCompileTime { site } => {
             quoted(out, own);
-            out.push_str(" is not compile-time evaluable, and it is the argument of a compile-time parameter (Rule 7.10)");
+            out.push_str(match site {
+                CompileTimeSite::Argument => {
+                    " is not compile-time evaluable, and it is the argument of a compile-time parameter (Rule 7.10)"
+                }
+                CompileTimeSite::Constant => {
+                    " is not compile-time evaluable, and a constant's value must be (Rule 7.10)"
+                }
+                CompileTimeSite::InitialValue => {
+                    " is not compile-time evaluable, and a state's initial value must be (Rules 3.6, 7.10)"
+                }
+            });
         }
         DiagKind::ConstantSaturation => out.push_str(
             "an operation saturates while this is evaluated at compile time (Rules 7.8–7.10)",

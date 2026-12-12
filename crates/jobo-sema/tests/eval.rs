@@ -294,3 +294,31 @@ fn a_state_initializer_must_be_compile_time() {
     );
     assert_eq!(found("const N = 2;\nstate y: Int = N * 3;"), []);
 }
+
+#[test]
+fn reading_state_is_not_compile_time() {
+    // Final review of m2-plan2a, Important 1.
+    let src = "state x: Bool = false;\nconst C: Bool = x;\nconst D: Bool = base_value(x);";
+    assert_eq!(
+        found(src),
+        [(2, "not_compile_time"), (3, "not_compile_time")]
+    );
+    let src = "state x: Bool = false;\nstate y: Bool = x;";
+    assert_eq!(found(src), [(2, "not_compile_time")]);
+    assert_eq!(found("state x: Bool = x;"), [(1, "not_compile_time")]);
+}
+
+#[test]
+fn not_compile_time_says_where_it_must_be() {
+    let text = |src: &str| check(src).lines(src)[0].message.clone();
+    assert!(
+        text("state x: Bool = host.caps_lock;").contains("a state's initial value must be"),
+        "{}",
+        text("state x: Bool = host.caps_lock;")
+    );
+    assert!(
+        text("const C: Bool = host.caps_lock;").contains("a constant's value must be"),
+        "{}",
+        text("const C: Bool = host.caps_lock;")
+    );
+}

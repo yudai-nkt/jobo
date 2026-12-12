@@ -14,7 +14,7 @@ use jobo_syntax::Span;
 use jobo_syntax::ast::*;
 
 use crate::builtins::{self, Constant, Limit, Vocab};
-use crate::diag::{DiagKind, Diagnostic};
+use crate::diag::{CompileTimeSite, DiagKind, Diagnostic};
 use crate::effects::{Effects, arguments};
 use crate::graph;
 use crate::names::{DeclId, Entity, KeysetId, LocalId, TypeId};
@@ -187,7 +187,7 @@ pub(crate) fn check(
                 if cyclic[i as usize] {
                     pass.report(name.span, DiagKind::ConstantCycle);
                 } else {
-                    pass.constant(i, value);
+                    pass.constant(i, value, CompileTimeSite::Constant);
                 }
             }
             // Shared state holds finite data only (Rule 7.18); its initial
@@ -200,7 +200,7 @@ pub(crate) fn check(
                 if compile_time {
                     pass.report(name.span, DiagKind::CompileTimeState);
                 } else {
-                    pass.constant(i, value);
+                    pass.constant(i, value, CompileTimeSite::InitialValue);
                 }
             }
             DeclKind::Fn { params, .. } | DeclKind::Behavior { params, .. } => {
@@ -338,16 +338,20 @@ impl<'p> Pass<'p> {
                     _ => false,
                 },
                 ExprKind::Wait { .. } | ExprKind::SelfValue => true,
-                ExprKind::Name(_) => matches!(p.entity(e.span), Entity::Indicator(..)),
+                // Shared state changes at run time (Rule 3.6); this also
+                // covers the argument of `base_value`.
+                ExprKind::Name(_) => {
+                    matches!(p.entity(e.span), Entity::Indicator(..) | Entity::State(_))
+                }
                 _ => false,
             };
         });
         found
     }
 
-    fn constant(&mut self, i: u32, value: &Expr) {
+    fn constant(&mut self, i: u32, value: &Expr, site: CompileTimeSite) {
         if self.run_time(value) {
-            self.report(value.span, DiagKind::NotCompileTime);
+            self.report(value.span, DiagKind::NotCompileTime { site });
             return;
         }
         if let (Some(v), found) = self.evaluate(value, HashMap::new(), &HashMap::new()) {
@@ -431,7 +435,12 @@ impl<'p> Pass<'p> {
                     }
                     _ => {
                         all_const = false;
-                        self.report(arg.span, DiagKind::NotCompileTime);
+                        self.report(
+                            arg.span,
+                            DiagKind::NotCompileTime {
+                                site: CompileTimeSite::Argument,
+                            },
+                        );
                     }
                 }
             }

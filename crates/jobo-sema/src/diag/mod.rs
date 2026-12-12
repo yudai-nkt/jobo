@@ -233,7 +233,7 @@ impl DiagKind {
             DiagKind::TapInFunction => Code::TapInFunction,
             DiagKind::DivisorNotConstant => Code::DivisorNotConstant,
             DiagKind::DivisionByZero => Code::DivisionByZero,
-            DiagKind::NotCompileTime => Code::NotCompileTime,
+            DiagKind::NotCompileTime { .. } => Code::NotCompileTime,
             DiagKind::ConstantSaturation => Code::ConstantSaturation,
             DiagKind::IntentConflict => Code::IntentConflict,
             DiagKind::TwoKeys => Code::TwoKeys,
@@ -420,9 +420,9 @@ pub enum DiagKind {
     /// A divisor that is zero (Rule 7.8): the divisor, or the call that
     /// makes it zero.
     DivisionByZero,
-    /// An argument of a compile-time parameter that is not compile-time
-    /// evaluable (Rule 7.10): the span.
-    NotCompileTime,
+    /// Something that must be compile-time evaluable and is not (Rules
+    /// 3.6, 7.10): the span, and what requires it.
+    NotCompileTime { site: CompileTimeSite },
     /// A warning: an operation saturates while a compile-time context is
     /// evaluated (Rule 7.10). The context is the span.
     ConstantSaturation,
@@ -729,6 +729,17 @@ pub enum TypeDesc {
     Fn(Vec<TypeDesc>, Box<TypeDesc>),
     /// Not determined yet.
     Unknown,
+}
+
+/// What requires a compile-time value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompileTimeSite {
+    /// The argument of a compile-time parameter (Rule 7.10).
+    Argument,
+    /// A constant's value (Rule 7.10).
+    Constant,
+    /// A shared state variable's initial value (Rule 3.6).
+    InitialValue,
 }
 
 /// Where a shared state variable was required.
