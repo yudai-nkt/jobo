@@ -138,10 +138,21 @@ impl Body {
                     }
                 }
             }
+            Stmt::Tap(e) => {
+                // The operand's own type decides (Rule 5.11): a behavior
+                // is tapped as one; anything else must be an output item
+                // or key intent, a type that coerces to `Output` (Rule
+                // 7.3). The operand is no coercion site (Rule 7.7).
+                let t = self.expr(cx, e);
+                let behavior = cx.intern(Ty::Behavior);
+                if cx.shallow(t) != behavior {
+                    let out = cx.intern(Ty::Output);
+                    self.site(t, out, e.span);
+                }
+            }
             Stmt::Expr(e) => self.expr_stmt(cx, e),
             // Left out (Rule 7.26), or nothing to type.
-            Stmt::Tap(_)
-            | Stmt::Become(_)
+            Stmt::Become(_)
             | Stmt::Scoped { .. }
             | Stmt::Take(_)
             | Stmt::Elided(_) => {}

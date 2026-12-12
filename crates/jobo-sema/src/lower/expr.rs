@@ -323,6 +323,14 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 ir::Stmt::Eval(ir::Expr::Return(Box::new(ir::Expr::Const(ir::Value::Unit))))
             }
             Stmt::Elided(_) => return None,
+            Stmt::Tap(e) if matches!(self.ty(e), Some(Ty::Behavior)) => {
+                // A tap of a behavior is a become (Rule 5.11), which comes
+                // with tap-hold.
+                let outer = std::mem::replace(&mut self.here, e.span);
+                self.gap_as(Feature::TapBehavior);
+                self.here = outer;
+                return None;
+            }
             _ => {
                 self.gap();
                 return None;

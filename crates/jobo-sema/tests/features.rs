@@ -33,7 +33,6 @@ fn each_feature_of_a_later_step() {
     left_out_at("@expect(unreachable)\nconst A = 1;", 1);
     left_out_at("const F: (Int) -> Int = g;", 1);
     left_out_at("const F = fn(x: Int) -> Int { x; };", 1);
-    left_out_at("behavior b() {\n  tap A;\n}", 2);
     left_out_at("behavior b() {\n  become b();\n}", 2);
     left_out_at("behavior b() {\n  scoped s |= #{A};\n}", 2);
     left_out_at(
@@ -66,4 +65,48 @@ fn left_out_reports_nothing_else() {
 #[test]
 fn step_one_constructs_pass_the_gate() {
     assert!(found("import std.behaviors.{noop};\nimport intrinsic.mcu;").is_empty());
+}
+
+/// The keys K0, K1, with `rest` from line 4 and `main` after it.
+fn program(rest: &str) -> String {
+    format!(
+        "import intrinsic.mcu;\n\
+         board Bd {{ mcu: mcu.Virtual; pins {{ D2 = P2; D3 = P3; }}; }}\n\
+         hardware Pad {{ board: Bd; keys {{ K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); }}; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }}\n\
+         {rest}\n\
+         main = Firmware {{ hardware: Pad, keymap: keys }};\n"
+    )
+}
+
+#[test]
+fn a_behavior_parameter_is_tapped_as_a_behavior() {
+    // Rule 5.11: the operand's type decides, not its value. Tapping a
+    // behavior is a become (Rule 5.10), which comes with tap-hold.
+    let src = program(
+        "behavior pick(x b: Behavior) {\n  tap b;\n}\nkeymap keys { K0 => pick(x: A); _ => B; }",
+    );
+    let a = check(&src);
+    let lines = a.lines(&src);
+    assert_eq!(found(&src), [(5, "left_out")], "{lines:?}");
+    assert!(
+        lines[0].message.contains("tapping a behavior (Rules 5.10, 5.11)"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn the_not_run_phrase_reads() {
+    // A claim in a function is not run before plan 1's Task 2; any
+    // `NotRun` gap will do here.
+    let src = program(
+        "fn hold(k: HostKey) involves claim { claim k; }\n\
+         behavior h() involves claim { hold(A); }\n\
+         keymap keys { K0 => h(); _ => B; }",
+    );
+    let lines = check(&src).lines(&src);
+    assert!(
+        lines.iter().any(|l| l.message
+            == "running this construct is not implemented yet (Rule 7.26)"),
+        "{lines:?}"
+    );
 }
