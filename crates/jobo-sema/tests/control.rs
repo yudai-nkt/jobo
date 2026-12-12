@@ -142,3 +142,39 @@ fn a_behavior_called_in_an_if_without_else() {
                fn g(c: Bool) {\n  if c { hostly(); };\n}";
     assert_eq!(found(src), [(3, "behavior_call")]);
 }
+
+// ---- Code after tapping a behavior (Rules 5.11, 5.17) ----
+
+const N: &str = "behavior n() { }\n";
+
+#[test]
+fn nothing_follows_a_tap_of_a_behavior() {
+    // TV 5.34's shape.
+    assert_eq!(
+        found(&format!(
+            "{N}behavior b() {{\n  match await {{ release(self) => {{ tap n(); tap C; }}; }};\n}}"
+        )),
+        [(3, "after_become")]
+    );
+    assert_eq!(
+        found(&format!("{N}behavior b() {{\n  tap n();\n  tap C;\n}}")),
+        [(4, "after_become")]
+    );
+}
+
+#[test]
+fn taps_of_items_may_be_followed() {
+    assert_eq!(found("behavior b() { tap A; tap C; }"), []);
+    assert_eq!(found(&format!("{N}behavior b() {{ tap n(); }}")), []);
+}
+
+#[test]
+fn a_statement_after_an_if_that_taps_a_behavior() {
+    // Rule 5.17: it runs only on the paths that do not reach the tap.
+    assert_eq!(
+        found(&format!(
+            "{N}behavior b(x: Bool) {{ if x {{ tap n(); }}; tap C; }}"
+        )),
+        []
+    );
+}

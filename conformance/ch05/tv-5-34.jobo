@@ -1,0 +1,7 @@
+// A stand-in for the library's `tap_or_hold`, which needs deferring.
+behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {
+  match await { release(self) => tap t; after(d) => tap h; };
+}
+behavior twice() {
+  match await { release(self) => { tap tap_or_hold(tap: A, hold: B, term: 200ms); tap C; }; };  //~ error
+}

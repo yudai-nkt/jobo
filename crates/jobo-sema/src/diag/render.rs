@@ -149,6 +149,9 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::AfterBootloader => {
             out.push_str("nothing may follow `bootloader(…)` or `reset()` in its block (Rule 6.9)")
         }
+        DiagKind::AfterBecome => out.push_str(
+            "nothing may follow `become` or a tap of a behavior in its block: they end the behavior's code (Rule 5.17)",
+        ),
         DiagKind::DivisorNotConstant => {
             quoted(out, own);
             out.push_str(" is not compile-time evaluable, and a divisor must be (Rule 7.8)");

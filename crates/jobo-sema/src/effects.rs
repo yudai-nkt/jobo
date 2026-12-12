@@ -662,21 +662,7 @@ fn after_bootloader(p: &Program, d: &Decl, out: &mut Vec<Diagnostic>) {
             ));
         }
     };
-    let mut blocks: Vec<&Block> = Vec::new();
-    if let DeclKind::Fn { body, .. } | DeclKind::Behavior { body, .. } = &d.kind {
-        blocks.push(body);
-    }
-    walk::decl(d, &mut |n| {
-        if let Node::Expr(e) = n {
-            match &e.kind {
-                ExprKind::Block(b) | ExprKind::Loop(b) => blocks.push(b),
-                ExprKind::If { then, .. } => blocks.push(then),
-                ExprKind::While { body, .. } | ExprKind::For { body, .. } => blocks.push(body),
-                _ => {}
-            }
-        }
-    });
-    for b in blocks {
+    for b in walk::blocks(d) {
         check(b);
     }
 }

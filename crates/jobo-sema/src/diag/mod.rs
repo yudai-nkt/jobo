@@ -42,6 +42,7 @@ pub enum Code {
     EffectNotListed,
     EffectNotAllowedHere,
     AfterBootloader,
+    AfterBecome,
     DivisorNotConstant,
     DivisionByZero,
     NotCompileTime,
@@ -128,6 +129,7 @@ impl Code {
             Code::EffectNotListed => "effect_not_listed",
             Code::EffectNotAllowedHere => "effect_not_allowed_here",
             Code::AfterBootloader => "after_bootloader",
+            Code::AfterBecome => "after_become",
             Code::DivisorNotConstant => "divisor_not_constant",
             Code::DivisionByZero => "division_by_zero",
             Code::NotCompileTime => "not_compile_time",
@@ -219,6 +221,7 @@ impl DiagKind {
             DiagKind::EffectNotListed { .. } => Code::EffectNotListed,
             DiagKind::EffectNotAllowedHere { .. } => Code::EffectNotAllowedHere,
             DiagKind::AfterBootloader => Code::AfterBootloader,
+            DiagKind::AfterBecome => Code::AfterBecome,
             DiagKind::DivisorNotConstant => Code::DivisorNotConstant,
             DiagKind::DivisionByZero => Code::DivisionByZero,
             DiagKind::NotCompileTime => Code::NotCompileTime,
@@ -393,6 +396,9 @@ pub enum DiagKind {
     /// A statement after `bootloader(…)` or `reset()` in its block (Rule
     /// 6.9): the statement is the span.
     AfterBootloader,
+    /// A statement after `become` or a tap of a behavior in its block
+    /// (Rule 5.17): the statement is the span.
+    AfterBecome,
     /// A divisor that is not compile-time evaluable (Rule 7.8): the span.
     DivisorNotConstant,
     /// A divisor that is zero (Rule 7.8): the divisor, or the call that

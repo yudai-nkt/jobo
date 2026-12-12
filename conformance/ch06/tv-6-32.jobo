@@ -25,9 +25,7 @@ hardware Pad {
 /// What a key without an entry does: nothing.
 behavior nothing() { }
 
-/// `tap A` (a later step) written as a claim ended at once: the same
-/// outputs.
-behavior tap_then_boot() involves claim, system { claim A; end A; bootloader(); }
+behavior tap_then_boot() involves claim, system { tap A; bootloader(); }
 
 keymap keys {
   K0 => tap_then_boot();

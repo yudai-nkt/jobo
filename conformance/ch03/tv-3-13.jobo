@@ -25,9 +25,8 @@ hardware Pad {
 /// What a key without an entry does: nothing.
 behavior nothing() { }
 
-/// Taps `A` when activated, then finishes (`tap` is a later step; a claim
-/// ended at once outputs the same).
-behavior tap_a() { claim A; end A; }
+/// Taps `A` when activated, then finishes.
+behavior tap_a() { tap A; }
 
 keymap keys {
   K0 => tap_a();
