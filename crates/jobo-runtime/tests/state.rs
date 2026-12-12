@@ -1,0 +1,237 @@
+//! Shared state and scoped writes (Rules 3.6, 6.7, 6.9).
+
+mod double;
+
+use double::{Double, On, Step};
+use jobo_runtime::{
+    ActivationSlot, ClaimSlot, Input, Item, Key, KeyboardReport, Output, Runtime, ScopedSlot,
+    Source, State, Time,
+};
+
+fn k(n: u16) -> Source {
+    Source::Key(Key(n))
+}
+
+fn press(n: u16) -> Input {
+    Input::Press(Key(n))
+}
+
+fn release(n: u16) -> Input {
+    Input::Release(Key(n))
+}
+
+/// Waits for the activation's own release, then finishes.
+fn until_release() -> Step {
+    Step::Wait(vec![(On::ReleaseSelf, vec![])], None)
+}
+
+/// A row: inputs at a time, or a restart of the run.
+enum Row {
+    At(Time, Vec<Input>),
+    Restart,
+}
+
+/// Runs `rows` over two variables that start at 0, with `indicators`
+/// indicators; gives the outputs.
+fn run(d: &mut Double, indicators: u16, rows: &[Row]) -> Vec<(Time, Output)> {
+    let initial = [0u8, 0];
+    let mut base = [0u8; 2];
+    let mut scoped = vec![ScopedSlot::default(); 16];
+    let state = State::new(&initial, &mut base, &mut scoped);
+    let mut acts = vec![ActivationSlot::default(); 8];
+    let mut claims = [ClaimSlot::default(); 16];
+    let mut rt = Runtime::new(indicators, &mut acts, &mut claims, state);
+    let mut got = Vec::new();
+    for row in rows {
+        match row {
+            Row::At(t, batch) => {
+                rt.process(*t, &mut batch.clone(), d, &mut |t, o| got.push((t, o)))
+            }
+            Row::Restart => rt.restart(),
+        }
+    }
+    got
+}
+
+fn at(t: Time, i: Input) -> Row {
+    Row::At(t, vec![i])
+}
+
+#[test]
+fn out_of_order_release_reads_the_latest_live() {
+    let mut d = Double::new(&[
+        (k(0), vec![Step::Scoped(0, 1), until_release()]),
+        (k(1), vec![Step::Scoped(0, 2), until_release()]),
+        (k(2), vec![Step::NoteState(0)]),
+    ]);
+    run(
+        &mut d,
+        0,
+        &[
+            at(0, press(0)),
+            at(10, press(1)),
+            at(20, release(0)),
+            at(30, press(2)),
+            at(40, release(1)),
+            at(50, press(2)),
+        ],
+    );
+    assert_eq!(d.state_notes, [2, 0]);
+}
+
+#[test]
+fn a_plain_write_under_a_scoped_one_shows_later() {
+    let mut d = Double::new(&[
+        (k(0), vec![Step::Scoped(0, 1), until_release()]),
+        (k(1), vec![Step::Write(0, 2)]),
+        (k(2), vec![Step::NoteState(0)]),
+    ]);
+    run(
+        &mut d,
+        0,
+        &[
+            at(0, press(0)),
+            at(10, press(1)),
+            at(20, press(2)),
+            at(30, release(0)),
+            at(40, press(2)),
+        ],
+    );
+    assert_eq!(d.state_notes, [1, 2]);
+}
+
+#[test]
+fn a_second_scoped_write_replaces_and_is_latest() {
+    let mut d = Double::new(&[
+        (
+            k(0),
+            vec![
+                Step::Scoped(0, 1),
+                Step::Wait(
+                    vec![(
+                        On::PressOther { take: false },
+                        vec![Step::Scoped(0, 3), until_release()],
+                    )],
+                    None,
+                ),
+            ],
+        ),
+        (k(1), vec![Step::Scoped(0, 2), until_release()]),
+        (k(2), vec![Step::NoteState(0)]),
+        (k(3), vec![Step::NoteState(0)]),
+    ]);
+    run(
+        &mut d,
+        0,
+        &[
+            at(0, press(0)),
+            // K1's press reaches K0 first, which writes 3; then K1 starts
+            // and writes 2.
+            at(10, press(1)),
+            at(20, press(2)),
+            at(30, release(1)),
+            at(40, press(3)),
+            at(50, release(0)),
+            at(60, press(3)),
+        ],
+    );
+    // At 10, K0 rewrites (3), then K1 writes (2), the latest; at 20 K2
+    // reads 2. At 30 K1's write ends: K0's 3 is live alone. At 50 K0's
+    // ends: the base value.
+    assert_eq!(d.state_notes, [2, 3, 0]);
+}
+
+#[test]
+fn a_rewrite_is_latest_ahead_of_writes_made_before_it() {
+    // K0 rewrites when K2 is pressed, after K1's write: K0's new write is
+    // the latest (Rule 6.7, second sentence).
+    let mut d = Double::new(&[
+        (
+            k(0),
+            vec![
+                Step::Scoped(0, 1),
+                Step::Wait(
+                    vec![(On::Press(k(2)), vec![Step::Scoped(0, 3), until_release()])],
+                    None,
+                ),
+            ],
+        ),
+        (k(1), vec![Step::Scoped(0, 2), until_release()]),
+        (k(2), vec![Step::NoteState(0)]),
+        (k(3), vec![Step::NoteState(0)]),
+    ]);
+    run(
+        &mut d,
+        0,
+        &[
+            at(0, press(0)),
+            at(10, press(1)),
+            at(20, press(2)),
+            at(30, release(1)),
+            at(40, press(3)),
+            at(50, release(0)),
+            at(60, press(3)),
+        ],
+    );
+    assert_eq!(d.state_notes, [3, 3, 0]);
+}
+
+fn state_on(s: &State<'_, u8>) -> bool {
+    *s.read(0) == 1
+}
+
+#[test]
+fn finishing_ends_scoped_writes_after_claims() {
+    let mut d = Double::new(&[(
+        k(0),
+        vec![
+            Step::Claim(Item::HostKey(4)),
+            Step::Scoped(0, 1),
+            until_release(),
+        ],
+    )]);
+    d.state_bindings = vec![state_on];
+    let got = run(&mut d, 1, &[at(0, press(0)), at(10, release(0))]);
+    let mut a = KeyboardReport::default();
+    a.keys[0] |= 1 << 4;
+    assert_eq!(
+        got,
+        [
+            (0, Output::Keyboard(a)),
+            (0, Output::Indicator { index: 0, on: true }),
+            (10, Output::Keyboard(KeyboardReport::default())),
+            (
+                10,
+                Output::Indicator {
+                    index: 0,
+                    on: false
+                }
+            ),
+        ]
+    );
+}
+
+#[test]
+fn restart_restores_initial_values() {
+    let mut d = Double::new(&[
+        (
+            k(0),
+            vec![Step::Write(1, 5), Step::Scoped(0, 1), until_release()],
+        ),
+        (k(1), vec![Step::NoteState(0), Step::NoteState(1)]),
+    ]);
+    run(
+        &mut d,
+        0,
+        &[at(0, press(0)), Row::Restart, at(10, press(1))],
+    );
+    assert_eq!(d.state_notes, [0, 0]);
+}
+
+#[test]
+fn the_keymap_sees_state() {
+    let mut d = Double::new(&[(k(0), vec![Step::Write(0, 4)])]);
+    d.keymap_reads = Some(0);
+    run(&mut d, 0, &[at(0, press(0)), at(10, press(1))]);
+    assert_eq!(d.keymap_notes, [0, 4]);
+}

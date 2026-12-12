@@ -6,7 +6,7 @@ mod double;
 use double::{Double, On, Step};
 use jobo_runtime::{
     ActivationSlot, ClaimSlot, HostEvent, HostLed, HostState, Input, Item, Key, KeyboardReport,
-    Output, Runtime, Source, Time,
+    Output, Runtime, Source, State, Time,
 };
 
 const A: u8 = 4;
@@ -48,7 +48,12 @@ fn run(
     d.indicators = indicators.to_vec();
     let mut acts = vec![ActivationSlot::default(); 8];
     let mut claims = [ClaimSlot::default(); 16];
-    let mut rt = Runtime::new(indicators.len() as u16, &mut acts, &mut claims);
+    let mut rt = Runtime::new(
+        indicators.len() as u16,
+        &mut acts,
+        &mut claims,
+        State::new(&[], &mut [], &mut []),
+    );
     let mut got = Vec::new();
     for (i, (t, batch)) in rows.iter().enumerate() {
         rt.process(*t, &mut batch.clone(), d, &mut |t, o| got.push((t, o)));
@@ -178,7 +183,7 @@ fn bootloader_from_a_timer_outputs_no_indicator_change() {
     d.indicators = vec![flag];
     let mut acts = vec![ActivationSlot::default(); 4];
     let mut claims = [ClaimSlot::default(); 4];
-    let mut rt = Runtime::new(1, &mut acts, &mut claims);
+    let mut rt = Runtime::new(1, &mut acts, &mut claims, State::new(&[], &mut [], &mut []));
     let mut got = Vec::new();
     rt.process(0, &mut [Input::Press(Key(0))], &mut d, &mut |t, o| {
         got.push((t, o))

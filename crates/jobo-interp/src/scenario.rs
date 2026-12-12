@@ -3,7 +3,7 @@
 
 use jobo_ir::{Expected, Program, Scenario, ScenarioInput};
 use jobo_runtime::{
-    ActivationSlot, ClaimSlot, Dir, Encoder, HostEvent, HostLed, Input, Key, Output, Runtime,
+    ActivationSlot, ClaimSlot, Dir, Encoder, HostEvent, HostLed, Input, Key, Output, Runtime, State,
 };
 
 use crate::fault::Fault;
@@ -22,7 +22,12 @@ pub fn run_scenario(program: &Program, s: &Scenario) -> Result<Vec<(u64, Output)
     let mut interp = Interp::new(program);
     let mut acts = vec![ActivationSlot::default(); ACTIVATIONS];
     let mut claims = vec![ClaimSlot::default(); CLAIMS];
-    let mut rt = Runtime::new(program.indicators, &mut acts, &mut claims);
+    let mut rt = Runtime::new(
+        program.indicators,
+        &mut acts,
+        &mut claims,
+        State::new(&[], &mut [], &mut []),
+    );
     let mut got = Vec::new();
     // A scenario runs at least to the end of timestamp 0 (Rule 6.12),
     // where the bindings are first evaluated (Rule 4.25).

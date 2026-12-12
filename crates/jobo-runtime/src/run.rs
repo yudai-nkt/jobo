@@ -46,6 +46,7 @@ impl<B: Behaviors> Runtime<'_, B> {
             let id = self.queue[i].id;
             let mut r = Reaction {
                 claims: &mut self.claims,
+                state: &mut self.state,
                 owner: id,
                 at: t,
                 // A reaction to a timer has its deadline as event time
@@ -87,7 +88,7 @@ impl<B: Behaviors> Runtime<'_, B> {
         out: &mut dyn FnMut(Time, Output),
     ) {
         for index in 0..self.indicators {
-            let on = b.indicator(index, &self.host);
+            let on = b.indicator(index, &self.host, &self.state);
             let bit = 1u64 << index;
             if on != (self.lit & bit != 0) {
                 self.lit ^= bit;

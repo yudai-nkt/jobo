@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use jobo_ir::{BehaviorValue, Outcome, OutputItem, Program, Subject, Term, Value};
 use jobo_runtime::{
     ActId, Behaviors, Ending, Event, HostEvent, HostLed, HostState, Item, Offer, Reaction, Source,
+    State,
 };
 
 use crate::eval::{Act, Env, call_with, item_of};
@@ -51,7 +52,13 @@ impl<'p> Interp<'p> {
     }
 
     /// Runs `act`'s frame from block `block` until a wait or the end.
-    fn run(&mut self, act: ActId, mut block: u32, r: &mut Reaction, took: &mut bool) -> Ending {
+    fn run(
+        &mut self,
+        act: ActId,
+        mut block: u32,
+        r: &mut Reaction<'_, '_, Value>,
+        took: &mut bool,
+    ) -> Ending {
         let program = self.program;
         let Some(frame) = self.frames.get_mut(&act.0) else {
             return Ending::Finish;
@@ -146,7 +153,7 @@ impl<'p> Interp<'p> {
 
 /// The activation's side of a reaction, as the code sees it.
 struct Acting<'x, 'r, 's> {
-    r: &'x mut Reaction<'r, 's>,
+    r: &'x mut Reaction<'r, 's, Value>,
     /// `take` ran (Rule 5.5).
     took: bool,
 }
@@ -171,8 +178,14 @@ impl Act for Acting<'_, '_, '_> {
 
 impl Behaviors for Interp<'_> {
     type Behavior = BehaviorValue;
+    type Value = Value;
 
-    fn keymap(&mut self, source: Source, host: &HostState) -> BehaviorValue {
+    fn keymap(
+        &mut self,
+        source: Source,
+        host: &HostState,
+        _state: &State<'_, Value>,
+    ) -> BehaviorValue {
         let index = source.index(self.program.keys);
         match call_with(
             self.program,
@@ -195,7 +208,13 @@ impl Behaviors for Interp<'_> {
         }
     }
 
-    fn start(&mut self, act: ActId, b: BehaviorValue, first: &Event, r: &mut Reaction) -> Ending {
+    fn start(
+        &mut self,
+        act: ActId,
+        b: BehaviorValue,
+        first: &Event,
+        r: &mut Reaction<'_, '_, Value>,
+    ) -> Ending {
         let Event::Press(source) = *first else {
             return Ending::Finish;
         };
@@ -243,7 +262,7 @@ impl Behaviors for Interp<'_> {
         }
     }
 
-    fn offer(&mut self, act: ActId, e: &Event, r: &mut Reaction) -> Offer {
+    fn offer(&mut self, act: ActId, e: &Event, r: &mut Reaction<'_, '_, Value>) -> Offer {
         let program = self.program;
         let keys = program.keys;
         let Some(frame) = self.frames.get_mut(&act.0) else {
@@ -325,7 +344,7 @@ impl Behaviors for Interp<'_> {
         }
     }
 
-    fn timeout(&mut self, act: ActId, r: &mut Reaction) -> Ending {
+    fn timeout(&mut self, act: ActId, r: &mut Reaction<'_, '_, Value>) -> Ending {
         let program = self.program;
         let Some(frame) = self.frames.get(&act.0) else {
             return Ending::Finish;
@@ -366,7 +385,7 @@ impl Behaviors for Interp<'_> {
         self.run(act, block, r, &mut took)
     }
 
-    fn indicator(&mut self, index: u16, host: &HostState) -> bool {
+    fn indicator(&mut self, index: u16, host: &HostState, _state: &State<'_, Value>) -> bool {
         let Some(binding) = self.program.bindings.get(index as usize) else {
             return false;
         };
