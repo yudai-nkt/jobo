@@ -249,3 +249,81 @@ fn become_ends_scoped_writes() {
     run(&mut d, &[(0, vec![press(0)]), (50, vec![press(1)])]);
     assert_eq!(d.state_notes, [0]);
 }
+
+#[test]
+fn become_at_its_own_press_without_take_starts_from_that_press() {
+    // Rule 5.10: the press it reacted to is its most recent press, and is
+    // not handed again; no second activation starts for K0 (Rule 5.14).
+    let mut d = Double::new(&[
+        (
+            k(0),
+            vec![Step::Wait(
+                vec![(
+                    On::ReleaseSelf,
+                    vec![Step::Wait(
+                        vec![(On::PressSelfKept, vec![Step::Become { tap: false, to: S }])],
+                        None,
+                    )],
+                )],
+                None,
+            )],
+        ),
+        (
+            S,
+            vec![
+                Step::NoteTime,
+                Step::Claim(Item::HostKey(B)),
+                until_release(),
+            ],
+        ),
+    ]);
+    let got = run(
+        &mut d,
+        &[
+            (0, vec![press(0)]),
+            (50, vec![release(0)]),
+            (100, vec![press(0)]),
+            (400, vec![release(0)]),
+        ],
+    );
+    assert_eq!(got, [(100, kb(&[B])), (400, kb(&[]))]);
+    assert_eq!(d.times, [100]);
+    assert_eq!(d.starts, [0, 0]);
+}
+
+#[test]
+fn become_tap_happens_at_the_event_time_of_the_reaction() {
+    // S starts from K0's press at 0; its timer, due at 100, fires during
+    // the hand-over at 300 and taps T then (Rules 5.8, 5.10), so T's own
+    // timer is due at 150, before K1's handed press.
+    let mut d = Double::new(&[
+        (k(0), vec![become_on_other_press(false, S)]),
+        (
+            S,
+            vec![Step::Wait(
+                vec![(On::After, vec![Step::Become { tap: true, to: T }])],
+                Some(100),
+            )],
+        ),
+        (
+            T,
+            vec![
+                Step::NoteTime,
+                Step::Wait(
+                    vec![(
+                        On::ReleaseSelf,
+                        vec![Step::Wait(
+                            vec![(On::After, vec![Step::Tap(Item::HostKey(C))])],
+                            Some(50),
+                        )],
+                    )],
+                    None,
+                ),
+            ],
+        ),
+        (k(1), hold(B)),
+    ]);
+    let got = run(&mut d, &[(0, vec![press(0)]), (300, vec![press(1)])]);
+    assert_eq!(got, [(300, kb(&[C])), (300, kb(&[])), (300, kb(&[B]))]);
+    assert_eq!(d.times, [100]);
+}

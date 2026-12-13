@@ -59,9 +59,14 @@ pub static FLAG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 /// An outcome of a wait (Rule 5.3).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum On {
+    /// Its own press, taken.
     PressSelf,
+    /// Its own press, not taken.
+    PressSelfKept,
     ReleaseSelf,
-    PressOther { take: bool },
+    PressOther {
+        take: bool,
+    },
     ReleaseOther,
     Press(Source),
     Release(Source),
@@ -143,7 +148,8 @@ impl Double {
 
 fn matches(on: On, own: Source, e: &Event) -> bool {
     match (on, e) {
-        (On::PressSelf, Event::Press(s)) | (On::ReleaseSelf, Event::Release(s)) => *s == own,
+        (On::PressSelf | On::PressSelfKept, Event::Press(s))
+        | (On::ReleaseSelf, Event::Release(s)) => *s == own,
         (On::PressOther { .. }, Event::Press(s)) | (On::ReleaseOther, Event::Release(s)) => {
             *s != own
         }

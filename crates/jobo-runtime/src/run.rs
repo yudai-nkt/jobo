@@ -47,15 +47,22 @@ impl<B: Behaviors> Runtime<'_, B> {
         }
     }
 
-    /// Fires every live timer with a deadline before `at`, earliest first
-    /// and front of the queue first among equal deadlines, at step time
-    /// `at`: the timers overdue during a hand-over (Rule 5.8).
-    pub(crate) fn catch_up(&mut self, at: Time, b: &mut B, out: &mut dyn FnMut(Time, Output)) {
+    /// Fires every live timer with a deadline before `before`, earliest
+    /// first and front of the queue first among equal deadlines, at step
+    /// time `at`: the timers due during a hand-over before an event of
+    /// timestamp `before`, or overdue at its end (Rule 5.8).
+    pub(crate) fn catch_up(
+        &mut self,
+        before: Time,
+        at: Time,
+        b: &mut B,
+        out: &mut dyn FnMut(Time, Output),
+    ) {
         while !self.ended {
             let next = (0..self.len)
                 .filter(|&i| self.queue[i].live && self.is_due(&self.queue[i]))
                 .filter_map(|i| self.queue[i].timer.map(|t| (t, i)))
-                .filter(|&(t, _)| t < at)
+                .filter(|&(t, _)| t < before)
                 .min();
             let Some((t, i)) = next else { break };
             self.fire(i, t, at, b, out);

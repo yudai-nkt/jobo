@@ -35,7 +35,7 @@ Ten skipped cases need only Rule 5.10 (TVs 5.34, 5.38, 5.39, 6.5, 6.18, 6.19, 6.
 - **An activation slot remembers its source and its most recent press.** `ActivationSlot` gains `source: Option<Source>` (set when the slot is created for a press) and `pressed: Time`. `pressed` is set at the start, and again when the activation reacts to a press of its own source and takes it (a tap dance's latest tap, Rule 5.10's "most recent press").
 - **The hand-over, for an activation that deferred nothing** (deferred events come with 3b), at step time *T*:
   1. End the activation's claims as one change, then its scoped writes (Rules 5.10, 6.7). The slot stays live, with the same `ActId`.
-  2. `become`: the successor starts with `Press(source)` at event time `pressed`. `become tap`: it starts with `Press(source)` at *T*, and `Release(source)` at *T* is the first event handed to it.
+  2. `become`: the successor starts with `Press(source)` at event time `pressed`. `become tap`: it starts with `Press(source)` at the reaction's event time, and `Release(source)` at that time is the first event handed to it (corrected after the final review: Rule 5.10 says "at the event time of the current reaction", not the step time).
   3. Then the event the activation was reacting to is handed to it, unless the activation took it, it is the start press itself, or (for `become tap`) it is `Release(source)`. A timer reaction hands nothing.
   4. Each handed event is delivered from the activation's position with `deliver(e, i, …)`, so if the successor lets it pass, it goes on behind (Rule 5.5).
   5. Before each handed event and at the end, every live timer with a deadline before *T* fires, earliest first, with its deadline as event time and *T* as step time (Rule 5.8).
