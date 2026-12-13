@@ -104,6 +104,12 @@ Findings that arise from the arguments a use passes to a library
 declaration are reported at that use (Rule 7.20); the library itself
 draws no warnings.
 
+The source of a module is the blocks of library code in this chapter
+that belong to it, in the order they appear; in this chapter's
+Markdown source each such block is marked with its module
+(`std.behaviors`, `std.tap_hold`, `std.overrides`). The modules `us` and
+`jis` are given by the tables of Rule 9.3 instead.
+
 *Consequences:* whatever the library does, a user can do differently
 with the same constructs, so a missing policy is never a reason to
 leave the language (Principle 1.7). An implementation that speeds up
@@ -112,7 +118,7 @@ the source in Rule 9.6, including the order of report changes.
 
 ### Rule 9.2: Doing nothing
 
-```
+```std.behaviors
 export behavior noop() { }
 ```
 
@@ -228,7 +234,7 @@ for a program is in its build report (Rule 7.24).
 
 The library declares:
 
-```
+```std.tap_hold
 export type Observation =
   | OtherPressed(InputSource)     // another input source was pressed
   | OtherReleased(InputSource)    // an input source whose press the key deferred was released
@@ -249,7 +255,7 @@ decision function does more is a static error, reported at that use
 (Rule 7.20). The
 library provides these decision functions and helpers:
 
-```
+```std.tap_hold
 // Decide by the term alone: a tap if released before it, otherwise a hold.
 export fn by_term(me: InputSource, o: Observation) -> Verdict {
   match o { SelfReleased => Tapped; TermEnded => Held; _ => Undecided; };
@@ -315,7 +321,7 @@ they are not keys.
 
 ### Rule 9.6: Tap or hold
 
-```
+```std.tap_hold
 export behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration,
     decide f: (InputSource, Observation) -> Verdict) involves await, t, h, f {
   match await deferring {
@@ -370,7 +376,7 @@ is not provided: written as a behavior of its own it draws the warning
 
 ### Rule 9.7: Lingering after a tap
 
-```
+```std.behaviors
 export behavior linger(now x: Option<Output>, retap r: Behavior,
                        otherwise o: Behavior, window w: Duration) involves await, claim, r, o {
   match await {
@@ -422,7 +428,7 @@ intent, not a behavior (Rule 5.11; TV 9.27).
 
 ### Rule 9.8: Flow tap
 
-```
+```std.tap_hold
 state typing_recent: Bool = false;
 
 export behavior track_typing(idle d: Duration) involves await, writes {
@@ -471,7 +477,7 @@ the program's (Open questions).
 
 ### Rule 9.9: Key overrides
 
-```
+```std.overrides
 export type Mod = Ctrl | Shift | Alt | Gui;
 
 export fn sides(m: Mod) -> Set<Modifier> {
@@ -1441,6 +1447,22 @@ Decided with the owner:
   and the reports stay a function of the claims, their order and shared
   state.
 
+- **Revised with the owner (#29): the library stays in the
+  specification for this revision.** Until the language is declared
+  stable, a revision of the specification is ordinary work (Rule 10.16),
+  so tuning a policy through it costs little, and Rule 9.1's guarantee
+  that every implementation's `tap_or_hold` behaves the same stays. The
+  implementation's copy of the library is checked against this chapter's
+  source (Rule 9.1) by the drift check of the conformance suite.
+  Considered: moving the whole library out of the specification, or
+  only its policies (Rules 9.5–9.9). Either would rewrite the vectors
+  of other chapters that use the library — about twenty dynamic ones of
+  ch. 4 and 5 whose expected outputs follow from `tap_or_hold`'s policy
+  — and move Rule 9.4 to the language's chapters. To keep that cost from
+  growing, new vectors and examples outside this chapter do not use the
+  library (README). Whether the library leaves before the language is
+  declared stable is left open (#57).
+
 *Claude's calls:*
 
 - Decision functions take the key's own input source and one
@@ -1530,3 +1552,5 @@ Decided with the owner:
 - Library factories that return configured behaviors, once closures over
   compile-time values exist (ch. 7).
 - Host-layout constants for layouts other than US and JIS.
+- Whether the library leaves the specification, wholly or partly,
+  before the language is declared stable (#57).
