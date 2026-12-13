@@ -1,7 +1,7 @@
 //! Running a scenario on the runtime, and comparing what it outputs
 //! with what its lines expect.
 
-use jobo_ir::{Expected, Program, Scenario, ScenarioInput};
+use jobo_ir::{Expected, Program, Scenario, ScenarioInput, Value};
 use jobo_runtime::{
     ActivationSlot, ClaimSlot, Dir, Encoder, HostEvent, HostLed, Input, Key, Output, Runtime,
     ScopedSlot, State,
@@ -23,14 +23,15 @@ pub fn run_scenario(program: &Program, s: &Scenario) -> Result<Vec<(u64, Output)
     let mut interp = Interp::new(program);
     let mut acts = vec![ActivationSlot::default(); ACTIVATIONS];
     let mut claims = vec![ClaimSlot::default(); CLAIMS];
-    // At most one scoped write per variable per activation (Rule 7.27).
+    // At most one scoped write (Rule 7.27) and one scoped add (Rule 8.8)
+    // per variable per activation.
     let mut base = program.states.clone();
-    let mut scoped = vec![ScopedSlot::default(); ACTIVATIONS * program.states.len()];
+    let mut scoped = vec![ScopedSlot::default(); ACTIVATIONS * program.states.len() * 2];
     let mut rt = Runtime::new(
         program.indicators,
         &mut acts,
         &mut claims,
-        State::new(&program.states, &mut base, &mut scoped),
+        State::new(&program.states, &mut base, &mut scoped, Value::union_with),
     );
     let mut got = Vec::new();
     // A scenario runs at least to the end of timestamp 0 (Rule 6.12),

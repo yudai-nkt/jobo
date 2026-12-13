@@ -21,7 +21,7 @@ pub(crate) trait Act {
     fn end(&mut self, item: Item);
     fn tap(&mut self, item: Item);
     fn take(&mut self);
-    /// What shared state variable `var` reads (Rule 6.7).
+    /// What shared state variable `var` reads (Rules 6.7, 8.8).
     fn read(&self, var: u32) -> Value;
     fn base(&self, var: u32) -> Value;
     fn write(&mut self, var: u32, v: Value);
@@ -37,7 +37,7 @@ pub(crate) trait View {
 
 impl View for jobo_runtime::State<'_, Value> {
     fn read(&self, var: u32) -> Value {
-        jobo_runtime::State::read(self, var).clone()
+        jobo_runtime::State::read(self, var)
     }
 
     fn base(&self, var: u32) -> Value {
@@ -439,7 +439,11 @@ impl Env<'_> {
                 let x = normal(&a);
                 Value::Bool(vs.iter().any(|v| normal(v) == x))
             }
-            (Union, Value::Set(x), Value::Set(y)) => set(x.iter().chain(y).cloned().collect()),
+            (Union, Value::Set(_), Value::Set(_)) => {
+                let mut v = a.clone();
+                v.union_with(&b);
+                v
+            }
             (Inter, Value::Set(x), Value::Set(y)) => {
                 Value::Set(x.iter().filter(|v| y.contains(v)).cloned().collect())
             }

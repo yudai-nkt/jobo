@@ -16,12 +16,17 @@ pub fn run(ir: &jobo_ir::Program, rows: &[Row]) -> Vec<(Time, Output)> {
     let mut acts = vec![ActivationSlot::default(); 16];
     let mut claims = vec![ClaimSlot::default(); 32];
     let mut base = ir.states.clone();
-    let mut scoped = vec![ScopedSlot::default(); 16 * ir.states.len()];
+    let mut scoped = vec![ScopedSlot::default(); 16 * ir.states.len() * 2];
     let mut rt = Runtime::new(
         ir.indicators,
         &mut acts,
         &mut claims,
-        State::new(&ir.states, &mut base, &mut scoped),
+        State::new(
+            &ir.states,
+            &mut base,
+            &mut scoped,
+            jobo_ir::Value::union_with,
+        ),
     );
     let mut got = Vec::new();
     for row in rows {

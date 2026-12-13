@@ -31,7 +31,12 @@ fn kb(keys: &[u8]) -> Output {
 fn run(double: &mut Double, slots: usize, rows: &[(Time, &[Input])]) -> Vec<(Time, Output)> {
     let mut acts = vec![ActivationSlot::default(); slots];
     let mut claims = [ClaimSlot::default(); 16];
-    let mut rt = Runtime::new(0, &mut acts, &mut claims, State::new(&[], &mut [], &mut []));
+    let mut rt = Runtime::new(
+        0,
+        &mut acts,
+        &mut claims,
+        State::new(&[], &mut [], &mut [], |_: &mut u8, _: &u8| {}),
+    );
     let mut got = Vec::new();
     for (t, batch) in rows {
         let mut batch = batch.to_vec();

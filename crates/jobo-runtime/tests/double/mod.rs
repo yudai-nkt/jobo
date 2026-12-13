@@ -29,8 +29,17 @@ pub enum Step {
     Write(u32, u8),
     /// A scoped write of a variable.
     Scoped(u32, u8),
+    /// A scoped add to a variable, a set kept as bits.
+    Add(u32, u8),
     /// Records what a variable reads, into `state_notes`.
     NoteState(u32),
+    /// Records a variable's base value, into `state_notes`.
+    NoteBase(u32),
+}
+
+/// The union of two of the double's sets, kept as bits.
+pub fn union(a: &mut V, b: &V) {
+    *a |= *b;
 }
 
 /// The double's state values.
@@ -103,7 +112,9 @@ impl Double {
                 Step::SetFlag => FLAG.store(true, std::sync::atomic::Ordering::SeqCst),
                 Step::Write(var, v) => r.write(var, v),
                 Step::Scoped(var, v) => r.scoped(var, v),
-                Step::NoteState(var) => self.state_notes.push(*r.read(var)),
+                Step::Add(var, v) => r.add(var, v),
+                Step::NoteState(var) => self.state_notes.push(r.read(var)),
+                Step::NoteBase(var) => self.state_notes.push(*r.base(var)),
             }
         }
         self.frames.remove(&act.0);
@@ -130,7 +141,7 @@ impl Behaviors for Double {
     fn keymap(&mut self, source: Source, _host: &HostState, state: &State<'_, V>) -> Source {
         self.keymap_calls += 1;
         if let Some(var) = self.keymap_reads {
-            self.keymap_notes.push(*state.read(var));
+            self.keymap_notes.push(state.read(var));
         }
         source
     }

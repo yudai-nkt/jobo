@@ -177,7 +177,7 @@ impl Act for Acting<'_, '_, '_> {
     }
 
     fn read(&self, var: u32) -> Value {
-        self.r.read(var).clone()
+        self.r.read(var)
     }
 
     fn base(&self, var: u32) -> Value {
@@ -197,7 +197,7 @@ impl Act for Acting<'_, '_, '_> {
 /// on, and does nothing else (Rule 5.3).
 impl View for Reaction<'_, '_, Value> {
     fn read(&self, var: u32) -> Value {
-        Reaction::read(self, var).clone()
+        Reaction::read(self, var)
     }
 
     fn base(&self, var: u32) -> Value {

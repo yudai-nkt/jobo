@@ -52,7 +52,7 @@ fn run(
         indicators.len() as u16,
         &mut acts,
         &mut claims,
-        State::new(&[], &mut [], &mut []),
+        State::new(&[], &mut [], &mut [], |_: &mut u8, _: &u8| {}),
     );
     let mut got = Vec::new();
     for (i, (t, batch)) in rows.iter().enumerate() {
@@ -183,7 +183,12 @@ fn bootloader_from_a_timer_outputs_no_indicator_change() {
     d.indicators = vec![flag];
     let mut acts = vec![ActivationSlot::default(); 4];
     let mut claims = [ClaimSlot::default(); 4];
-    let mut rt = Runtime::new(1, &mut acts, &mut claims, State::new(&[], &mut [], &mut []));
+    let mut rt = Runtime::new(
+        1,
+        &mut acts,
+        &mut claims,
+        State::new(&[], &mut [], &mut [], |_: &mut u8, _: &u8| {}),
+    );
     let mut got = Vec::new();
     rt.process(0, &mut [Input::Press(Key(0))], &mut d, &mut |t, o| {
         got.push((t, o))
