@@ -172,6 +172,9 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             }
             out.push_str(", which the effect list does not contain (Rule 6.4)");
         }
+        DiagKind::BecomeOutsideBehavior => {
+            out.push_str("only a behavior can `become` another behavior (Rule 6.5)")
+        }
         DiagKind::EffectNotAllowedHere { effect, place } => {
             out.push_str(match place {
                 Place::Function => "a function cannot perform ",

@@ -237,7 +237,9 @@ impl DiagKind {
             DiagKind::NoType => Code::NoType,
             DiagKind::UnknownEffect => Code::UnknownEffect,
             DiagKind::EffectNotListed { .. } => Code::EffectNotListed,
-            DiagKind::EffectNotAllowedHere { .. } => Code::EffectNotAllowedHere,
+            DiagKind::EffectNotAllowedHere { .. } | DiagKind::BecomeOutsideBehavior => {
+                Code::EffectNotAllowedHere
+            }
             DiagKind::AfterBootloader => Code::AfterBootloader,
             DiagKind::AfterBecome => Code::AfterBecome,
             DiagKind::TapOfBehavior => Code::TypeMismatch,
@@ -429,6 +431,9 @@ pub enum DiagKind {
     EffectNotListed { effect: Effect },
     /// An effect where it may not occur (Rule 6.5).
     EffectNotAllowedHere { effect: EffectKind, place: Place },
+    /// `become` outside a behavior (Rule 6.5); `become` is not an effect,
+    /// but shares the code of effects where none may occur.
+    BecomeOutsideBehavior,
     /// A statement after `bootloader(…)` or `reset()` in its block (Rule
     /// 6.9): the statement is the span.
     AfterBootloader,
