@@ -49,9 +49,9 @@ rules = [
   "5.4",
   "5.5",
   "5.9",
-  # Rule 5.11 from milestone 2, plan 1: a tap of an output item runs; a
-  # tap of a behavior is a become (Rule 5.10), so a case that runs one
-  # also needs "5.10".
+  # Rule 5.11 from milestone 2, plan 1: a tap of an output item runs. A
+  # behavior is tapped by `become tap` (Rule 5.10, #52), which comes with
+  # tap-hold.
   "5.11",
   "5.12",
   "5.14",

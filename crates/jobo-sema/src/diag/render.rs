@@ -198,11 +198,13 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::AfterBootloader => {
             out.push_str("nothing may follow `bootloader(…)` or `reset()` in its block (Rule 6.9)")
         }
-        DiagKind::TapInFunction => out.push_str(
-            "a function cannot tap a behavior: only a behavior changes into another (Rule 6.5)",
+        DiagKind::TapOfBehavior => out.push_str(
+            "expected an output item or key intent, found `Behavior`: `tap` outputs an item and \
+             goes on; to tap a behavior, which ends this code, write `become tap` (Rules 5.11, \
+             5.10)",
         ),
         DiagKind::AfterBecome => out.push_str(
-            "nothing may follow `become` or a tap of a behavior in its block: they end the behavior's code (Rule 5.17)",
+            "nothing may follow `become` or `become tap` in its block: it ends the behavior's code (Rule 5.17)",
         ),
         DiagKind::DivisorNotConstant => {
             quoted(out, own);
@@ -556,7 +558,6 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::Mapping => "an output mapping (Rule 5.16)",
         Feature::Defer => "deferring (Rules 5.6, 5.7, 5.13)",
         Feature::Become => "`become` (Rule 5.10)",
-        Feature::TapBehavior => "tapping a behavior (Rules 5.10, 5.11)",
         Feature::TestBlock => "a test block (Rule 6.12)",
         Feature::AnonymousFunction => "an anonymous function (Rule 7.13)",
         Feature::FunctionType => "a function type (Rule 7.13)",

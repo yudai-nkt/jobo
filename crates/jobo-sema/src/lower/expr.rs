@@ -362,17 +362,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             Stmt::Claim(e) => ir::Stmt::Claim(self.at(e, Some(&Ty::Output))),
             Stmt::End(e) => ir::Stmt::End(self.at(e, Some(&Ty::Output))),
             Stmt::Take(_) => ir::Stmt::Take,
-            Stmt::Tap(e) if !matches!(self.ty(e), Some(Ty::Behavior)) => {
-                ir::Stmt::Tap(self.at(e, Some(&Ty::Output)))
-            }
-            Stmt::Tap(e) => {
-                // A tap of a behavior is a become (Rule 5.11), which comes
-                // with tap-hold.
-                let outer = std::mem::replace(&mut self.here, e.span);
-                self.gap_as(Feature::TapBehavior);
-                self.here = outer;
-                return None;
-            }
+            Stmt::Tap(e) => ir::Stmt::Tap(self.at(e, Some(&Ty::Output))),
             _ => {
                 self.gap();
                 return None;

@@ -49,7 +49,6 @@ pub enum Code {
     EffectNotAllowedHere,
     AfterBootloader,
     AfterBecome,
-    TapInFunction,
     DivisorNotConstant,
     DivisionByZero,
     NotCompileTime,
@@ -143,7 +142,6 @@ impl Code {
             Code::EffectNotAllowedHere => "effect_not_allowed_here",
             Code::AfterBootloader => "after_bootloader",
             Code::AfterBecome => "after_become",
-            Code::TapInFunction => "tap_in_function",
             Code::DivisorNotConstant => "divisor_not_constant",
             Code::DivisionByZero => "division_by_zero",
             Code::NotCompileTime => "not_compile_time",
@@ -242,7 +240,7 @@ impl DiagKind {
             DiagKind::EffectNotAllowedHere { .. } => Code::EffectNotAllowedHere,
             DiagKind::AfterBootloader => Code::AfterBootloader,
             DiagKind::AfterBecome => Code::AfterBecome,
-            DiagKind::TapInFunction => Code::TapInFunction,
+            DiagKind::TapOfBehavior => Code::TypeMismatch,
             DiagKind::DivisorNotConstant => Code::DivisorNotConstant,
             DiagKind::DivisionByZero => Code::DivisionByZero,
             DiagKind::NotCompileTime { .. } => Code::NotCompileTime,
@@ -434,11 +432,13 @@ pub enum DiagKind {
     /// A statement after `bootloader(…)` or `reset()` in its block (Rule
     /// 6.9): the statement is the span.
     AfterBootloader,
-    /// A statement after `become` or a tap of a behavior in its block
-    /// (Rule 5.17): the statement is the span.
+    /// A statement after `become` or `become tap` in its block (Rule
+    /// 5.17): the statement is the span.
     AfterBecome,
-    /// A tap of a behavior in a function (Rule 6.5): the operand.
-    TapInFunction,
+    /// `tap` of an operand of type `Behavior` (Rule 5.11), reported as a
+    /// type mismatch: the operand. A behavior is tapped by `become tap`
+    /// (Rule 5.10).
+    TapOfBehavior,
     /// A divisor that is not compile-time evaluable (Rule 7.8): the span.
     DivisorNotConstant,
     /// A divisor that is zero (Rule 7.8): the divisor, or the call that

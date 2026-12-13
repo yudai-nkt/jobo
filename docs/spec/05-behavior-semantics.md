@@ -371,8 +371,8 @@ reaches it (Rule 5.5): both the events it is waiting for, after reacting
 to them, and those it is not. It keeps deferring through reactions that
 lead to another deferring wait. It stops deferring, and lets its deferred events
 through (Rule 5.7), when its code reaches a wait that is not deferring,
-finishes (Rule 5.12), becomes another behavior (Rule 5.10), or taps a
-behavior (Rule 5.11).
+finishes (Rule 5.12), or becomes or taps another behavior (Rule
+5.10).
 
 A resident activation cannot use a deferring wait (checked statically,
 in the resident's behavior and every behavior it can reach by `become`):
@@ -420,7 +420,7 @@ timestamp at or before *d*. A timer that is not due does not expire, even
 if *d* has passed.
 
 When deferred events are replayed (Rule 5.7), or an activation becomes
-or taps another behavior (Rules 5.10, 5.11), in a step with step time
+or taps another behavior (Rule 5.10), in a step with step time
 *T*, every timer that is due and has a deadline before *T*, including
 timers set during that hand-over, fires during it: before the first
 replayed event whose timestamp is later than its deadline, or at the end
@@ -479,12 +479,24 @@ When an activation *A*'s code executes `become` *Y*:
    continues behind *A* before *Y* receives the next one), and *Y*'s
    timer fires among them as in Rule 5.8.
 
-`become` ends *A*'s current behavior: no code of it runs afterwards.
+`become tap` *Y* **taps** *Y*: it is a become with one difference.
+Instead of the most recent press, *Y* first receives a press and then a
+release of *A*'s own input source, both at the event time of the
+current reaction, with nothing in between (as for an encoder step, Rule
+3.9). The event *A* was reacting to is not given to *Y* if it is the
+release of *A*'s own input source, which the made-up release stands
+for. A resident activation, having no input source of its own, cannot
+use it.
+
+`become` and `become tap` end *A*'s current behavior: no code of it
+runs afterwards.
 
 *Reading:* becoming *Y* means "*Y* should have been this key's behavior
 all along": *Y* is started as if the key had just been pressed, and is
 shown everything the activation has not passed on yet, at the original
-times. It acts now.
+times. It acts now. Tapping *Y* means pressing and releasing its key at
+once, now: a tapped tap-hold sees an immediate release and so taps; a
+tapped one-shot behavior starts waiting for the next key.
 
 *Consequences:* a combo that is not completed becomes the key's own
 behavior, and that behavior measures its term from the finger going down,
@@ -493,34 +505,27 @@ change its tap-hold timing (TV 5.11). Nested tap-holds measure every term
 from the same press (TV 5.12). For a tap dance, the most recent press is
 the latest tap, so a hold after two taps starts from the second press.
 `become` is how an undecided behavior is "canceled": it is replaced, and
-the events it deferred are handed to its replacement.
+the events it deferred are handed to its replacement. Any behavior can
+be the tap of a tap-hold (Principle 1.2), and what that means follows
+from the behavior itself; nothing is special-cased. For an output item,
+`become tap A` outputs what `tap A` outputs, since `A` as a behavior
+claims `A` until its key's release (Rule 3.7), but it ends the code.
 
 ### Rule 5.11: Tapping
 
-`tap` *x* where *x* has the type of an output item or key intent is the
-tap of Rule 3.15. It may appear anywhere in a behavior's code. Whether
-this paragraph or the next applies is decided by the type of the operand
-(Rule 7.1), not by its value: a parameter of type `Behavior` that happens
-to be bound to an output item is tapped as a behavior.
+`tap` *x*, where *x* has the type of an output item or key intent, is
+the tap of Rule 3.15. It may appear anywhere in a behavior's code, and
+the code goes on after it. An operand of type `Behavior` is a type
+error, even one bound to an output item, since its type is checked
+(Rule 7.1), not its value: a behavior is tapped by `become tap` (Rule
+5.10), which ends the code.
 
-`tap` *b* for any other behavior *b* is a become (Rule 5.10) with one
-difference: instead of the most recent press, *b* first receives a press
-and then a release of *A*'s own input source, both at the event time of
-the current reaction, with nothing in between (as for an encoder step,
-Rule 3.9). The event *A* was reacting to is not given to *b* if it is the
-release of *A*'s own input source, which the made-up release stands for.
-`tap` *b* ends *A*'s code: no statement may follow it in its block (Rule
-5.17 checks this), and a resident activation, having no input source of its
-own, cannot use it.
+*Reading:* `tap` outputs an item and releases it at once; handing the
+key to a behavior as if it were pressed and released is `become tap`.
 
-*Reading:* tapping a behavior means pressing and releasing its key at
-once, now. A tapped output item is simply output and released; a tapped
-tap-hold sees an immediate release and so taps; a tapped one-shot
-behavior starts waiting for the next key.
-
-*Consequences:* any behavior can be the tap of a tap-hold (Principle
-1.2), and what that means follows from the behavior itself; nothing is
-special-cased.
+*Consequences:* whether the code goes on after a statement shows in its
+first word: only `become`, with or without `tap`, ends it (Rule 5.17;
+TV 5.34). A tapped output item is simply output and released.
 
 ### Rule 5.12: Finishing
 
@@ -681,12 +686,11 @@ A behavior must satisfy these restrictions, checked statically:
   has a number of iterations bounded at compile time (for example, one
   per element of a set, Rule 7.16);
 - a behavior does not call itself or another behavior except by `become`
-  or `tap` (Rules 5.10, 5.11), which end it;
-- `become`, and `tap` of a behavior that is not an output item or key
-  intent, end the activation's code, like `return` in other languages:
-  no statement may follow one of them in the same block. A statement
-  after the `if`, `match` or loop that contains one is allowed, since
-  it runs only on the paths that do not reach it;
+  or `become tap` (Rule 5.10), which end it;
+- `become`, with or without `tap`, ends the activation's code, like
+  `return` in other languages: no statement may follow it in the same
+  block. A statement after the `if`, `match` or loop that contains one
+  is allowed, since it runs only on the paths that do not reach it;
 - its local data has types with finitely many values (every type has,
   Rule 7.2);
 - a loop whose number of iterations is not bounded at compile time
@@ -739,7 +743,7 @@ becomes its hold behavior.
 ```
 behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) {
   match await deferring {
-    release(self)    => tap t;
+    release(self)    => become tap t;
     after(d) | full  => become h;
   };
 }
@@ -751,7 +755,7 @@ pressed and released while its key is down.
 ```
 behavior permissive(tap t: Behavior, hold h: Behavior, term d: Duration) {
   match await deferring {
-    release(self)                       => tap t;
+    release(self)                       => become tap t;
     release(deferred) | after(d) | full => become h;
   };
 }
@@ -929,7 +933,7 @@ Then, separately:
 | 201    | release K0 | kb{}            |
 
 Follows from: Rules 5.3, 5.4 (the release comes before the timer at 200),
-5.10, 5.11.
+5.10.
 
 ### TV 5.4 — Two tap-hold keys rolled *(dynamic)*
 
@@ -947,7 +951,7 @@ At 80, K0 taps and finishes; the deferred press of K1 is let through, reaches
 the end of the queue and starts K1's tap-hold, with event time 50, so its
 term ends at 250. K0's release then follows and is deferred by K1, which lets
 it through at 130, to no effect. Follows from: Rules 5.5, 5.6, 5.7, 5.9,
-5.11, 5.12.
+5.10, 5.12.
 
 ### TV 5.5 — A plain key pressed during a tap-hold's term *(dynamic)*
 
@@ -960,7 +964,7 @@ Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 | 120    | release K0 | kb{A}, kb{}, kb{B}                 |
 | 150    | release K1 | kb{}                               |
 
-Follows from: Rules 5.6, 5.7, 5.11, 5.12.
+Follows from: Rules 5.6, 5.7, 5.10, 5.12.
 
 ### TV 5.6 — Permissive hold: another key pressed and released *(dynamic)*
 
@@ -1121,7 +1125,7 @@ activation:
 
 At 250 the quick-tap window ends and the first activation finishes. The
 press at 400 starts a new one, whose term ends at 600. Follows from:
-Rules 5.5, 5.10, 5.11, 5.12, 5.14.
+Rules 5.5, 5.10, 5.12, 5.14.
 
 ### TV 5.14 — A lingering activation takes its key's next press *(dynamic)*
 
@@ -1171,7 +1175,7 @@ Setup: `K0 => bspc_shift()`, `K1 => B`.
 | 380    | release K1 | kb{LShift}                     |
 | 400    | release K0 | kb{}                           |
 
-Follows from: Rules 5.3, 5.5, 5.10, 5.11.
+Follows from: Rules 5.3, 5.5, 5.10.
 
 ### TV 5.17 — The reference Backspace behavior: held, then another key *(dynamic)*
 
@@ -1432,14 +1436,14 @@ Expected: **error** — a reaction to a claim-change event begins a claim
 
 ```
 behavior twice() {
-  match await { release(self) => { tap tap_or_hold(tap: A, hold: B, term: 200ms); tap C; }; };
+  match await { release(self) => { become tap tap_or_hold(tap: A, hold: B, term: 200ms); tap C; }; };
 }
 ```
 
-Expected: **error** — `tap` of a behavior that is not an output item or
-key intent ends the behavior's code, so `tap C` after it in the same
-block is not allowed. (`tap C` alone, or `tap A; tap C` with output
-items, is accepted.) Follows from: Rules 5.11, 5.17.
+Expected: **error** — `become tap` ends the behavior's code, so `tap C`
+after it in the same block is not allowed. (`tap C` alone, or
+`tap A; tap C` with output items, is accepted.) Follows from: Rules
+5.10, 5.17.
 
 ### TV 5.35 — An output mapping that writes state *(static)*
 
@@ -1663,8 +1667,8 @@ Decided with the owner:
     false does not end the wait.
   - Becoming a behavior hands it the deferred events one at a time, each
     continuing behind before the next (Rule 5.10).
-  - Whether `tap` is the plain tap or a become depends on the operand's
-    type (Rule 5.11).
+  - Whether `tap` is the plain tap or a become depended on the operand's
+    type; revised with the owner (#52), below.
   - Output mappings rewrite claim by claim, keeping each replacement at
     the place of its claim (Rule 5.16), so Rules 3.14 and 3.16 stay
     well-defined.
@@ -1719,6 +1723,16 @@ Decided with the owner:
     claim-change events in a configuration and maps Rules 5.17–5.18;
     TV 5.33 qualifies its host-layout constants; two decision bullets
     that contradicted later ones are corrected.
+- *Revised with the owner (#52):* tapping a behavior is written
+  `become tap y` (Rule 5.10), and `tap` takes only output items and key
+  intents (Rule 5.11). Before, one keyword had both meanings, chosen by
+  the operand's type, and only the behavior form ended the code; now
+  whether code goes on shows in a statement's first word. Rejected: a
+  new keyword such as `relay y` (it does not say that the key is
+  pressed and released), `become y tapped` (a word at the end changes
+  the meaning of the one at the start), and moving the item form into
+  the library as `claim x; end x;` (it lengthens the most common
+  statement for the same gain).
 
 ## Open questions left
 

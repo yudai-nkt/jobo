@@ -265,7 +265,7 @@ A **scoped write** `scoped x := v` gives the shared state variable *x*
 the value *v* for as long as the behavior that executed it lives in its
 activation: it ends when the activation finishes (Rule 5.12) or when
 that behavior is replaced by `become`, including by tapping a behavior
-(Rules 5.10, 5.11). A behavior has at most one scoped write per
+(`become tap`, Rule 5.10). A behavior has at most one scoped write per
 variable: a new scoped write of *x* by the same behavior ends its
 earlier one and takes its own place as the latest.
 
@@ -282,8 +282,8 @@ writes do.
 
 When a behavior ends, its claims end first (Rules 5.10, 5.12), then its
 scoped writes, all at once, and only then are deferred events let
-through (Rule 5.7) or given to the behavior that replaces it (Rules
-5.10, 5.11). Every plain write, every scoped write and every end of
+through (Rule 5.7) or given to the behavior that replaces it (Rule
+5.10). Every plain write, every scoped write and every end of
 scoped writes counts as a write of the variable for Rule 5.16
 (recomputing reports) and for every other rule that refers to writes;
 a recomputation that changes nothing outputs nothing (Rule 3.15).
@@ -481,7 +481,7 @@ In `tap t: Behavior`, as in ch. 5, `tap` is the label of the argument
 ```
 behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {
   match await deferring {
-    release(self)    => tap t;
+    release(self)    => become tap t;
     after(d) | full  => become h;
   };
 }
@@ -524,7 +524,7 @@ when released quickly; tapping ends the scoped write.
 behavior layer_tap(l: Layer, tap t: Behavior, term d: Duration) involves await, writes, t {
   scoped layer := l;
   match await {
-    release(self) => tap t;       // ends the scoped write, then taps t
+    release(self) => become tap t;  // ends the scoped write, then taps t
     after(d)      => match await { release(self) => (); };
   };
 }
@@ -535,9 +535,9 @@ behavior layer_tap(l: Layer, tap t: Behavior, term d: Duration) involves await, 
 ```
 behavior hold_levels(short a: Behavior, medium b: Behavior, long c: Behavior) involves await, a, b, c {
   match await {
-    release(self) => tap a;                      // held ≤ 200 ms
+    release(self) => become tap a;               // held ≤ 200 ms
     after(200ms)  => match await {
-      release(self) => tap b;                    // 200 ms < held ≤ 500 ms
+      release(self) => become tap b;             // 200 ms < held ≤ 500 ms
       after(300ms)  => become c;                 // held > 500 ms
     };
   };
@@ -659,7 +659,7 @@ Rules 6.2, 6.3, 3.7.
 ```
 behavior either(first f: Behavior, second g: Behavior) involves await, f {
   match await {
-    release(self) => tap f;
+    release(self) => become tap f;
     after(200ms)  => become g;
   };
 }
@@ -735,7 +735,7 @@ Rule 6.6.
 
 ```
 behavior just_tap(tap t: Behavior, hold h: Behavior) involves await, t, h {
-  match await { release(self) => tap t; };
+  match await { release(self) => become tap t; };
 }
 ```
 
@@ -891,9 +891,10 @@ Setup: `K0 => layer_tap(Nav, tap: Space, term: 200ms)`.
 | 150    | press K2   | kb{A}               |
 | 160    | release K2 | kb{}                |
 
-At 50, `layer` is `Nav`. At 100, `tap Space` replaces `layer_tap`'s
-behavior (Rule 5.11), which ends its scoped write before `Space` is
-tapped, so the layer is back to `Base`. Follows from: Rules 6.7, 5.11.
+At 50, `layer` is `Nav`. At 100, `become tap t` with `Space` replaces
+`layer_tap`'s behavior (Rule 5.10), which ends its scoped write before
+`Space` is tapped, so the layer is back to `Base`. Follows from: Rules
+6.7, 5.10.
 
 ### TV 6.25 — A toggle under a momentary layer *(dynamic)*
 
@@ -941,7 +942,7 @@ Setup:
 behavior preview(l: Layer, tap t: Behavior) involves await, writes, t {
   scoped layer := l;
   match await deferring {
-    release(self)       => tap t;
+    release(self)       => become tap t;
     after(200ms) | full => match await { release(self) => (); };
   };
 }
@@ -959,7 +960,7 @@ behavior preview(l: Layer, tap t: Behavior) involves await, writes, t {
 At 50, `preview` defers K2's press. At 100 it taps `Space`: its scoped
 write ends, then `Space` receives its made-up press and release, and
 only then does the deferred press of K2 go on and reach the keymap,
-where `layer` is `Base`. Follows from: Rules 6.7, 5.7, 5.10, 5.11.
+where `layer` is `Base`. Follows from: Rules 6.7, 5.7, 5.10.
 
 ### TV 6.28 — A release and a press at the same timestamp *(dynamic)*
 
@@ -1057,7 +1058,7 @@ A release exactly at a timeout comes before it (Rule 5.4): a hold of
 exactly 200 ms is short, and one of exactly 500 ms is medium. At 3500
 the second timeout (set at 3200, the first one's deadline) expires, and
 `C` claims `C` until its key's release. No clock value is read. Follows
-from: Rules 6.8, 5.4, 5.9, 5.10, 5.11.
+from: Rules 6.8, 5.4, 5.9, 5.10.
 
 ### TV 6.32 — A bootloader key ends the step *(dynamic)*
 

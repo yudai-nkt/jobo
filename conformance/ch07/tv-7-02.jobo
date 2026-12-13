@@ -41,7 +41,7 @@ behavior momentary(l: Layer) involves await, writes {
 // `tap_or_hold` as in ch. 6's Examples.
 behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {
   match await deferring {
-    release(self)    => tap t;
+    release(self)    => become tap t;
     after(d) | full  => become h;
   };
 }

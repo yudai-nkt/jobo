@@ -506,7 +506,7 @@ AssignStmt ::= Place ":=" Expr
 Place      ::= LowerName ("." Label)*
 ScopedStmt ::= "scoped" Place (":=" | "|=") Expr
 TapStmt    ::= "tap" Expr
-BecomeStmt ::= "become" Expr
+BecomeStmt ::= "become" "tap"? Expr
 ClaimStmt  ::= "claim" Expr
 EndStmt    ::= "end" Expr
 ReturnStmt ::= "return" Expr?
@@ -1244,7 +1244,7 @@ Follows from: Rule 11.4.
 ### TV 11.19 — A reserved word as a label *(static)*
 
 ```
-behavior pick(tap t: Behavior, keys ks: Set<PhysicalKey>) { tap t; }
+behavior pick(tap t: Behavior, keys ks: Set<PhysicalKey>) { become tap t; }
 ```
 
 Expected: **accepted** — `tap` is reserved but may be a label, and

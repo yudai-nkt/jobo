@@ -7,12 +7,12 @@ export behavior linger(now x: Option<Output>, retap r: Behavior,
                        otherwise o: Behavior, window w: Duration) involves await, claim, r, o {
   match await {
     release(self)  => ();
-    press(other _) => { tap_some(x); tap o; };      // interrupted while still held
+    press(other _) => { tap_some(x); become tap o; };  // interrupted while still held
   };
   tap_some(x);
   match await {
     press(self)               => { take; become r; };
-    press(other _) | after(w) => tap o;
+    press(other _) | after(w) => become tap o;
   };
 }
 

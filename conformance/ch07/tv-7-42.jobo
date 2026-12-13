@@ -1,1 +1,1 @@
-behavior pick(x b: Behavior) { if b == A { tap B; } else { tap b; }; }  //~ error
+behavior pick(x b: Behavior) { if b == A { tap B; } else { become tap b; }; }  //~ error

@@ -13,7 +13,6 @@ use crate::diag::{DiagKind, Diagnostic};
 use crate::effects::stmt_span;
 use crate::graph;
 use crate::program::Program;
-use crate::types::Ty;
 use crate::walk::{self, Node};
 
 /// The key is held (the activation's own press).
@@ -146,14 +145,8 @@ impl Lingering<'_, '_> {
                     s
                 }
             }
-            Stmt::Become(_) | Stmt::Return(..) => 0,
-            Stmt::Tap(e) => {
-                if matches!(p.ty_at(e.span), Some(Ty::Behavior)) {
-                    0
-                } else {
-                    self.expr(s, e)
-                }
-            }
+            Stmt::Become { .. } | Stmt::Return(..) => 0,
+            Stmt::Tap(e) => self.expr(s, e),
             Stmt::Expr(e) => {
                 if p.typed.actions.contains(&e.span) {
                     0

@@ -807,7 +807,7 @@ scopes is not promised.
 | two activations possible for one input source | error | one behavior the keymap can start | 5.14 |
 | a guard of a wait that performs an effect other than `reads` | error | one wait, at each use for its arguments | 5.3 |
 | beginning a claim in reaction to a claim-change event | error | one behavior and those it becomes or taps | 5.15 |
-| a resident behavior, or one it can reach by `become`, that defers or taps a behavior | error | the behaviors reachable from a resident by `become` | 5.6, 5.11 |
+| a resident behavior, or one it can reach by `become`, that defers or taps a behavior | error | the behaviors reachable from a resident by `become` | 5.6, 5.10 |
 | `self` in a behavior that a resident activation can run | error | the behaviors reachable from a resident by `become` | 7.19 |
 | a key intent that adds and suppresses one modifier, formed in a compile-time context | error | one evaluation | 3.12, 7.3 |
 | a feature the implementation leaves out | error | one use | 7.26 |
@@ -1576,15 +1576,15 @@ Follows from: Rule 7.17.
 ```
 export behavior th(tap t: Behavior, hold h: Behavior, quick q: Bool) involves await, t, h {
   match await {
-    release(self) => tap t;
-    after(200ms)  => if q { tap t; } else { become h; };
+    release(self) => become tap t;
+    after(200ms)  => if q { become tap t; } else { become h; };
   };
 }
 keymap keys { K0 => th(tap: A, hold: LCtrl, quick: false); }
 ```
 
 Expected: **warning** `unreachable`, reported at the keymap entry for
-`K0`, not in `th` — with `q` false, `tap t` in the timeout branch cannot
+`K0`, not in `th` — with `q` false, `become tap t` in the timeout branch cannot
 run. Follows from: Rules 7.20, 7.21.
 
 ### TV 7.30 — A mapping that never takes effect *(static)*
@@ -1740,7 +1740,7 @@ Expected: **error** — `+` on key intents coerces both operands to
 ### TV 7.42 — Comparing behaviors *(static)*
 
 ```
-behavior pick(x b: Behavior) { if b == A { tap B; } else { tap b; }; }
+behavior pick(x b: Behavior) { if b == A { tap B; } else { become tap b; }; }
 ```
 
 Expected: **error** — `==` is not defined on `Behavior`. Follows from:

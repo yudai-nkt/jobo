@@ -1241,7 +1241,8 @@ Decided with the owner:
   modifiers come back later: settled in ch. 9: it does not; Rule 3.15
   is unchanged, and a behavior that wants it claims the key intent for
   longer.
-- What tapping a behavior means is settled in ch. 5 (Rule 5.11).
+- What tapping a behavior means is settled in ch. 5 (`become tap`,
+  Rule 5.10).
 - Whether a behavior can obtain an elapsed duration as a value, e.g.
   how long a key was held: settled in ch. 6 (Rule 6.8): it cannot;
   durations are compared by racing events against timeouts.

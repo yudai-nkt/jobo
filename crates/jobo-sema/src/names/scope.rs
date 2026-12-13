@@ -190,9 +190,11 @@ impl Resolver<'_> {
                 self.expr(value);
                 self.check_place(place);
             }
-            Stmt::Claim(e) | Stmt::End(e) | Stmt::Expr(e) | Stmt::Tap(e) | Stmt::Become(e) => {
-                self.expr(e)
-            }
+            Stmt::Claim(e)
+            | Stmt::End(e)
+            | Stmt::Expr(e)
+            | Stmt::Tap(e)
+            | Stmt::Become { target: e, .. } => self.expr(e),
             Stmt::Scoped { place, value, .. } => {
                 self.expr(place);
                 self.expr(value);

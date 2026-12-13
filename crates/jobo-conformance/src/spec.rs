@@ -366,11 +366,8 @@ mod tests {
 
     #[test]
     fn follows_from_wrapped_across_lines() {
-        // TV 5.3: "Rules 5.3, 5.4 (the release …),\n5.10, 5.11."
-        assert_eq!(
-            nums(&find("5.3").follows_from),
-            ["5.3", "5.4", "5.10", "5.11"]
-        );
+        // TV 5.3: "Rules 5.3, 5.4 (the release …),\n5.10."
+        assert_eq!(nums(&find("5.3").follows_from), ["5.3", "5.4", "5.10"]);
     }
 
     #[test]

@@ -1103,7 +1103,7 @@ Rules 8.9, 8.8, 5.7, 5.10.
 The release at exactly 200 comes before the timer (Rule 5.4), so `K8`
 taps `Space`. No layer was added, and the deferred press of `K2` is
 looked up with no layer active. Follows from: Rules 8.9, 5.4, 5.7,
-5.11.
+5.10.
 
 ### TV 8.33 — A quick layer-tap leaves no layer *(dynamic)*
 
@@ -1114,7 +1114,7 @@ Setup: a layer-tap that holds its layer from the start, as ch. 6's
 behavior layer_tap(l: Layer, tap t: Behavior, term d: Duration) involves await, writes, t {
   scoped layers |= #{l};
   match await {
-    release(self) => tap t;
+    release(self) => become tap t;
     after(d)      => match await { release(self) => (); };
   };
 }
@@ -1129,9 +1129,9 @@ behavior layer_tap(l: Layer, tap t: Behavior, term d: Duration) involves await, 
 | 150    | press K2   | kb{A}               |
 | 160    | release K2 | kb{}                |
 
-At 50, `Nav` is active. At 100, `tap Space` replaces `layer_tap`'s
-behavior, which ends its scoped add before `Space` is tapped. Follows
-from: Rules 8.8, 5.11.
+At 50, `Nav` is active. At 100, `become tap t` with `Space` replaces
+`layer_tap`'s behavior, which ends its scoped add before `Space` is
+tapped. Follows from: Rules 8.8, 5.10.
 
 ### TV 8.34 — A release and a press at the same timestamp *(dynamic)*
 

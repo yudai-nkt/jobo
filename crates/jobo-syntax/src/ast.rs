@@ -251,8 +251,14 @@ pub enum Stmt {
         op: AssignOp,
         value: Expr,
     },
+    /// `tap x`: taps an output item or key intent (Rule 5.11).
     Tap(Expr),
-    Become(Expr),
+    /// `become y`, or `become tap y` (`tap: true`), which gives `y` a
+    /// press and a release made up now (Rule 5.10).
+    Become {
+        tap: bool,
+        target: Expr,
+    },
     Claim(Expr),
     End(Expr),
     Take(Span),

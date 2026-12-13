@@ -39,9 +39,9 @@ behavior momentary(l: Layer) involves await, writes {
 type Steps = { first: Behavior, second: Behavior, third: Behavior };
 behavior dance3(steps s: Steps) involves await, s {
   match await {
-    release(self) => tap s.first;
+    release(self) => become tap s.first;
     after(200ms)  => match await {
-      release(self) => tap s.second;
+      release(self) => become tap s.second;
       after(200ms)  => become s.third;
     };
   };

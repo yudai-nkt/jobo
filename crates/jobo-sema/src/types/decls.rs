@@ -235,9 +235,11 @@ impl Annotations<'_, '_> {
                 self.expr(place);
                 self.expr(value);
             }
-            Stmt::Tap(e) | Stmt::Become(e) | Stmt::Claim(e) | Stmt::End(e) | Stmt::Expr(e) => {
-                self.expr(e)
-            }
+            Stmt::Tap(e)
+            | Stmt::Become { target: e, .. }
+            | Stmt::Claim(e)
+            | Stmt::End(e)
+            | Stmt::Expr(e) => self.expr(e),
             Stmt::Return(Some(e), _) => self.expr(e),
             Stmt::Return(None, _) | Stmt::Take(_) | Stmt::Elided(_) => {}
         }

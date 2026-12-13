@@ -205,9 +205,6 @@ impl<'p> Fx<'p> {
         let ops = self.perform(&scope, d);
         let is_fn = function.is_some();
         guards(d, &ops, out);
-        if is_fn {
-            taps_of_behaviors(p, d, out);
-        }
         let list = match written {
             Some(w) => {
                 for op in &ops {
@@ -411,15 +408,12 @@ impl<'p> Fx<'p> {
                     op(place.span, Effects::of(WRITES), false)
                 }
                 Stmt::Claim(e) | Stmt::End(e) => op(e.span, Effects::of(CLAIM), false),
-                Stmt::Tap(e) => {
-                    let fx = if matches!(p.ty_at(e.span), Some(Ty::Behavior)) {
-                        self.behavior_value(scope, e, &mut HashSet::new())
-                    } else {
-                        Effects::of(CLAIM)
-                    };
-                    op(e.span, fx, false);
+                // A tap of a `Behavior` is a type error (Rule 5.11),
+                // reported once: it claims nothing here.
+                Stmt::Tap(e) if !matches!(p.ty_at(e.span), Some(Ty::Behavior)) => {
+                    op(e.span, Effects::of(CLAIM), false)
                 }
-                Stmt::Become(e) => {
+                Stmt::Become { target: e, .. } => {
                     let fx = self.behavior_value(scope, e, &mut HashSet::new());
                     op(e.span, fx, false);
                 }
@@ -723,17 +717,6 @@ fn guards(d: &Decl, ops: &[Op], out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// Rule 6.5: tapping a behavior occurs only in a behavior's body.
-fn taps_of_behaviors(p: &Program, d: &Decl, out: &mut Vec<Diagnostic>) {
-    walk::decl(d, &mut |n| {
-        if let Node::Stmt(Stmt::Tap(e)) = n
-            && matches!(p.ty_at(e.span), Some(Ty::Behavior))
-        {
-            out.push(Diagnostic::new(e.span, DiagKind::TapInFunction));
-        }
-    });
-}
-
 /// Rule 6.9: no statement after `bootloader(…)` or `reset()` in its
 /// block. Only the block that holds it: a statement after an `if` whose
 /// branch enters the bootloader is allowed.
@@ -764,7 +747,11 @@ pub(crate) fn stmt_span(s: &Stmt) -> Span {
         Stmt::Assign { place, value, .. } | Stmt::Scoped { place, value, .. } => {
             place.span.to(value.span)
         }
-        Stmt::Tap(e) | Stmt::Become(e) | Stmt::Claim(e) | Stmt::End(e) | Stmt::Expr(e) => e.span,
+        Stmt::Tap(e)
+        | Stmt::Become { target: e, .. }
+        | Stmt::Claim(e)
+        | Stmt::End(e)
+        | Stmt::Expr(e) => e.span,
         Stmt::Return(_, span) | Stmt::Take(span) | Stmt::Elided(span) => *span,
     }
 }

@@ -522,7 +522,13 @@ impl Parser<'_> {
             }
             TokenKind::Keyword(Keyword::Become) => {
                 self.bump();
-                Stmt::Become(self.parse_expr())
+                // `become tap y`: `tap` cannot begin an expression, so here
+                // it can only mark the tap (Rule 5.10).
+                let tap = self.eat_kw(Keyword::Tap);
+                Stmt::Become {
+                    tap,
+                    target: self.parse_expr(),
+                }
             }
             TokenKind::Keyword(Keyword::Claim) => {
                 self.bump();

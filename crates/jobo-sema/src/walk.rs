@@ -70,9 +70,11 @@ pub(crate) fn stmt<'a>(s: &'a Stmt, f: &mut dyn FnMut(Node<'a>)) {
             expr(place, f);
             expr(value, f);
         }
-        Stmt::Tap(e) | Stmt::Become(e) | Stmt::Claim(e) | Stmt::End(e) | Stmt::Expr(e) => {
-            expr(e, f)
-        }
+        Stmt::Tap(e)
+        | Stmt::Become { target: e, .. }
+        | Stmt::Claim(e)
+        | Stmt::End(e)
+        | Stmt::Expr(e) => expr(e, f),
         Stmt::Return(Some(e), _) => expr(e, f),
         Stmt::Return(None, _) | Stmt::Take(_) | Stmt::Elided(_) => {}
     }
