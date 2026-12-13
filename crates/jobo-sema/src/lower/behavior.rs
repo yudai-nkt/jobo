@@ -167,7 +167,11 @@ impl Builder<'_, '_, '_> {
                     self.lx.gap();
                 }
                 let timeout = timeouts.pop();
-                self.seal(ir::Term::Wait { outcomes, timeout });
+                self.seal(ir::Term::Wait {
+                    outcomes,
+                    timeout,
+                    deferring: false,
+                });
                 for (blk, body) in bodies {
                     self.cur = blk;
                     self.stmt(body);

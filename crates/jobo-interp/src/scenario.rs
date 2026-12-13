@@ -23,7 +23,8 @@ pub fn run_scenario(program: &Program, s: &Scenario) -> Result<Vec<(u64, Output)
     let mut interp = Interp::new(program);
     let mut acts = vec![ActivationSlot::default(); ACTIVATIONS];
     let mut claims = vec![ClaimSlot::default(); CLAIMS];
-    let mut deferred = vec![jobo_runtime::DeferredSlot::default(); 16];
+    let mut deferred =
+        vec![jobo_runtime::DeferredSlot::default(); program.deferral_capacity as usize];
     // At most one scoped write (Rule 7.27) and one scoped add (Rule 8.8)
     // per variable per activation.
     let mut base = program.states.clone();

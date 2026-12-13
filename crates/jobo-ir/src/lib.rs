@@ -17,7 +17,7 @@ pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
 pub use value::{BehaviorValue, OutputItem, Value};
 
 /// A lowered entry module.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Program {
     pub functions: Vec<Function>,
     pub behaviors: Vec<Behavior>,
@@ -33,6 +33,25 @@ pub struct Program {
     /// Each shared state variable's initial value, by variable (Rule
     /// 3.6).
     pub states: Vec<Value>,
+    /// The largest number of events all activations together may defer
+    /// (Rule 5.13): `main`'s `deferral_capacity`, or 16 (Rule 9.4).
+    pub deferral_capacity: u32,
+}
+
+impl Default for Program {
+    fn default() -> Self {
+        Program {
+            functions: Vec::new(),
+            behaviors: Vec::new(),
+            keymap: 0,
+            bindings: Vec::new(),
+            keys: 0,
+            encoders: 0,
+            indicators: 0,
+            states: Vec::new(),
+            deferral_capacity: 16,
+        }
+    }
 }
 
 /// A program's names, by the IR's numbers: what tools show and read, and
