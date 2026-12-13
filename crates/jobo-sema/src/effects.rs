@@ -180,6 +180,7 @@ fn run<'p>(p: &'p Program<'p>, out: &mut Vec<Diagnostic>) -> Fx<'p> {
             _ => {}
         }
         after_bootloader(p, d, out);
+        become_outside_behavior(d, out);
     }
     fx
 }
@@ -413,7 +414,9 @@ impl<'p> Fx<'p> {
                 Stmt::Tap(e) if !matches!(p.ty_at(e.span), Some(Ty::Behavior)) => {
                     op(e.span, Effects::of(CLAIM), false)
                 }
-                Stmt::Become { target: e, .. } => {
+                // Outside a behavior, `become` is reported on its own
+                // (Rule 6.5), not by the effects of its target.
+                Stmt::Become { target: e, .. } if matches!(d.kind, DeclKind::Behavior { .. }) => {
                     let fx = self.behavior_value(scope, e, &mut HashSet::new());
                     op(e.span, fx, false);
                 }
@@ -720,6 +723,21 @@ fn guards(d: &Decl, ops: &[Op], out: &mut Vec<Diagnostic>) {
 /// Rule 6.9: no statement after `bootloader(…)` or `reset()` in its
 /// block. Only the block that holds it: a statement after an `if` whose
 /// branch enters the bootloader is allowed.
+/// Rule 6.5: `become`, with or without `tap`, only in a behavior.
+fn become_outside_behavior(d: &Decl, out: &mut Vec<Diagnostic>) {
+    if matches!(d.kind, DeclKind::Behavior { .. }) {
+        return;
+    }
+    walk::decl(d, &mut |n| {
+        if let Node::Stmt(s @ Stmt::Become { .. }) = n {
+            out.push(Diagnostic::new(
+                stmt_span(s),
+                DiagKind::BecomeOutsideBehavior,
+            ));
+        }
+    });
+}
+
 fn after_bootloader(p: &Program, d: &Decl, out: &mut Vec<Diagnostic>) {
     let mut check = |b: &Block| {
         let ends = b

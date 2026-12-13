@@ -20,8 +20,6 @@ pub enum Feature {
     Mapping,
     /// `defer await`, `deferred`, `full` (Rules 5.6, 5.7, 5.13).
     Defer,
-    /// `become` (Rule 5.10).
-    Become,
     /// `test` blocks (Rules 6.12, 10.15).
     TestBlock,
     /// `fn(…) { … }` as a value (Rule 7.13).
@@ -259,8 +257,11 @@ impl Walk<'_> {
                 self.expr(place);
                 self.expr(value);
             }
-            Stmt::Become { target: e, .. } => self.report(e.span, Feature::Become),
-            Stmt::Tap(e) | Stmt::Claim(e) | Stmt::End(e) | Stmt::Expr(e) => self.expr(e),
+            Stmt::Become { target: e, .. }
+            | Stmt::Tap(e)
+            | Stmt::Claim(e)
+            | Stmt::End(e)
+            | Stmt::Expr(e) => self.expr(e),
             Stmt::Return(Some(e), _) => self.expr(e),
             Stmt::Return(None, _) | Stmt::Take(_) | Stmt::Elided(_) => {}
         }

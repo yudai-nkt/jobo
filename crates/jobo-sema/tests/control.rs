@@ -150,3 +150,48 @@ fn taps_of_items_may_be_followed() {
     // Only `become`, with or without `tap`, ends the code (Rule 5.10).
     assert_eq!(found("behavior b() { tap A; tap C; }"), []);
 }
+
+// -- `become` (Rules 5.10, 5.17, 6.5) ----
+
+#[test]
+fn become_in_a_function_is_an_error() {
+    let src = "fn f() {\n  become B;\n}";
+    assert_eq!(found(src), [(2, "effect_not_allowed_here")]);
+    let message = check(src).lines(src)[0].message.clone();
+    assert_eq!(
+        message,
+        "only a behavior can `become` another behavior (Rule 6.5)"
+    );
+}
+
+#[test]
+fn become_in_a_keymap_branch_is_an_error() {
+    assert_eq!(
+        found("keymap keys {\n  _ => become A;\n}"),
+        [(2, "effect_not_allowed_here")]
+    );
+}
+
+#[test]
+fn a_statement_after_become_is_an_error() {
+    assert_eq!(
+        found("behavior b() involves await, claim {\n  become B;\n  tap A;\n}"),
+        [(3, "after_become")]
+    );
+}
+
+#[test]
+fn a_statement_after_become_tap_is_an_error() {
+    assert_eq!(
+        found("behavior b() involves await, claim {\n  become tap B;\n  tap A;\n}"),
+        [(3, "after_become")]
+    );
+}
+
+#[test]
+fn a_statement_after_an_if_that_becomes_is_allowed() {
+    assert_eq!(
+        found("behavior b(c: Bool) involves await, claim {\n  if c { become B; };\n  tap A;\n}"),
+        []
+    );
+}

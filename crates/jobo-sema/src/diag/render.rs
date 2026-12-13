@@ -172,6 +172,9 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             }
             out.push_str(", which the effect list does not contain (Rule 6.4)");
         }
+        DiagKind::BecomeOutsideBehavior => {
+            out.push_str("only a behavior can `become` another behavior (Rule 6.5)")
+        }
         DiagKind::EffectNotAllowedHere { effect, place } => {
             out.push_str(match place {
                 Place::Function => "a function cannot perform ",
@@ -557,7 +560,6 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::Resident => "a resident behavior (Rule 3.10)",
         Feature::Mapping => "an output mapping (Rule 5.16)",
         Feature::Defer => "deferring (Rules 5.6, 5.7, 5.13)",
-        Feature::Become => "`become` (Rule 5.10)",
         Feature::TestBlock => "a test block (Rule 6.12)",
         Feature::AnonymousFunction => "an anonymous function (Rule 7.13)",
         Feature::FunctionType => "a function type (Rule 7.13)",

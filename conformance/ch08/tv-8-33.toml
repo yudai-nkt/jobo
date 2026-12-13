@@ -1,0 +1,29 @@
+id = "8.33"
+kind = "dynamic"
+follows_from = ["8.8", "5.10"]
+needs = ["3.6", "6.7", "8.6", "8.7"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K8"
+[[runs.rows]]
+t = "50"
+input = "press K2"
+outputs = ["kb{Left}"]
+[[runs.rows]]
+t = "60"
+input = "release K2"
+outputs = ["kb{}"]
+[[runs.rows]]
+t = "100"
+input = "release K8"
+outputs = ["kb{Space}", "kb{}"]
+[[runs.rows]]
+t = "150"
+input = "press K2"
+outputs = ["kb{A}"]
+[[runs.rows]]
+t = "160"
+input = "release K2"
+outputs = ["kb{}"]

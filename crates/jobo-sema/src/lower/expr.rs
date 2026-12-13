@@ -981,6 +981,18 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         }
                     },
                     Entity::Vocab(Vocab::None) => ir::Pattern::None,
+                    // `Key(p)` over an input source (Rule 7.19).
+                    Entity::Vocab(Vocab::Key) => {
+                        let key = match head {
+                            Some(Ty::InputSource(k)) => Some(Ty::PhysicalKey(*k)),
+                            _ => None,
+                        };
+                        let sub = match args.first() {
+                            Some(a) => self.pattern(a, key.as_ref()),
+                            None => ir::Pattern::Wild,
+                        };
+                        ir::Pattern::SourceOfKey(Box::new(sub))
+                    }
                     Entity::Vocab(Vocab::Some) => {
                         let inner = match head {
                             Some(Ty::Option(t)) => Some(p.types.get(*t).clone()),

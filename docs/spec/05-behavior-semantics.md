@@ -585,7 +585,7 @@ recent press of *s* it received has been delivered to it, not merely deferred
 by it), each of its waits must include the next press of *s*, and its
 reaction to that press must take it or finish. Once it has taken a press
 of *s*, the obligation lapses until that press's release is delivered to it.
-This is checked statically, through `become` and `tap`, for every
+This is checked statically, through `become` (with or without `tap`), for every
 behavior that the keymap can start; a behavior that only resident
 activations run has no input source of its own, and no such
 obligation.
@@ -877,7 +877,7 @@ Each is rejected statically; the test vectors give the verdicts.
   key's next press (TV 5.31).
 - Taking a release (TV 5.32).
 - Beginning a claim in reaction to a claim-change event (TV 5.33).
-- `tap` of a behavior followed by more code (TV 5.34).
+- `become tap` followed by more code (TV 5.34).
 - An output mapping that writes state (TV 5.35).
 - A resident behavior that defers (TV 5.37).
 - A loop that begins a claim on each press without ending it (TV 5.38).
@@ -1374,7 +1374,7 @@ behavior again(n: Int) { tap A; again(n); }
 ```
 
 Expected: **error** — a behavior may continue as another behavior only by
-`become` or `tap`. Follows from: Rule 5.17.
+`become` (with or without `tap`). Follows from: Rule 5.17.
 
 ### TV 5.29 — A deferring wait without `full` *(static)*
 
@@ -1591,7 +1591,7 @@ Decided with the owner:
   is inclusive.
 - **Output mappings and claim-change events** for features that watch
   outputs; reactions to claim-change events cannot begin claims.
-- **Within one activation: `become` and `tap` only.** No behaviors run
+- **Within one activation: `become` (with or without `tap`) only.** No behaviors run
   side by side inside an activation and nothing is canceled from
   outside. A became behavior starts as of the key's most recent press,
   so a combo or a nested tap-hold does not shift a term. Concurrent child
@@ -1627,9 +1627,9 @@ Decided with the owner:
   events ahead of them are let through (Rule 5.8), so their decisions do
   not depend on the decision time of the activation ahead.
 - `become` ends the claims of the behavior it replaces (Rule 5.10), as
-  finishing does. `tap` of a behavior is a become with a made-up press
-  and release, and nothing may follow it in its block; `tap` of an
-  output item or key intent may come anywhere.
+  finishing does. `become tap` is a become with a made-up press and
+  release; nothing may follow either form in its block, while `tap` of
+  an output item or key intent may come anywhere.
 - Claim-change events are delivered after the delivery that caused them,
   in order, from the front of the queue, within the same step (Rule
   5.15). They are never deferred and never taken (see the revision

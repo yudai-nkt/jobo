@@ -27,11 +27,9 @@ fn each_feature_of_a_later_step() {
     left_out_at("export const A = 1;", 1);
     left_out_at("import p.keysets;", 1);
     left_out_at("import std.tap_hold.{tap_or_hold};", 1);
-    left_out_at("import std.behaviors.{linger};", 1);
     left_out_at("@expect(unreachable)\nconst A = 1;", 1);
     left_out_at("const F: (Int) -> Int = g;", 1);
     left_out_at("const F = fn(x: Int) -> Int { x; };", 1);
-    left_out_at("behavior b() {\n  become b();\n}", 2);
     left_out_at(
         "behavior b() {\n  match await deferring { release(self) => (); };\n}",
         2,
@@ -61,6 +59,8 @@ fn left_out_reports_nothing_else() {
 #[test]
 fn step_one_constructs_pass_the_gate() {
     assert!(found("import std.behaviors.{noop};\nimport intrinsic.mcu;").is_empty());
+    // `linger` needs `become` and waits, nothing later (Rule 9.7).
+    assert!(found("import std.behaviors.{linger};").is_empty());
 }
 
 /// The keys K0, K1, with `rest` from line 4 and `main` after it.
@@ -75,15 +75,13 @@ fn program(rest: &str) -> String {
 }
 
 #[test]
-fn become_tap_is_left_out_until_become() {
-    // Tapping a behavior is a become (Rule 5.10), which comes with
-    // tap-hold.
+fn become_tap_passes_the_gate() {
     let src = program(
         "behavior pick(b: Behavior) involves b {\n  become tap b;\n}\nkeymap keys { K0 => pick(A); _ => B; }",
     );
     let a = check(&src);
     let lines = a.lines(&src);
-    assert_eq!(found(&src), [(5, "left_out")], "{lines:?}");
+    assert_eq!(found(&src), [], "{lines:?}");
 }
 
 #[test]

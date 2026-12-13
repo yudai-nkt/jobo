@@ -1,0 +1,41 @@
+id = "5.13"
+kind = "dynamic"
+follows_from = ["5.5", "5.10", "5.12", "5.14"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+[[runs.rows]]
+t = "100"
+input = "release K0"
+outputs = ["kb{Backspace}", "kb{}"]
+[[runs.rows]]
+t = "180"
+input = "press K0"
+outputs = ["kb{Backspace}"]
+[[runs.rows]]
+t = "900"
+input = "release K0"
+outputs = ["kb{}"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+[[runs.rows]]
+t = "100"
+input = "release K0"
+outputs = ["kb{Backspace}", "kb{}"]
+[[runs.rows]]
+t = "250"
+[[runs.rows]]
+t = "400"
+input = "press K0"
+[[runs.rows]]
+t = "600"
+outputs = ["kb{LCtrl}"]
+[[runs.rows]]
+t = "650"
+input = "release K0"
+outputs = ["kb{}"]

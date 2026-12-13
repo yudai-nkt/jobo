@@ -86,6 +86,13 @@ impl Builder<'_, '_, '_> {
                 self.seal(ir::Term::Finish);
                 self.cur = self.new_block();
             }
+            // `become` ends the code (Rule 5.10): whatever follows it in
+            // the block is unreachable (Rule 5.17).
+            Stmt::Become { tap, target } => {
+                let target = self.lx.at(target, Some(&Ty::Behavior));
+                self.seal(ir::Term::Become { tap: *tap, target });
+                self.cur = self.new_block();
+            }
             Stmt::Elided(_) => {}
             other => {
                 if let Some(st) = self.lx.stmt(other) {

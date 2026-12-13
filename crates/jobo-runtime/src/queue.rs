@@ -17,6 +17,21 @@ pub struct ActivationSlot {
     /// Its timer's deadline (Rule 5.3).
     pub(crate) timer: Option<Time>,
     pub(crate) live: bool,
+    /// The input source whose press started it; none for a resident.
+    pub(crate) source: Option<Source>,
+    /// The time of its most recent press of its own source (Rule 5.10).
+    pub(crate) pressed: Time,
+}
+
+/// What a reaction was reacting to, for what follows its ending.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Cause {
+    /// The press that started the activation.
+    Start,
+    /// An event offered to it, and whether it took it.
+    Event { e: Event, took: bool },
+    /// Its timer.
+    Timer,
 }
 
 /// The runtime of one run, over caller-given storage.
@@ -95,14 +110,16 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         order(batch);
         for input in batch.iter() {
             match *input {
-                Input::Press(k) => self.deliver(Event::Press(Source::Key(k)), 0, at, b, out),
-                Input::Release(k) => self.deliver(Event::Release(Source::Key(k)), 0, at, b, out),
+                Input::Press(k) => self.deliver(Event::Press(Source::Key(k)), 0, at, at, b, out),
+                Input::Release(k) => {
+                    self.deliver(Event::Release(Source::Key(k)), 0, at, at, b, out)
+                }
                 Input::Step(e, d) => {
                     // Two consecutive events, with nothing between (Rule 3.9).
                     let s = Source::Step(e, d);
-                    self.deliver(Event::Press(s), 0, at, b, out);
+                    self.deliver(Event::Press(s), 0, at, at, b, out);
                     if !self.ended {
-                        self.deliver(Event::Release(s), 0, at, b, out);
+                        self.deliver(Event::Release(s), 0, at, at, b, out);
                     }
                 }
                 Input::Host(h) => {
@@ -119,7 +136,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                         HostEvent::Suspend => self.host.suspended = true,
                         HostEvent::Resume => self.host.suspended = false,
                     }
-                    self.deliver(Event::Host(h), 0, at, b, out)
+                    self.deliver(Event::Host(h), 0, at, at, b, out)
                 }
             }
             if self.ended {
@@ -134,12 +151,15 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         }
     }
 
-    /// Delivers `e` along the queue from position `from` (Rule 5.5); a
-    /// press that passes the last activation starts a new one (Rule 3.9).
+    /// Delivers `e`, which happened at `event_time`, along the queue from
+    /// position `from` at step time `at` (Rule 5.5); a press that passes
+    /// the last activation starts a new one (Rule 3.9).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn deliver(
         &mut self,
         e: Event,
         from: usize,
+        event_time: Time,
         at: Time,
         b: &mut B,
         out: &mut dyn FnMut(Time, Output),
@@ -160,13 +180,15 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 state: &mut self.state,
                 owner: id,
                 at,
-                event_time: at,
+                event_time,
                 host: self.host,
                 out: &mut *out,
             };
             if let Offer::Reacted { took, ending } = b.offer(id, &e, &mut r) {
-                self.ended_with(i, ending, at, at, out);
-                if self.ended {
+                let became = matches!(ending, Ending::Become { .. });
+                self.ended_with(i, ending, Cause::Event { e, took }, event_time, at, b, out);
+                // A hand-over delivered `e` on from here (Rule 5.5, step 3).
+                if self.ended || became {
                     return;
                 }
                 if took && matches!(e, Event::Press(_)) {
@@ -178,32 +200,44 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         }
         if let (Event::Press(s), false) = (e, taken) {
             let behavior = b.keymap(s, &self.host, &self.state);
-            let i = self.push();
+            let i = self.push(s, event_time);
             let id = self.queue[i].id;
             let mut r = Reaction {
                 claims: &mut self.claims,
                 state: &mut self.state,
                 owner: id,
                 at,
-                event_time: at,
+                event_time,
                 host: self.host,
                 out: &mut *out,
             };
             let ending = b.start(id, behavior, &e, &mut r);
-            self.ended_with(i, ending, at, at, out);
+            self.ended_with(i, ending, Cause::Start, event_time, at, b, out);
         }
     }
 
-    /// Applies how activation `i`'s reaction ended.
+    /// Applies how activation `i`'s reaction to `cause` ended.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn ended_with(
         &mut self,
         i: usize,
         ending: Ending,
+        cause: Cause,
         event_time: Time,
         at: Time,
+        b: &mut B,
         out: &mut dyn FnMut(Time, Output),
     ) {
         let slot = &mut self.queue[i];
+        // A press of its own source that it reacted to, taken or not, is
+        // its most recent press (Rule 5.10).
+        if let Cause::Event {
+            e: Event::Press(s), ..
+        } = cause
+            && Some(s) == slot.source
+        {
+            slot.pressed = event_time;
+        }
         match ending {
             Ending::Wait { timeout } => slot.timer = timeout.map(|d| event_time.saturating_add(d)),
             Ending::Finish => {
@@ -214,6 +248,25 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 self.claims.end_all(id, at, out);
                 // Then its scoped writes, all at once (Rule 6.7).
                 self.state.end(id);
+            }
+            Ending::Become { tap } => {
+                // The event it reacted to goes on to the successor, unless
+                // it took it or it is the press the successor starts from
+                // (the start press, or for `become` its own press), or the
+                // made-up release of `become tap` stands for it (Rule 5.10).
+                let handed = match cause {
+                    Cause::Event { e, took: false } => {
+                        let own = |x: Source| Some(x) == slot.source;
+                        let stood_for = match e {
+                            Event::Press(s) => !tap && own(s),
+                            Event::Release(s) => tap && own(s),
+                            Event::Host(_) => false,
+                        };
+                        (!stood_for).then_some(e)
+                    }
+                    _ => None,
+                };
+                self.hand_over(i, tap, handed, event_time, at, b, out);
             }
             Ending::Bootloader => {
                 out(at, Output::Bootloader);
@@ -226,9 +279,71 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         }
     }
 
-    /// A new activation, at the back of the queue, with the smallest id
-    /// not in use.
-    fn push(&mut self) -> usize {
+    /// Activation `i`'s code became another behavior in a reaction with
+    /// event time `event_time`, at step time `at` (Rule 5.10). Its claims
+    /// end, then its scoped writes (Rule 6.7); the successor starts in its
+    /// place, from its most recent press (`become`) or from a press at
+    /// `event_time` (`become tap`), and is handed the made-up release,
+    /// then `handed`, both of `event_time`, each delivered on from its
+    /// position (Rule 5.5). Timers due before a handed event fire before
+    /// it, and those overdue at `at` by the end (Rule 5.8). The
+    /// activation deferred nothing: deferring comes with plan 3b.
+    #[allow(clippy::too_many_arguments)]
+    fn hand_over(
+        &mut self,
+        i: usize,
+        tap: bool,
+        handed: Option<Event>,
+        event_time: Time,
+        at: Time,
+        b: &mut B,
+        out: &mut dyn FnMut(Time, Output),
+    ) {
+        let slot = self.queue[i];
+        let Some(source) = slot.source else {
+            panic!("`become` in a resident activation: residents are not implemented");
+        };
+        self.queue[i].timer = None;
+        self.claims.end_all(slot.id, at, out);
+        self.state.end(slot.id);
+        let behavior = b.successor(slot.id);
+        let first_time = if tap {
+            self.queue[i].pressed = event_time;
+            event_time
+        } else {
+            slot.pressed
+        };
+        let first = Event::Press(source);
+        let mut r = Reaction {
+            claims: &mut self.claims,
+            state: &mut self.state,
+            owner: slot.id,
+            at,
+            event_time: first_time,
+            host: self.host,
+            out: &mut *out,
+        };
+        let ending = b.start(slot.id, behavior, &first, &mut r);
+        self.ended_with(i, ending, Cause::Start, first_time, at, b, out);
+        let release = tap.then_some(Event::Release(source));
+        for e in [release, handed].into_iter().flatten() {
+            if self.ended {
+                return;
+            }
+            self.catch_up(event_time, at, b, out);
+            if self.ended {
+                return;
+            }
+            self.deliver(e, i, event_time, at, b, out);
+        }
+        if !self.ended {
+            self.catch_up(at, at, b, out);
+        }
+    }
+
+    /// A new activation for a press of `source` at `at`, at the back of
+    /// the queue, with the smallest id not in use.
+    fn push(&mut self, source: Source, at: Time) -> usize {
         if self.len == self.queue.len() {
             // Slots of activations that finished in this step.
             self.compact();
@@ -245,6 +360,8 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             id: ActId(id),
             timer: None,
             live: true,
+            source: Some(source),
+            pressed: at,
         };
         self.len += 1;
         i

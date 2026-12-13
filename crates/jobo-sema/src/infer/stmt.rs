@@ -156,7 +156,6 @@ impl Body {
                 }
             }
             Stmt::Expr(e) => self.expr_stmt(cx, e),
-            // Left out (Rule 7.26), or nothing to type.
             // A scoped write's value is a coercion site of the state's
             // type, as a plain write's is (Rule 7.7). A scoped add's
             // state must be of a set type, and its value is a coercion
@@ -190,7 +189,13 @@ impl Body {
                     self.expr_at(cx, value, p);
                 }
             }
-            Stmt::Become { .. } | Stmt::Take(_) | Stmt::Elided(_) => {}
+            // `become`'s target is a coercion site of `Behavior` (Rules
+            // 5.10, 7.7).
+            Stmt::Become { target, .. } => {
+                let behavior = cx.intern(Ty::Behavior);
+                self.expr_at(cx, target, behavior);
+            }
+            Stmt::Take(_) | Stmt::Elided(_) => {}
         }
     }
 }

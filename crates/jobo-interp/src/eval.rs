@@ -502,6 +502,10 @@ impl Env<'_> {
             (Pattern::Some(p), Value::Option(Some(x))) => self.matches(p, x),
             (Pattern::None, Value::Option(None)) => true,
             (Pattern::SourceKey(k), Value::Source(s)) => k == s,
+            // Sources are keys first, then encoder steps.
+            (Pattern::SourceOfKey(p), Value::Source(s)) => {
+                *s < self.program.keys && self.matches(p, &Value::Key(*s))
+            }
             (Pattern::Or(ps), _) => ps.iter().any(|p| self.matches(p, v)),
             _ => false,
         }

@@ -343,3 +343,94 @@ fn a_tapped_intent() {
     );
     assert_eq!(got, [(0, kb(1 << LSHIFT, &[C])), (0, kb(0, &[]))]);
 }
+
+#[test]
+fn become_starts_the_new_behavior_from_the_press() {
+    let got = go(
+        "keymap keys { K0 => b(); _ => C; }",
+        "behavior b() involves await, claim { match await { press(other _) => become B; }; }",
+        &[
+            Row::At(0, vec![press(0)]),
+            Row::At(50 * MS, vec![press(1)]),
+            Row::At(60 * MS, vec![release(0)]),
+        ],
+    );
+    assert_eq!(
+        got,
+        [
+            (50 * MS, kb(0, &[B])),
+            (50 * MS, kb(0, &[B, C])),
+            (60 * MS, kb(0, &[C])),
+        ]
+    );
+}
+
+#[test]
+fn become_tap_of_an_item_taps_it() {
+    let got = go(
+        "keymap keys { K0 => b(); _ => C; }",
+        "behavior b() involves await, claim { match await { release(self) => become tap A; }; }",
+        &[
+            Row::At(0, vec![press(0)]),
+            Row::At(100 * MS, vec![release(0)]),
+        ],
+    );
+    assert_eq!(got, [(100 * MS, kb(0, &[A])), (100 * MS, kb(0, &[]))]);
+}
+
+#[test]
+fn become_tap_of_a_declared_behavior() {
+    let got = go(
+        "keymap keys { K0 => b(); _ => C; }",
+        "behavior h() involves await, claim { claim A; match await { release(self) => (); }; }\n\
+         behavior b() involves await, claim { match await { release(self) => become tap h(); }; }",
+        &[
+            Row::At(0, vec![press(0)]),
+            Row::At(100 * MS, vec![release(0)]),
+        ],
+    );
+    assert_eq!(got, [(100 * MS, kb(0, &[A])), (100 * MS, kb(0, &[]))]);
+}
+
+#[test]
+fn a_bootloader_successor_ends_the_run() {
+    let got = go(
+        "keymap keys { K0 => b(); _ => C; }",
+        "behavior b() involves await, system { match await { release(self) => become bootloader(); }; }",
+        &[
+            Row::At(0, vec![press(0)]),
+            Row::At(100 * MS, vec![release(0)]),
+            Row::At(200 * MS, vec![press(1)]),
+        ],
+    );
+    assert_eq!(got, [(100 * MS, Output::Bootloader)]);
+}
+
+#[test]
+fn a_key_pattern_over_an_input_source() {
+    // `Key(p)` matches a source that is a key, and that key against `p`.
+    let got = go(
+        "keymap keys { K0 => b(); K1 => b(); _ => C; }",
+        "behavior b() involves await, claim {\n\
+           match self { Key(K1) => claim B; Key(_) => claim A; _ => (); };\n\
+           match await {\n\
+             press(other Key(k)) if k == K2 => { take; claim C; match await { release(self) => (); }; };\n\
+             release(self) => ();\n\
+           };\n\
+         }",
+        &[
+            Row::At(0, vec![press(0)]),
+            Row::At(10 * MS, vec![press(1)]),
+            Row::At(20 * MS, vec![press(2)]),
+        ],
+    );
+    assert_eq!(
+        got,
+        [
+            (0, kb(0, &[A])),
+            (10 * MS, kb(0, &[A, B])),
+            // K2's press reaches K0's activation first, which takes it.
+            (20 * MS, kb(0, &[A, B, C])),
+        ]
+    );
+}
