@@ -421,6 +421,15 @@ impl Behaviors for Interp<'_> {
         self.run(act, block, r, &mut took)
     }
 
+    fn successor(&mut self, _act: ActId) -> BehaviorValue {
+        // No IR term becomes yet: being asked is ill-formed IR.
+        self.fault.record(Fault::NotBehavior);
+        BehaviorValue::Decl {
+            id: u32::MAX,
+            args: Vec::new(),
+        }
+    }
+
     fn indicator(&mut self, index: u16, host: &HostState, state: &State<'_, Value>) -> bool {
         let Some(binding) = self.program.bindings.get(index as usize) else {
             return false;

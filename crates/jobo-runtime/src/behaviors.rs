@@ -35,6 +35,12 @@ pub enum Ending {
         timeout: Option<Time>,
     },
     Finish,
+    /// `become` (or `become tap`, `tap: true`): the code ended by
+    /// handing over to another behavior, which the runtime asks for with
+    /// [`Behaviors::successor`] (Rule 5.10).
+    Become {
+        tap: bool,
+    },
     Bootloader,
     Reset,
 }
@@ -138,6 +144,10 @@ pub trait Behaviors {
 
     /// Ends `act`'s wait by its timeout.
     fn timeout(&mut self, act: ActId, r: &mut Reaction<'_, '_, Self::Value>) -> Ending;
+
+    /// The behavior that `act`'s code became, after a reaction ended in
+    /// [`Ending::Become`]. The runtime starts it in `act`'s place.
+    fn successor(&mut self, act: ActId) -> Self::Behavior;
 
     /// Evaluates indicator `index`'s binding (Rule 4.25).
     fn indicator(&mut self, index: u16, host: &HostState, state: &State<'_, Self::Value>) -> bool;

@@ -17,6 +17,21 @@ pub struct ActivationSlot {
     /// Its timer's deadline (Rule 5.3).
     pub(crate) timer: Option<Time>,
     pub(crate) live: bool,
+    /// The input source whose press started it; none for a resident.
+    pub(crate) source: Option<Source>,
+    /// The time of its most recent press of its own source (Rule 5.10).
+    pub(crate) pressed: Time,
+}
+
+/// What a reaction was reacting to, for what follows its ending.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Cause {
+    /// The press that started the activation.
+    Start,
+    /// An event offered to it, and whether it took it.
+    Event { e: Event, took: bool },
+    /// Its timer.
+    Timer,
 }
 
 /// The runtime of one run, over caller-given storage.
@@ -165,8 +180,10 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 out: &mut *out,
             };
             if let Offer::Reacted { took, ending } = b.offer(id, &e, &mut r) {
-                self.ended_with(i, ending, at, at, out);
-                if self.ended {
+                let became = matches!(ending, Ending::Become { .. });
+                self.ended_with(i, ending, Cause::Event { e, took }, at, at, b, out);
+                // A hand-over delivered `e` on from here (Rule 5.5, step 3).
+                if self.ended || became {
                     return;
                 }
                 if took && matches!(e, Event::Press(_)) {
@@ -178,7 +195,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         }
         if let (Event::Press(s), false) = (e, taken) {
             let behavior = b.keymap(s, &self.host, &self.state);
-            let i = self.push();
+            let i = self.push(s, at);
             let id = self.queue[i].id;
             let mut r = Reaction {
                 claims: &mut self.claims,
@@ -190,20 +207,33 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 out: &mut *out,
             };
             let ending = b.start(id, behavior, &e, &mut r);
-            self.ended_with(i, ending, at, at, out);
+            self.ended_with(i, ending, Cause::Start, at, at, b, out);
         }
     }
 
-    /// Applies how activation `i`'s reaction ended.
+    /// Applies how activation `i`'s reaction to `cause` ended.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn ended_with(
         &mut self,
         i: usize,
         ending: Ending,
+        cause: Cause,
         event_time: Time,
         at: Time,
+        b: &mut B,
         out: &mut dyn FnMut(Time, Output),
     ) {
         let slot = &mut self.queue[i];
+        // A press of its own source that it took is its most recent press
+        // (Rule 5.10).
+        if let Cause::Event {
+            e: Event::Press(s),
+            took: true,
+        } = cause
+            && Some(s) == slot.source
+        {
+            slot.pressed = event_time;
+        }
         match ending {
             Ending::Wait { timeout } => slot.timer = timeout.map(|d| event_time.saturating_add(d)),
             Ending::Finish => {
@@ -214,6 +244,19 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 self.claims.end_all(id, at, out);
                 // Then its scoped writes, all at once (Rule 6.7).
                 self.state.end(id);
+            }
+            Ending::Become { tap } => {
+                // The event it reacted to goes on to the successor, unless
+                // it took it, it is the start press, or (for `become tap`)
+                // the made-up release stands for it (Rule 5.10).
+                let handed = match cause {
+                    Cause::Event { e, took: false } => {
+                        let own_release = matches!(e, Event::Release(s) if Some(s) == slot.source);
+                        (!(tap && own_release)).then_some(e)
+                    }
+                    _ => None,
+                };
+                self.hand_over(i, tap, handed, at, b, out);
             }
             Ending::Bootloader => {
                 out(at, Output::Bootloader);
@@ -226,9 +269,68 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         }
     }
 
-    /// A new activation, at the back of the queue, with the smallest id
-    /// not in use.
-    fn push(&mut self) -> usize {
+    /// Activation `i`'s code became another behavior at step time `at`
+    /// (Rule 5.10). Its claims end, then its scoped writes (Rule 6.7);
+    /// the successor starts in its place, from its most recent press
+    /// (`become`) or from a press now (`become tap`), and is handed the
+    /// made-up release, then `handed`, each delivered on from its
+    /// position (Rule 5.5). Timers overdue at `at` fire before each
+    /// handed event and at the end (Rule 5.8). The activation deferred
+    /// nothing: deferring comes with plan 3b.
+    fn hand_over(
+        &mut self,
+        i: usize,
+        tap: bool,
+        handed: Option<Event>,
+        at: Time,
+        b: &mut B,
+        out: &mut dyn FnMut(Time, Output),
+    ) {
+        let slot = self.queue[i];
+        let Some(source) = slot.source else {
+            panic!("`become` in a resident activation: residents are not implemented");
+        };
+        self.queue[i].timer = None;
+        self.claims.end_all(slot.id, at, out);
+        self.state.end(slot.id);
+        let behavior = b.successor(slot.id);
+        let first_time = if tap {
+            self.queue[i].pressed = at;
+            at
+        } else {
+            slot.pressed
+        };
+        let first = Event::Press(source);
+        let mut r = Reaction {
+            claims: &mut self.claims,
+            state: &mut self.state,
+            owner: slot.id,
+            at,
+            event_time: first_time,
+            host: self.host,
+            out: &mut *out,
+        };
+        let ending = b.start(slot.id, behavior, &first, &mut r);
+        self.ended_with(i, ending, Cause::Start, first_time, at, b, out);
+        let release = tap.then_some(Event::Release(source));
+        for e in [release, handed].into_iter().flatten() {
+            if self.ended {
+                return;
+            }
+            self.catch_up(at, b, out);
+            if self.ended {
+                return;
+            }
+            self.deliver(e, i, at, b, out);
+        }
+        if !self.ended {
+            self.catch_up(at, b, out);
+        }
+    }
+
+    /// A new activation for a press of `source` at `at`, at the back of
+    /// the queue, with the smallest id not in use.
+    fn push(&mut self, source: Source, at: Time) -> usize {
         if self.len == self.queue.len() {
             // Slots of activations that finished in this step.
             self.compact();
@@ -245,6 +347,8 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             id: ActId(id),
             timer: None,
             live: true,
+            source: Some(source),
+            pressed: at,
         };
         self.len += 1;
         i

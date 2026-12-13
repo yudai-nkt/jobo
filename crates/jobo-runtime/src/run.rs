@@ -3,7 +3,7 @@
 use crate::behaviors::{Behaviors, Reaction};
 use crate::claims::Output;
 use crate::event::Time;
-use crate::queue::Runtime;
+use crate::queue::{Cause, Runtime};
 
 impl<B: Behaviors> Runtime<'_, B> {
     /// Expires every timer with a deadline before `to`, one timestamp at
@@ -42,23 +42,51 @@ impl<B: Behaviors> Runtime<'_, B> {
             }) else {
                 break;
             };
-            self.queue[i].timer = None;
-            let id = self.queue[i].id;
-            let mut r = Reaction {
-                claims: &mut self.claims,
-                state: &mut self.state,
-                owner: id,
-                at: t,
-                // A reaction to a timer has its deadline as event time
-                // (Rule 5.9).
-                event_time: t,
-                host: self.host,
-                out: &mut *out,
-            };
-            let ending = b.timeout(id, &mut r);
-            self.ended_with(i, ending, t, t, out);
+            self.fire(i, t, t, b, out);
             self.compact();
         }
+    }
+
+    /// Fires every live timer with a deadline before `at`, earliest first
+    /// and front of the queue first among equal deadlines, at step time
+    /// `at`: the timers overdue during a hand-over (Rule 5.8).
+    pub(crate) fn catch_up(&mut self, at: Time, b: &mut B, out: &mut dyn FnMut(Time, Output)) {
+        while !self.ended {
+            let next = (0..self.len)
+                .filter(|&i| self.queue[i].live && self.is_due(&self.queue[i]))
+                .filter_map(|i| self.queue[i].timer.map(|t| (t, i)))
+                .filter(|&(t, _)| t < at)
+                .min();
+            let Some((t, i)) = next else { break };
+            self.fire(i, t, at, b, out);
+        }
+    }
+
+    /// Activation `i`'s timer with deadline `deadline` fires at step time
+    /// `at`.
+    fn fire(
+        &mut self,
+        i: usize,
+        deadline: Time,
+        at: Time,
+        b: &mut B,
+        out: &mut dyn FnMut(Time, Output),
+    ) {
+        self.queue[i].timer = None;
+        let id = self.queue[i].id;
+        let mut r = Reaction {
+            claims: &mut self.claims,
+            state: &mut self.state,
+            owner: id,
+            at,
+            // A reaction to a timer has its deadline as event time
+            // (Rule 5.9).
+            event_time: deadline,
+            host: self.host,
+            out: &mut *out,
+        };
+        let ending = b.timeout(id, &mut r);
+        self.ended_with(i, ending, Cause::Timer, deadline, at, b, out);
     }
 
     /// Whether a timer may expire: always in step 1; 4b adds activations

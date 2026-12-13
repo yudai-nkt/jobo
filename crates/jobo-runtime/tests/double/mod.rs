@@ -35,6 +35,14 @@ pub enum Step {
     NoteState(u32),
     /// Records a variable's base value, into `state_notes`.
     NoteBase(u32),
+    /// Becomes the behavior whose script is `to`'s (Rule 5.10); `tap`
+    /// for `become tap`.
+    Become {
+        tap: bool,
+        to: Source,
+    },
+    /// Records the reaction's event time, into `times`.
+    NoteTime,
 }
 
 /// The union of two of the double's sets, kept as bits.
@@ -83,7 +91,12 @@ pub struct Double {
     pub keymap_calls: usize,
     pub starts: Vec<u16>,
     pub notes: Vec<HostState>,
+    /// What `NoteTime` recorded.
+    pub times: Vec<Time>,
+    /// Every event offered or given as a first event, by activation.
+    pub seen: Vec<(u16, Event)>,
     frames: HashMap<u16, Frame>,
+    successors: HashMap<u16, Source>,
 }
 
 impl Double {
@@ -115,6 +128,12 @@ impl Double {
                 Step::Add(var, v) => r.add(var, v),
                 Step::NoteState(var) => self.state_notes.push(r.read(var)),
                 Step::NoteBase(var) => self.state_notes.push(*r.base(var)),
+                Step::Become { tap, to } => {
+                    self.frames.remove(&act.0);
+                    self.successors.insert(act.0, to);
+                    return Ending::Become { tap };
+                }
+                Step::NoteTime => self.times.push(r.event_time()),
             }
         }
         self.frames.remove(&act.0);
@@ -153,16 +172,15 @@ impl Behaviors for Double {
         first: &Event,
         r: &mut Reaction<'_, '_, V>,
     ) -> Ending {
-        assert_eq!(
-            *first,
-            Event::Press(b),
-            "an activation starts with its press"
-        );
+        let Event::Press(source) = *first else {
+            panic!("an activation starts with a press");
+        };
         self.starts.push(act.0);
+        self.seen.push((act.0, *first));
         self.frames.insert(
             act.0,
             Frame {
-                source: b,
+                source,
                 waiting: Vec::new(),
             },
         );
@@ -176,6 +194,7 @@ impl Behaviors for Double {
             .get(&act.0)
             .expect("only a live activation is offered events");
         let own = frame.source;
+        self.seen.push((act.0, *e));
         let Some((on, branch)) = frame
             .waiting
             .iter()
@@ -201,6 +220,12 @@ impl Behaviors for Double {
             .map(|(_, b)| b.clone())
             .expect("a timeout has an After branch");
         self.run(act, branch, r)
+    }
+
+    fn successor(&mut self, act: ActId) -> Source {
+        self.successors
+            .remove(&act.0)
+            .expect("a successor after `become`")
     }
 
     fn indicator(&mut self, index: u16, host: &HostState, state: &State<'_, V>) -> bool {
