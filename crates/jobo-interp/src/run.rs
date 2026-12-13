@@ -16,6 +16,9 @@ use crate::fault::{Fault, First};
 pub struct Interp<'p> {
     program: &'p Program,
     frames: HashMap<u16, Frame>,
+    /// What each activation's code became, until the runtime asks for it
+    /// (Rule 5.10).
+    successors: HashMap<u16, BehaviorValue>,
     /// The first fault of the run: ill-formed IR.
     fault: First,
 }
@@ -42,6 +45,7 @@ impl<'p> Interp<'p> {
         Interp {
             program,
             frames: HashMap::new(),
+            successors: HashMap::new(),
             fault: First::default(),
         }
     }
@@ -78,6 +82,7 @@ impl<'p> Interp<'p> {
             act: Some(&mut acting),
             view: None,
         };
+        let mut successor = None;
         // `return` in a behavior ends it (Rule 5.12): at the top of a
         // block the lowering makes it `Term::Finish`; nested in an
         // expression it is a `Flow::Return` from evaluation.
@@ -142,12 +147,26 @@ impl<'p> Interp<'p> {
                     return Ending::Wait { timeout };
                 }
                 Term::Finish => break Ending::Finish,
+                Term::Become { tap, target } => match env.eval(target) {
+                    Ok(Value::Behavior(b)) => {
+                        successor = Some(b);
+                        break Ending::Become { tap: *tap };
+                    }
+                    Ok(_) => {
+                        env.fail(Fault::NotBehavior);
+                        break Ending::Finish;
+                    }
+                    Err(_) => break Ending::Finish,
+                },
                 Term::Bootloader => break Ending::Bootloader,
                 Term::Reset => break Ending::Reset,
             }
         };
         *took |= acting.took;
         self.frames.remove(&act.0);
+        if let Some(b) = successor {
+            self.successors.insert(act.0, b);
+        }
         ending
     }
 }
@@ -421,13 +440,17 @@ impl Behaviors for Interp<'_> {
         self.run(act, block, r, &mut took)
     }
 
-    fn successor(&mut self, _act: ActId) -> BehaviorValue {
-        // No IR term becomes yet: being asked is ill-formed IR.
-        self.fault.record(Fault::NotBehavior);
-        BehaviorValue::Decl {
-            id: u32::MAX,
-            args: Vec::new(),
-        }
+    fn successor(&mut self, act: ActId) -> BehaviorValue {
+        self.successors.remove(&act.0).unwrap_or_else(|| {
+            // The runtime asks only after `Ending::Become`, which `run`
+            // returns with a successor: anything else is a broken
+            // contract. The stand-in finishes at once.
+            self.fault.record(Fault::NotBehavior);
+            BehaviorValue::Decl {
+                id: u32::MAX,
+                args: Vec::new(),
+            }
+        })
     }
 
     fn indicator(&mut self, index: u16, host: &HostState, state: &State<'_, Value>) -> bool {

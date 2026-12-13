@@ -50,6 +50,12 @@ pub enum Term {
         timeout: Option<Timeout>,
     },
     Finish,
+    /// `become` (`tap: false`) or `become tap` the behavior `target`
+    /// evaluates to; it ends the behavior's code (Rule 5.10).
+    Become {
+        tap: bool,
+        target: Expr,
+    },
     Bootloader,
     Reset,
 }

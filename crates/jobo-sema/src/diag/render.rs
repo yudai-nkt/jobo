@@ -557,7 +557,6 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::Resident => "a resident behavior (Rule 3.10)",
         Feature::Mapping => "an output mapping (Rule 5.16)",
         Feature::Defer => "deferring (Rules 5.6, 5.7, 5.13)",
-        Feature::Become => "`become` (Rule 5.10)",
         Feature::TestBlock => "a test block (Rule 6.12)",
         Feature::AnonymousFunction => "an anonymous function (Rule 7.13)",
         Feature::FunctionType => "a function type (Rule 7.13)",

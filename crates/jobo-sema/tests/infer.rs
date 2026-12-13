@@ -231,6 +231,21 @@ fn tap_of_a_behavior_is_a_type_error_that_names_become_tap() {
 }
 
 #[test]
+fn a_become_target_is_a_behavior_coercion_site() {
+    // Rule 5.10: `become` takes a behavior; an output item or key intent
+    // is one (Rule 7.7).
+    assert_eq!(
+        found("behavior b() involves await, claim { become tap A; }"),
+        []
+    );
+    assert_eq!(
+        found("behavior b() involves await, claim { become LCtrl + C; }"),
+        []
+    );
+    assert_eq!(found("behavior b() { become 3; }"), [(1, "type_mismatch")]);
+}
+
+#[test]
 fn a_parenthesized_name_has_its_type() {
     // A parenthesized name is the name: `(a)` is an `Int`.
     assert_eq!(
