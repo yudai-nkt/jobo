@@ -15,12 +15,14 @@ pub fn run(ir: &jobo_ir::Program, rows: &[Row]) -> Vec<(Time, Output)> {
     let mut interp = Interp::new(ir);
     let mut acts = vec![ActivationSlot::default(); 16];
     let mut claims = vec![ClaimSlot::default(); 32];
+    let mut deferred = vec![jobo_runtime::DeferredSlot::default(); 16];
     let mut base = ir.states.clone();
     let mut scoped = vec![ScopedSlot::default(); 16 * ir.states.len() * 2];
     let mut rt = Runtime::new(
         ir.indicators,
         &mut acts,
         &mut claims,
+        &mut deferred,
         State::new(
             &ir.states,
             &mut base,

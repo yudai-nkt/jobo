@@ -5,6 +5,7 @@ use core::marker::PhantomData;
 
 use crate::behaviors::{Behaviors, Ending, Event, Offer, Reaction};
 use crate::claims::{ActId, ClaimSlot, Claims, Output};
+use crate::defer::{Deferred, DeferredSlot};
 use crate::event::{HostEvent, Input, Source, Time};
 use crate::host::HostState;
 use crate::order::order;
@@ -21,6 +22,8 @@ pub struct ActivationSlot {
     pub(crate) source: Option<Source>,
     /// The time of its most recent press of its own source (Rule 5.10).
     pub(crate) pressed: Time,
+    /// It is in a deferring wait (Rule 5.6).
+    pub(crate) deferring: bool,
 }
 
 /// What a reaction was reacting to, for what follows its ending.
@@ -32,6 +35,9 @@ pub(crate) enum Cause {
     Event { e: Event, took: bool },
     /// Its timer.
     Timer,
+    /// `full`, instead of deferring `e`; `reacted` if it had reacted to
+    /// `e` first (Rule 5.13).
+    Full { e: Event, reacted: bool },
 }
 
 /// The runtime of one run, over caller-given storage.
@@ -45,6 +51,7 @@ pub struct Runtime<'s, B: Behaviors> {
     pub(crate) queue: &'s mut [ActivationSlot],
     pub(crate) len: usize,
     pub(crate) claims: Claims<'s>,
+    pub(crate) deferred: Deferred<'s>,
     pub(crate) state: State<'s, B::Value>,
     /// `bootloader` or `reset` ended the run (Rule 6.9).
     pub(crate) ended: bool,
@@ -60,6 +67,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         indicators: u16,
         activations: &'s mut [ActivationSlot],
         claims: &'s mut [ClaimSlot],
+        deferred: &'s mut [DeferredSlot],
         state: State<'s, B::Value>,
     ) -> Self {
         if indicators > 64 {
@@ -75,6 +83,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             queue: activations,
             len: 0,
             claims: Claims::new(claims),
+            deferred: Deferred::new(deferred),
             state,
             ended: false,
             now: None,
@@ -151,6 +160,27 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         }
     }
 
+    /// A reaction of activation `owner` to something of `event_time`, at
+    /// step time `at`.
+    pub(crate) fn reaction<'r>(
+        &'r mut self,
+        owner: ActId,
+        event_time: Time,
+        at: Time,
+        out: &'r mut dyn FnMut(Time, Output),
+    ) -> Reaction<'r, 's, B::Value> {
+        Reaction {
+            claims: &mut self.claims,
+            state: &mut self.state,
+            deferred: &self.deferred,
+            owner,
+            at,
+            event_time,
+            host: self.host,
+            out,
+        }
+    }
+
     /// Delivers `e`, which happened at `event_time`, along the queue from
     /// position `from` at step time `at` (Rule 5.5); a press that passes
     /// the last activation starts a new one (Rule 3.9).
@@ -164,10 +194,9 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         b: &mut B,
         out: &mut dyn FnMut(Time, Output),
     ) {
-        let mut taken = false;
         // The length is read on each pass, and finished activations stay
         // in place until the step ends, so positions do not shift while
-        // an event walks the queue (4b replays from inside a delivery).
+        // an event walks the queue, replays included.
         let mut i = from;
         while i < self.len {
             if !self.queue[i].live {
@@ -175,42 +204,66 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 continue;
             }
             let id = self.queue[i].id;
-            let mut r = Reaction {
-                claims: &mut self.claims,
-                state: &mut self.state,
-                owner: id,
-                at,
-                event_time,
-                host: self.host,
-                out: &mut *out,
+            // Step 1: it reacts if it is waiting for `e`.
+            let mut r = self.reaction(id, event_time, at, out);
+            let reacted = match b.offer(id, &e, &mut r) {
+                Offer::Reacted { took, ending } => {
+                    let became = matches!(ending, Ending::Become { .. });
+                    self.ended_with(i, ending, Cause::Event { e, took }, event_time, at, b, out);
+                    // A hand-over delivered `e` on from here (Rule 5.5,
+                    // step 3).
+                    if self.ended || became {
+                        return;
+                    }
+                    if took && matches!(e, Event::Press(_)) {
+                        return;
+                    }
+                    true
+                }
+                Offer::NotWaiting => false,
             };
-            if let Offer::Reacted { took, ending } = b.offer(id, &e, &mut r) {
-                let became = matches!(ending, Ending::Become { .. });
-                self.ended_with(i, ending, Cause::Event { e, took }, event_time, at, b, out);
-                // A hand-over delivered `e` on from here (Rule 5.5, step 3).
-                if self.ended || became {
+            // Step 2: in a deferring wait, it keeps `e`, or receives
+            // `full` if the capacity is reached (Rules 5.6, 5.13).
+            if self.queue[i].live && self.queue[i].deferring {
+                if self.deferred.count() < self.deferred.capacity() {
+                    self.deferred.push(id, e, event_time);
                     return;
                 }
-                if took && matches!(e, Event::Press(_)) {
-                    taken = true;
-                    break;
+                let mut r = self.reaction(id, event_time, at, out);
+                let ending = b.full(id, &mut r);
+                if matches!(
+                    ending,
+                    Ending::Wait {
+                        deferring: true,
+                        ..
+                    }
+                ) {
+                    panic!("the reaction to `full` stayed in a deferring wait (Rule 5.13)");
+                }
+                let became = matches!(ending, Ending::Become { .. });
+                self.ended_with(
+                    i,
+                    ending,
+                    Cause::Full { e, reacted },
+                    event_time,
+                    at,
+                    b,
+                    out,
+                );
+                // A successor that had not seen `e` was handed it;
+                // otherwise `e` goes on behind (Rules 5.13, 5.5 step 3).
+                if self.ended || (became && !reacted) {
+                    return;
                 }
             }
+            // Step 3: `e` passes.
             i += 1;
         }
-        if let (Event::Press(s), false) = (e, taken) {
+        if let Event::Press(s) = e {
             let behavior = b.keymap(s, &self.host, &self.state);
             let i = self.push(s, event_time);
             let id = self.queue[i].id;
-            let mut r = Reaction {
-                claims: &mut self.claims,
-                state: &mut self.state,
-                owner: id,
-                at,
-                event_time,
-                host: self.host,
-                out: &mut *out,
-            };
+            let mut r = self.reaction(id, event_time, at, out);
             let ending = b.start(id, behavior, &e, &mut r);
             self.ended_with(i, ending, Cause::Start, event_time, at, b, out);
         }
@@ -229,6 +282,8 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         out: &mut dyn FnMut(Time, Output),
     ) {
         let slot = &mut self.queue[i];
+        let id = slot.id;
+        let was_deferring = slot.deferring;
         // A press of its own source that it reacted to, taken or not, is
         // its most recent press (Rule 5.10).
         if let Cause::Event {
@@ -239,24 +294,38 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             slot.pressed = event_time;
         }
         match ending {
-            Ending::Wait { timeout } => slot.timer = timeout.map(|d| event_time.saturating_add(d)),
+            Ending::Wait { timeout, deferring } => {
+                slot.timer = timeout.map(|d| event_time.saturating_add(d));
+                slot.deferring = deferring;
+                // A wait that does not defer lets its events through,
+                // behind it (Rules 5.6, 5.7).
+                if was_deferring && !deferring {
+                    self.replay(id, i + 1, at, b, out);
+                }
+            }
             Ending::Finish => {
                 // Its remaining claims end as one change (Rule 5.12).
                 slot.live = false;
                 slot.timer = None;
-                let id = slot.id;
+                slot.deferring = false;
                 self.claims.end_all(id, at, out);
-                // Then its scoped writes, all at once (Rule 6.7).
+                // Then its scoped writes, all at once (Rule 6.7), and only
+                // then its deferred events go on (Rule 5.7).
                 self.state.end(id);
+                if was_deferring {
+                    self.replay(id, i + 1, at, b, out);
+                }
             }
             Ending::Become { tap } => {
                 // The event it reacted to goes on to the successor, unless
                 // it took it or it is the press the successor starts from
                 // (the start press, or for `become` its own press), or the
                 // made-up release of `become tap` stands for it (Rule 5.10).
+                // After `full`, only an event it had not reacted to
+                // (Rule 5.13).
+                let own = |x: Source| Some(x) == slot.source;
                 let handed = match cause {
                     Cause::Event { e, took: false } => {
-                        let own = |x: Source| Some(x) == slot.source;
                         let stood_for = match e {
                             Event::Press(s) => !tap && own(s),
                             Event::Release(s) => tap && own(s),
@@ -264,8 +333,10 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                         };
                         (!stood_for).then_some(e)
                     }
+                    Cause::Full { e, reacted: false } => Some(e),
                     _ => None,
                 };
+                slot.deferring = false;
                 self.hand_over(i, tap, handed, event_time, at, b, out);
             }
             Ending::Bootloader => {
@@ -279,15 +350,58 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         }
     }
 
+    /// `owner` stops deferring: its deferred events are delivered from
+    /// position `from`, in the order they were deferred, each with its
+    /// own timestamp, at step time `at`; timers due before each fire
+    /// first (Rules 5.7, 5.8).
+    fn replay(
+        &mut self,
+        owner: ActId,
+        from: usize,
+        at: Time,
+        b: &mut B,
+        out: &mut dyn FnMut(Time, Output),
+    ) {
+        let Some(tag) = self.deferred.release_all(owner) else {
+            return;
+        };
+        self.replay_tag(tag, from, at, b, out);
+        // Timers that became due and are overdue fire at the end of the
+        // replay (Rule 5.8).
+        if !self.ended {
+            self.catch_up(at, at, b, out);
+        }
+    }
+
+    fn replay_tag(
+        &mut self,
+        tag: u32,
+        from: usize,
+        at: Time,
+        b: &mut B,
+        out: &mut dyn FnMut(Time, Output),
+    ) {
+        while !self.ended {
+            let Some((e, t)) = self.deferred.take_first(tag) else {
+                break;
+            };
+            self.catch_up(t, at, b, out);
+            if self.ended {
+                break;
+            }
+            self.deliver(e, from, t, at, b, out);
+        }
+    }
+
     /// Activation `i`'s code became another behavior in a reaction with
     /// event time `event_time`, at step time `at` (Rule 5.10). Its claims
     /// end, then its scoped writes (Rule 6.7); the successor starts in its
     /// place, from its most recent press (`become`) or from a press at
     /// `event_time` (`become tap`), and is handed the made-up release,
-    /// then `handed`, both of `event_time`, each delivered on from its
-    /// position (Rule 5.5). Timers due before a handed event fire before
-    /// it, and those overdue at `at` by the end (Rule 5.8). The
-    /// activation deferred nothing: deferring comes with plan 3b.
+    /// then the events the activation deferred, then `handed`, each
+    /// delivered on from its position (Rule 5.5) with its own timestamp.
+    /// Timers due before a handed event fire before it, and those overdue
+    /// at `at` by the end (Rule 5.8).
     #[allow(clippy::too_many_arguments)]
     fn hand_over(
         &mut self,
@@ -306,6 +420,9 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         self.queue[i].timer = None;
         self.claims.end_all(slot.id, at, out);
         self.state.end(slot.id);
+        // Its deferred events no longer count, before the successor
+        // starts and may defer in turn (Rule 5.7).
+        let deferred = self.deferred.release_all(slot.id);
         let behavior = b.successor(slot.id);
         let first_time = if tap {
             self.queue[i].pressed = event_time;
@@ -314,27 +431,25 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             slot.pressed
         };
         let first = Event::Press(source);
-        let mut r = Reaction {
-            claims: &mut self.claims,
-            state: &mut self.state,
-            owner: slot.id,
-            at,
-            event_time: first_time,
-            host: self.host,
-            out: &mut *out,
-        };
+        let mut r = self.reaction(slot.id, first_time, at, out);
         let ending = b.start(slot.id, behavior, &first, &mut r);
         self.ended_with(i, ending, Cause::Start, first_time, at, b, out);
-        let release = tap.then_some(Event::Release(source));
-        for e in [release, handed].into_iter().flatten() {
-            if self.ended {
-                return;
-            }
+        if tap && !self.ended {
             self.catch_up(event_time, at, b, out);
-            if self.ended {
-                return;
+            if !self.ended {
+                self.deliver(Event::Release(source), i, event_time, at, b, out);
             }
-            self.deliver(e, i, event_time, at, b, out);
+        }
+        if let Some(tag) = deferred {
+            self.replay_tag(tag, i, at, b, out);
+        }
+        if let Some(e) = handed
+            && !self.ended
+        {
+            self.catch_up(event_time, at, b, out);
+            if !self.ended {
+                self.deliver(e, i, event_time, at, b, out);
+            }
         }
         if !self.ended {
             self.catch_up(at, at, b, out);
@@ -362,6 +477,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             live: true,
             source: Some(source),
             pressed: at,
+            deferring: false,
         };
         self.len += 1;
         i
@@ -375,6 +491,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         }
         self.len = 0;
         self.claims.clear();
+        self.deferred.clear();
         self.state.clear();
         self.host = HostState::default();
         self.lit = 0;

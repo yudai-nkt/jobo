@@ -23,6 +23,7 @@ pub fn run_scenario(program: &Program, s: &Scenario) -> Result<Vec<(u64, Output)
     let mut interp = Interp::new(program);
     let mut acts = vec![ActivationSlot::default(); ACTIVATIONS];
     let mut claims = vec![ClaimSlot::default(); CLAIMS];
+    let mut deferred = vec![jobo_runtime::DeferredSlot::default(); 16];
     // At most one scoped write (Rule 7.27) and one scoped add (Rule 8.8)
     // per variable per activation.
     let mut base = program.states.clone();
@@ -31,6 +32,7 @@ pub fn run_scenario(program: &Program, s: &Scenario) -> Result<Vec<(u64, Output)
         program.indicators,
         &mut acts,
         &mut claims,
+        &mut deferred,
         State::new(&program.states, &mut base, &mut scoped, Value::union_with),
     );
     let mut got = Vec::new();

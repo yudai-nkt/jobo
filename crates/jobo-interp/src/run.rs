@@ -144,7 +144,10 @@ impl<'p> Interp<'p> {
                     };
                     *took |= acting.took;
                     frame.block = block;
-                    return Ending::Wait { timeout };
+                    return Ending::Wait {
+                        timeout,
+                        deferring: false,
+                    };
                 }
                 Term::Finish => break Ending::Finish,
                 Term::Become { tap, target } => match env.eval(target) {
@@ -286,7 +289,10 @@ impl Behaviors for Interp<'_> {
                         block: 0,
                     },
                 );
-                Ending::Wait { timeout: None }
+                Ending::Wait {
+                    timeout: None,
+                    deferring: false,
+                }
             }
             BehaviorValue::Bootloader => Ending::Bootloader,
             BehaviorValue::Reset => Ending::Reset,
@@ -404,7 +410,10 @@ impl Behaviors for Interp<'_> {
             return Ending::Finish;
         };
         let Kind::Decl(id) = frame.kind else {
-            return Ending::Wait { timeout: None };
+            return Ending::Wait {
+                timeout: None,
+                deferring: false,
+            };
         };
         let Some(Term::Wait {
             timeout: Some(t), ..
@@ -433,11 +442,20 @@ impl Behaviors for Interp<'_> {
             };
             // A false guard: the timeout does not end the wait (Rule 5.3).
             if !matches!(env.cond(g), Ok(true)) {
-                return Ending::Wait { timeout: None };
+                return Ending::Wait {
+                    timeout: None,
+                    deferring: false,
+                };
             }
         }
         let mut took = false;
         self.run(act, block, r, &mut took)
+    }
+
+    fn full(&mut self, _act: ActId, _r: &mut Reaction<'_, '_, Value>) -> Ending {
+        // No IR wait defers yet: being asked is ill-formed IR.
+        self.fault.record(Fault::Callable);
+        Ending::Finish
     }
 
     fn successor(&mut self, act: ActId) -> BehaviorValue {

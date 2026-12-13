@@ -4,6 +4,7 @@
 //! other activations.
 
 use crate::claims::{ActId, Claims, Item, Output};
+use crate::defer::Deferred;
 use crate::event::{HostEvent, Source, Time};
 use crate::host::HostState;
 use crate::state::State;
@@ -30,9 +31,11 @@ pub enum Offer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ending {
     /// At a wait; `timeout` is its `after(d)`, a duration that the
-    /// runtime counts from the event time (Rule 5.9).
+    /// runtime counts from the event time (Rule 5.9); `deferring` for
+    /// `match await deferring` (Rule 5.6).
     Wait {
         timeout: Option<Time>,
+        deferring: bool,
     },
     Finish,
     /// `become` (or `become tap`, `tap: true`): the code ended by
@@ -51,6 +54,7 @@ pub enum Ending {
 pub struct Reaction<'r, 's, V> {
     pub(crate) claims: &'r mut Claims<'s>,
     pub(crate) state: &'r mut State<'s, V>,
+    pub(crate) deferred: &'r Deferred<'s>,
     pub(crate) owner: ActId,
     pub(crate) at: Time,
     pub(crate) event_time: Time,
@@ -99,6 +103,12 @@ impl<V: Clone> Reaction<'_, '_, V> {
         self.state.add(self.owner, var, v);
     }
 
+    /// Whether this activation defers a press of `source`: a release of
+    /// it is `release(deferred …)` (Rule 5.3).
+    pub fn deferred_press(&self, source: Source) -> bool {
+        self.deferred.has_press(self.owner, source)
+    }
+
     /// The event time of this reaction (Rule 5.9).
     pub fn event_time(&self) -> Time {
         self.event_time
@@ -141,6 +151,9 @@ pub trait Behaviors {
 
     /// Offers `e` to `act`, which is waiting.
     fn offer(&mut self, act: ActId, e: &Event, r: &mut Reaction<'_, '_, Self::Value>) -> Offer;
+
+    /// Gives `act`, in a deferring wait, the outcome `full` (Rule 5.13).
+    fn full(&mut self, act: ActId, r: &mut Reaction<'_, '_, Self::Value>) -> Ending;
 
     /// Ends `act`'s wait by its timeout.
     fn timeout(&mut self, act: ActId, r: &mut Reaction<'_, '_, Self::Value>) -> Ending;

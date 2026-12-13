@@ -18,6 +18,8 @@ pub enum Step {
     /// of the behavior (an empty one finishes). The timeout is the
     /// `After` branch's duration.
     Wait(Vec<(On, Vec<Step>)>, Option<Time>),
+    /// The same, as a deferring wait (Rule 5.6).
+    Defer(Vec<(On, Vec<Step>)>, Option<Time>),
     Finish,
     Bootloader,
     Reset,
@@ -72,6 +74,10 @@ pub enum On {
     Release(Source),
     Host(HostEvent),
     After,
+    /// `full` (Rule 5.13).
+    Full,
+    /// A release whose press it defers (Rule 5.3).
+    ReleaseDeferred,
 }
 
 struct Frame {
@@ -121,7 +127,17 @@ impl Double {
                 Step::Tap(i) => r.tap(i),
                 Step::Wait(branches, timeout) => {
                     self.frames.get_mut(&act.0).expect("a live frame").waiting = branches;
-                    return Ending::Wait { timeout };
+                    return Ending::Wait {
+                        timeout,
+                        deferring: false,
+                    };
+                }
+                Step::Defer(branches, timeout) => {
+                    self.frames.get_mut(&act.0).expect("a live frame").waiting = branches;
+                    return Ending::Wait {
+                        timeout,
+                        deferring: true,
+                    };
                 }
                 Step::Finish => break,
                 Step::Bootloader => return Ending::Bootloader,
@@ -204,7 +220,10 @@ impl Behaviors for Double {
         let Some((on, branch)) = frame
             .waiting
             .iter()
-            .find(|(on, _)| matches(*on, own, e))
+            .find(|(on, _)| match (on, e) {
+                (On::ReleaseDeferred, Event::Release(s)) => r.deferred_press(*s),
+                _ => matches(*on, own, e),
+            })
             .cloned()
         else {
             return Offer::NotWaiting;
@@ -225,6 +244,20 @@ impl Behaviors for Double {
             .find(|(on, _)| *on == On::After)
             .map(|(_, b)| b.clone())
             .expect("a timeout has an After branch");
+        self.run(act, branch, r)
+    }
+
+    fn full(&mut self, act: ActId, r: &mut Reaction<'_, '_, V>) -> Ending {
+        let frame = self
+            .frames
+            .get(&act.0)
+            .expect("only a live activation receives `full`");
+        let branch = frame
+            .waiting
+            .iter()
+            .find(|(on, _)| *on == On::Full)
+            .map(|(_, b)| b.clone())
+            .expect("a deferring wait has a Full branch");
         self.run(act, branch, r)
     }
 
