@@ -647,8 +647,8 @@ In every function and behavior:
   Rules 5.17, 6.5);
 - no function calls itself, directly or through other functions; a
   program whose call graph has a cycle among functions is a static
-  error. Behaviors call other behaviors only by `become` and `tap`
-  (Rule 5.17).
+  error. Behaviors call other behaviors only by `become`, with or
+  without `tap` (Rule 5.17).
 
 `for i in a..b` visits the integers *i* with *a* ≤ *i* < *b* in
 increasing order, and none if *a* ≥ *b*. `loop { … }` repeats forever
@@ -801,9 +801,9 @@ scopes is not promised.
 | a scenario outside an entry module without a keyset and keymap, or with a keymap of another input type; a scenario in an entry module that states a keyset | error | one test block | 10.15 |
 | a layer chain over a state that is not a set, naming one layer twice, or outside a keymap declaration | error | one chain | 8.7, 8.10 |
 | an effect not in the effect list | error | one body | 6.4 |
-| an effect where none may occur | error | one body | 6.5 |
-| a statement after `become`, a `tap` of a behavior, `bootloader` or `reset` in the same block; `bootloader` or `reset` where neither a statement nor a behavior can stand | error | one behavior | 5.17, 6.9 |
-| a deferring wait without `full`; a cycle in `full` chains | error | the behaviors reachable by `become`/`tap` | 5.13 |
+| an effect, or a `become`, where none may occur | error | one body | 6.5 |
+| a statement after `become` (with or without `tap`), `bootloader` or `reset` in the same block; `bootloader` or `reset` where neither a statement nor a behavior can stand | error | one behavior | 5.17, 6.9 |
+| a deferring wait without `full`; a cycle in `full` chains | error | the behaviors reachable by `become` | 5.13 |
 | two activations possible for one input source | error | one behavior the keymap can start | 5.14 |
 | a guard of a wait that performs an effect other than `reads` | error | one wait, at each use for its arguments | 5.3 |
 | beginning a claim in reaction to a claim-change event | error | one behavior and those it becomes or taps | 5.15 |

@@ -95,9 +95,9 @@ type is a static error.
 does to the world outside it.
 
 *Consequences:* local variables, arithmetic, building values (including
-behavior values) and calling pure functions are not effects. `become`
-and tapping a behavior are not effects of their own: they perform the
-effects of the behavior they start (Rule 6.2). Adding a kind in a later
+behavior values) and calling pure functions are not effects. `become`,
+with or without `tap`, is not an effect of its own: it performs the
+effects of the behavior it starts (Rule 6.2). Adding a kind in a later
 revision does not change the meaning of any existing program; if
 `system` is ever split into finer kinds, `system` stays as the name of
 all of them (TV 6.1).
@@ -215,8 +215,8 @@ known at compile time, and their parameters are named (Rule 7.13).
 
 ### Rule 6.5: Where effects may occur
 
-- `await`, `become`, tapping a behavior, and the `system` effects may
-  occur only in the body of a behavior. A function's effect list never
+- `await`, `become` (with or without `tap`), and the `system` effects
+  may occur only in the body of a behavior. A function's effect list never
   contains `await` or `system`.
 - A function, like a behavior, has every loop bounded at compile time
   and never calls itself, directly or through other functions (as Rule
@@ -1291,7 +1291,7 @@ Rules 6.5, 6.12.
     `bootloader(h)` for a half that is not the host half; the
     activation then finishes. So code never depends on which half is
     the host half.
-  - `await`, `become`, tapping a behavior and `system` are only for
+  - `await`, `become` (with or without `tap`) and `system` are only for
     behaviors; functions may claim, read and write, belong to the
     calling activation, and obey Rule 5.17's bounds on loops and
     recursion.

@@ -363,8 +363,8 @@ does something naming a value cannot:
 2. **It holds mutable storage:** `state`.
 3. **Its body means something other than a value computed now:** a `fn`
    body is evaluated when called; a `behavior` body runs as a process
-   after a press, and only there can `self`, waits, `become` and the
-   `tap` of a behavior be written; a `keymap` receives the shared state from the language
+   after a press, and only there can `self`, waits and `become` (with
+   or without `tap`) be written; a `keymap` receives the shared state from the language
    and stays pure; `base` and `layer` are functions written as grids.
 4. **It acts by existing, without being named:** nothing refers to a
    `resident`, a `bind` or a `mapping`, so the language collects them
