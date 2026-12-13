@@ -1,0 +1,19 @@
+id = "5.5"
+kind = "dynamic"
+follows_from = ["5.6", "5.7", "5.10", "5.12"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+[[runs.rows]]
+t = "50"
+input = "press K1"
+[[runs.rows]]
+t = "120"
+input = "release K0"
+outputs = ["kb{A}", "kb{}", "kb{B}"]
+[[runs.rows]]
+t = "150"
+input = "release K1"
+outputs = ["kb{}"]

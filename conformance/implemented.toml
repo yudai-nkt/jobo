@@ -48,6 +48,11 @@ rules = [
   "5.3",
   "5.4",
   "5.5",
+  # Rules 5.6–5.8 and 5.13 from milestone 2, plan 3b: deferring, replay,
+  # timers behind a pending activation, the deferral capacity.
+  "5.6",
+  "5.7",
+  "5.8",
   "5.9",
   # Rule 5.10 from milestone 2, plan 3a: `become` and `become tap`, for
   # activations that defer nothing (deferring comes with plan 3b).
@@ -57,6 +62,8 @@ rules = [
   # tap-hold.
   "5.11",
   "5.12",
+  # Rule 5.13 and its default (Rule 9.4) from plan 3b.
+  "5.13",
   "5.14",
   "5.17",
   "5.18",
@@ -104,6 +111,7 @@ rules = [
   "8.10",
   "9.1",
   "9.2",
+  "9.4",
   "10.1",
   "10.3",
   "10.5",

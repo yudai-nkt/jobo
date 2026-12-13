@@ -25,18 +25,27 @@ hardware Pad {
 /// What a key without an entry does: nothing.
 behavior nothing() { }
 
-/// TV 5.9's combo: K0 and K1 within 30 ms give `Escape`.
-behavior combo() involves await, claim {
-  match defer await {
-    press(other K1) => { take; claim Escape; match await { release(self) => (); }; };
-    after(30ms) => ();
-    release(self) => ();
+// Ch. 5's simple tap-hold (Examples).
+behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {
+  match await deferring {
+    release(self)   => become tap t;
+    after(d) | full => become h;
+  };
+}
+
+// Ch. 5's combo of two keys (Examples).
+behavior combo2(second s: PhysicalKey, result r: Behavior, window w: Duration,
+                otherwise o: Behavior) involves await, r, o {
+  match await deferring {
+    press(other Key(k)) if k == s => { take; become r; };
+    after(w) | full               => become o;
   };
 }
 
 keymap keys {
-  K0 => combo();
-  K1 => combo();
+  K0 => combo2(second: K1, result: Escape, window: 30ms,
+              otherwise: tap_or_hold(tap: A, hold: LCtrl, term: 200ms));
+  K1 => combo2(second: K0, result: Escape, window: 30ms, otherwise: B);
   _ => nothing();
 }
 

@@ -1,0 +1,7 @@
+id = "7.47"
+kind = "static"
+follows_from = ["7.20", "5.8"]
+
+[static]
+verdict = "warning"
+warnings = ["defer_without_timeout"]

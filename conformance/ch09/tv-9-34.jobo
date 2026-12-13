@@ -25,18 +25,17 @@ hardware Pad {
 /// What a key without an entry does: nothing.
 behavior nothing() { }
 
-// The combo of ch. 9's Examples waits deferring: deferring comes with plan 3b; no event is deferred in this vector, so
-// the stand-in without it behaves the same.
+// The combo of ch. 9's Examples.
 behavior combo(keys ks: Set<PhysicalKey>, result x: Output, window w: Duration,
                otherwise o: Behavior) involves await, claim, o {
   var rest = match self { Key(k) => ks - #{k}; _ => ks; };
   loop {
-    match await {
+    match await deferring {
       press(other Key(k)) if k in rest => {
         rest := rest - #{k};
         if rest == #{} { become absorb(ks, x); };
       };
-      press(other _) | release(self) | after(w) => become o;
+      press(other _) | release(self) | release(deferred _) | after(w) | full => become o;
     };
   };
 }
