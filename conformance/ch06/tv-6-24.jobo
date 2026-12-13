@@ -44,7 +44,7 @@ behavior lock(l: Layer) involves reads, writes {
 behavior layer_tap(l: Layer, tap t: Behavior, term d: Duration) involves await, writes, t {
   scoped layer := l;
   match await {
-    release(self) => tap t;
+    release(self) => become tap t;
     after(d)      => match await { release(self) => (); };
   };
 }

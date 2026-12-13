@@ -211,8 +211,23 @@ fn tap_of_an_int_is_a_type_error() {
 }
 
 #[test]
-fn a_behavior_is_tapped() {
-    assert_eq!(found("behavior n() { }\nbehavior b() { tap n(); }"), []);
+fn tap_of_a_behavior_is_a_type_error_that_names_become_tap() {
+    // Rule 5.11: `tap` takes an output item or key intent; a behavior is
+    // tapped by `become tap` (Rule 5.10).
+    let src = "behavior n() { }\nbehavior b() { tap n(); }";
+    assert_eq!(found(src), [(2, "type_mismatch")]);
+    let message = check(src).lines(src)[0].message.clone();
+    assert!(message.contains("`become tap`"), "{message}");
+    // A `Behavior` parameter bound to an item is still a behavior.
+    assert_eq!(
+        found("behavior pick(b: Behavior) { tap b; }"),
+        [(1, "type_mismatch")]
+    );
+    // One error: no `claim` follows from the tap the type rules out.
+    assert_eq!(
+        found("behavior pick(b: Behavior) involves b { tap b; }"),
+        [(1, "type_mismatch")]
+    );
 }
 
 #[test]

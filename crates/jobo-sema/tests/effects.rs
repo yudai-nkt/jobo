@@ -270,12 +270,7 @@ fn a_guard_performs_no_effect_but_reads() {
 }
 
 #[test]
-fn a_function_does_not_tap_a_behavior() {
-    // Rule 6.5: tapping a behavior occurs only in a behavior's body.
-    let src = "behavior nothing() { }\nfn g() {\n  tap nothing();\n}";
-    assert_eq!(found(src), [(3, "tap_in_function")]);
-    let param = "fn f(x: Behavior) involves x {\n  tap x;\n}";
-    assert_eq!(found(param), [(2, "tap_in_function")]);
+fn a_function_taps_an_item() {
     // Tapping an output item is a claim, which a function may do.
     assert_eq!(found("fn h() involves claim { tap A; }"), []);
 }

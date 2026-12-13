@@ -75,21 +75,15 @@ fn program(rest: &str) -> String {
 }
 
 #[test]
-fn a_behavior_parameter_is_tapped_as_a_behavior() {
-    // Rule 5.11: the operand's type decides, not its value. Tapping a
-    // behavior is a become (Rule 5.10), which comes with tap-hold.
+fn become_tap_is_left_out_until_become() {
+    // Tapping a behavior is a become (Rule 5.10), which comes with
+    // tap-hold.
     let src = program(
-        "behavior pick(b: Behavior) {\n  tap b;\n}\nkeymap keys { K0 => pick(A); _ => B; }",
+        "behavior pick(b: Behavior) involves b {\n  become tap b;\n}\nkeymap keys { K0 => pick(A); _ => B; }",
     );
     let a = check(&src);
     let lines = a.lines(&src);
     assert_eq!(found(&src), [(5, "left_out")], "{lines:?}");
-    assert!(
-        lines[0]
-            .message
-            .contains("tapping a behavior (Rules 5.10, 5.11)"),
-        "{lines:?}"
-    );
 }
 
 #[test]

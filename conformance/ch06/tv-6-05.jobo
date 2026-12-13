@@ -1,6 +1,6 @@
 behavior either(first f: Behavior, second g: Behavior) involves await, f {
   match await {
-    release(self) => tap f;
+    release(self) => become tap f;
     after(200ms)  => become g;  //~ error
   };
 }

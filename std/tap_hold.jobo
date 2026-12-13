@@ -55,13 +55,13 @@ export behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration,
     decide f: (InputSource, Observation) -> Verdict) involves await, t, h, f {
   match await deferring {
     release(self) =>
-      if f(self, SelfReleased) == Held { become h; } else { tap t; };
-    press(other s)      if f(self, OtherPressed(s)) == Tapped  => tap t;
+      if f(self, SelfReleased) == Held { become h; } else { become tap t; };
+    press(other s)      if f(self, OtherPressed(s)) == Tapped  => become tap t;
     press(other s)      if f(self, OtherPressed(s)) == Held    => become h;
-    release(deferred s) if f(self, OtherReleased(s)) == Tapped => tap t;
+    release(deferred s) if f(self, OtherReleased(s)) == Tapped => become tap t;
     release(deferred s) if f(self, OtherReleased(s)) == Held   => become h;
     after(d) =>
-      if f(self, TermEnded) == Tapped { tap t; } else { become h; };
+      if f(self, TermEnded) == Tapped { become tap t; } else { become h; };
     full => become h;
   };
 }

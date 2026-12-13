@@ -13,7 +13,6 @@ use crate::diag::{DiagKind, Diagnostic};
 use crate::graph;
 use crate::names::{Entity, LocalId};
 use crate::program::Program;
-use crate::types::Ty;
 use crate::walk::{self, Node};
 
 pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) {
@@ -51,7 +50,7 @@ pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) {
         };
         loops(p, d, &claims, out);
         behavior_calls(p, d, out);
-        after_ending(p, d, out);
+        after_ending(d, out);
         if let DeclKind::Fn { body, .. } = &d.kind {
             let open = claims
                 .block(Some(Vec::new()), body)
@@ -101,8 +100,8 @@ fn waits_stmt(p: &Program, s: &Stmt) -> bool {
     match s {
         Stmt::Let { value, .. } => waits_expr(p, value),
         Stmt::Assign { value, .. } | Stmt::Scoped { value, .. } => waits_expr(p, value),
-        Stmt::Tap(e) => matches!(p.ty_at(e.span), Some(Ty::Behavior)) || waits_expr(p, e),
-        Stmt::Become(_) | Stmt::Return(..) => true,
+        Stmt::Tap(e) => waits_expr(p, e),
+        Stmt::Become { .. } | Stmt::Return(..) => true,
         Stmt::Claim(e) | Stmt::End(e) => waits_expr(p, e),
         Stmt::Expr(e) => p.typed.actions.contains(&e.span) || waits_expr(p, e),
         Stmt::Take(_) | Stmt::Elided(_) => false,
@@ -190,16 +189,15 @@ fn behavior_calls(p: &Program, d: &Decl, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// Rule 5.17: no statement after `become`, or after a tap of a behavior,
-/// in its block. Only the block that holds it: a statement after an `if`
+/// Rule 5.17: no statement after `become` (or `become tap`) in its
+/// block. Only the block that holds it: a statement after an `if`
 /// whose branch ends the code is allowed.
-fn after_ending(p: &Program, d: &Decl, out: &mut Vec<Diagnostic>) {
+fn after_ending(d: &Decl, out: &mut Vec<Diagnostic>) {
     for b in walk::blocks(d) {
-        let ends = b.items.iter().position(|it| match &it.stmt {
-            Stmt::Become(_) => true,
-            Stmt::Tap(e) => matches!(p.ty_at(e.span), Some(Ty::Behavior)),
-            _ => false,
-        });
+        let ends = b
+            .items
+            .iter()
+            .position(|it| matches!(it.stmt, Stmt::Become { .. }));
         if let Some(i) = ends
             && let Some(next) = b.items.get(i + 1)
         {
@@ -351,14 +349,8 @@ impl<'p> Claims<'p> {
                 Some(st)
             }
             Stmt::Let { value, .. } | Stmt::Scoped { value, .. } => self.expr(Some(state), value),
-            Stmt::Become(_) | Stmt::Return(..) => None,
-            Stmt::Tap(e) => {
-                if matches!(p.ty_at(e.span), Some(Ty::Behavior)) {
-                    None
-                } else {
-                    self.expr(Some(state), e)
-                }
-            }
+            Stmt::Become { .. } | Stmt::Return(..) => None,
+            Stmt::Tap(e) => self.expr(Some(state), e),
             Stmt::Expr(e) => {
                 if p.typed.actions.contains(&e.span) {
                     None

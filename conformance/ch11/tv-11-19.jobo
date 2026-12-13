@@ -1,6 +1,6 @@
 import intrinsic.mcu;
 
-behavior pick(tap t: Behavior, keys ks: Set<PhysicalKey>) { tap t; }
+behavior pick(tap t: Behavior, keys ks: Set<PhysicalKey>) { become tap t; }
 
 board VirtualBoard {
   mcu: mcu.Virtual;

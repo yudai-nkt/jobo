@@ -147,7 +147,8 @@ fn stmt(s: &Stmt) -> String {
             format!("(:= {} {})", sexpr_expr(place), sexpr_expr(value))
         }
         Stmt::Tap(e) => format!("(tap {})", sexpr_expr(e)),
-        Stmt::Become(e) => format!("(become {})", sexpr_expr(e)),
+        Stmt::Become { tap: false, target } => format!("(become {})", sexpr_expr(target)),
+        Stmt::Become { tap: true, target } => format!("(become tap {})", sexpr_expr(target)),
         Stmt::Claim(e) => format!("(claim {})", sexpr_expr(e)),
         Stmt::End(e) => format!("(end {})", sexpr_expr(e)),
         Stmt::Take(_) => "take".into(),

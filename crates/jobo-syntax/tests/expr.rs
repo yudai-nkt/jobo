@@ -79,6 +79,18 @@ fn block_value_and_statements() {
 }
 
 #[test]
+fn become_tap_taps_a_behavior() {
+    assert_eq!(
+        expr("{ become tap t; become h; tap A; }"),
+        "{(become tap t) (become h) (tap A)}"
+    );
+    assert_eq!(
+        expr("{ become tap tap_or_hold(tap: A, hold: B); }"),
+        "{(become tap (call tap_or_hold (tap: A) (hold: B)))}"
+    );
+}
+
+#[test]
 fn tv_11_6_missing_semicolon() {
     assert_eq!(
         expr_first_error("{\n  { (); }\n  tap A;\n}"),
