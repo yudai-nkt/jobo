@@ -92,6 +92,7 @@ pub(crate) fn lower(
         keys,
         encoders: keyset.encoders.len() as u16,
         indicators: keyset.indicators.len() as u16,
+        deferral_capacity: crate::assembly::deferral_capacity(p, consts)?,
         ..ir::Program::default()
     };
     let text = |names: &[jobo_syntax::ast::Name]| names.iter().map(|n| n.text.clone()).collect();

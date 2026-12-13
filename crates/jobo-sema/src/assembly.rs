@@ -9,12 +9,48 @@ use jobo_syntax::ast::{DeclKind, Expr, ExprKind, KeymapForm, TopItem};
 
 use crate::diag::{DiagKind, Diagnostic, Expected};
 use crate::eval::Value;
-use crate::features::Feature;
 use crate::hardware::{self, BoardChoice, Lowered};
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
 use crate::types::Ty;
 use crate::walk::{self, Node};
+
+/// `main`'s deferral capacity (Rule 5.13), or the default of 16 (Rule
+/// 9.4); `None` if `main` gives one that is not a positive `Int`.
+pub(crate) fn deferral_capacity(p: &Program, consts: &HashMap<u32, Value>) -> Option<u32> {
+    let field = p.module.items.iter().find_map(|item| match item {
+        TopItem::Decl(d) => match &d.kind {
+            DeclKind::Main { value } => match &value.kind {
+                ExprKind::Record { fields, .. } => fields
+                    .iter()
+                    .find(|(l, _)| l.text == "deferral_capacity")
+                    .map(|(_, e)| e),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    });
+    match field {
+        None => Some(16),
+        Some(e) => match capacity_value(p, consts, e) {
+            Some(Value::Int(n)) if n >= 1 => u32::try_from(n).ok(),
+            _ => None,
+        },
+    }
+}
+
+/// The value of a field of `main`: a literal or a constant (Rule 10.11).
+fn capacity_value(p: &Program, consts: &HashMap<u32, Value>, e: &Expr) -> Option<Value> {
+    match &e.kind {
+        ExprKind::Int(n) => i32::try_from(*n).ok().map(Value::Int),
+        ExprKind::Name(_) => match hardware::entity_of(p, e)? {
+            Entity::Const(id) => consts.get(&id.0).cloned(),
+            _ => None,
+        },
+        _ => None,
+    }
+}
 
 pub(crate) fn check(
     p: &Program,
@@ -121,12 +157,14 @@ fn main(
                 not_a(e, Expected::Board, out);
                 broken = true;
             }
-            ("deferral_capacity", _) => out.push(Diagnostic::new(
-                label.span,
-                DiagKind::LeftOut {
-                    feature: Feature::DeferralCapacity,
-                },
-            )),
+            // A compile-time positive `Int` (Rules 5.13, 10.11).
+            ("deferral_capacity", _) => match capacity_value(p, consts, e) {
+                Some(Value::Int(n)) if n >= 1 => {}
+                Some(Value::Int(_)) => {
+                    out.push(Diagnostic::new(e.span, DiagKind::BadDeferralCapacity))
+                }
+                _ => not_a(e, Expected::Int, out),
+            },
             _ => out.push(Diagnostic::new(label.span, DiagKind::UnknownField)),
         }
     }

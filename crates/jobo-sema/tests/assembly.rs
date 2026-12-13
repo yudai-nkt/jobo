@@ -101,9 +101,15 @@ fn a_broken_main_is_one_error() {
 }
 
 #[test]
-fn deferral_capacity_is_left_out() {
+fn the_deferral_capacity_is_a_positive_int() {
+    // Rules 5.13, 10.11.
     let src = with_main("main = Firmware { hardware: Pad, keymap: keys, deferral_capacity: 8 };");
-    assert_eq!(found(&src), [(14, "left_out")]);
+    assert_eq!(found(&src), []);
+    let src = with_main("main = Firmware { hardware: Pad, keymap: keys, deferral_capacity: 0 };");
+    assert_eq!(found(&src), [(14, "bad_capacity")]);
+    let src =
+        with_main("main = Firmware { hardware: Pad, keymap: keys, deferral_capacity: true };");
+    assert_eq!(found(&src), [(14, "not_a")]);
 }
 
 #[test]

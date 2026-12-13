@@ -329,6 +329,9 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(" is a position of a connector the board does not implement (Rule 4.2)");
         }
+        DiagKind::BadDeferralCapacity => {
+            out.push_str("a deferral capacity is a positive integer (Rule 5.13)");
+        }
         DiagKind::BadCapacity => {
             out.push_str("a report capacity is a positive integer (Rule 4.22)");
         }
@@ -556,10 +559,8 @@ fn desc_inner(out: &mut String, src: &str, t: &TypeDesc) {
 fn feature_phrase(f: Feature) -> &'static str {
     match f {
         Feature::State => "shared state (`state`, Rule 3.6)",
-        Feature::DeferralCapacity => "the deferral capacity (Rule 5.13)",
         Feature::Resident => "a resident behavior (Rule 3.10)",
         Feature::Mapping => "an output mapping (Rule 5.16)",
-        Feature::Defer => "deferring (Rules 5.6, 5.7, 5.13)",
         Feature::TestBlock => "a test block (Rule 6.12)",
         Feature::AnonymousFunction => "an anonymous function (Rule 7.13)",
         Feature::FunctionType => "a function type (Rule 7.13)",

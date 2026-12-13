@@ -270,7 +270,7 @@ impl DiagKind {
             DiagKind::NotGeneralPurpose { .. } => Code::NotGeneralPurpose,
             DiagKind::ConnectorNotImplemented => Code::ConnectorNotImplemented,
             DiagKind::BadResolution => Code::BadResolution,
-            DiagKind::BadCapacity => Code::BadCapacity,
+            DiagKind::BadCapacity | DiagKind::BadDeferralCapacity => Code::BadCapacity,
             DiagKind::LatencyBelowBound { .. } => Code::LatencyBelowBound,
             DiagKind::DuplicateWiring { .. } => Code::DuplicateWiring,
             DiagKind::NotRowAndColumn => Code::NotRowAndColumn,
@@ -431,6 +431,8 @@ pub enum DiagKind {
     EffectNotListed { effect: Effect },
     /// An effect where it may not occur (Rule 6.5).
     EffectNotAllowedHere { effect: EffectKind, place: Place },
+    /// `main`'s `deferral_capacity` is not a positive integer (Rule 5.13).
+    BadDeferralCapacity,
     /// `become` outside a behavior (Rule 6.5); `become` is not an effect,
     /// but shares the code of effects where none may occur.
     BecomeOutsideBehavior,

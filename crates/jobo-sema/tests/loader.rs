@@ -50,8 +50,8 @@ fn what_the_loader_gives_is_what_is_imported() {
 #[test]
 fn a_declaration_of_a_later_step_is_left_out_at_the_import() {
     // Each declaration on its own: `noop` is usable although `later` of the
-    // same module defers (Rule 5.6).
-    let lib = "export behavior noop() { }\nexport behavior later() involves await { match await deferring { release(self) => (); }; }";
+    // same module waits for a claim change (Rule 5.15).
+    let lib = "export behavior noop() { }\nexport behavior later() involves await { match await { began(A) => (); }; }";
     let m = [("std.behaviors", lib)];
     assert_eq!(
         found("import std.behaviors.{noop};\nconst B = noop();", &m),

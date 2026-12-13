@@ -18,8 +18,6 @@ pub enum Feature {
     Resident,
     /// `mapping` (Rule 5.16).
     Mapping,
-    /// `defer await`, `deferred`, `full` (Rules 5.6, 5.7, 5.13).
-    Defer,
     /// `test` blocks (Rules 6.12, 10.15).
     TestBlock,
     /// `fn(…) { … }` as a value (Rule 7.13).
@@ -48,8 +46,6 @@ pub enum Feature {
     SplitHalves,
     /// Round-robin matrices (Rule 4.7).
     RoundRobin,
-    /// `deferral_capacity` in `main` (Rule 5.13).
-    DeferralCapacity,
 }
 
 /// What the later passes leave alone.
@@ -320,29 +316,12 @@ impl Walk<'_> {
                 self.expr(head);
                 self.match_body(body);
             }
-            ExprKind::Wait {
-                deferring,
-                branches,
-            } => {
-                if *deferring {
-                    self.report(e.span, Feature::Defer);
-                    return;
-                }
+            ExprKind::Wait { branches, .. } => {
                 for b in branches {
                     if let Some(a) = b.annotations.first() {
                         self.report(a.span, Feature::Annotation);
                     }
                     for o in &b.outcomes {
-                        let deferred = matches!(
-                            o,
-                            Outcome::Full
-                                | Outcome::Press(Subject::Deferred(_))
-                                | Outcome::Release(Subject::Deferred(_))
-                        );
-                        if deferred {
-                            self.report(e.span, Feature::Defer);
-                            return;
-                        }
                         if matches!(o, Outcome::Began(_) | Outcome::Ended(_)) {
                             self.report(e.span, Feature::ClaimChange);
                             return;
