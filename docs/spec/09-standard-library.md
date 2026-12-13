@@ -44,7 +44,7 @@ a user can copy them.
 
 ```text
                      ┌──────────────── tap_or_hold ────────────────┐
- press ─▶ flow_tap? ─┤ waits deferring; each observation ─▶ decide │─▶ tapped: tap t ─▶ (t may be linger)
+ press ─▶ flow_tap? ─┤ waits deferring; each observation ─▶ decide │─▶ tapped: become tap t ─▶ (t may be linger)
           (before)   │ (other press / release / term / own release)│─▶ held:   become h
                      └─────────────────────────────────────────────┘
 ```
@@ -320,13 +320,13 @@ export behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration,
     decide f: (InputSource, Observation) -> Verdict) involves await, t, h, f {
   match await deferring {
     release(self) =>
-      if f(self, SelfReleased) == Held { become h; } else { tap t; };
-    press(other s)      if f(self, OtherPressed(s)) == Tapped  => tap t;
+      if f(self, SelfReleased) == Held { become h; } else { become tap t; };
+    press(other s)      if f(self, OtherPressed(s)) == Tapped  => become tap t;
     press(other s)      if f(self, OtherPressed(s)) == Held    => become h;
-    release(deferred s) if f(self, OtherReleased(s)) == Tapped => tap t;
+    release(deferred s) if f(self, OtherReleased(s)) == Tapped => become tap t;
     release(deferred s) if f(self, OtherReleased(s)) == Held   => become h;
     after(d) =>
-      if f(self, TermEnded) == Tapped { tap t; } else { become h; };
+      if f(self, TermEnded) == Tapped { become tap t; } else { become h; };
     full => become h;
   };
 }
@@ -375,26 +375,26 @@ export behavior linger(now x: Option<Output>, retap r: Behavior,
                        otherwise o: Behavior, window w: Duration) involves await, claim, r, o {
   match await {
     release(self)  => ();
-    press(other _) => { tap_some(x); tap o; };      // interrupted while still held
+    press(other _) => { tap_some(x); become tap o; };  // interrupted while still held
   };
   tap_some(x);
   match await {
     press(self)               => { take; become r; };
-    press(other _) | after(w) => tap o;
+    press(other _) | after(w) => become tap o;
   };
 }
 
 fn tap_some(x: Option<Output>) involves claim { match x { Some(y) => tap y; None => (); }; }
 ```
 
-When its key is released (at once, if `linger` is tapped, Rule 5.11),
+When its key is released (at once, if `linger` is tapped, Rule 5.10),
 `linger` taps *x* if there is one, and then waits, without deferring,
 for at most *w*:
 
 - if its key is pressed again, it takes the press and becomes *r*,
   which starts as of that press (Rule 5.10);
 - if the window ends, or another input source is pressed, it taps *o*;
-  a press of another input source then continues behind it (Rule 5.11),
+  a press of another input source then continues behind it (Rule 5.10),
   after *o*'s outputs.
 
 If another input source is pressed while its key is still down, it taps
@@ -767,7 +767,7 @@ tap, the modifier is withdrawn just before the tap.
 behavior speculative(tap t: Behavior, hold m: Modifier, term d: Duration) involves await, claim, t {
   claim m;
   match await deferring {
-    release(self)   => { end m; tap t; };
+    release(self)   => { end m; become tap t; };
     after(d) | full => match await { release(self) => (); };  // keep m; deferred events go on
   };
 }
@@ -897,7 +897,7 @@ Setup: `K0 => th(by_term)`.
 | 0      | press K0   | —                 |
 | 100    | release K0 | kb{A}, kb{}   |
 
-Follows from: Rules 9.5, 9.6, 5.11.
+Follows from: Rules 9.5, 9.6, 5.10.
 
 ### TV 9.8 — Decided by the term: a roll stays a tap *(dynamic)*
 
@@ -999,7 +999,7 @@ Setup: `K0 => th(home_row)`, with `home_row` as in Rule 9.5.
 
 `chordal` answers `Tapped` (K0 and K1 are both left-hand keys), so
 `first_decided` does too. K0 taps `A`; K1's press continues and starts
-K1's activation. Follows from: Rules 9.5, 9.6, 5.11.
+K1's activation. Follows from: Rules 9.5, 9.6, 5.10.
 
 ### TV 9.15 — Opposite-hand key: permissive decides *(dynamic)*
 
@@ -1106,7 +1106,7 @@ Then, separately:
 
 The same outputs as ch. 5's TV 5.13. At 250 the window ends and `noop`
 is tapped; the press at 400 starts a new activation. Follows from:
-Rules 9.6, 9.7, 5.11, 5.14.
+Rules 9.6, 9.7, 5.10, 5.14.
 
 ### TV 9.22 — Tap dance: one tap and two taps *(dynamic)*
 
@@ -1141,7 +1141,7 @@ Setup: as TV 9.22.
 | 120    | press K1   | kb{Escape}, kb{}, kb{B}     |
 | 160    | release K1 | kb{}                     |
 
-Follows from: Rules 9.7, 5.11, 5.5.
+Follows from: Rules 9.7, 5.10, 5.5.
 
 ### TV 9.24 — A step without a hold keeps no key waiting *(dynamic)*
 
@@ -1194,7 +1194,7 @@ Then, separately:
 | 400    | release K0 | kb{}              |
 
 At 80 the tap-hold taps `linger`, which lingers in the same activation
-and takes the press at 150. Follows from: Rules 9.6, 9.7, 5.11.
+and takes the press at 150. Follows from: Rules 9.6, 9.7, 5.10.
 
 ### TV 9.27 — A behavior as `now` *(static)*
 
