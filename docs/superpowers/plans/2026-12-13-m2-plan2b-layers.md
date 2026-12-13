@@ -32,8 +32,17 @@ Twenty-six pending vectors (nine static, sixteen dynamic, and TV 9.2) need only 
 ## Decisions made while planning (for the owner's review)
 
 - **The union is the caller's, given as a function pointer.** `State::new` takes a further `union: fn(&mut V, &V)`. The runtime calls it only to compute a read.
-  - A trait bound on `V` would be more usual. But `jobo-runtime` and `jobo-ir` depend on nothing, so the interpreter could not implement a runtime trait for `jobo_ir::Value` (orphan rule) without a newtype everywhere.
-  - A plain `fn` pointer needs no generics, no `dyn` and no allocator. A firmware back end passes its own (a bit-or, for a set kept as bits).
+  - *What needs a union.* A layer variable is a set. Its base value, its latest scoped write and each owner's scoped add are kept apart, so that `end(owner)` can drop exactly that owner's part. A read joins them: the base or the latest write, then the union of every live add. The runtime is generic over the value type `V`: the interpreter uses `jobo_ir::Value`, a firmware may use a `u32` holding the set as bits. So the runtime cannot join two values itself. The caller must say how.
+  - *The usual way, a trait.* In Rust, "every `V` can do this" is normally a trait: `jobo-runtime` would declare `trait Union { fn union_with(&mut self, other: &Self); }`, and `State<V: Union>` would call it. Each value type then implements the trait once.
+  - *Why the trait is awkward here.* Rust's orphan rule allows `impl Trait for Type` only in the crate that declares the trait or the crate that declares the type. The trait would be in `jobo-runtime` and `Value` is in `jobo-ir`; the interpreter, `jobo-interp`, is neither. There are three ways round it, and none is free:
+    - `jobo-runtime` depends on `jobo-ir` and writes the impl. Ruled out by the design (§5.1): the runtime is `no_std` and goes into every firmware, and `jobo-ir` is the compiler's `std` data.
+    - `jobo-ir` depends on `jobo-runtime` and writes the impl. Possible, and nothing forbids it. But the compiler's data model would then be shaped by the runtime's interface, and the two crates, unrelated today, would have to change together.
+    - `jobo-interp` wraps the value in its own type (`struct RtValue(Value)`, a "newtype") and implements the trait for that. Possible, but every value passed in or out of `State` is wrapped and unwrapped.
+  - *The way chosen, a function pointer.* `fn(&mut V, &V)` is the type of a plain function: an address, nothing more. The caller passes the join as an ordinary argument: the interpreter passes `|a, b| a.union_with(b)`, using `Value::union_with` defined in `jobo-ir` itself; a firmware passes `|a, b| *a |= *b`. (A closure that captures nothing converts to a `fn` pointer.) This adds no dependency between crates, and it fits the runtime's constraints:
+    - no generics: `State<V>` gets no second type parameter. With one, each different closure would compile a separate copy of `State` (monomorphization), against CLAUDE.md's rule on code size;
+    - no `dyn`: no trait object and no vtable;
+    - no allocator: unlike a `Box<dyn Fn>`, it needs no heap, so the runtime stays `no_std` without `alloc`.
+  - *What it costs.* The call is indirect, once per live add on each read, which is negligible. The function cannot capture surroundings; a union needs none. Each `State` holds one more pointer (4 bytes on the device).
   - Cost if wrong: one argument to replace by a trait later.
 - **A read returns a value, not a reference.** `State::read`, `Reaction::read` and `View::read` give `V`, because a union is a new value. The interpreter cloned every read already.
 - **A scoped add and a scoped write are separate slots.**
