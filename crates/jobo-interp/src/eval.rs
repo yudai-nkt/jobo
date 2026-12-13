@@ -26,6 +26,8 @@ pub(crate) trait Act {
     fn base(&self, var: u32) -> Value;
     fn write(&mut self, var: u32, v: Value);
     fn scoped(&mut self, var: u32, v: Value);
+    /// A scoped add to `var` (Rule 8.8).
+    fn add(&mut self, var: u32, v: Value);
 }
 
 /// Shared state as the keymap and the indicator bindings see it: read
@@ -392,7 +394,7 @@ impl Env<'_> {
                     _ => act.tap(item),
                 }
             }
-            Stmt::Write(var, e) | Stmt::Scoped(var, e) => {
+            Stmt::Write(var, e) | Stmt::Scoped(var, e) | Stmt::ScopedAdd(var, e) => {
                 let v = self.eval(e)?;
                 let Some(act) = self.act.as_deref_mut() else {
                     self.fail(Fault::NoReaction);
@@ -400,7 +402,8 @@ impl Env<'_> {
                 };
                 match s {
                     Stmt::Write(..) => act.write(*var, v),
-                    _ => act.scoped(*var, v),
+                    Stmt::Scoped(..) => act.scoped(*var, v),
+                    _ => act.add(*var, v),
                 }
             }
             Stmt::Take => match self.act.as_deref_mut() {

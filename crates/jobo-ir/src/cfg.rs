@@ -32,6 +32,8 @@ pub enum Stmt {
     Write(u32, Expr),
     /// A scoped write of a shared state variable (Rule 6.7).
     Scoped(u32, Expr),
+    /// A scoped add to a shared state variable of a set type (Rule 8.8).
+    ScopedAdd(u32, Expr),
     Eval(Expr),
 }
 

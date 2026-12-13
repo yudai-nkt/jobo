@@ -191,6 +191,10 @@ impl Act for Acting<'_, '_, '_> {
     fn scoped(&mut self, var: u32, v: Value) {
         self.r.scoped(var, v);
     }
+
+    fn add(&mut self, var: u32, v: Value) {
+        self.r.add(var, v);
+    }
 }
 
 /// A wait's guard reads shared state through the reaction it decides

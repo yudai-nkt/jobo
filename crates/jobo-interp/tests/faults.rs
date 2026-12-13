@@ -101,3 +101,12 @@ fn a_claim_outside_a_reaction_is_a_fault() {
     ))]);
     assert_eq!(call(&p, 0, Vec::new()), Err(Fault::NoReaction));
 }
+
+#[test]
+fn a_scoped_add_without_a_reaction_is_a_fault() {
+    let p = program(vec![function(Expr::Block(
+        vec![Stmt::ScopedAdd(0, Expr::Const(Value::Set(Vec::new())))],
+        None,
+    ))]);
+    assert_eq!(call(&p, 0, Vec::new()), Err(Fault::NoReaction));
+}
