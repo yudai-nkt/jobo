@@ -124,8 +124,11 @@ pub enum Pattern {
     Record(u32, Vec<Pattern>),
     Some(Box<Pattern>),
     None,
-    /// An input source that is a given key, by key index (`Key(k)`).
+    /// An input source that is a given key, by key index (`Key(K0)`).
     SourceKey(u16),
+    /// An input source that is a key, whose physical key the pattern
+    /// matches (`Key(k)`, `Key(_)`).
+    SourceOfKey(Box<Pattern>),
     Or(Vec<Pattern>),
 }
 

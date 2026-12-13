@@ -405,3 +405,32 @@ fn a_bootloader_successor_ends_the_run() {
     );
     assert_eq!(got, [(100 * MS, Output::Bootloader)]);
 }
+
+#[test]
+fn a_key_pattern_over_an_input_source() {
+    // `Key(p)` matches a source that is a key, and that key against `p`.
+    let got = go(
+        "keymap keys { K0 => b(); K1 => b(); _ => C; }",
+        "behavior b() involves await, claim {\n\
+           match self { Key(K1) => claim B; Key(_) => claim A; _ => (); };\n\
+           match await {\n\
+             press(other Key(k)) if k == K2 => { take; claim C; match await { release(self) => (); }; };\n\
+             release(self) => ();\n\
+           };\n\
+         }",
+        &[
+            Row::At(0, vec![press(0)]),
+            Row::At(10 * MS, vec![press(1)]),
+            Row::At(20 * MS, vec![press(2)]),
+        ],
+    );
+    assert_eq!(
+        got,
+        [
+            (0, kb(0, &[A])),
+            (10 * MS, kb(0, &[A, B])),
+            // K2's press reaches K0's activation first, which takes it.
+            (20 * MS, kb(0, &[A, B, C])),
+        ]
+    );
+}
