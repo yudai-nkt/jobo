@@ -24,6 +24,9 @@ pub struct ActivationSlot {
     pub(crate) pressed: Time,
     /// It is in a deferring wait (Rule 5.6).
     pub(crate) deferring: bool,
+    /// Its place in start order, which compacting the queue keeps: a
+    /// delivery holds a place by it, not by an index (Rule 5.2).
+    pub(crate) seq: u32,
 }
 
 /// What a reaction was reacting to, for what follows its ending.
@@ -57,12 +60,17 @@ pub struct Runtime<'s, B: Behaviors> {
     pub(crate) ended: bool,
     /// The latest timestamp processed.
     pub(crate) now: Option<Time>,
+    /// The `seq` of the next activation to start; 0 is the front.
+    pub(crate) next_seq: u32,
     pub(crate) behaviors: PhantomData<fn(&mut B)>,
 }
 
 impl<'s, B: Behaviors> Runtime<'s, B> {
     /// A run of a keyboard with `indicators` indicators, at its start,
-    /// over the caller's storage.
+    /// over the caller's storage. `deferred` has two slots per event of
+    /// the program's deferral capacity *N* (Rule 5.13): *N* for events
+    /// deferred, and as many for events let through that wait for their
+    /// replay.
     pub fn new(
         indicators: u16,
         activations: &'s mut [ActivationSlot],
@@ -87,6 +95,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             state,
             ended: false,
             now: None,
+            next_seq: 1,
             behaviors: PhantomData,
         }
     }
@@ -181,26 +190,34 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         }
     }
 
+    /// The index of the first activation whose place is `seq` or later.
+    pub(crate) fn first_from(&self, seq: u32) -> usize {
+        (0..self.len)
+            .find(|&i| self.queue[i].seq >= seq)
+            .unwrap_or(self.len)
+    }
+
     /// Delivers `e`, which happened at `event_time`, along the queue from
-    /// position `from` at step time `at` (Rule 5.5); a press that passes
-    /// the last activation starts a new one (Rule 3.9).
+    /// the place `from` (a `seq`; 0 is the front) at step time `at` (Rule
+    /// 5.5); a press that passes the last activation starts a new one
+    /// (Rule 3.9).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn deliver(
         &mut self,
         e: Event,
-        from: usize,
+        from: u32,
         event_time: Time,
         at: Time,
         b: &mut B,
         out: &mut dyn FnMut(Time, Output),
     ) {
-        // The length is read on each pass, and finished activations stay
-        // in place until the step ends, so positions do not shift while
-        // an event walks the queue, replays included.
-        let mut i = from;
+        // A reaction may start activations, which can compact the queue:
+        // the walk goes by place, and finds its index again after each.
+        let mut i = self.first_from(from);
         while i < self.len {
+            let seq = self.queue[i].seq;
             if !self.queue[i].live {
-                i += 1;
+                i = self.first_from(seq + 1);
                 continue;
             }
             let id = self.queue[i].id;
@@ -224,7 +241,12 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             };
             // Step 2: in a deferring wait, it keeps `e`, or receives
             // `full` if the capacity is reached (Rules 5.6, 5.13).
-            if self.queue[i].live && self.queue[i].deferring {
+            let j = self.first_from(seq);
+            if j < self.len
+                && self.queue[j].seq == seq
+                && self.queue[j].live
+                && self.queue[j].deferring
+            {
                 if self.deferred.count() < self.deferred.capacity() {
                     self.deferred.push(id, e, event_time);
                     return;
@@ -242,7 +264,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 }
                 let became = matches!(ending, Ending::Become { .. });
                 self.ended_with(
-                    i,
+                    j,
                     ending,
                     Cause::Full { e, reacted },
                     event_time,
@@ -257,7 +279,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 }
             }
             // Step 3: `e` passes.
-            i += 1;
+            i = self.first_from(seq + 1);
         }
         if let Event::Press(s) = e {
             let behavior = b.keymap(s, &self.host, &self.state);
@@ -300,11 +322,13 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 // A wait that does not defer lets its events through,
                 // behind it (Rules 5.6, 5.7).
                 if was_deferring && !deferring {
-                    self.replay(id, i + 1, at, b, out);
+                    let behind = slot.seq + 1;
+                    self.replay(id, behind, event_time, at, b, out);
                 }
             }
             Ending::Finish => {
                 // Its remaining claims end as one change (Rule 5.12).
+                let behind = slot.seq + 1;
                 slot.live = false;
                 slot.timer = None;
                 slot.deferring = false;
@@ -313,7 +337,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 // then its deferred events go on (Rule 5.7).
                 self.state.end(id);
                 if was_deferring {
-                    self.replay(id, i + 1, at, b, out);
+                    self.replay(id, behind, event_time, at, b, out);
                 }
             }
             Ending::Become { tap } => {
@@ -350,14 +374,18 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         }
     }
 
-    /// `owner` stops deferring: its deferred events are delivered from
-    /// position `from`, in the order they were deferred, each with its
-    /// own timestamp, at step time `at`; timers due before each fire
-    /// first (Rules 5.7, 5.8).
+    /// `owner` stops deferring in a reaction with event time `event_time`:
+    /// its deferred events are delivered from the place `from`, in the
+    /// order they were deferred, each with its own timestamp, at step
+    /// time `at`; timers due before each fire first, and those due before
+    /// `event_time` by the end (Rules 5.7, 5.8). Within an enclosing
+    /// replay, later timers are left to it.
+    #[allow(clippy::too_many_arguments)]
     fn replay(
         &mut self,
         owner: ActId,
-        from: usize,
+        from: u32,
+        event_time: Time,
         at: Time,
         b: &mut B,
         out: &mut dyn FnMut(Time, Output),
@@ -366,17 +394,15 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             return;
         };
         self.replay_tag(tag, from, at, b, out);
-        // Timers that became due and are overdue fire at the end of the
-        // replay (Rule 5.8).
         if !self.ended {
-            self.catch_up(at, at, b, out);
+            self.catch_up(event_time, at, b, out);
         }
     }
 
     fn replay_tag(
         &mut self,
         tag: u32,
-        from: usize,
+        from: u32,
         at: Time,
         b: &mut B,
         out: &mut dyn FnMut(Time, Output),
@@ -414,6 +440,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         out: &mut dyn FnMut(Time, Output),
     ) {
         let slot = self.queue[i];
+        let seq = slot.seq;
         let Some(source) = slot.source else {
             panic!("`become` in a resident activation: residents are not implemented");
         };
@@ -437,22 +464,22 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         if tap && !self.ended {
             self.catch_up(event_time, at, b, out);
             if !self.ended {
-                self.deliver(Event::Release(source), i, event_time, at, b, out);
+                self.deliver(Event::Release(source), seq, event_time, at, b, out);
             }
         }
         if let Some(tag) = deferred {
-            self.replay_tag(tag, i, at, b, out);
+            self.replay_tag(tag, seq, at, b, out);
         }
         if let Some(e) = handed
             && !self.ended
         {
             self.catch_up(event_time, at, b, out);
             if !self.ended {
-                self.deliver(e, i, event_time, at, b, out);
+                self.deliver(e, seq, event_time, at, b, out);
             }
         }
         if !self.ended {
-            self.catch_up(at, at, b, out);
+            self.catch_up(event_time, at, b, out);
         }
     }
 
@@ -478,7 +505,9 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             source: Some(source),
             pressed: at,
             deferring: false,
+            seq: self.next_seq,
         };
+        self.next_seq = self.next_seq.wrapping_add(1);
         self.len += 1;
         i
     }
@@ -497,6 +526,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         self.lit = 0;
         self.ended = false;
         self.now = None;
+        self.next_seq = 1;
     }
 
     /// Removes finished activations, keeping the order of the others.

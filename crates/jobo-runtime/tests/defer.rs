@@ -40,13 +40,24 @@ fn release(i: u16) -> Input {
 /// Runs `rows` with deferral capacity `capacity`, over one variable that
 /// starts at 0; gives the outputs.
 fn run(d: &mut Double, capacity: usize, rows: &[(Time, Vec<Input>)]) -> Vec<(Time, Output)> {
+    run_with(d, capacity, 8, rows)
+}
+
+/// The same, with `activations` activation slots.
+fn run_with(
+    d: &mut Double,
+    capacity: usize,
+    activations: usize,
+    rows: &[(Time, Vec<Input>)],
+) -> Vec<(Time, Output)> {
     let initial = [0u8];
     let mut base = [0u8];
     let mut scoped = vec![ScopedSlot::default(); 8];
     let state = State::new(&initial, &mut base, &mut scoped, union);
-    let mut acts = vec![ActivationSlot::default(); 8];
+    let mut acts = vec![ActivationSlot::default(); activations];
     let mut claims = [ClaimSlot::default(); 16];
-    let mut deferred = vec![DeferredSlot::default(); capacity];
+    // Two slots per event of the capacity (`Runtime::new`).
+    let mut deferred = vec![DeferredSlot::default(); 2 * capacity];
     let mut rt = Runtime::new(0, &mut acts, &mut claims, &mut deferred, state);
     let mut got = Vec::new();
     for (t, batch) in rows {
@@ -415,4 +426,138 @@ fn finishing_ends_scoped_writes_before_the_replay() {
     // The keymap runs for K0 at 0, and for K1's press when it is
     // replayed, after K0's scoped write ended.
     assert_eq!(d.keymap_notes, [0, 0]);
+}
+
+#[test]
+fn a_made_up_release_deferred_while_events_wait_for_their_replay() {
+    // Capacity 1. K0 defers K1's press; K2's press gives it `full`, and
+    // it taps S. S defers the made-up release while K1's press, let
+    // through, still waits for its replay; then K1's press gives S
+    // `full`, and S finishes.
+    let mut d = Double::new(&[
+        (
+            k(0),
+            vec![Step::Defer(
+                vec![
+                    (On::ReleaseSelf, vec![]),
+                    (On::Full, vec![Step::Become { tap: true, to: S }]),
+                ],
+                None,
+            )],
+        ),
+        (
+            S,
+            vec![
+                Step::Claim(Item::HostKey(L)),
+                Step::Defer(vec![(On::Full, vec![])], None),
+            ],
+        ),
+    ]);
+    let got = run(
+        &mut d,
+        1,
+        &[
+            (0, vec![press(0)]),
+            (10, vec![press(1)]),
+            (20, vec![press(2)]),
+        ],
+    );
+    assert_eq!(got, [(20, kb(&[L])), (20, kb(&[]))]);
+}
+
+#[test]
+fn positions_hold_while_finished_activations_are_compacted() {
+    // Three activation slots. K1 starts behind K0, then K0 defers. Its
+    // replay starts and finishes K2's activations, which fills the slice
+    // and compacts it mid-replay; K1's release must still reach K1.
+    let mut d = Double::new(&[
+        (
+            k(0),
+            vec![Step::Wait(
+                vec![(
+                    On::After,
+                    vec![Step::Defer(
+                        vec![(On::ReleaseSelf, vec![]), (On::Full, vec![])],
+                        None,
+                    )],
+                )],
+                Some(1),
+            )],
+        ),
+        (k(1), hold(B)),
+    ]);
+    let got = run_with(
+        &mut d,
+        8,
+        3,
+        &[
+            (0, vec![press(0), press(1)]),
+            (10, vec![press(2)]),
+            (11, vec![release(2)]),
+            (12, vec![press(2)]),
+            (13, vec![release(2)]),
+            (20, vec![release(1)]),
+            (30, vec![release(0)]),
+        ],
+    );
+    assert_eq!(got, [(0, kb(&[B])), (30, kb(&[]))]);
+}
+
+#[test]
+fn a_nested_replay_leaves_later_timers_to_the_outer_one() {
+    // K0 defers K1's press (10), K2's (20), K1's release (25) and K3's
+    // press (40). On K0's replay, K1 defers K2's press; K1's release taps
+    // B and replays K2's press, whose timer is due at 50. K3's press at
+    // 40 comes before it (Rule 5.8).
+    let mut d = Double::new(&[
+        (
+            k(0),
+            vec![Step::Defer(
+                vec![(On::ReleaseSelf, vec![]), (On::Full, vec![])],
+                None,
+            )],
+        ),
+        (
+            k(1),
+            vec![Step::Defer(
+                vec![
+                    (On::ReleaseSelf, vec![Step::Tap(Item::HostKey(B))]),
+                    (On::Full, vec![]),
+                ],
+                None,
+            )],
+        ),
+        (
+            k(2),
+            vec![Step::Wait(
+                vec![(
+                    On::After,
+                    vec![Step::Claim(Item::HostKey(C)), until_release()],
+                )],
+                Some(30),
+            )],
+        ),
+        (k(3), hold(D)),
+    ]);
+    let got = run(
+        &mut d,
+        8,
+        &[
+            (0, vec![press(0)]),
+            (10, vec![press(1)]),
+            (20, vec![press(2)]),
+            (25, vec![release(1)]),
+            (40, vec![press(3)]),
+            (100, vec![release(0)]),
+        ],
+    );
+    assert_eq!(
+        got,
+        [
+            (100, kb(&[B])),
+            (100, kb(&[])),
+            (100, kb(&[D])),
+            (100, kb(&[C, D])),
+        ]
+    );
 }

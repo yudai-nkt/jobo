@@ -36,9 +36,11 @@ impl<'s> Deferred<'s> {
         }
     }
 
-    /// The deferral capacity *N* (Rule 5.13).
+    /// The deferral capacity *N* (Rule 5.13): half the slots. The other
+    /// half holds events let through that wait for their replay, while
+    /// the events deferred meanwhile count against *N* again.
     pub(crate) fn capacity(&self) -> usize {
-        self.slots.len()
+        self.slots.len() / 2
     }
 
     /// How many events count as deferred: those not let through.
@@ -55,7 +57,9 @@ impl<'s> Deferred<'s> {
     /// that freed one before delivering it.
     pub(crate) fn push(&mut self, owner: ActId, e: Event, time: Time) {
         if self.len == self.slots.len() {
-            panic!("the deferred slice is full: it must be as long as the deferral capacity");
+            panic!(
+                "the deferred slice is full: it must have two slots per event of the deferral capacity"
+            );
         }
         self.slots[self.len] = DeferredSlot {
             owner,
