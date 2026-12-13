@@ -329,6 +329,18 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(" is a position of a connector the board does not implement (Rule 4.2)");
         }
+        DiagKind::MissingFull => out.push_str(
+            "a deferring wait needs a `full` outcome, for when the deferral capacity is reached (Rule 5.13)",
+        ),
+        DiagKind::FullCycle => out.push_str(
+            "the reaction to `full` can defer again: it must leave deferring for good, without coming back to a deferring wait or a behavior already passed (Rule 5.13)",
+        ),
+        DiagKind::DeferWithoutTimeout => out.push_str(
+            "this deferring wait has no `after` outcome: while its key is held, the keys pressed behind it wait (Rules 7.20, 5.8)",
+        ),
+        DiagKind::DeferredPress => out.push_str(
+            "a wait can list `release(deferred …)`, a release whose press it deferred, but not `press(deferred …)` (Rule 5.3)",
+        ),
         DiagKind::BadDeferralCapacity => {
             out.push_str("a deferral capacity is a positive integer (Rule 5.13)");
         }
