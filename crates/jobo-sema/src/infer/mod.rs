@@ -57,6 +57,9 @@ pub(crate) struct Typed {
     /// they perform the effect (Rule 6.9). Elsewhere they stand for a
     /// behavior, or are a type error.
     pub actions: std::collections::HashSet<Span>,
+    /// The variant of each layer chain entry, by its name's span (Rule
+    /// 8.7).
+    pub layers: HashMap<Span, u32>,
     /// The signature of each imported function or behavior called, by
     /// its module (in this module's table) and item, in this module's
     /// types.

@@ -380,6 +380,69 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         })
     }
 
+    /// A layer chain as Rule 8.7 defines it: from the last entry up,
+    /// entry *i* is `match (if vᵢ in S { eᵢ } else { None }) { Some(x)
+    /// => x; _ => Rᵢ₊₁ }`, with `eᵢ` at `Option<Behavior>`, so a behavior
+    /// is made `Some` before the `match` (TV 8.42), and `over` at
+    /// `Behavior`.
+    fn chain(
+        &mut self,
+        head: &Expr,
+        entries: &[(jobo_syntax::ast::Name, Expr)],
+        over: &Expr,
+    ) -> ir::Expr {
+        let p = self.p();
+        let layer = match self.ty(head) {
+            Some(Ty::Set(elem)) => match p.types.get(elem) {
+                Ty::Enum(t) => Some(t.0),
+                _ => None,
+            },
+            _ => None,
+        };
+        let option = p.types.find(&Ty::Behavior).map(Ty::Option);
+        let (Some(layer), Some(option)) = (layer, option) else {
+            return self.give_up();
+        };
+        let Some(set) = self.state_of(head) else {
+            return ir::Expr::Const(ir::Value::Unit);
+        };
+        let mut rest = self.at(over, Some(&Ty::Behavior));
+        for (name, value) in entries.iter().rev() {
+            let Some(&v) = self.p().typed.layers.get(&name.span) else {
+                return self.give_up();
+            };
+            let e = self.at(value, Some(&option));
+            let guard = ir::Expr::Binary(
+                ir::BinOp::In,
+                Box::new(ir::Expr::Const(ir::Value::Variant(layer, v, Vec::new()))),
+                Box::new(ir::Expr::State(set)),
+            );
+            let tried = ir::Expr::If(
+                Box::new(guard),
+                Box::new(e),
+                Box::new(ir::Expr::Const(ir::Value::Option(None))),
+            );
+            let slot = self.next;
+            self.next += 1;
+            rest = ir::Expr::Match(
+                Box::new(tried),
+                vec![
+                    ir::Arm {
+                        pattern: ir::Pattern::Some(Box::new(ir::Pattern::Bind(slot))),
+                        guard: None,
+                        body: ir::Expr::Local(slot),
+                    },
+                    ir::Arm {
+                        pattern: ir::Pattern::Wild,
+                        guard: None,
+                        body: rest,
+                    },
+                ],
+            );
+        }
+        rest
+    }
+
     /// The branches of a keymap's or block's `match` on its first
     /// parameter, each at `want`, as a function body (Rules 8.1, 8.5,
     /// 8.6).
@@ -508,6 +571,11 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             ExprKind::Unit => ir::Expr::Const(ir::Value::Unit),
             ExprKind::SelfValue => ir::Expr::SelfSource,
             ExprKind::Name(_) => self.name(e.span),
+            ExprKind::Chain {
+                head,
+                entries,
+                over,
+            } => self.chain(head, entries, over),
             ExprKind::Field { expr, name } => {
                 if p.res.entities.contains_key(&e.span) {
                     return self.name(e.span);

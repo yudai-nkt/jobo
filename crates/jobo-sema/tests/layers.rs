@@ -178,3 +178,114 @@ fn a_scoped_add_is_writes() {
     );
     assert_eq!(found(&rest), [(3, "effect_not_listed")]);
 }
+
+/// The layers and blocks of ch. 8's dynamic program.
+const BLOCKS: &str = "type Layer = Nav | Sym | Numpad;\n\
+    state layers: Set<Layer> = #{};\n\
+    base main_keys { _ => A; }\n\
+    layer nav_keys { K2 => Left; _ => None; }\n\
+    layer sym_keys { K2 => N1; _ => None; }\n\
+    layer num_keys { K2 => N7; _ => None; }\n";
+
+#[test]
+fn tv_8_11_an_entry_of_another_type() {
+    let rest = "type Layer = Nav | Sym;\n\
+                type Mode = Mac | Win;\n\
+                state layers: Set<Layer> = #{};\n\
+                layer nav_keys { _ => None; }\n\
+                layer mac_keys { _ => None; }\n\
+                base main_keys { _ => A; }\n\
+                keymap keys(src) = chain layers { Nav => nav_keys(src); Mac => mac_keys(src); } over main_keys(src);";
+    assert_eq!(found(rest), [(7, "not_a_layer")]);
+}
+
+#[test]
+fn tv_8_12_a_layer_listed_twice() {
+    let rest = format!(
+        "{BLOCKS}keymap keys(src) = chain layers {{\n\
+           Nav => nav_keys(src);\n\
+           Sym => sym_keys(src);\n\
+           Nav => num_keys(src);\n\
+         }} over main_keys(src);"
+    );
+    assert_eq!(found(&rest), [(10, "duplicate_layer")]);
+}
+
+#[test]
+fn tv_8_13_a_chain_over_a_non_set() {
+    let rest = "type Layer = Nav | Sym;\n\
+                state current: Layer = Nav;\n\
+                layer nav_keys { _ => None; }\n\
+                base main_keys { _ => A; }\n\
+                keymap keys(src) = chain current { Nav => nav_keys(src); } over main_keys(src);";
+    assert_eq!(found(rest), [(5, "not_set")]);
+}
+
+#[test]
+fn a_chain_head_must_be_a_state() {
+    let rest = format!(
+        "{BLOCKS}keymap keys(src) = chain src {{ Nav => nav_keys(src); }} over main_keys(src);"
+    );
+    assert_eq!(found(&rest), [(7, "not_state")]);
+}
+
+#[test]
+fn a_chain_over_a_set_of_bools() {
+    let rest = format!(
+        "{BLOCKS}state s: Set<Bool> = #{{}};\n\
+         keymap keys(src) = chain s {{ Nav => nav_keys(src); }} over main_keys(src);"
+    );
+    assert_eq!(found(&rest), [(8, "not_set")]);
+}
+
+#[test]
+fn a_chain_outside_a_keymap() {
+    let rest = format!(
+        "{BLOCKS}fn f(src: InputSource) -> Behavior involves reads {{ chain layers {{ Nav => nav_keys(src); }} over main_keys(src); }}\n\
+         keymap keys(src) = f(src);"
+    );
+    let codes: Vec<_> = found(&rest).into_iter().filter(|(l, _)| *l == 7).collect();
+    assert_eq!(codes, [(7, "chain_outside_keymap")]);
+}
+
+#[test]
+fn tv_8_19_a_tri_layer_by_hand() {
+    let rest = "type Layer = Nav | Sym | Game;\n\
+                state layers: Set<Layer> = #{};\n\
+                base main_keys { _ => A; }\n\
+                layer nav_keys { K2 => Left; _ => None; }\n\
+                layer sym_keys { K2 => N1; _ => None; }\n\
+                layer game_keys { K2 => Space; _ => None; }\n\
+                layer adjust_keys { K0 => bootloader(); _ => None; }\n\
+                fn pick(top: Option<Behavior>, rest: Behavior) -> Behavior {\n\
+                  match top { Some(b) => b; None => rest; };\n\
+                }\n\
+                keymap keys(src) = pick(\n\
+                  if Nav in layers && Sym in layers { adjust_keys(src); } else { None; },\n\
+                  chain layers {\n\
+                    Sym  => sym_keys(src);\n\
+                    Nav  => nav_keys(src);\n\
+                    Game => game_keys(src);\n\
+                  } over main_keys(src));";
+    assert_eq!(found(rest), []);
+}
+
+#[test]
+fn tv_8_22_a_fallback_that_reads_state() {
+    let rest = "type Layer = Nav | Sym | Game;\n\
+                state layers: Set<Layer> = #{};\n\
+                layer nav_keys { K2 => Left; _ => None; }\n\
+                layer sym_keys { K2 => N1; _ => None; }\n\
+                layer game_keys { K2 => Space; _ => None; }\n\
+                base qwerty_keys { _ => Q; }\n\
+                base colemak_keys { _ => W; }\n\
+                type Alpha = Qwerty | Colemak;\n\
+                state alpha: Alpha = Qwerty;\n\
+                behavior use_alpha(a: Alpha) involves writes { alpha := a; }\n\
+                keymap keys(src) = chain layers {\n\
+                  Sym  => sym_keys(src);\n\
+                  Nav  => nav_keys(src);\n\
+                  Game => game_keys(src);\n\
+                } over match alpha { Qwerty => qwerty_keys(src); Colemak => colemak_keys(src); };";
+    assert_eq!(found(rest), []);
+}

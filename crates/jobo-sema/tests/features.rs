@@ -40,7 +40,6 @@ fn each_feature_of_a_later_step() {
         "behavior b() {\n  match await { full => (); release(self) => (); };\n}",
         2,
     );
-    left_out_at("keymap k(src) = chain layers { } over base(src);", 1);
     left_out_at("keyset Big extends Small { keys { K9; }; }", 1);
     left_out_at(
         "hardware H { LeftHalf: B1; keys { K0 = direct(D2, active: Low); }; }",

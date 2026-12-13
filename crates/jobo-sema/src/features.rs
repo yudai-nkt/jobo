@@ -16,8 +16,6 @@ pub enum Feature {
     State,
     /// `resident` (Rule 3.10).
     Resident,
-    /// `chain … over …` (Rule 8.7).
-    LayerChain,
     /// `mapping` (Rule 5.16).
     Mapping,
     /// `defer await`, `deferred`, `full` (Rules 5.6, 5.7, 5.13).
@@ -374,7 +372,15 @@ impl Walk<'_> {
                 }
                 self.block(body);
             }
-            ExprKind::Chain { .. } => self.report(e.span, Feature::LayerChain),
+            ExprKind::Chain {
+                head,
+                entries,
+                over,
+            } => {
+                self.expr(head);
+                entries.iter().for_each(|(_, v)| self.expr(v));
+                self.expr(over);
+            }
             ExprKind::AnonFn { .. } => self.report(e.span, Feature::AnonymousFunction),
             ExprKind::Annotated { annotation, .. } => {
                 self.report(annotation.span, Feature::Annotation)

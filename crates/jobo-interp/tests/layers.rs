@@ -248,4 +248,161 @@ mod from_source {
             ]
         );
     }
+
+    /// The program of ch. 8's dynamic vectors, with `K8 => I` in place
+    /// of its tap-hold, which a later step brings.
+    const CH8: &str = "import intrinsic.mcu;\n\
+\n\
+connector FootprintX {\n\
+  positions { p0: Io; p1: Io; p2: Io; p3: Io; p4: Io; p5: Io; p6: Io; vcc: Power; gnd: Ground; };\n\
+}\n\
+\n\
+connector FootprintY {\n\
+  positions { p0: Io; p1: Io; p2: Io; p3: Io; vcc: Power; gnd: Ground; };\n\
+}\n\
+\n\
+board VirtualBoard implements FootprintX {\n\
+  mcu: mcu.Virtual;\n\
+  pins {\n\
+    D0 = P0; D1 = P1; D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6;\n\
+    D7 = P7; D8 = P8; D9 = P9; D10 = P10; D11 = P11; D12 = P12; D13 = P13;\n\
+    D14 = P14; D15 = P15; D16 = P16; D17 = P17; D18 = P18; D19 = P19; D20 = P20;\n\
+  };\n\
+  FootprintX { p0 = D0; p1 = D1; p2 = D2; p3 = D3; p4 = D4; p5 = D5; p6 = D6; };\n\
+  parts { Led = P21; };\n\
+}\n\
+\n\
+hardware Pad {\n\
+  board: VirtualBoard;\n\
+  keys {\n\
+    K0 = direct(D0, active: Low);\n\
+    K1 = direct(D1, active: Low);\n\
+    K2 = direct(D2, active: Low);\n\
+    K3 = direct(D3, active: Low);\n\
+    K4 = direct(D4, active: Low);\n\
+    K5 = direct(D5, active: Low);\n\
+    K6 = direct(D6, active: Low);\n\
+    K7 = direct(D7, active: Low);\n\
+    K8 = direct(D8, active: Low);\n\
+    K9 = direct(D9, active: Low);\n\
+  };\n\
+  encoder E0 = encoder(a: D10, b: D11, resolution: 4);\n\
+  layout { K0 K1 K2 K3 K4 K5 K6 K7 K8 K9; };\n\
+  debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
+  host: usb();\n\
+}\n\
+\n\
+type Layer = Nav | Sym | Numpad;\n\
+state layers: Set<Layer> = #{};\n\
+\n\
+behavior momentary(l: Layer) involves await, writes {\n\
+  scoped layers |= #{l};\n\
+  match await { release(self) => (); };\n\
+}\n\
+\n\
+behavior toggle(l: Layer) involves reads, writes {\n\
+  layers := if l in layers { base_value(layers) - #{l}; }\n\
+            else { base_value(layers) | #{l}; };\n\
+}\n\
+\n\
+behavior to(l: Layer) involves writes { layers := #{l}; }\n\
+\n\
+behavior lock(l: Layer) involves reads, writes {\n\
+  layers := if l in base_value(layers) { base_value(layers) - #{l}; }\n\
+            else { base_value(layers) | #{l}; };\n\
+}\n\
+\n\
+base main_keys {\n\
+  K0 => momentary(Nav);\n\
+  K1 => momentary(Sym);\n\
+  K2 => A;\n\
+  K3 => B;\n\
+  K4 => toggle(Numpad);\n\
+  K5 => momentary(Nav);\n\
+  K6 => toggle(Nav);\n\
+  K7 => to(Nav);\n\
+  K8 => I;\n\
+  K9 => lock(Nav);\n\
+  E0.cw  => VolumeUp;\n\
+  E0.ccw => VolumeDown;\n\
+}\n\
+layer nav_keys { K2 => Left; E0.cw => PageDown; _ => None; }\n\
+layer sym_keys { K2 => N1; K3 => N2; _ => None; }\n\
+layer num_keys { K2 => N7; K3 => N8; _ => None; }\n\
+\n\
+keymap keys(src) = chain layers {\n\
+  Sym => sym_keys(src);\n\
+  Nav => nav_keys(src);\n\
+  Numpad => num_keys(src);\n\
+} over main_keys(src);\n\
+\n\
+main = Firmware { hardware: Pad, keymap: keys };\n\
+";
+
+    fn ch8_rows(inputs: &[(Time, Input)]) -> Vec<(Time, Output)> {
+        run(&compile(CH8), &rows(inputs))
+    }
+
+    #[test]
+    fn tv_8_24_transparent_to_the_next_active_layer() {
+        let got = ch8_rows(&[
+            (0, p(4)),
+            (10, r(4)),
+            (20, p(0)),
+            (30, p(3)),
+            (40, r(3)),
+            (50, p(2)),
+            (60, r(2)),
+            (70, r(0)),
+        ]);
+        assert_eq!(
+            got,
+            [
+                (30 * MS, kb(&["N8"])),
+                (40 * MS, kb(&[])),
+                (50 * MS, kb(&["Left"])),
+                (60 * MS, kb(&[])),
+            ]
+        );
+    }
+
+    #[test]
+    fn tv_8_25_priority_by_position() {
+        let got = ch8_rows(&[
+            (0, p(0)),
+            (10, p(1)),
+            (20, p(2)),
+            (30, r(2)),
+            (40, r(0)),
+            (50, r(1)),
+            (60, p(1)),
+            (70, p(0)),
+            (80, p(2)),
+            (90, r(2)),
+            (100, r(0)),
+            (110, r(1)),
+        ]);
+        assert_eq!(
+            got,
+            [
+                (20 * MS, kb(&["N1"])),
+                (30 * MS, kb(&[])),
+                (80 * MS, kb(&["N1"])),
+                (90 * MS, kb(&[])),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_entry_that_is_a_behavior_hides_the_rest() {
+        // TV 8.42: `Sym => main_keys(src)` is `Some` of a behavior for
+        // every key, so `Nav` below it never shows.
+        let src = CH8.replace("Sym => sym_keys(src);", "Sym => main_keys(src);");
+        assert_ne!(src, CH8);
+        let got = run(
+            &compile(&src),
+            &rows(&[(0, p(1)), (10, p(0)), (20, p(2)), (30, r(2))]),
+        );
+        assert_eq!(got, [(20 * MS, kb(&["A"])), (30 * MS, kb(&[]))]);
+    }
 }

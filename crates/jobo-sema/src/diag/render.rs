@@ -50,6 +50,7 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::NotState { what } => out.push_str(match what {
             StateUse::Scoped => "`scoped` writes only a shared state variable (Rule 6.7)",
             StateUse::BaseValue => "`base_value` reads only a shared state variable (Rule 6.7)",
+            StateUse::Chain => "a layer chain reads only a shared state variable (Rule 8.10)",
         }),
         DiagKind::NotSet { site, found } => {
             out.push_str(match site {
@@ -63,6 +64,22 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
                 SetSite::Chain => " (Rule 8.10)",
             });
         }
+        DiagKind::NotALayer { set } => {
+            quoted(out, own);
+            out.push_str(" is not a layer of this chain: the layer set is of type ");
+            desc(out, src, set);
+            out.push_str(", and a layer is a variant of its element type (Rules 8.10, 7.6)");
+        }
+        DiagKind::DuplicateLayer { .. } => {
+            quoted(out, own);
+            out.push_str(
+                " already has an entry in this chain; write its two maps as one (Rule 8.10)",
+            );
+        }
+        DiagKind::ChainOutsideKeymap => out.push_str(
+            "a layer chain stands only in a keymap declaration, which reads state as its \
+             arguments (Rule 8.7)",
+        ),
         DiagKind::CompileTimeState => {
             out.push_str("shared state cannot hold a behavior or a function (Rule 7.18)")
         }
@@ -532,7 +549,6 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::State => "shared state (`state`, Rule 3.6)",
         Feature::DeferralCapacity => "the deferral capacity (Rule 5.13)",
         Feature::Resident => "a resident behavior (Rule 3.10)",
-        Feature::LayerChain => "a layer chain (Rule 8.7)",
         Feature::Mapping => "an output mapping (Rule 5.16)",
         Feature::Defer => "deferring (Rules 5.6, 5.7, 5.13)",
         Feature::Become => "`become` (Rule 5.10)",
