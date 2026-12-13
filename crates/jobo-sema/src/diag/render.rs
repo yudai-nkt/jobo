@@ -144,6 +144,7 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             out.push_str(match place {
                 Place::Function => "a function cannot perform ",
                 Place::Keymap => "the keymap performs no effects, and this performs ",
+                Place::Block => "a base or layer block performs no effects, and this performs ",
                 Place::Binding => "an indicator binding performs no effects, and this performs ",
                 Place::Guard => "a wait's guard may only read shared state, and this performs ",
             });
@@ -153,6 +154,9 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
                     ": only a behavior waits, enters the bootloader or resets (Rule 6.5)"
                 }
                 Place::Keymap | Place::Binding => "; it may call only pure functions (Rule 6.5)",
+                Place::Block => {
+                    "; state reaches a block only if the keymap passes it (Rules 8.1, 6.5)"
+                }
                 Place::Guard => {
                     "; it is evaluated each time an event is offered, and must not act (Rule 5.3)"
                 }
@@ -516,7 +520,6 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::State => "shared state (`state`, Rule 3.6)",
         Feature::DeferralCapacity => "the deferral capacity (Rule 5.13)",
         Feature::Resident => "a resident behavior (Rule 3.10)",
-        Feature::LayerBlock => "a layer block (Rule 8.6)",
         Feature::LayerChain => "a layer chain (Rule 8.7)",
         Feature::ScopedAdd => "a scoped add (Rule 8.8)",
         Feature::Mapping => "an output mapping (Rule 5.16)",

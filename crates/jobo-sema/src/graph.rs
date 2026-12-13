@@ -20,7 +20,7 @@ pub(crate) fn references(p: &Program) -> Vec<Vec<u32>> {
             | Entity::Fn(d)
             | Entity::Behavior(d)
             | Entity::Keymap(d)
-            | Entity::Base(d) => Some((span.start, d.0)),
+            | Entity::Block(d) => Some((span.start, d.0)),
             _ => None,
         })
         .collect();

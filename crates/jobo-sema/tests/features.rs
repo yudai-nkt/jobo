@@ -22,7 +22,6 @@ fn left_out_at(src: &str, line: u32) {
 #[test]
 fn each_feature_of_a_later_step() {
     left_out_at("resident watch { loop { }; }", 1);
-    left_out_at("layer nav { _ => None; }", 1);
     left_out_at("mapping swap(c, mods) { Some(c); }", 1);
     left_out_at("test t { }", 1);
     left_out_at("export const A = 1;", 1);
@@ -54,7 +53,7 @@ fn each_feature_of_a_later_step() {
 #[test]
 fn left_out_reports_nothing_else() {
     // Review Focus 4: the gated declaration's name resolves silently.
-    left_out_at("layer nav { _ => None; }\nconst Y = nav;", 1);
+    left_out_at("mapping swap(c, mods) { Some(c); }\nconst Y = swap;", 1);
     left_out_at(
         "import std.tap_hold.{tap_or_hold};\nconst B = tap_or_hold;",
         1,
@@ -169,4 +168,13 @@ fn a_state_initial_value_is_at_its_type() {
             suppress: 0
         }]
     );
+}
+
+#[test]
+fn a_layer_block_is_not_left_out() {
+    let codes: Vec<_> = found("layer nav { _ => None; }")
+        .into_iter()
+        .map(|(_, c)| c)
+        .collect();
+    assert!(!codes.contains(&"left_out"), "{codes:?}");
 }

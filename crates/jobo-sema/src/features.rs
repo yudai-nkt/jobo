@@ -16,8 +16,6 @@ pub enum Feature {
     State,
     /// `resident` (Rule 3.10).
     Resident,
-    /// `layer` blocks (Rule 8.6).
-    LayerBlock,
     /// `chain … over …` (Rule 8.7).
     LayerChain,
     /// `scoped x |= s` (Rule 8.8).
@@ -139,7 +137,6 @@ impl Walk<'_> {
         }
         let whole = match &d.kind {
             DeclKind::Resident { .. } => Some(Feature::Resident),
-            DeclKind::Layer { .. } => Some(Feature::LayerBlock),
             DeclKind::Mapping { .. } => Some(Feature::Mapping),
             DeclKind::Keyset { .. } => Some(Feature::Keyset),
             _ => None,
@@ -192,7 +189,7 @@ impl Walk<'_> {
                     self.expr(value);
                 }
             },
-            DeclKind::Base { param, body, .. } => {
+            DeclKind::Base { param, body, .. } | DeclKind::Layer { param, body, .. } => {
                 self.params(param.as_slice());
                 self.match_body(body);
             }
@@ -203,10 +200,7 @@ impl Walk<'_> {
             DeclKind::Hardware { parts, .. }
             | DeclKind::Board { parts, .. }
             | DeclKind::Connector { parts, .. } => self.parts(parts),
-            DeclKind::Resident { .. }
-            | DeclKind::Layer { .. }
-            | DeclKind::Mapping { .. }
-            | DeclKind::Keyset { .. } => {}
+            DeclKind::Resident { .. } | DeclKind::Mapping { .. } | DeclKind::Keyset { .. } => {}
         }
         false
     }

@@ -636,7 +636,7 @@ impl<'p> Pass<'p> {
                         .lists
                         .get(&d.0)
                         .is_some_and(|l| l.kinds == 0 && l.params.is_empty()),
-                    Entity::Behavior(_) | Entity::Base(_) | Entity::Variant(..) => true,
+                    Entity::Behavior(_) | Entity::Block(_) | Entity::Variant(..) => true,
                     Entity::Imported(m, i) => matches!(
                         p.table.imported[m as usize].decl(i).map(|d| &d.kind),
                         Some(DeclKind::Behavior { .. })
@@ -1110,7 +1110,7 @@ impl Machine<'_, '_> {
                 }
                 Ok(Value::Variant(t, i, vs))
             }
-            Entity::Behavior(_) | Entity::Base(_) | Entity::Imported(..) => {
+            Entity::Behavior(_) | Entity::Block(_) | Entity::Imported(..) => {
                 if let Entity::Imported(m, i) = entity
                     && !matches!(
                         p.table.imported[m as usize].decl(i).map(|d| &d.kind),

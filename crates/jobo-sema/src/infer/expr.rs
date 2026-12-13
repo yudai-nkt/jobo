@@ -299,7 +299,7 @@ impl Body {
             }
             // A keymap appears as a name only in `main`, which `assembly`
             // checks; elsewhere it would be a function value.
-            Entity::Fn(_) | Entity::Behavior(_) | Entity::Base(_) | Entity::Keymap(_) => {
+            Entity::Fn(_) | Entity::Behavior(_) | Entity::Block(_) | Entity::Keymap(_) => {
                 cx.report(
                     span,
                     DiagKind::LeftOut {
@@ -428,7 +428,7 @@ impl Body {
             }
         };
         let sig = match entity {
-            Entity::Fn(d) | Entity::Behavior(d) | Entity::Base(d) | Entity::Keymap(d) => {
+            Entity::Fn(d) | Entity::Behavior(d) | Entity::Block(d) | Entity::Keymap(d) => {
                 match cx.decl_ty(d) {
                     DeclTy::Callable { params, ret } => Some((params, ret)),
                     _ => None,

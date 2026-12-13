@@ -43,7 +43,8 @@ pub(crate) enum Entity {
     Fn(DeclId),
     Behavior(DeclId),
     Keymap(DeclId),
-    Base(DeclId),
+    /// A base or layer block (Rules 8.5, 8.6).
+    Block(DeclId),
     /// A shared state variable (Rule 3.6).
     State(DeclId),
     Hardware(DeclId),
@@ -265,7 +266,7 @@ fn declare(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut
             DeclKind::Fn { name, .. } => (name, Entity::Fn(id)),
             DeclKind::Behavior { name, .. } => (name, Entity::Behavior(id)),
             DeclKind::Keymap { name, .. } => (name, Entity::Keymap(id)),
-            DeclKind::Base { name, .. } => (name, Entity::Base(id)),
+            DeclKind::Base { name, .. } | DeclKind::Layer { name, .. } => (name, Entity::Block(id)),
             DeclKind::Hardware { name, .. } => {
                 keysets.push((i, d.as_ref()));
                 (name, Entity::Hardware(id))
@@ -279,9 +280,9 @@ fn declare(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut
             DeclKind::Board { name, .. } => (name, Entity::Board(id)),
             DeclKind::Connector { name, .. } => (name, Entity::Connector(id)),
             DeclKind::State { name, .. } => (name, Entity::State(id)),
-            DeclKind::Layer { name, .. }
-            | DeclKind::Resident { name, .. }
-            | DeclKind::Mapping { name, .. } => (name, Entity::Error),
+            DeclKind::Resident { name, .. } | DeclKind::Mapping { name, .. } => {
+                (name, Entity::Error)
+            }
             DeclKind::Main { .. } | DeclKind::Bind { .. } => continue,
         };
         let entity = if gated { Entity::Error } else { entity };

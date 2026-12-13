@@ -687,8 +687,11 @@ pub enum Effect {
 pub enum Place {
     /// A function: never `await` or `system`.
     Function,
-    /// The keymap or a base block: nothing.
+    /// The keymap: nothing, except reading what the language gives it.
     Keymap,
+    /// A base or layer block: nothing, not even reading state (Rules
+    /// 8.1, 6.5).
+    Block,
     /// An indicator binding: nothing.
     Binding,
     /// A wait's guard: nothing but `reads` (Rule 5.3).

@@ -1,0 +1,145 @@
+//! Layer blocks and chains (Rules 8.4–8.10), and blocks that read no
+//! state (Rules 8.1, 6.5).
+#![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
+
+mod common;
+use common::check;
+
+/// The hardware of ch. 8's vectors: keys K0 to K9 and an encoder E0,
+/// and `main` with the keymap `keys`.
+const HARDWARE: &str = "import intrinsic.mcu;\n\
+\n\
+connector FootprintX {\n\
+  positions { p0: Io; p1: Io; p2: Io; p3: Io; p4: Io; p5: Io; p6: Io; vcc: Power; gnd: Ground; };\n\
+}\n\
+\n\
+connector FootprintY {\n\
+  positions { p0: Io; p1: Io; p2: Io; p3: Io; vcc: Power; gnd: Ground; };\n\
+}\n\
+\n\
+board VirtualBoard implements FootprintX {\n\
+  mcu: mcu.Virtual;\n\
+  pins {\n\
+    D0 = P0; D1 = P1; D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6;\n\
+    D7 = P7; D8 = P8; D9 = P9; D10 = P10; D11 = P11; D12 = P12; D13 = P13;\n\
+    D14 = P14; D15 = P15; D16 = P16; D17 = P17; D18 = P18; D19 = P19; D20 = P20;\n\
+  };\n\
+  FootprintX { p0 = D0; p1 = D1; p2 = D2; p3 = D3; p4 = D4; p5 = D5; p6 = D6; };\n\
+  parts { Led = P21; };\n\
+}\n\
+\n\
+hardware Pad {\n\
+  board: VirtualBoard;\n\
+  keys {\n\
+    K0 = direct(D0, active: Low);\n\
+    K1 = direct(D1, active: Low);\n\
+    K2 = direct(D2, active: Low);\n\
+    K3 = direct(D3, active: Low);\n\
+    K4 = direct(D4, active: Low);\n\
+    K5 = direct(D5, active: Low);\n\
+    K6 = direct(D6, active: Low);\n\
+    K7 = direct(D7, active: Low);\n\
+    K8 = direct(D8, active: Low);\n\
+    K9 = direct(D9, active: Low);\n\
+  };\n\
+  encoder E0 = encoder(a: D10, b: D11, resolution: 4);\n\
+  layout { K0 K1 K2 K3 K4 K5 K6 K7 K8 K9; };\n\
+  debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
+  host: usb();\n\
+}\n\
+\n\
+main = Firmware { hardware: Pad, keymap: keys };\n\
+";
+
+/// The (line, code) of every diagnostic of `rest`, after ch. 8's
+/// hardware; line 1 is the first line of `rest`.
+fn found(rest: &str) -> Vec<(u32, &'static str)> {
+    let src = format!("{HARDWARE}{rest}");
+    let skip = HARDWARE.lines().count() as u32;
+    let index = jobo_syntax::LineIndex::new(&src);
+    let a = check(&src);
+    assert!(
+        a.syntax.is_empty(),
+        "syntax errors in {rest:?}: {:?}",
+        a.lines(&src)
+    );
+    a.lines(&src)
+        .into_iter()
+        .map(|l| (index.line_col(l.span.start).0 - skip, l.code))
+        .collect()
+}
+
+/// The messages of `rest`'s diagnostics.
+fn messages(rest: &str) -> Vec<String> {
+    let src = format!("{HARDWARE}{rest}");
+    check(&src)
+        .lines(&src)
+        .into_iter()
+        .map(|l| l.message)
+        .collect()
+}
+
+const LAYER: &str = "type Layer = Nav | Sym | Game;\nstate layers: Set<Layer> = #{};\n";
+
+#[test]
+fn tv_8_7_entries_coerce_to_options() {
+    let rest = format!(
+        "{LAYER}behavior momentary(l: Layer) involves await {{ match await {{ release(self) => (); }}; }}\n\
+         layer nav_keys {{ K2 => Left; K3 => LCtrl + C; K4 => momentary(Sym); _ => None; }}\n\
+         keymap keys {{ _ => A; }}"
+    );
+    assert_eq!(found(&rest), []);
+}
+
+#[test]
+fn a_layer_block_gives_an_option() {
+    let rest = "layer nav_keys { _ => None; }\n\
+                fn f(src: InputSource) -> Behavior { nav_keys(src); }\n\
+                keymap keys { _ => A; }";
+    assert_eq!(found(rest), [(2, "type_mismatch")]);
+}
+
+#[test]
+fn tv_8_10_a_layer_block_that_forgets_a_key() {
+    let rest = "layer nav_keys { K0 => None; K1 => None; K2 => Left; K3 => None; K4 => None;\n\
+                K5 => None; K6 => None; K7 => None; K8 => None;\n\
+                E0.cw => PageDown; E0.ccw => None; }\n\
+                keymap keys { _ => A; }";
+    assert_eq!(found(rest), [(1, "not_exhaustive")]);
+}
+
+#[test]
+fn tv_8_21_a_base_block_that_reads_state() {
+    let rest = "state mac: Bool = false;\n\
+                base main_keys { K0 => if mac { LGui; } else { LCtrl; }; _ => A; }\n\
+                keymap keys(src) = main_keys(src);";
+    assert_eq!(found(rest), [(2, "effect_not_allowed_here")]);
+    assert!(
+        messages(rest)[0].contains("a base or layer block"),
+        "{:?}",
+        messages(rest)
+    );
+}
+
+#[test]
+fn a_layer_block_that_reads_state_is_an_error() {
+    let rest = "state mac: Bool = false;\n\
+                layer nav_keys { K0 => if mac { LGui; } else { LCtrl; }; _ => None; }\n\
+                keymap keys { _ => A; }";
+    assert_eq!(found(rest), [(2, "effect_not_allowed_here")]);
+}
+
+#[test]
+fn a_block_reading_host_state_is_an_error() {
+    let rest = "base main_keys { K0 => if host.caps_lock { A; } else { B; }; _ => A; }\n\
+                keymap keys(src) = main_keys(src);";
+    assert_eq!(found(rest), [(1, "effect_not_allowed_here")]);
+}
+
+#[test]
+fn the_keymap_still_reads_state_and_host() {
+    let rest = "state mac: Bool = false;\n\
+                base main_keys { _ => A; }\n\
+                keymap keys(src) = if mac && host.caps_lock { B; } else { main_keys(src); };";
+    assert_eq!(found(rest), []);
+}

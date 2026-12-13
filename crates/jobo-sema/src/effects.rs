@@ -174,8 +174,9 @@ fn run<'p>(p: &'p Program<'p>, out: &mut Vec<Diagnostic>) -> Fx<'p> {
                 let e = fx.behavior_value(&scope, value, &mut HashSet::new());
                 fx.consts.insert(i, e);
             }
-            DeclKind::Keymap { .. } | DeclKind::Base { .. } => fx.pure(d, Place::Keymap, out),
-            DeclKind::Bind { .. } => fx.pure(d, Place::Binding, out),
+            DeclKind::Keymap { .. } => fx.pure(d, Place::Keymap, true, out),
+            DeclKind::Base { .. } | DeclKind::Layer { .. } => fx.pure(d, Place::Block, false, out),
+            DeclKind::Bind { .. } => fx.pure(d, Place::Binding, true, out),
             _ => {}
         }
         after_bootloader(p, d, out);
@@ -442,12 +443,14 @@ impl<'p> Fx<'p> {
         }
     }
 
-    /// The keymap, a base block or a binding: no effects, except reading
-    /// what the language gives them (Rule 6.5).
-    fn pure(&self, d: &Decl, place: Place, out: &mut Vec<Diagnostic>) {
+    /// The keymap, a base or layer block, or a binding: no effects. The
+    /// keymap and bindings may read what the language gives them
+    /// (`reads_given`, Rules 3.8, 4.25, 6.5); a block may not, since
+    /// state reaches it only through the keymap (Rule 8.1).
+    fn pure(&self, d: &Decl, place: Place, reads_given: bool, out: &mut Vec<Diagnostic>) {
         let scope = self.scope(&[], d);
         for op in self.perform(&scope, d) {
-            if op.read || op.fx.kinds == 0 {
+            if (op.read && reads_given) || op.fx.kinds == 0 {
                 continue;
             }
             out.push(Diagnostic::new(

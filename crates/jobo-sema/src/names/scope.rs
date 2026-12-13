@@ -129,7 +129,7 @@ impl Resolver<'_> {
                     self.expr(value);
                 }
             },
-            DeclKind::Base { param, body, .. } => {
+            DeclKind::Base { param, body, .. } | DeclKind::Layer { param, body, .. } => {
                 self.params(param.as_slice());
                 self.match_body(body, true);
             }
@@ -145,7 +145,6 @@ impl Resolver<'_> {
             | DeclKind::Keyset { .. }
             | DeclKind::Board { .. }
             | DeclKind::Connector { .. }
-            | DeclKind::Layer { .. }
             | DeclKind::Resident { .. }
             | DeclKind::Mapping { .. } => {}
         }

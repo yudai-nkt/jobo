@@ -76,15 +76,20 @@ fn takes(d: &Decl, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// The behaviors the keymap can start: those its keymaps and base
-/// blocks refer to, directly or through the declarations they refer to.
+/// The behaviors the keymap can start: those its keymaps, base blocks
+/// and layer blocks refer to, directly or through the declarations they
+/// refer to.
 fn startable(p: &Program) -> Vec<bool> {
     let refs = graph::references(p);
     let mut seen = vec![false; refs.len()];
     let mut stack: Vec<u32> = (0..refs.len() as u32)
         .filter(|&i| {
-            p.checked(i as usize)
-                .is_some_and(|d| matches!(d.kind, DeclKind::Keymap { .. } | DeclKind::Base { .. }))
+            p.checked(i as usize).is_some_and(|d| {
+                matches!(
+                    d.kind,
+                    DeclKind::Keymap { .. } | DeclKind::Base { .. } | DeclKind::Layer { .. }
+                )
+            })
         })
         .collect();
     while let Some(v) = stack.pop() {

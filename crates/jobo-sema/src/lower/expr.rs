@@ -97,12 +97,18 @@ pub(crate) fn function(
             lx.ret = ret.clone();
             (name, lx.block(body, ret.as_ref()), params.len() as u32)
         }
-        DeclKind::Base { name, param, body } => {
+        DeclKind::Base { name, param, body } | DeclKind::Layer { name, param, body } => {
             match param {
                 Some(q) => lx.param(q.name.span),
                 None => lx.next = 1,
             }
-            (name, lx.entries(body), 1)
+            // `Behavior` for a base block, `Option<Behavior>` for a layer
+            // block (Rules 8.5, 8.6).
+            let ret = match n.p.decl_ty(id) {
+                Some(DeclTy::Callable { ret, .. }) => n.p.types.get(*ret).clone(),
+                _ => Ty::Behavior,
+            };
+            (name, lx.entries(body, &ret), 1)
         }
         DeclKind::Keymap { name, form } => match form {
             KeymapForm::Match { param, body } => {
@@ -110,7 +116,7 @@ pub(crate) fn function(
                     Some(q) => lx.param(q.name.span),
                     None => lx.next = 1,
                 }
-                (name, lx.entries(body), 1)
+                (name, lx.entries(body, &Ty::Behavior), 1)
             }
             KeymapForm::Expr { params, value } => {
                 for q in params {
@@ -374,11 +380,12 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         })
     }
 
-    /// The branches of a keymap's or base block's `match` on its first
-    /// parameter, as a function body (Rules 8.1, 8.5).
-    fn entries(&mut self, body: &MatchBody) -> ir::Expr {
+    /// The branches of a keymap's or block's `match` on its first
+    /// parameter, each at `want`, as a function body (Rules 8.1, 8.5,
+    /// 8.6).
+    fn entries(&mut self, body: &MatchBody, want: &Ty) -> ir::Expr {
         let head_ty = self.p().table.program_keyset.map(Ty::InputSource);
-        let arms = self.arms(body, head_ty.as_ref(), Some(&Ty::Behavior));
+        let arms = self.arms(body, head_ty.as_ref(), Some(want));
         ir::Expr::Match(Box::new(ir::Expr::Local(0)), arms)
     }
 
@@ -684,7 +691,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     fn call(&mut self, e: &Expr, callee: &Expr, args: &[Arg]) -> ir::Expr {
         let p = self.p();
         match p.entity(callee.span) {
-            Entity::Fn(d) | Entity::Base(d) | Entity::Keymap(d) => {
+            Entity::Fn(d) | Entity::Block(d) | Entity::Keymap(d) => {
                 let Some(func) = self.n.number(false, d.0) else {
                     return self.give_up();
                 };
