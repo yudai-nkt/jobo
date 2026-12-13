@@ -20,6 +20,10 @@ pub enum Code {
     Shadowing,
     AssignToImmutable,
     NotState,
+    NotSet,
+    NotALayer,
+    DuplicateLayer,
+    ChainOutsideKeymap,
     CompileTimeState,
     DuplicateEntry,
     RecursiveType,
@@ -110,6 +114,10 @@ impl Code {
             Code::Shadowing => "shadowing",
             Code::AssignToImmutable => "assign_to_immutable",
             Code::NotState => "not_state",
+            Code::NotSet => "not_set",
+            Code::NotALayer => "not_a_layer",
+            Code::DuplicateLayer => "duplicate_layer",
+            Code::ChainOutsideKeymap => "chain_outside_keymap",
             Code::CompileTimeState => "compile_time_state",
             Code::DuplicateEntry => "duplicate_entry",
             Code::RecursiveType => "recursive_type",
@@ -205,6 +213,10 @@ impl DiagKind {
             DiagKind::Shadowing { .. } => Code::Shadowing,
             DiagKind::AssignToImmutable { .. } => Code::AssignToImmutable,
             DiagKind::NotState { .. } => Code::NotState,
+            DiagKind::NotSet { .. } => Code::NotSet,
+            DiagKind::NotALayer { .. } => Code::NotALayer,
+            DiagKind::DuplicateLayer { .. } => Code::DuplicateLayer,
+            DiagKind::ChainOutsideKeymap => Code::ChainOutsideKeymap,
             DiagKind::CompileTimeState => Code::CompileTimeState,
             DiagKind::DuplicateEntry { .. } => Code::DuplicateEntry,
             DiagKind::RecursiveType => Code::RecursiveType,
@@ -319,7 +331,8 @@ impl jobo_diag::Kind for DiagKind {
             | DiagKind::PinUsedTwice { first }
             | DiagKind::DuplicateWiring { first }
             | DiagKind::SecondBinding { first }
-            | DiagKind::DuplicateSetting { first } => Some(*first),
+            | DiagKind::DuplicateSetting { first }
+            | DiagKind::DuplicateLayer { first } => Some(*first),
             _ => None,
         }
     }
@@ -349,6 +362,17 @@ pub enum DiagKind {
     /// A `scoped` place, or the argument of `base_value`, that is not a
     /// shared state variable (Rule 6.7).
     NotState { what: StateUse },
+    /// A scoped add to, or a chain over, a state that is not of a set
+    /// type (Rules 8.8, 8.10). `found`: the state's type.
+    NotSet { site: SetSite, found: TypeDesc },
+    /// A chain entry's layer that is not a variant of the layer set's
+    /// element type (Rule 8.10). `set`: the layer set's type.
+    NotALayer { set: TypeDesc },
+    /// The same layer in a second entry of one chain (Rule 8.10).
+    /// `first`: its first entry's name.
+    DuplicateLayer { first: Span },
+    /// A layer chain outside a keymap declaration (Rule 8.7).
+    ChainOutsideKeymap,
     /// A shared state variable of a compile-time type (Rule 7.18).
     CompileTimeState,
     /// A second keymap entry for one input source (Rule 7.17).
@@ -687,8 +711,11 @@ pub enum Effect {
 pub enum Place {
     /// A function: never `await` or `system`.
     Function,
-    /// The keymap or a base block: nothing.
+    /// The keymap: nothing, except reading what the language gives it.
     Keymap,
+    /// A base or layer block: nothing, not even reading state (Rules
+    /// 8.1, 6.5).
+    Block,
     /// An indicator binding: nothing.
     Binding,
     /// A wait's guard: nothing but `reads` (Rule 5.3).
@@ -749,6 +776,17 @@ pub enum StateUse {
     Scoped,
     /// The argument of `base_value(x)`.
     BaseValue,
+    /// The head of a layer chain (Rule 8.10).
+    Chain,
+}
+
+/// Where a state of a set type was required.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetSite {
+    /// The place of `scoped x |= s` (Rule 8.8).
+    ScopedAdd,
+    /// The head of a layer chain (Rule 8.10).
+    Chain,
 }
 
 /// What an assignment's place is, when it cannot be assigned.

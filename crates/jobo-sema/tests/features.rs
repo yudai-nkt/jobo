@@ -22,7 +22,6 @@ fn left_out_at(src: &str, line: u32) {
 #[test]
 fn each_feature_of_a_later_step() {
     left_out_at("resident watch { loop { }; }", 1);
-    left_out_at("layer nav { _ => None; }", 1);
     left_out_at("mapping swap(c, mods) { Some(c); }", 1);
     left_out_at("test t { }", 1);
     left_out_at("export const A = 1;", 1);
@@ -33,7 +32,6 @@ fn each_feature_of_a_later_step() {
     left_out_at("const F: (Int) -> Int = g;", 1);
     left_out_at("const F = fn(x: Int) -> Int { x; };", 1);
     left_out_at("behavior b() {\n  become b();\n}", 2);
-    left_out_at("behavior b() {\n  scoped s |= #{A};\n}", 2);
     left_out_at(
         "behavior b() {\n  match await deferring { release(self) => (); };\n}",
         2,
@@ -42,7 +40,6 @@ fn each_feature_of_a_later_step() {
         "behavior b() {\n  match await { full => (); release(self) => (); };\n}",
         2,
     );
-    left_out_at("keymap k(src) = chain layers { } over base(src);", 1);
     left_out_at("keyset Big extends Small { keys { K9; }; }", 1);
     left_out_at(
         "hardware H { LeftHalf: B1; keys { K0 = direct(D2, active: Low); }; }",
@@ -54,7 +51,7 @@ fn each_feature_of_a_later_step() {
 #[test]
 fn left_out_reports_nothing_else() {
     // Review Focus 4: the gated declaration's name resolves silently.
-    left_out_at("layer nav { _ => None; }\nconst Y = nav;", 1);
+    left_out_at("mapping swap(c, mods) { Some(c); }\nconst Y = swap;", 1);
     left_out_at(
         "import std.tap_hold.{tap_or_hold};\nconst B = tap_or_hold;",
         1,
@@ -133,11 +130,10 @@ fn state_and_scoped_writes_are_not_left_out() {
 }
 
 #[test]
-fn scoped_add_is_still_left_out() {
+fn a_scoped_add_is_not_left_out() {
     let src = "type L = A1 | B1;\nstate s: Set<L> = #{};\nbehavior h() involves writes { scoped s |= #{A1}; }";
     let a = check(src);
-    let codes: Vec<&str> = a.lines(src).iter().map(|l| l.code).collect();
-    assert_eq!(codes, ["left_out"]);
+    assert_eq!(a.lines(src), []);
 }
 
 #[test]
@@ -169,4 +165,13 @@ fn a_state_initial_value_is_at_its_type() {
             suppress: 0
         }]
     );
+}
+
+#[test]
+fn a_layer_block_is_not_left_out() {
+    let codes: Vec<_> = found("layer nav { _ => None; }")
+        .into_iter()
+        .map(|(_, c)| c)
+        .collect();
+    assert!(!codes.contains(&"left_out"), "{codes:?}");
 }

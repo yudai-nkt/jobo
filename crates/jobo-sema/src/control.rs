@@ -222,7 +222,7 @@ fn statement(p: &Program, e: &Expr, out: &mut Vec<Diagnostic>) {
     match &e.kind {
         ExprKind::Call { callee, .. } => {
             let behavior = match p.entity(callee.span) {
-                Entity::Behavior(_) | Entity::Base(_) => true,
+                Entity::Behavior(_) | Entity::Block(_) => true,
                 Entity::Imported(m, i) => matches!(
                     p.table.imported[m as usize].decl(i).map(|d| &d.kind),
                     Some(DeclKind::Behavior { .. })

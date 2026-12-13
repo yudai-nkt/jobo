@@ -23,6 +23,7 @@ pub(super) fn resolve_bodies(
         res: Resolutions::default(),
         out,
         scopes: Vec::new(),
+        in_keymap: false,
     };
     for (i, item) in module.items.iter().enumerate() {
         let TopItem::Decl(d) = item else { continue };
@@ -31,6 +32,7 @@ pub(super) fn resolve_bodies(
         }
         r.scopes.clear();
         r.scopes.push(Vec::new());
+        r.in_keymap = matches!(d.kind, DeclKind::Keymap { .. });
         r.decl(d);
     }
     r.res
@@ -42,6 +44,9 @@ struct Resolver<'a> {
     out: &'a mut Vec<Diagnostic>,
     /// The locals in scope, innermost last.
     scopes: Vec<Vec<LocalId>>,
+    /// Whether the declaration being resolved is a keymap declaration,
+    /// the only place a layer chain may stand (Rule 8.7).
+    in_keymap: bool,
 }
 
 impl Resolver<'_> {
@@ -129,7 +134,7 @@ impl Resolver<'_> {
                     self.expr(value);
                 }
             },
-            DeclKind::Base { param, body, .. } => {
+            DeclKind::Base { param, body, .. } | DeclKind::Layer { param, body, .. } => {
                 self.params(param.as_slice());
                 self.match_body(body, true);
             }
@@ -145,7 +150,6 @@ impl Resolver<'_> {
             | DeclKind::Keyset { .. }
             | DeclKind::Board { .. }
             | DeclKind::Connector { .. }
-            | DeclKind::Layer { .. }
             | DeclKind::Resident { .. }
             | DeclKind::Mapping { .. } => {}
         }
@@ -319,8 +323,30 @@ impl Resolver<'_> {
                 });
             }
             ExprKind::Annotated { expr, .. } => self.expr(expr),
+            // A chain's layer names are resolved in the layer set's
+            // element type, by inference (Rule 8.7).
+            ExprKind::Chain {
+                head,
+                entries,
+                over,
+            } => {
+                self.expr(head);
+                if self.in_keymap {
+                    self.check_state(head, StateUse::Chain);
+                } else {
+                    // Reported once: the later passes see no read of the
+                    // head, so its effect and its value say nothing more.
+                    self.error(e.span, DiagKind::ChainOutsideKeymap);
+                    if let ExprKind::Name(n) = &head.kind {
+                        self.record(n.span, Entity::Error);
+                    }
+                    self.record(head.span, Entity::Error);
+                }
+                entries.iter().for_each(|(_, v)| self.expr(v));
+                self.expr(over);
+            }
             // Left out (Rule 7.26): not resolved.
-            ExprKind::Chain { .. } | ExprKind::AnonFn { .. } => {}
+            ExprKind::AnonFn { .. } => {}
             ExprKind::Int(_)
             | ExprKind::Duration(_)
             | ExprKind::Bool(_)

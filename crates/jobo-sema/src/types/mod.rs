@@ -65,6 +65,11 @@ impl Types {
         id
     }
 
+    /// The id of `ty`, if the analysis has met it.
+    pub(crate) fn find(&self, ty: &Ty) -> Option<TyId> {
+        self.ids.get(ty).copied()
+    }
+
     pub(crate) fn get(&self, id: TyId) -> &Ty {
         &self.tys[id.0 as usize]
     }

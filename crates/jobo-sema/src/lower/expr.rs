@@ -97,12 +97,18 @@ pub(crate) fn function(
             lx.ret = ret.clone();
             (name, lx.block(body, ret.as_ref()), params.len() as u32)
         }
-        DeclKind::Base { name, param, body } => {
+        DeclKind::Base { name, param, body } | DeclKind::Layer { name, param, body } => {
             match param {
                 Some(q) => lx.param(q.name.span),
                 None => lx.next = 1,
             }
-            (name, lx.entries(body), 1)
+            // `Behavior` for a base block, `Option<Behavior>` for a layer
+            // block (Rules 8.5, 8.6).
+            let ret = match n.p.decl_ty(id) {
+                Some(DeclTy::Callable { ret, .. }) => n.p.types.get(*ret).clone(),
+                _ => Ty::Behavior,
+            };
+            (name, lx.entries(body, &ret), 1)
         }
         DeclKind::Keymap { name, form } => match form {
             KeymapForm::Match { param, body } => {
@@ -110,7 +116,7 @@ pub(crate) fn function(
                     Some(q) => lx.param(q.name.span),
                     None => lx.next = 1,
                 }
-                (name, lx.entries(body), 1)
+                (name, lx.entries(body, &Ty::Behavior), 1)
             }
             KeymapForm::Expr { params, value } => {
                 for q in params {
@@ -333,14 +339,14 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                     _ => ir::Stmt::Assign(self.slot_of(name), v),
                 }
             }
-            Stmt::Scoped {
-                place,
-                op: AssignOp::Set,
-                value,
-            } => {
+            Stmt::Scoped { place, op, value } => {
                 let want = self.ty(place);
                 let v = self.at(value, want.as_ref());
-                ir::Stmt::Scoped(self.state_of(place)?, v)
+                let n = self.state_of(place)?;
+                match op {
+                    AssignOp::Set => ir::Stmt::Scoped(n, v),
+                    AssignOp::Union => ir::Stmt::ScopedAdd(n, v),
+                }
             }
             Stmt::Expr(e) => ir::Stmt::Eval(self.expr(e)),
             Stmt::Return(Some(e), _) => {
@@ -374,11 +380,75 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         })
     }
 
-    /// The branches of a keymap's or base block's `match` on its first
-    /// parameter, as a function body (Rules 8.1, 8.5).
-    fn entries(&mut self, body: &MatchBody) -> ir::Expr {
+    /// A layer chain as Rule 8.7 defines it: from the last entry up,
+    /// entry *i* is `match (if vᵢ in S { eᵢ } else { None }) { Some(x)
+    /// => x; _ => Rᵢ₊₁ }`, with `eᵢ` at `Option<Behavior>`, so a behavior
+    /// is made `Some` before the `match` (TV 8.42), and `over` at
+    /// `Behavior`.
+    fn chain(
+        &mut self,
+        head: &Expr,
+        entries: &[(jobo_syntax::ast::Name, Expr)],
+        over: &Expr,
+    ) -> ir::Expr {
+        let p = self.p();
+        let layer = match self.ty(head) {
+            Some(Ty::Set(elem)) => match p.types.get(elem) {
+                Ty::Enum(t) => Some(t.0),
+                _ => None,
+            },
+            _ => None,
+        };
+        let option = p.types.find(&Ty::Behavior).map(Ty::Option);
+        let (Some(layer), Some(option)) = (layer, option) else {
+            return self.give_up();
+        };
+        let Some(set) = self.state_of(head) else {
+            return ir::Expr::Const(ir::Value::Unit);
+        };
+        let mut rest = self.at(over, Some(&Ty::Behavior));
+        for (name, value) in entries.iter().rev() {
+            let Some(&v) = self.p().typed.layers.get(&name.span) else {
+                return self.give_up();
+            };
+            let e = self.at(value, Some(&option));
+            let guard = ir::Expr::Binary(
+                ir::BinOp::In,
+                Box::new(ir::Expr::Const(ir::Value::Variant(layer, v, Vec::new()))),
+                Box::new(ir::Expr::State(set)),
+            );
+            let tried = ir::Expr::If(
+                Box::new(guard),
+                Box::new(e),
+                Box::new(ir::Expr::Const(ir::Value::Option(None))),
+            );
+            let slot = self.next;
+            self.next += 1;
+            rest = ir::Expr::Match(
+                Box::new(tried),
+                vec![
+                    ir::Arm {
+                        pattern: ir::Pattern::Some(Box::new(ir::Pattern::Bind(slot))),
+                        guard: None,
+                        body: ir::Expr::Local(slot),
+                    },
+                    ir::Arm {
+                        pattern: ir::Pattern::Wild,
+                        guard: None,
+                        body: rest,
+                    },
+                ],
+            );
+        }
+        rest
+    }
+
+    /// The branches of a keymap's or block's `match` on its first
+    /// parameter, each at `want`, as a function body (Rules 8.1, 8.5,
+    /// 8.6).
+    fn entries(&mut self, body: &MatchBody, want: &Ty) -> ir::Expr {
         let head_ty = self.p().table.program_keyset.map(Ty::InputSource);
-        let arms = self.arms(body, head_ty.as_ref(), Some(&Ty::Behavior));
+        let arms = self.arms(body, head_ty.as_ref(), Some(want));
         ir::Expr::Match(Box::new(ir::Expr::Local(0)), arms)
     }
 
@@ -501,6 +571,11 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             ExprKind::Unit => ir::Expr::Const(ir::Value::Unit),
             ExprKind::SelfValue => ir::Expr::SelfSource,
             ExprKind::Name(_) => self.name(e.span),
+            ExprKind::Chain {
+                head,
+                entries,
+                over,
+            } => self.chain(head, entries, over),
             ExprKind::Field { expr, name } => {
                 if p.res.entities.contains_key(&e.span) {
                     return self.name(e.span);
@@ -684,7 +759,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     fn call(&mut self, e: &Expr, callee: &Expr, args: &[Arg]) -> ir::Expr {
         let p = self.p();
         match p.entity(callee.span) {
-            Entity::Fn(d) | Entity::Base(d) | Entity::Keymap(d) => {
+            Entity::Fn(d) | Entity::Block(d) | Entity::Keymap(d) => {
                 let Some(func) = self.n.number(false, d.0) else {
                     return self.give_up();
                 };

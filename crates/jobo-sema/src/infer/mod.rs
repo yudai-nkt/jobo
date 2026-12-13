@@ -57,6 +57,9 @@ pub(crate) struct Typed {
     /// they perform the effect (Rule 6.9). Elsewhere they stand for a
     /// behavior, or are a type error.
     pub actions: std::collections::HashSet<Span>,
+    /// The variant of each layer chain entry, by its name's span (Rule
+    /// 8.7).
+    pub layers: HashMap<Span, u32>,
     /// The signature of each imported function or behavior called, by
     /// its module (in this module's table) and item, in this module's
     /// types.
@@ -384,7 +387,8 @@ impl<'a> Ctx<'a> {
                 ..
             } => function(self, name, params, ret.as_ref(), body),
             DeclKind::Behavior { params, body, .. } => behavior(self, params, body),
-            DeclKind::Base { param, body, .. } => base(self, param.as_ref(), body),
+            DeclKind::Base { param, body, .. } => block(self, param.as_ref(), body, false),
+            DeclKind::Layer { param, body, .. } => block(self, param.as_ref(), body, true),
             DeclKind::Keymap { form, .. } => keymap(self, form),
             _ => DeclTy::Other,
         };
@@ -684,8 +688,9 @@ fn behavior(cx: &mut Ctx, params: &[Param], body: &Block) -> DeclTy {
 }
 
 /// A base block is a function from an input source to a behavior (Rule
-/// 8.5): its entries are coercion sites of type `Behavior`.
-fn base(cx: &mut Ctx, param: Option<&Param>, body: &MatchBody) -> DeclTy {
+/// 8.5): its entries are coercion sites of type `Behavior`. A layer
+/// block (`layer`) gives an `Option<Behavior>` instead (Rule 8.6).
+fn block(cx: &mut Ctx, param: Option<&Param>, body: &MatchBody, layer: bool) -> DeclTy {
     let mut b = Body::default();
     let source = cx.program_input_source();
     let mut params = b.params_or(
@@ -703,7 +708,12 @@ fn base(cx: &mut Ctx, param: Option<&Param>, body: &MatchBody) -> DeclTy {
     }
     let head = params[0].ty;
     let behavior = cx.intern(Ty::Behavior);
-    b.match_entries(cx, body, head, behavior);
+    let ret = if layer {
+        cx.intern(Ty::Option(behavior))
+    } else {
+        behavior
+    };
+    b.match_entries(cx, body, head, ret);
     b.finish(cx);
     let params = params
         .into_iter()
@@ -712,10 +722,7 @@ fn base(cx: &mut Ctx, param: Option<&Param>, body: &MatchBody) -> DeclTy {
             ..p
         })
         .collect();
-    DeclTy::Callable {
-        params,
-        ret: behavior,
-    }
+    DeclTy::Callable { params, ret }
 }
 
 /// The keymap gives a `Behavior` for each input source (Rule 7.19).

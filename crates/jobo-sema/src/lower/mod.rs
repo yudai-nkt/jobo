@@ -44,7 +44,10 @@ pub(crate) fn lower(
     for i in 0..p.module.items.len() {
         let Some(d) = p.checked(i) else { continue };
         match d.kind {
-            DeclKind::Fn { .. } | DeclKind::Base { .. } | DeclKind::Keymap { .. } => {
+            DeclKind::Fn { .. }
+            | DeclKind::Base { .. }
+            | DeclKind::Layer { .. }
+            | DeclKind::Keymap { .. } => {
                 let n = index.funcs.len() as u32;
                 index.funcs.insert(entry(i as u32), n);
             }
@@ -264,6 +267,7 @@ fn callable(
     match &d.kind {
         DeclKind::Fn { name: n, .. }
         | DeclKind::Base { name: n, .. }
+        | DeclKind::Layer { name: n, .. }
         | DeclKind::Keymap { name: n, .. } => match expr::function(cx, DeclId(item), d) {
             Ok(f) => {
                 program.functions.push(f);

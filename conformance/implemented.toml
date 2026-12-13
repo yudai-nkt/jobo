@@ -92,6 +92,13 @@ rules = [
   "8.3",
   "8.4",
   "8.5",
+  # Rules 8.6–8.10 from milestone 2, plan 2b: layer blocks, chains and
+  # scoped adds. Rule 8.10's warning `unused_layer` is not reported yet.
+  "8.6",
+  "8.7",
+  "8.8",
+  "8.9",
+  "8.10",
   "9.1",
   "9.2",
   "10.1",

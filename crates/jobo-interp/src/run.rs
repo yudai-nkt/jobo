@@ -177,7 +177,7 @@ impl Act for Acting<'_, '_, '_> {
     }
 
     fn read(&self, var: u32) -> Value {
-        self.r.read(var).clone()
+        self.r.read(var)
     }
 
     fn base(&self, var: u32) -> Value {
@@ -191,13 +191,17 @@ impl Act for Acting<'_, '_, '_> {
     fn scoped(&mut self, var: u32, v: Value) {
         self.r.scoped(var, v);
     }
+
+    fn add(&mut self, var: u32, v: Value) {
+        self.r.add(var, v);
+    }
 }
 
 /// A wait's guard reads shared state through the reaction it decides
 /// on, and does nothing else (Rule 5.3).
 impl View for Reaction<'_, '_, Value> {
     fn read(&self, var: u32) -> Value {
-        Reaction::read(self, var).clone()
+        Reaction::read(self, var)
     }
 
     fn base(&self, var: u32) -> Value {

@@ -1,8 +1,9 @@
-//! Shared state and scoped writes (Rules 3.6, 6.7, 6.9).
+//! Shared state, scoped writes and scoped adds (Rules 3.6, 6.7, 6.9,
+//! 8.8).
 
 mod double;
 
-use double::{Double, On, Step};
+use double::{Double, On, Step, union};
 use jobo_runtime::{
     ActivationSlot, ClaimSlot, Input, Item, Key, KeyboardReport, Output, Runtime, ScopedSlot,
     Source, State, Time,
@@ -37,7 +38,7 @@ fn run(d: &mut Double, indicators: u16, rows: &[Row]) -> Vec<(Time, Output)> {
     let initial = [0u8, 0];
     let mut base = [0u8; 2];
     let mut scoped = vec![ScopedSlot::default(); 16];
-    let state = State::new(&initial, &mut base, &mut scoped);
+    let state = State::new(&initial, &mut base, &mut scoped, union);
     let mut acts = vec![ActivationSlot::default(); 8];
     let mut claims = [ClaimSlot::default(); 16];
     let mut rt = Runtime::new(indicators, &mut acts, &mut claims, state);
@@ -177,7 +178,7 @@ fn a_rewrite_is_latest_ahead_of_writes_made_before_it() {
 }
 
 fn state_on(s: &State<'_, u8>) -> bool {
-    *s.read(0) == 1
+    s.read(0) == 1
 }
 
 #[test]
@@ -234,4 +235,145 @@ fn the_keymap_sees_state() {
     d.keymap_reads = Some(0);
     run(&mut d, 0, &[at(0, press(0)), at(10, press(1))]);
     assert_eq!(d.keymap_notes, [0, 4]);
+}
+
+#[test]
+fn two_adds_union_until_both_end() {
+    let mut d = Double::new(&[
+        (k(0), vec![Step::Add(0, 1), until_release()]),
+        (k(1), vec![Step::Add(0, 1), until_release()]),
+        (k(2), vec![Step::NoteState(0)]),
+    ]);
+    run(
+        &mut d,
+        0,
+        &[
+            at(0, press(0)),
+            at(10, press(1)),
+            at(20, release(0)),
+            at(30, press(2)),
+            at(40, release(1)),
+            at(50, press(2)),
+        ],
+    );
+    assert_eq!(d.state_notes, [1, 0]);
+}
+
+#[test]
+fn an_add_over_a_base_value() {
+    let mut d = Double::new(&[
+        (k(0), vec![Step::Write(0, 1)]),
+        (k(1), vec![Step::Add(0, 1), until_release()]),
+        (k(2), vec![Step::NoteState(0)]),
+    ]);
+    run(
+        &mut d,
+        0,
+        &[
+            at(0, press(0)),
+            at(10, press(1)),
+            at(20, release(1)),
+            at(30, press(2)),
+        ],
+    );
+    assert_eq!(d.state_notes, [1]);
+}
+
+#[test]
+fn a_plain_write_under_adds_keeps_them() {
+    let mut d = Double::new(&[
+        (k(0), vec![Step::Add(0, 2), until_release()]),
+        (k(1), vec![Step::Write(0, 1)]),
+        (k(2), vec![Step::NoteState(0)]),
+    ]);
+    run(
+        &mut d,
+        0,
+        &[
+            at(0, press(0)),
+            at(10, press(1)),
+            at(20, press(2)),
+            at(30, release(0)),
+            at(40, press(2)),
+        ],
+    );
+    assert_eq!(d.state_notes, [3, 1]);
+}
+
+#[test]
+fn a_scoped_write_and_adds_union() {
+    let mut d = Double::new(&[
+        (k(0), vec![Step::Scoped(0, 4), until_release()]),
+        (k(1), vec![Step::Add(0, 1), until_release()]),
+        (k(2), vec![Step::NoteState(0)]),
+    ]);
+    run(
+        &mut d,
+        0,
+        &[
+            at(0, press(0)),
+            at(10, press(1)),
+            at(20, press(2)),
+            at(30, release(0)),
+            at(40, press(2)),
+            at(50, release(1)),
+            at(60, press(2)),
+        ],
+    );
+    assert_eq!(d.state_notes, [5, 1, 0]);
+}
+
+#[test]
+fn a_second_add_replaces_only_its_own() {
+    let mut d = Double::new(&[
+        (
+            k(0),
+            vec![
+                Step::Add(0, 1),
+                Step::Scoped(0, 8),
+                Step::Add(1, 2),
+                Step::Wait(
+                    vec![(
+                        On::PressOther { take: false },
+                        vec![Step::Add(0, 4), until_release()],
+                    )],
+                    None,
+                ),
+            ],
+        ),
+        (k(1), vec![]),
+        (k(2), vec![Step::NoteState(0), Step::NoteState(1)]),
+    ]);
+    run(
+        &mut d,
+        0,
+        &[at(0, press(0)), at(10, press(1)), at(20, press(2))],
+    );
+    // Variable 0: the scoped write 8 with the new add 4; the old add 1
+    // is gone. Variable 1 keeps its add 2.
+    assert_eq!(d.state_notes, [12, 2]);
+}
+
+#[test]
+fn restart_drops_adds() {
+    let mut d = Double::new(&[
+        (k(0), vec![Step::Add(0, 1), until_release()]),
+        (k(1), vec![Step::NoteState(0)]),
+    ]);
+    run(
+        &mut d,
+        0,
+        &[at(0, press(0)), Row::Restart, at(10, press(1))],
+    );
+    assert_eq!(d.state_notes, [0]);
+}
+
+#[test]
+fn base_ignores_adds() {
+    let mut d = Double::new(&[
+        (k(0), vec![Step::Add(0, 1), until_release()]),
+        (k(1), vec![Step::NoteBase(0)]),
+    ]);
+    run(&mut d, 0, &[at(0, press(0)), at(10, press(1))]);
+    assert_eq!(d.state_notes, [0]);
 }

@@ -134,3 +134,14 @@ fn tv_5_32_taking_a_release() {
         [(11, "take_not_press")]
     );
 }
+
+#[test]
+fn lingering_is_checked_through_layer_blocks() {
+    // `late` is reachable only from the layer block on line 11.
+    let late = "layer lay { K0 => late(); _ => None; }\n\
+                behavior late() involves await, claim {\n\
+                  match await { release(self) => (); };\n\
+                  match await { after(500ms) => claim A; };\n\
+                }";
+    assert_eq!(found(&program("", late)), [(14, "lingering_without_press")]);
+}

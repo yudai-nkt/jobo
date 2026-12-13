@@ -66,13 +66,15 @@ pub(crate) fn check(p: &Program, consts: &HashMap<u32, Value>, out: &mut Vec<Dia
     };
     for i in 0..p.module.items.len() {
         let Some(d) = p.checked(i) else { continue };
-        // The keymap and base blocks are matches on an input source.
+        // The keymap, base and layer blocks are matches on an input
+        // source.
         match &d.kind {
             DeclKind::Keymap {
                 name,
                 form: KeymapForm::Match { param, body },
             }
-            | DeclKind::Base { name, param, body } => {
+            | DeclKind::Base { name, param, body }
+            | DeclKind::Layer { name, param, body } => {
                 let ty = match param.as_ref().and_then(|q| p.local(&q.name)) {
                     Some(l) => p.typed.locals.get(&l).map(|t| cx.pty(*t)),
                     None => p.table.program_keyset.map(PTy::Source),

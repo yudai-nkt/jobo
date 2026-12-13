@@ -65,6 +65,17 @@ pub enum BehaviorValue {
 }
 
 impl Value {
+    /// Makes `self` the union of the two sets, sorted, each element
+    /// once. On anything but two sets it does nothing: that is
+    /// ill-formed IR, which the front end never produces.
+    pub fn union_with(&mut self, other: &Value) {
+        if let (Value::Set(x), Value::Set(y)) = (self, other) {
+            x.extend(y.iter().cloned());
+            x.sort();
+            x.dedup();
+        }
+    }
+
     /// The value coerced as Rule 7.7 (or 8.4) says: what the interpreter
     /// does at run time, and the lowering to an initial value.
     pub fn coerced(self, kind: CoerceKind) -> Value {

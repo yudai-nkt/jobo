@@ -186,7 +186,7 @@ fn annotations(d: &Decl, l: &mut Lowerer, out: &mut HashMap<Span, TyId>) {
                 w.expr(value);
             }
         },
-        DeclKind::Base { param, body, .. } => {
+        DeclKind::Base { param, body, .. } | DeclKind::Layer { param, body, .. } => {
             w.params(param.as_slice());
             w.match_body(body);
         }

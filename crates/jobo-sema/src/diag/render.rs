@@ -4,8 +4,8 @@ use jobo_diag::Span;
 use jobo_diag::text::{quoted, slice};
 
 use super::{
-    CellProblem, CompileTimeSite, DiagKind, Effect, Expected, GridProblem, Immutable, PartName,
-    Place, Reserver, Setting, StateUse, TypeDesc, Witness,
+    CellProblem, CompileTimeSite, DiagKind, Effect, EffectKind, Expected, GridProblem, Immutable,
+    PartName, Place, Reserver, SetSite, Setting, StateUse, TypeDesc, Witness,
 };
 use crate::features::Feature;
 
@@ -50,7 +50,39 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::NotState { what } => out.push_str(match what {
             StateUse::Scoped => "`scoped` writes only a shared state variable (Rule 6.7)",
             StateUse::BaseValue => "`base_value` reads only a shared state variable (Rule 6.7)",
+            StateUse::Chain => "a layer chain reads only a shared state variable (Rule 8.10)",
         }),
+        DiagKind::NotSet { site, found } => {
+            out.push_str(match site {
+                SetSite::ScopedAdd => "a scoped add needs a shared state variable of a set type",
+                SetSite::Chain => {
+                    "a layer chain needs a shared state variable of type `Set<T>`, with `T` an \
+                     enumeration whose variants carry no values"
+                }
+            });
+            out.push_str(", and this one is of type ");
+            desc(out, src, found);
+            out.push_str(match site {
+                SetSite::ScopedAdd => " (Rule 8.8)",
+                SetSite::Chain => " (Rule 8.10)",
+            });
+        }
+        DiagKind::NotALayer { set } => {
+            quoted(out, own);
+            out.push_str(" is not a layer of this chain: the layer set is of type ");
+            desc(out, src, set);
+            out.push_str(", and a layer is a variant of its element type (Rules 8.10, 7.6)");
+        }
+        DiagKind::DuplicateLayer { .. } => {
+            quoted(out, own);
+            out.push_str(
+                " already has an entry in this chain; write its two maps as one (Rule 8.10)",
+            );
+        }
+        DiagKind::ChainOutsideKeymap => out.push_str(
+            "a layer chain stands only in a keymap declaration, which reads state as its \
+             arguments (Rule 8.7)",
+        ),
         DiagKind::CompileTimeState => {
             out.push_str("shared state cannot hold a behavior or a function (Rule 7.18)")
         }
@@ -144,6 +176,7 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             out.push_str(match place {
                 Place::Function => "a function cannot perform ",
                 Place::Keymap => "the keymap performs no effects, and this performs ",
+                Place::Block => "a base or layer block performs no effects, and this performs ",
                 Place::Binding => "an indicator binding performs no effects, and this performs ",
                 Place::Guard => "a wait's guard may only read shared state, and this performs ",
             });
@@ -153,6 +186,10 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
                     ": only a behavior waits, enters the bootloader or resets (Rule 6.5)"
                 }
                 Place::Keymap | Place::Binding => "; it may call only pure functions (Rule 6.5)",
+                Place::Block if matches!(effect, EffectKind::Reads | EffectKind::Host) => {
+                    "; state reaches a block only if the keymap passes it (Rules 8.1, 6.5)"
+                }
+                Place::Block => "; it may call only pure functions (Rule 6.5)",
                 Place::Guard => {
                     "; it is evaluated each time an event is offered, and must not act (Rule 5.3)"
                 }
@@ -516,9 +553,6 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::State => "shared state (`state`, Rule 3.6)",
         Feature::DeferralCapacity => "the deferral capacity (Rule 5.13)",
         Feature::Resident => "a resident behavior (Rule 3.10)",
-        Feature::LayerBlock => "a layer block (Rule 8.6)",
-        Feature::LayerChain => "a layer chain (Rule 8.7)",
-        Feature::ScopedAdd => "a scoped add (Rule 8.8)",
         Feature::Mapping => "an output mapping (Rule 5.16)",
         Feature::Defer => "deferring (Rules 5.6, 5.7, 5.13)",
         Feature::Become => "`become` (Rule 5.10)",

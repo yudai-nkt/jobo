@@ -21,11 +21,13 @@ pub(crate) trait Act {
     fn end(&mut self, item: Item);
     fn tap(&mut self, item: Item);
     fn take(&mut self);
-    /// What shared state variable `var` reads (Rule 6.7).
+    /// What shared state variable `var` reads (Rules 6.7, 8.8).
     fn read(&self, var: u32) -> Value;
     fn base(&self, var: u32) -> Value;
     fn write(&mut self, var: u32, v: Value);
     fn scoped(&mut self, var: u32, v: Value);
+    /// A scoped add to `var` (Rule 8.8).
+    fn add(&mut self, var: u32, v: Value);
 }
 
 /// Shared state as the keymap and the indicator bindings see it: read
@@ -37,7 +39,7 @@ pub(crate) trait View {
 
 impl View for jobo_runtime::State<'_, Value> {
     fn read(&self, var: u32) -> Value {
-        jobo_runtime::State::read(self, var).clone()
+        jobo_runtime::State::read(self, var)
     }
 
     fn base(&self, var: u32) -> Value {
@@ -392,7 +394,7 @@ impl Env<'_> {
                     _ => act.tap(item),
                 }
             }
-            Stmt::Write(var, e) | Stmt::Scoped(var, e) => {
+            Stmt::Write(var, e) | Stmt::Scoped(var, e) | Stmt::ScopedAdd(var, e) => {
                 let v = self.eval(e)?;
                 let Some(act) = self.act.as_deref_mut() else {
                     self.fail(Fault::NoReaction);
@@ -400,7 +402,8 @@ impl Env<'_> {
                 };
                 match s {
                     Stmt::Write(..) => act.write(*var, v),
-                    _ => act.scoped(*var, v),
+                    Stmt::Scoped(..) => act.scoped(*var, v),
+                    _ => act.add(*var, v),
                 }
             }
             Stmt::Take => match self.act.as_deref_mut() {
@@ -439,7 +442,11 @@ impl Env<'_> {
                 let x = normal(&a);
                 Value::Bool(vs.iter().any(|v| normal(v) == x))
             }
-            (Union, Value::Set(x), Value::Set(y)) => set(x.iter().chain(y).cloned().collect()),
+            (Union, Value::Set(_), Value::Set(_)) => {
+                let mut v = a.clone();
+                v.union_with(&b);
+                v
+            }
             (Inter, Value::Set(x), Value::Set(y)) => {
                 Value::Set(x.iter().filter(|v| y.contains(v)).cloned().collect())
             }

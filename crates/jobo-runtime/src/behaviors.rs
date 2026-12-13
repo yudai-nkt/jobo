@@ -65,8 +65,8 @@ impl<V: Clone> Reaction<'_, '_, V> {
         self.claims.tap(self.owner, item, self.at, self.out);
     }
 
-    /// What `var` reads now (Rule 6.7).
-    pub fn read(&self, var: u32) -> &V {
+    /// What `var` reads now (Rules 6.7, 8.8).
+    pub fn read(&self, var: u32) -> V {
         self.state.read(var)
     }
 
@@ -84,6 +84,13 @@ impl<V: Clone> Reaction<'_, '_, V> {
     /// until it finishes.
     pub fn scoped(&mut self, var: u32, v: V) {
         self.state.scoped(self.owner, var, v);
+    }
+
+    /// A scoped add to `var`, owned by this reaction's activation until
+    /// it finishes; it replaces the activation's earlier add to `var`
+    /// (Rule 8.8).
+    pub fn add(&mut self, var: u32, v: V) {
+        self.state.add(self.owner, var, v);
     }
 
     /// The event time of this reaction (Rule 5.9).

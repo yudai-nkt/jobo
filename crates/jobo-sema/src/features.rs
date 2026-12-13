@@ -16,12 +16,6 @@ pub enum Feature {
     State,
     /// `resident` (Rule 3.10).
     Resident,
-    /// `layer` blocks (Rule 8.6).
-    LayerBlock,
-    /// `chain … over …` (Rule 8.7).
-    LayerChain,
-    /// `scoped x |= s` (Rule 8.8).
-    ScopedAdd,
     /// `mapping` (Rule 5.16).
     Mapping,
     /// `defer await`, `deferred`, `full` (Rules 5.6, 5.7, 5.13).
@@ -139,7 +133,6 @@ impl Walk<'_> {
         }
         let whole = match &d.kind {
             DeclKind::Resident { .. } => Some(Feature::Resident),
-            DeclKind::Layer { .. } => Some(Feature::LayerBlock),
             DeclKind::Mapping { .. } => Some(Feature::Mapping),
             DeclKind::Keyset { .. } => Some(Feature::Keyset),
             _ => None,
@@ -192,7 +185,7 @@ impl Walk<'_> {
                     self.expr(value);
                 }
             },
-            DeclKind::Base { param, body, .. } => {
+            DeclKind::Base { param, body, .. } | DeclKind::Layer { param, body, .. } => {
                 self.params(param.as_slice());
                 self.match_body(body);
             }
@@ -203,10 +196,7 @@ impl Walk<'_> {
             DeclKind::Hardware { parts, .. }
             | DeclKind::Board { parts, .. }
             | DeclKind::Connector { parts, .. } => self.parts(parts),
-            DeclKind::Resident { .. }
-            | DeclKind::Layer { .. }
-            | DeclKind::Mapping { .. }
-            | DeclKind::Keyset { .. } => {}
+            DeclKind::Resident { .. } | DeclKind::Mapping { .. } | DeclKind::Keyset { .. } => {}
         }
         false
     }
@@ -267,16 +257,11 @@ impl Walk<'_> {
                 self.expr(place);
                 self.expr(value);
             }
-            // A scoped write (Rule 6.7); a scoped add comes with layers.
-            Stmt::Scoped {
-                place,
-                op: AssignOp::Set,
-                value,
-            } => {
+            // A scoped write (Rule 6.7) or a scoped add (Rule 8.8).
+            Stmt::Scoped { place, value, .. } => {
                 self.expr(place);
                 self.expr(value);
             }
-            Stmt::Scoped { place, .. } => self.report(place.span, Feature::ScopedAdd),
             Stmt::Become(e) => self.report(e.span, Feature::Become),
             Stmt::Tap(e) | Stmt::Claim(e) | Stmt::End(e) | Stmt::Expr(e) => self.expr(e),
             Stmt::Return(Some(e), _) => self.expr(e),
@@ -387,7 +372,15 @@ impl Walk<'_> {
                 }
                 self.block(body);
             }
-            ExprKind::Chain { .. } => self.report(e.span, Feature::LayerChain),
+            ExprKind::Chain {
+                head,
+                entries,
+                over,
+            } => {
+                self.expr(head);
+                entries.iter().for_each(|(_, v)| self.expr(v));
+                self.expr(over);
+            }
             ExprKind::AnonFn { .. } => self.report(e.span, Feature::AnonymousFunction),
             ExprKind::Annotated { annotation, .. } => {
                 self.report(annotation.span, Feature::Annotation)

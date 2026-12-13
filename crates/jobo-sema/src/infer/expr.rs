@@ -5,12 +5,88 @@ use jobo_syntax::ast::*;
 
 use super::{Body, Ctx, DeclTy, Deferred, ParamTy};
 use crate::builtins::{Constant, HOST_FIELDS, Limit, Vocab};
-use crate::diag::DiagKind;
+use crate::diag::{DiagKind, SetSite};
 use crate::features::Feature;
 use crate::names::{Entity, TypeId};
 use crate::types::{Ty, TyId, lower_builtin};
 
 impl Body {
+    /// A layer chain (Rules 8.7, 8.10): a `Behavior`. Each entry's layer
+    /// is looked up among the variants of the layer set's element type,
+    /// and recorded by its name's span.
+    fn chain(&mut self, cx: &mut Ctx, head: &Expr, entries: &[(Name, Expr)], over: &Expr) -> TyId {
+        let behavior = cx.intern(Ty::Behavior);
+        let option = cx.intern(Ty::Option(behavior));
+        let h = self.expr(cx, head);
+        let layers = self.layer_type(cx, head, h);
+        let mut seen: Vec<(u32, Span)> = Vec::new();
+        for (name, value) in entries {
+            if let Some(t) = layers {
+                let found = cx.table.types[t.0 as usize]
+                    .variants
+                    .iter()
+                    .position(|v| *v == name.text);
+                match found {
+                    Some(v) => {
+                        let v = v as u32;
+                        match seen.iter().find(|(w, _)| *w == v) {
+                            Some(&(_, first)) => {
+                                cx.report(name.span, DiagKind::DuplicateLayer { first })
+                            }
+                            None => {
+                                seen.push((v, name.span));
+                                cx.typed.layers.insert(name.span, v);
+                            }
+                        }
+                    }
+                    None => {
+                        let set = cx.describe(h);
+                        cx.report(name.span, DiagKind::NotALayer { set });
+                    }
+                }
+            }
+            self.expr_at(cx, value, option);
+        }
+        self.expr_at(cx, over, behavior);
+        behavior
+    }
+
+    /// The element type of a chain's layer set, an enumeration whose
+    /// variants carry no values; `None` when the head is not a state
+    /// (already reported) or not of such a type (reported here).
+    fn layer_type(&mut self, cx: &mut Ctx, head: &Expr, h: TyId) -> Option<TypeId> {
+        let ExprKind::Name(n) = &head.kind else {
+            return None;
+        };
+        if !matches!(cx.entity(n.span), Entity::State(_)) {
+            return None;
+        }
+        let t = cx.shallow(h);
+        if cx.is_error(t) {
+            return None;
+        }
+        if let Ty::Set(elem) = *cx.types.get(t) {
+            let elem = cx.shallow(elem);
+            match *cx.types.get(elem) {
+                Ty::Enum(id) if !cx.table.types[id.0 as usize].has_values => return Some(id),
+                // A set of variants with values is reported at its
+                // type (Rule 7.11).
+                Ty::Enum(_) | Ty::Error => return None,
+                _ if cx.is_error(elem) => return None,
+                _ => {}
+            }
+        }
+        let found = cx.describe(h);
+        cx.report(
+            head.span,
+            DiagKind::NotSet {
+                site: SetSite::Chain,
+                found,
+            },
+        );
+        None
+    }
+
     /// The type of `e`, recorded for the later passes.
     pub(crate) fn expr(&mut self, cx: &mut Ctx, e: &Expr) -> TyId {
         let t = self.expr_inner(cx, e);
@@ -112,9 +188,13 @@ impl Body {
                 self.block_unit(cx, body);
                 cx.intern(Ty::Unit)
             }
+            ExprKind::Chain {
+                head,
+                entries,
+                over,
+            } => self.chain(cx, head, entries, over),
             // Left out (Rule 7.26) or reported: nothing more.
             ExprKind::List(_)
-            | ExprKind::Chain { .. }
             | ExprKind::AnonFn { .. }
             | ExprKind::Annotated { .. }
             | ExprKind::Elided
@@ -299,7 +379,7 @@ impl Body {
             }
             // A keymap appears as a name only in `main`, which `assembly`
             // checks; elsewhere it would be a function value.
-            Entity::Fn(_) | Entity::Behavior(_) | Entity::Base(_) | Entity::Keymap(_) => {
+            Entity::Fn(_) | Entity::Behavior(_) | Entity::Block(_) | Entity::Keymap(_) => {
                 cx.report(
                     span,
                     DiagKind::LeftOut {
@@ -428,7 +508,7 @@ impl Body {
             }
         };
         let sig = match entity {
-            Entity::Fn(d) | Entity::Behavior(d) | Entity::Base(d) | Entity::Keymap(d) => {
+            Entity::Fn(d) | Entity::Behavior(d) | Entity::Block(d) | Entity::Keymap(d) => {
                 match cx.decl_ty(d) {
                     DeclTy::Callable { params, ret } => Some((params, ret)),
                     _ => None,
