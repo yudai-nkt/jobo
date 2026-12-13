@@ -134,3 +134,48 @@ fn press_deferred_is_not_a_wait_event() {
     assert!(!codes.is_empty(), "press(deferred …) must be rejected");
     assert!(codes.iter().all(|(l, _)| *l == 2), "{codes:?}");
 }
+
+#[test]
+fn full_falling_through_to_a_become_is_followed() {
+    // The reaction to `full` goes on after the wait and becomes `t` again.
+    let src = "behavior t() {
+  match await deferring { release(self) => (); after(1s) => (); full => (); };
+  become t();
+}";
+    assert_eq!(found(src), [(2, "full_cycle")]);
+}
+
+#[test]
+fn full_through_a_successor_that_becomes_at_its_start() {
+    // `g` becomes `t2` again before its first wait: one reaction.
+    let src = "behavior g() involves await { become t2(); }
+behavior t2() {
+  match await deferring { full => become g(); after(1ms) => (); release(self) => (); };
+}";
+    assert_eq!(found(src), [(3, "full_cycle")]);
+}
+
+#[test]
+fn full_that_stops_at_a_wait_inside_a_loop_is_fine() {
+    // The reaction to `full` ends at a wait that does not defer; the
+    // loop comes back to the deferring wait only in a later reaction.
+    let src = "behavior b() {
+  loop {
+    match await deferring {
+      after(1ms)    => ();
+      release(self) => return;
+      full          => match await { release(self) => return; after(1ms) => (); };
+    };
+  };
+}";
+    let codes: Vec<_> = found(src).into_iter().map(|(_, c)| c).collect();
+    assert!(!codes.contains(&"full_cycle"), "{codes:?}");
+}
+
+#[test]
+fn a_guarded_full_does_not_count() {
+    let src = "behavior b(never: Bool) {
+  match await deferring { release(self) => (); after(1ms) => (); full if never => (); };
+}";
+    assert_eq!(found(src), [(2, "missing_full")]);
+}
