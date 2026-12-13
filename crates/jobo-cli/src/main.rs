@@ -9,6 +9,7 @@ mod run;
 use jobo_conformance::drift::check_tree;
 use jobo_conformance::read_spec;
 use jobo_conformance::run::run_suite;
+use jobo_conformance::stdlib;
 
 const USAGE: &str = "usage: jobo check <file> [--std DIR]\n       jobo run <file> <inputs|-> [--std DIR]\n       jobo conformance <drift|list-vectors|run> [--root DIR]";
 
@@ -53,7 +54,18 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         "drift" => {
-            let drifts = check_tree(&spec_dir, &root.join("conformance")).map_err(|e| e.message)?;
+            // The suite against the vectors, then `std/` against ch. 9.
+            let mut drifts: Vec<String> = check_tree(&spec_dir, &root.join("conformance"))
+                .map_err(|e| e.message)?
+                .iter()
+                .map(|d| d.to_string())
+                .collect();
+            drifts.extend(
+                stdlib::check_tree(&spec_dir, &root.join("std"))
+                    .map_err(|e| e.message)?
+                    .iter()
+                    .map(|d| d.to_string()),
+            );
             if drifts.is_empty() {
                 println!("0 drifts");
                 return Ok(ExitCode::SUCCESS);

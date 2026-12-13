@@ -82,6 +82,11 @@ chapter:
   the form the Notation guide describes.
 - Every chapter includes both vectors showing that **intended behavior
   works** and vectors showing that **wrong programs are rejected**.
+- Outside ch. 9, new test vectors and examples do not use the standard
+  library: one that needs a behavior such as a tap-hold declares its own.
+  The library may leave the specification before the language is
+  declared stable (#57), and every use outside ch. 9 would then be
+  rewritten. Uses written before this rule stay until then.
 - Notation used in more than one chapter is added to the Notation guide;
   notation that belongs to one chapter is explained in that chapter. A
   chapter's Test vectors section states the defaults its own vectors

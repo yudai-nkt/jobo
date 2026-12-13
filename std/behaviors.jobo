@@ -1,5 +1,6 @@
 // The standard library's module `std.behaviors` (docs/spec/09-standard-library.md,
-// Rules 9.2, 9.7). Generated from the chapter's code; keep the two in step.
+// Rules 9.2, 9.7), copied from the chapter's code. `jobo conformance drift`
+// checks that the two are the same.
 
 export behavior noop() { }
 

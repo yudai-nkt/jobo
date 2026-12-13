@@ -1,5 +1,6 @@
 // The standard library's module `std.tap_hold` (docs/spec/09-standard-library.md,
-// Rules 9.5, 9.6, 9.8). Generated from the chapter's code; keep the two in step.
+// Rules 9.5, 9.6, 9.8), copied from the chapter's code. `jobo conformance drift`
+// checks that the two are the same.
 
 export type Observation =
   | OtherPressed(InputSource)     // another input source was pressed
