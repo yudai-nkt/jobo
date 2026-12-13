@@ -2,7 +2,7 @@
 #![allow(dead_code, clippy::disallowed_macros, clippy::disallowed_methods)]
 
 use jobo_interp::Interp;
-use jobo_runtime::{ActivationSlot, ClaimSlot, Input, Output, Runtime, Time};
+use jobo_runtime::{ActivationSlot, ClaimSlot, Input, Output, Runtime, ScopedSlot, State, Time};
 
 /// A row: inputs at a time, or an advance to a time.
 pub enum Row {
@@ -15,7 +15,14 @@ pub fn run(ir: &jobo_ir::Program, rows: &[Row]) -> Vec<(Time, Output)> {
     let mut interp = Interp::new(ir);
     let mut acts = vec![ActivationSlot::default(); 16];
     let mut claims = vec![ClaimSlot::default(); 32];
-    let mut rt = Runtime::new(ir.indicators, &mut acts, &mut claims);
+    let mut base = ir.states.clone();
+    let mut scoped = vec![ScopedSlot::default(); 16 * ir.states.len()];
+    let mut rt = Runtime::new(
+        ir.indicators,
+        &mut acts,
+        &mut claims,
+        State::new(&ir.states, &mut base, &mut scoped),
+    );
     let mut got = Vec::new();
     for row in rows {
         let out = &mut |t, o| got.push((t, o));

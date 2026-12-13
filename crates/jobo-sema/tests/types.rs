@@ -74,3 +74,11 @@ fn unknown_and_misapplied_types() {
     assert_eq!(found("const A: Int<Bool> = 1;"), [(1, "type_arguments")]);
     assert_eq!(found("const A: PhysicalKey = 1;"), [(1, "unknown_name")]);
 }
+
+#[test]
+fn a_state_cannot_hold_a_behavior() {
+    // Rule 7.18.
+    assert_eq!(found("state b: Behavior = A;"), [(1, "compile_time_state")]);
+    let src = "type R = { b: Behavior };\nstate r: R = R { b: A };";
+    assert_eq!(found(src), [(2, "compile_time_state")]);
+}

@@ -24,8 +24,8 @@ mod units;
 mod walk;
 
 pub use diag::{
-    CellProblem, Code, DiagKind, Diagnostic, Effect, EffectKind, Expected, GridProblem, Immutable,
-    PartName, Place, Reserver, Setting, TypeDesc, Witness,
+    CellProblem, Code, CompileTimeSite, DiagKind, Diagnostic, Effect, EffectKind, Expected,
+    GridProblem, Immutable, PartName, Place, Reserver, Setting, StateUse, TypeDesc, Witness,
 };
 pub use features::Feature;
 pub use jobo_diag::Severity;

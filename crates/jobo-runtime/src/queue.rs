@@ -8,6 +8,7 @@ use crate::claims::{ActId, ClaimSlot, Claims, Output};
 use crate::event::{HostEvent, Input, Source, Time};
 use crate::host::HostState;
 use crate::order::order;
+use crate::state::State;
 
 /// One running activation, or an unused slot.
 #[derive(Debug, Clone, Copy, Default)]
@@ -29,6 +30,7 @@ pub struct Runtime<'s, B: Behaviors> {
     pub(crate) queue: &'s mut [ActivationSlot],
     pub(crate) len: usize,
     pub(crate) claims: Claims<'s>,
+    pub(crate) state: State<'s, B::Value>,
     /// `bootloader` or `reset` ended the run (Rule 6.9).
     pub(crate) ended: bool,
     /// The latest timestamp processed.
@@ -43,6 +45,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         indicators: u16,
         activations: &'s mut [ActivationSlot],
         claims: &'s mut [ClaimSlot],
+        state: State<'s, B::Value>,
     ) -> Self {
         if indicators > 64 {
             panic!("more than 64 indicators: the runtime keeps their values in one word");
@@ -57,6 +60,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             queue: activations,
             len: 0,
             claims: Claims::new(claims),
+            state,
             ended: false,
             now: None,
             behaviors: PhantomData,
@@ -153,6 +157,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             let id = self.queue[i].id;
             let mut r = Reaction {
                 claims: &mut self.claims,
+                state: &mut self.state,
                 owner: id,
                 at,
                 event_time: at,
@@ -172,11 +177,12 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             i += 1;
         }
         if let (Event::Press(s), false) = (e, taken) {
-            let behavior = b.keymap(s, &self.host);
+            let behavior = b.keymap(s, &self.host, &self.state);
             let i = self.push();
             let id = self.queue[i].id;
             let mut r = Reaction {
                 claims: &mut self.claims,
+                state: &mut self.state,
                 owner: id,
                 at,
                 event_time: at,
@@ -206,6 +212,8 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
                 slot.timer = None;
                 let id = slot.id;
                 self.claims.end_all(id, at, out);
+                // Then its scoped writes, all at once (Rule 6.7).
+                self.state.end(id);
             }
             Ending::Bootloader => {
                 out(at, Output::Bootloader);
@@ -250,6 +258,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         }
         self.len = 0;
         self.claims.clear();
+        self.state.clear();
         self.host = HostState::default();
         self.lit = 0;
         self.ended = false;

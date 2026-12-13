@@ -22,6 +22,9 @@ pub enum Fault {
     /// a keymap, an indicator's binding or a wait's guard, which the
     /// effect checks keep pure (Rules 5.3, 6.5).
     NoReaction,
+    /// Shared state read where none is given: a function called with
+    /// neither a reaction nor a view of the state.
+    NoState,
 }
 
 /// The first fault of a run.

@@ -129,6 +129,7 @@ pub fn fault(f: jobo_interp::Fault) -> &'static str {
         Callable => "a function, behavior or block that does not exist",
         NotBehavior => "the keymap gave no behavior",
         NotItem => "a claim or tap of something that is no output item",
-        NoReaction => "a claim, tap or take outside a behavior's reaction",
+        NoReaction => "a claim, tap, take or write outside a behavior's reaction",
+        NoState => "shared state read where no state is given",
     }
 }

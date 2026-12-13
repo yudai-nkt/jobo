@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 
 use jobo_runtime::{
-    ActId, Behaviors, Ending, Event, HostEvent, HostState, Item, Offer, Reaction, Source, Time,
+    ActId, Behaviors, Ending, Event, HostEvent, HostState, Item, Offer, Reaction, Source, State,
+    Time,
 };
 
 /// One step of a script.
@@ -24,7 +25,16 @@ pub enum Step {
     Note,
     /// Sets [`FLAG`], which an indicator binding can read.
     SetFlag,
+    /// A plain write of a variable.
+    Write(u32, u8),
+    /// A scoped write of a variable.
+    Scoped(u32, u8),
+    /// Records what a variable reads, into `state_notes`.
+    NoteState(u32),
 }
+
+/// The double's state values.
+pub type V = u8;
 
 /// A flag a script can set and an indicator binding read.
 pub static FLAG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -53,6 +63,14 @@ struct Frame {
 pub struct Double {
     pub scripts: HashMap<Source, Vec<Step>>,
     pub indicators: Vec<fn(&HostState) -> bool>,
+    /// Bindings of the indicators after those of `indicators`, which
+    /// read shared state.
+    pub state_bindings: Vec<fn(&State<'_, V>) -> bool>,
+    /// What `NoteState` recorded.
+    pub state_notes: Vec<V>,
+    /// A variable the keymap records on each call, into `keymap_notes`.
+    pub keymap_reads: Option<u32>,
+    pub keymap_notes: Vec<V>,
     pub keymap_calls: usize,
     pub starts: Vec<u16>,
     pub notes: Vec<HostState>,
@@ -68,7 +86,7 @@ impl Double {
     }
 
     /// Runs `steps` for `act` until a wait or the end.
-    fn run(&mut self, act: ActId, steps: Vec<Step>, r: &mut Reaction) -> Ending {
+    fn run(&mut self, act: ActId, steps: Vec<Step>, r: &mut Reaction<'_, '_, V>) -> Ending {
         for s in steps {
             match s {
                 Step::Claim(i) => r.claim(i),
@@ -83,6 +101,9 @@ impl Double {
                 Step::Reset => return Ending::Reset,
                 Step::Note => self.notes.push(r.host()),
                 Step::SetFlag => FLAG.store(true, std::sync::atomic::Ordering::SeqCst),
+                Step::Write(var, v) => r.write(var, v),
+                Step::Scoped(var, v) => r.scoped(var, v),
+                Step::NoteState(var) => self.state_notes.push(*r.read(var)),
             }
         }
         self.frames.remove(&act.0);
@@ -104,13 +125,23 @@ fn matches(on: On, own: Source, e: &Event) -> bool {
 
 impl Behaviors for Double {
     type Behavior = Source;
+    type Value = V;
 
-    fn keymap(&mut self, source: Source, _host: &HostState) -> Source {
+    fn keymap(&mut self, source: Source, _host: &HostState, state: &State<'_, V>) -> Source {
         self.keymap_calls += 1;
+        if let Some(var) = self.keymap_reads {
+            self.keymap_notes.push(*state.read(var));
+        }
         source
     }
 
-    fn start(&mut self, act: ActId, b: Source, first: &Event, r: &mut Reaction) -> Ending {
+    fn start(
+        &mut self,
+        act: ActId,
+        b: Source,
+        first: &Event,
+        r: &mut Reaction<'_, '_, V>,
+    ) -> Ending {
         assert_eq!(
             *first,
             Event::Press(b),
@@ -128,7 +159,7 @@ impl Behaviors for Double {
         self.run(act, script, r)
     }
 
-    fn offer(&mut self, act: ActId, e: &Event, r: &mut Reaction) -> Offer {
+    fn offer(&mut self, act: ActId, e: &Event, r: &mut Reaction<'_, '_, V>) -> Offer {
         let frame = self
             .frames
             .get(&act.0)
@@ -147,7 +178,7 @@ impl Behaviors for Double {
         Offer::Reacted { took, ending }
     }
 
-    fn timeout(&mut self, act: ActId, r: &mut Reaction) -> Ending {
+    fn timeout(&mut self, act: ActId, r: &mut Reaction<'_, '_, V>) -> Ending {
         let frame = self
             .frames
             .get(&act.0)
@@ -161,7 +192,11 @@ impl Behaviors for Double {
         self.run(act, branch, r)
     }
 
-    fn indicator(&mut self, index: u16, host: &HostState) -> bool {
-        self.indicators[index as usize](host)
+    fn indicator(&mut self, index: u16, host: &HostState, state: &State<'_, V>) -> bool {
+        let i = index as usize;
+        match self.indicators.get(i) {
+            Some(f) => f(host),
+            None => self.state_bindings[i - self.indicators.len()](state),
+        }
     }
 }

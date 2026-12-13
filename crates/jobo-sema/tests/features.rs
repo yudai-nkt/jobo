@@ -21,7 +21,6 @@ fn left_out_at(src: &str, line: u32) {
 
 #[test]
 fn each_feature_of_a_later_step() {
-    left_out_at("state x: Int = 0;", 1);
     left_out_at("resident watch { loop { }; }", 1);
     left_out_at("layer nav { _ => None; }", 1);
     left_out_at("mapping swap(c, mods) { Some(c); }", 1);
@@ -55,7 +54,7 @@ fn each_feature_of_a_later_step() {
 #[test]
 fn left_out_reports_nothing_else() {
     // Review Focus 4: the gated declaration's name resolves silently.
-    left_out_at("state x: Int = 0;\nconst Y = x;", 1);
+    left_out_at("layer nav { _ => None; }\nconst Y = nav;", 1);
     left_out_at(
         "import std.tap_hold.{tap_or_hold};\nconst B = tap_or_hold;",
         1,
@@ -119,4 +118,55 @@ fn a_tap_of_an_item_is_lowered() {
     let a = check(&src);
     assert_eq!(a.lines(&src), []);
     assert!(a.ir.is_some());
+}
+
+#[test]
+fn state_and_scoped_writes_are_not_left_out() {
+    // A module: it is checked, not lowered.
+    let src = "state lower: Bool = false;\n\
+               behavior hold() involves await, writes {\n\
+                 scoped lower := true;\n\
+                 match await { release(self) => (); };\n\
+               }";
+    let a = check(src);
+    assert_eq!(a.lines(src), []);
+}
+
+#[test]
+fn scoped_add_is_still_left_out() {
+    let src = "type L = A1 | B1;\nstate s: Set<L> = #{};\nbehavior h() involves writes { scoped s |= #{A1}; }";
+    let a = check(src);
+    let codes: Vec<&str> = a.lines(src).iter().map(|l| l.code).collect();
+    assert_eq!(codes, ["left_out"]);
+}
+
+#[test]
+fn a_state_program_is_lowered() {
+    let src = program(
+        "state lower: Bool = false;\n\
+         behavior hold() involves await, writes {\n  scoped lower := true;\n  match await { release(self) => (); };\n}\n\
+         keymap keys { K0 => hold(); _ => if lower { B; } else { C; }; }",
+    );
+    let a = check(&src);
+    assert_eq!(a.lines(&src), []);
+    let ir = a.ir.expect("lowered");
+    assert_eq!(ir.states, [jobo_ir::Value::Bool(false)]);
+    assert_eq!(a.symbols.expect("symbols").states, ["lower"]);
+}
+
+#[test]
+fn a_state_initial_value_is_at_its_type() {
+    // Rule 7.7: the initializer is a coercion site of the state's type.
+    let src = program("state k: KeyIntent = A;\nkeymap keys { _ => k; }");
+    let a = check(&src);
+    assert_eq!(a.lines(&src), []);
+    let ir = a.ir.expect("lowered");
+    assert_eq!(
+        ir.states,
+        [jobo_ir::Value::Intent {
+            key: Some(0),
+            add: 0,
+            suppress: 0
+        }]
+    );
 }

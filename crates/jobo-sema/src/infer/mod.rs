@@ -374,6 +374,8 @@ impl<'a> Ctx<'a> {
         };
         let t = match &decl.kind {
             DeclKind::Const { name, ty, value } => constant(self, name, ty.as_ref(), value),
+            // Its initializer is a coercion site of its type (Rule 7.7).
+            DeclKind::State { name, ty, value } => constant(self, name, Some(ty), value),
             DeclKind::Fn {
                 name,
                 params,

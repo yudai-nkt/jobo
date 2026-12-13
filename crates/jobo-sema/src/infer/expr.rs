@@ -241,7 +241,7 @@ impl Body {
                     v
                 }
             },
-            Entity::Const(d) => match cx.decl_ty(d) {
+            Entity::Const(d) | Entity::State(d) => match cx.decl_ty(d) {
                 DeclTy::Value(t) => t,
                 _ => cx.error_ty(),
             },
@@ -613,6 +613,9 @@ impl Body {
                     }
                 }
             }
+            // `base_value(x)` has the type of `x`, a state variable (Rule
+            // 6.7); names check that it is one.
+            Vocab::BaseValue => one(self, cx, None),
             Vocab::Size => {
                 let elem = cx.fresh();
                 let set = cx.intern(Ty::Set(elem));

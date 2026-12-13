@@ -129,6 +129,8 @@ pub(crate) enum Vocab {
     Intent,
     /// `size(s)` (Rule 7.11).
     Size,
+    /// `base_value(x)` (Rule 6.7).
+    BaseValue,
     /// `Some` and `None` of `Option` (Rule 7.11).
     Some,
     None,
@@ -139,13 +141,14 @@ pub(crate) enum Vocab {
     Key,
 }
 
-const VOCAB: [(&str, Vocab); 11] = [
+const VOCAB: [(&str, Vocab); 12] = [
     ("bootloader", Vocab::Bootloader),
     ("reset", Vocab::Reset),
     ("half", Vocab::Half),
     ("host", Vocab::Host),
     ("intent", Vocab::Intent),
     ("size", Vocab::Size),
+    ("base_value", Vocab::BaseValue),
     ("Some", Vocab::Some),
     ("None", Vocab::None),
     ("Kb", Vocab::Kb),

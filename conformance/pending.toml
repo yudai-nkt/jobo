@@ -1,9 +1,6 @@
 # Vectors that have no case file yet (design §6.4). Remove an id when its
 # case file is added.
 vectors = [
-  "3.1",
-  "3.3",
-  "3.9",
   "3.14",
   "3.19",
   "3.20",
@@ -49,13 +46,7 @@ vectors = [
   "6.16",
   "6.17",
   "6.21",
-  "6.22",
-  "6.23",
-  "6.24",
-  "6.25",
-  "6.26",
   "6.27",
-  "6.28",
   "6.29",
   "6.30",
   "6.31",

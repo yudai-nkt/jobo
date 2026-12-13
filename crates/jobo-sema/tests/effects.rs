@@ -1,5 +1,5 @@
-//! Effects (Rules 6.1–6.5, 6.9, 7.14). Vectors that use shared state are
-//! checked with `host` in its place: state is a later step.
+//! Effects (Rules 6.1–6.5, 6.9, 7.14). Older tests check some vectors
+//! that use shared state with `host` in its place.
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
 mod common;
@@ -278,4 +278,90 @@ fn a_function_does_not_tap_a_behavior() {
     assert_eq!(found(param), [(2, "tap_in_function")]);
     // Tapping an output item is a claim, which a function may do.
     assert_eq!(found("fn h() involves claim { tap A; }"), []);
+}
+
+/// `found` without `left_out`: the lowering of a complete program is not
+/// what these tests are about.
+fn checked(src: &str) -> Vec<(u32, &'static str)> {
+    found(src)
+        .into_iter()
+        .filter(|(_, c)| *c != "left_out")
+        .collect()
+}
+
+#[test]
+fn tv_6_2_a_binding_calls_a_function_that_reads_state() {
+    // TV 6.2's `pick` is pure because it is exported without a list;
+    // `export` comes later, so a binding, which may call only pure
+    // functions (Rule 6.5), stands in for it.
+    let src = program(
+        "",
+        "state caps: Bool = false;\n\
+         fn shifted() -> Bool involves reads { caps; }\n\
+         bind CapsInd = shifted();",
+    );
+    assert_eq!(checked(&src), [(14, "effect_not_allowed_here")]);
+}
+
+#[test]
+fn tv_6_3_a_behavior_writes_state_without_saying_so() {
+    let src = "type Layer = Base | Nav | Sym;\n\
+               state layer: Layer = Base;\n\
+               behavior latch() involves await { layer := Nav; match await { release(self) => (); }; }";
+    assert_eq!(found(src), [(3, "effect_not_listed")]);
+}
+
+#[test]
+fn an_assignment_place_is_not_a_read() {
+    let src = "state x: Bool = false;\n\
+               behavior w() involves writes { x := true; }\n\
+               behavior r() involves reads { if x { }; }\n\
+               behavior w2() involves reads { x := true; }\n\
+               behavior r2() involves writes { if x { }; }";
+    assert_eq!(
+        found(src),
+        [(4, "effect_not_listed"), (5, "effect_not_listed")]
+    );
+}
+
+#[test]
+fn a_scoped_write_is_writes() {
+    let src = "state x: Bool = false;\n\
+               behavior w() involves await { scoped x := true; match await { release(self) => (); }; }\n\
+               behavior ok() involves writes { scoped x := true; }";
+    assert_eq!(found(src), [(2, "effect_not_listed")]);
+}
+
+#[test]
+fn base_value_is_reads() {
+    let src = "state x: Bool = false;\n\
+               behavior b() involves await { if base_value(x) { }; match await { release(self) => (); }; }\n\
+               fn ok() -> Bool involves reads { base_value(x); }";
+    assert_eq!(found(src), [(2, "effect_not_listed")]);
+}
+
+#[test]
+fn the_keymap_and_bindings_read_state_freely() {
+    // Rules 3.8, 6.5: the language gives them shared state.
+    let src = program(
+        "K0 => if lower { B; } else { C; }; K1 => if base_value(lower) { B; } else { C; };",
+        "state lower: Bool = false;\nbind CapsInd = lower;",
+    );
+    assert_eq!(checked(&src), []);
+}
+
+#[test]
+fn a_keymap_cannot_write() {
+    let src = program(
+        "K0 => pick();",
+        "state lower: Bool = false;\nfn pick() -> Behavior involves writes { lower := true; A; }",
+    );
+    assert_eq!(checked(&src), [(11, "effect_not_allowed_here")]);
+}
+
+#[test]
+fn a_guard_may_read_state() {
+    let src = "state lower: Bool = false;\n\
+               behavior g() involves await, reads { match await { press(self) if lower => (); release(self) => (); }; }";
+    assert_eq!(found(src), []);
 }

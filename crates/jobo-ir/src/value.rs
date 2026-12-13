@@ -1,5 +1,7 @@
 //! Run-time values.
 
+use crate::expr::CoerceKind;
+
 /// A value of a Jobo expression at run time.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Value {
@@ -60,4 +62,32 @@ pub enum BehaviorValue {
         id: u32,
         args: Vec<Value>,
     },
+}
+
+impl Value {
+    /// The value coerced as Rule 7.7 (or 8.4) says: what the interpreter
+    /// does at run time, and the lowering to an initial value.
+    pub fn coerced(self, kind: CoerceKind) -> Value {
+        match (kind, self) {
+            (CoerceKind::IntentOf, Value::HostKey(k)) => Value::Intent {
+                key: Some(k),
+                add: 0,
+                suppress: 0,
+            },
+            (CoerceKind::IntentOf, Value::Modifier(m)) => Value::Intent {
+                key: None,
+                add: 1 << m,
+                suppress: 0,
+            },
+            (CoerceKind::OutputOf, Value::Intent { key, add, suppress }) => {
+                Value::Output(OutputItem::Intent { key, add, suppress })
+            }
+            (CoerceKind::OutputOf, Value::Consumer(c)) => Value::Output(OutputItem::Consumer(c)),
+            (CoerceKind::BehaviorOf, Value::Output(item)) => {
+                Value::Behavior(BehaviorValue::Hold(item))
+            }
+            (CoerceKind::SomeOf, v) => Value::Option(Some(Box::new(v))),
+            (_, v) => v,
+        }
+    }
 }

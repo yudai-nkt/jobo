@@ -224,3 +224,30 @@ fn a_parenthesized_name_has_its_type() {
     );
     assert_eq!(found("behavior b() { tap (A); claim (LShift); }"), []);
 }
+
+#[test]
+fn a_state_reads_as_its_type() {
+    let src = "state lower: Bool = false;\nfn f() involves reads { let y: Int = lower; }";
+    assert_eq!(found(src), [(2, "type_mismatch")]);
+}
+
+#[test]
+fn a_state_initializer_is_a_coercion_site() {
+    assert_eq!(found("state k: KeyIntent = A;"), []);
+    assert_eq!(found("state k: KeyIntent = 3;"), [(1, "type_mismatch")]);
+}
+
+#[test]
+fn a_scoped_value_is_a_coercion_site() {
+    let src = "state k: KeyIntent = A;\n\
+               behavior b() involves writes { scoped k := B; }\n\
+               fn f() involves writes { k := C; }";
+    assert_eq!(found(src), []);
+}
+
+#[test]
+fn base_value_has_the_state_type() {
+    let src =
+        "state lower: Bool = false;\nfn f() involves reads { let y: Int = base_value(lower); }";
+    assert_eq!(found(src), [(2, "type_mismatch")]);
+}

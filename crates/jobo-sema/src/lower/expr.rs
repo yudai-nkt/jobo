@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use jobo_ir as ir;
 use jobo_syntax::Span;
 use jobo_syntax::ast::{
-    Arg, BinOp, Block, Cell, Decl, DeclKind, Expr, ExprKind, Grid, KeymapForm, MatchBody,
+    Arg, AssignOp, BinOp, Block, Cell, Decl, DeclKind, Expr, ExprKind, Grid, KeymapForm, MatchBody,
     MatchItemKind, Part, PartKind, Pattern, PatternKind, PrefixOp, Stmt, TopItem,
 };
 
@@ -32,6 +32,9 @@ pub(crate) struct Names<'a, 'p> {
     pub units: &'a Units,
     pub index: &'a Index,
     pub keys: u16,
+    /// The IR's number of each shared state variable, by item (Rule
+    /// 3.6); empty for a unit, whose state is not lowered.
+    pub states: &'a HashMap<u32, u32>,
 }
 
 impl Names<'_, '_> {
@@ -161,6 +164,19 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         self.next += 1;
         self.slots.insert(l, s);
         s
+    }
+
+    /// The IR's number of the state variable `e` names; a gap if it
+    /// names none this lowering numbers.
+    fn state_of(&mut self, e: &Expr) -> Option<u32> {
+        let n = match (&e.kind, self.p().entity(e.span)) {
+            (ExprKind::Name(_), Entity::State(d)) => self.n.states.get(&d.0).copied(),
+            _ => None,
+        };
+        if n.is_none() {
+            self.gap();
+        }
+        n
     }
 
     fn slot_of(&mut self, name: &jobo_syntax::ast::Name) -> u32 {
@@ -312,7 +328,19 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 };
                 let want = self.ty(place);
                 let v = self.at(value, want.as_ref());
-                ir::Stmt::Assign(self.slot_of(name), v)
+                match self.p().entity(name.span) {
+                    Entity::State(_) => ir::Stmt::Write(self.state_of(place)?, v),
+                    _ => ir::Stmt::Assign(self.slot_of(name), v),
+                }
+            }
+            Stmt::Scoped {
+                place,
+                op: AssignOp::Set,
+                value,
+            } => {
+                let want = self.ty(place);
+                let v = self.at(value, want.as_ref());
+                ir::Stmt::Scoped(self.state_of(place)?, v)
             }
             Stmt::Expr(e) => ir::Stmt::Eval(self.expr(e)),
             Stmt::Return(Some(e), _) => {
@@ -592,6 +620,10 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 None => self.give_up(),
             },
             Entity::Variant(t, i) => ir::Expr::Const(ir::Value::Variant(t.0, i, Vec::new())),
+            Entity::State(d) => match self.n.states.get(&d.0) {
+                Some(n) => ir::Expr::State(*n),
+                None => self.give_up(),
+            },
             Entity::Constant(c) => ir::Expr::Const(constant(c)),
             Entity::Limit(l) => ir::Expr::Const(match l {
                 Limit::IntMin => ir::Value::Int(i32::MIN),
@@ -716,6 +748,10 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                     (Vocab::Key, Some(x)) => {
                         ir::Expr::Unary(ir::UnOp::SourceOfKey, Box::new(self.expr(x)))
                     }
+                    (Vocab::BaseValue, Some(x)) => match self.state_of(x) {
+                        Some(n) => ir::Expr::BaseValue(n),
+                        None => ir::Expr::Const(ir::Value::Unit),
+                    },
                     (Vocab::Size, Some(x)) => {
                         ir::Expr::Unary(ir::UnOp::Size, Box::new(self.expr(x)))
                     }
@@ -938,7 +974,7 @@ fn constant(c: Constant) -> ir::Value {
 
 /// A compile-time value as a run-time one; `None` for a behavior, whose
 /// structure only the evaluator knows.
-fn value(v: &Value, n: &Names) -> Option<ir::Value> {
+pub(crate) fn value(v: &Value, n: &Names) -> Option<ir::Value> {
     Some(match v {
         Value::Int(i) => ir::Value::Int(*i),
         Value::Duration(d) => ir::Value::Duration(*d),
@@ -992,7 +1028,7 @@ fn value(v: &Value, n: &Names) -> Option<ir::Value> {
 
 /// The type a scalar run-time value has as the evaluator gives it, for
 /// coercing a constant to its declared type.
-fn value_ty(v: &ir::Value) -> Option<Ty> {
+pub(crate) fn value_ty(v: &ir::Value) -> Option<Ty> {
     Some(match v {
         ir::Value::Int(_) => Ty::Int,
         ir::Value::Duration(_) => Ty::Duration,

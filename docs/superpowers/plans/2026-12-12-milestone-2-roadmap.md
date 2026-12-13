@@ -43,7 +43,8 @@ on the code as it is.
 | Plan | Delivers | Decided at its start |
 |---|---|---|
 | 1. Tapping an output item | `tap x` for output items and key intents (Rules 3.15, 5.11, first paragraph); claims, taps and takes in the functions a behavior calls. Tapping a behavior is checked but reported as left out. | — |
-| 2. Layers (step 2) | Shared state (Rule 3.6), scoped writes (Rule 6.7), layers (Rules 8.6–8.10, without the `unused_layer` warning) | Which side owns shared state: the runtime or the interpreter |
+| 2a. Shared state | Shared state (Rule 3.6) and scoped writes (Rule 6.7), owned by the runtime | Owner: the runtime (decided 2026-12-12, as design §5.2 says) |
+| 2b. Layers (step 2) | Layer blocks, chains, scoped adds (Rules 8.6–8.10, without the `unused_layer` warning) | — |
 | — | Issue #52 settled, as a specification PR: whether tapping a behavior is a form of `become` | — |
 | 3+. Tap-hold (step 3) | Deferring and replay (Rules 5.6–5.8, 5.13); `become` and tapping a behavior (Rules 5.10, 5.11); function types and values (Rule 7.13); the library's tap-hold behaviors (Rules 9.4–9.7); user types across modules | How to split it: likely two or three plans (the runtime's deferring and `become`; function values; the library) |
 

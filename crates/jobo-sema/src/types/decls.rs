@@ -159,6 +159,10 @@ fn annotations(d: &Decl, l: &mut Lowerer, out: &mut HashMap<Span, TyId>) {
             }
             w.expr(value);
         }
+        DeclKind::State { ty, value, .. } => {
+            w.put(ty);
+            w.expr(value);
+        }
         DeclKind::Fn {
             params, ret, body, ..
         } => {
