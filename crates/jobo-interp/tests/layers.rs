@@ -344,6 +344,11 @@ main = Firmware { hardware: Pad, keymap: keys };\n\
     }
 
     #[test]
+    fn tv_8_38_no_input() {
+        assert_eq!(ch8_rows(&[]), []);
+    }
+
+    #[test]
     fn tv_8_24_transparent_to_the_next_active_layer() {
         let got = ch8_rows(&[
             (0, p(4)),

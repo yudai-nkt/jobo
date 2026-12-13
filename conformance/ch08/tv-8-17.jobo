@@ -1,0 +1,3 @@
+type Mode = Mac | Win;
+state mode: Mode = Mac;
+behavior hold_win() involves await, writes { scoped mode |= #{Win}; match await { release(self) => (); }; }  //~ error

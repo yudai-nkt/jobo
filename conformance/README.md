@@ -32,6 +32,17 @@ what their case needs exists:
   declarations only (Rule 7.13); function values come with tap-hold.
 - **Keysets** (TV 10.16): a hardware declaration that implements a
   keyset needs keyset declarations (Rule 10.6), a later step.
+- **Layers with a tap-hold** (TVs 8.31, 8.32, 8.33, 8.46): they need
+  deferring, `become` or a tap of a behavior, which come with tap-hold.
+- **`unused_layer`** (TVs 8.14, 8.15): Rule 8.10's warning and
+  `@expect` are not reported yet.
+- **Rule 8.11** (TVs 8.18, 8.36, 8.37, 8.44): a later step.
+
+Ch. 8's dynamic program gives `K8` a tap-hold; its cases write
+`K8 => I` instead, with a comment, since no case run here presses `K8`.
+The Examples' tri-layer and base switching (TVs 8.19, 8.22) stand the
+hold of their layer-tap in for it, for the same reason. TV 8.38 has no
+table, so its case has no run; the interpreter's tests check it.
 
 Ch. 10's vectors about `main` (TVs 10.20, 10.21, 10.24) assume hardware
 that implements the keyset `Ortho` of another module; their cases give
