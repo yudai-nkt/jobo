@@ -4,8 +4,8 @@ use jobo_diag::Span;
 use jobo_diag::text::{quoted, slice};
 
 use super::{
-    CellProblem, CompileTimeSite, DiagKind, Effect, Expected, GridProblem, Immutable, PartName,
-    Place, Reserver, SetSite, Setting, StateUse, TypeDesc, Witness,
+    CellProblem, CompileTimeSite, DiagKind, Effect, EffectKind, Expected, GridProblem, Immutable,
+    PartName, Place, Reserver, SetSite, Setting, StateUse, TypeDesc, Witness,
 };
 use crate::features::Feature;
 
@@ -55,7 +55,10 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::NotSet { site, found } => {
             out.push_str(match site {
                 SetSite::ScopedAdd => "a scoped add needs a shared state variable of a set type",
-                SetSite::Chain => "a layer chain needs a shared state variable of a set type",
+                SetSite::Chain => {
+                    "a layer chain needs a shared state variable of type `Set<T>`, with `T` an \
+                     enumeration whose variants carry no values"
+                }
             });
             out.push_str(", and this one is of type ");
             desc(out, src, found);
@@ -183,9 +186,10 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
                     ": only a behavior waits, enters the bootloader or resets (Rule 6.5)"
                 }
                 Place::Keymap | Place::Binding => "; it may call only pure functions (Rule 6.5)",
-                Place::Block => {
+                Place::Block if matches!(effect, EffectKind::Reads | EffectKind::Host) => {
                     "; state reaches a block only if the keymap passes it (Rules 8.1, 6.5)"
                 }
+                Place::Block => "; it may call only pure functions (Rule 6.5)",
                 Place::Guard => {
                     "; it is evaluated each time an event is offered, and must not act (Rule 5.3)"
                 }

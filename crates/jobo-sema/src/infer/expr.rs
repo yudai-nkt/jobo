@@ -65,11 +65,16 @@ impl Body {
         if cx.is_error(t) {
             return None;
         }
-        if let Ty::Set(elem) = *cx.types.get(t)
-            && let Ty::Enum(id) = *cx.types.get(cx.shallow(elem))
-            && !cx.table.types[id.0 as usize].has_values
-        {
-            return Some(id);
+        if let Ty::Set(elem) = *cx.types.get(t) {
+            let elem = cx.shallow(elem);
+            match *cx.types.get(elem) {
+                Ty::Enum(id) if !cx.table.types[id.0 as usize].has_values => return Some(id),
+                // A set of variants with values is reported at its
+                // type (Rule 7.11).
+                Ty::Enum(_) | Ty::Error => return None,
+                _ if cx.is_error(elem) => return None,
+                _ => {}
+            }
         }
         let found = cx.describe(h);
         cx.report(

@@ -179,6 +179,10 @@ impl Body {
                             found,
                         },
                     );
+                }
+                if *op == AssignOp::Union && (not_set || !state) {
+                    // Not a set (reported here) or not a state (reported
+                    // by names): the value has no site to check against.
                     self.expr(cx, value);
                 } else {
                     self.expr_at(cx, value, p);

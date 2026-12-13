@@ -330,11 +330,18 @@ impl Resolver<'_> {
                 entries,
                 over,
             } => {
-                if !self.in_keymap {
-                    self.error(e.span, DiagKind::ChainOutsideKeymap);
-                }
                 self.expr(head);
-                self.check_state(head, StateUse::Chain);
+                if self.in_keymap {
+                    self.check_state(head, StateUse::Chain);
+                } else {
+                    // Reported once: the later passes see no read of the
+                    // head, so its effect and its value say nothing more.
+                    self.error(e.span, DiagKind::ChainOutsideKeymap);
+                    if let ExprKind::Name(n) = &head.kind {
+                        self.record(n.span, Entity::Error);
+                    }
+                    self.record(head.span, Entity::Error);
+                }
                 entries.iter().for_each(|(_, v)| self.expr(v));
                 self.expr(over);
             }

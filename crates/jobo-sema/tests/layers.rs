@@ -239,13 +239,68 @@ fn a_chain_over_a_set_of_bools() {
 }
 
 #[test]
-fn a_chain_outside_a_keymap() {
+fn a_chain_outside_a_keymap_is_one_error() {
+    // In a function the keymap calls: nothing more at the call.
     let rest = format!(
-        "{BLOCKS}fn f(src: InputSource) -> Behavior involves reads {{ chain layers {{ Nav => nav_keys(src); }} over main_keys(src); }}\n\
+        "{BLOCKS}fn f(src: InputSource) -> Behavior {{ chain layers {{ Nav => nav_keys(src); }} over main_keys(src); }}\n\
          keymap keys(src) = f(src);"
     );
-    let codes: Vec<_> = found(&rest).into_iter().filter(|(l, _)| *l == 7).collect();
-    assert_eq!(codes, [(7, "chain_outside_keymap")]);
+    assert_eq!(found(&rest), [(7, "chain_outside_keymap")]);
+    // In a block: no `reads` of the head.
+    let rest = format!(
+        "{BLOCKS}base other(src: InputSource) {{ K0 => chain layers {{ Nav => nav_keys(src); }} over A; _ => A; }}\n\
+         keymap keys(src) = other(src);"
+    );
+    assert_eq!(found(&rest), [(7, "chain_outside_keymap")]);
+    // In a constant: not also `not_compile_time`.
+    let rest = format!(
+        "{BLOCKS}const C: Behavior = chain layers {{ Nav => A; }} over B;\n\
+         keymap keys(src) = main_keys(src);"
+    );
+    assert_eq!(found(&rest), [(7, "chain_outside_keymap")]);
+}
+
+#[test]
+fn a_scoped_add_to_a_local_is_one_error() {
+    let rest = format!(
+        "{LAYER}behavior b() involves await, writes {{ var x = 1; scoped x |= #{{Nav}}; match await {{ release(self) => (); }}; }}\n\
+         keymap keys {{ _ => A; }}"
+    );
+    assert_eq!(found(&rest), [(3, "not_state")]);
+}
+
+#[test]
+fn a_chain_over_a_set_of_bools_says_what_a_layer_set_is() {
+    let rest = format!(
+        "{BLOCKS}state s: Set<Bool> = #{{}};\n\
+         keymap keys(src) = chain s {{ Nav => nav_keys(src); }} over main_keys(src);"
+    );
+    let m = messages(&rest);
+    assert!(
+        m[0].contains("an enumeration whose variants carry no values"),
+        "{m:?}"
+    );
+}
+
+#[test]
+fn a_chain_over_a_set_already_reported_is_one_error() {
+    let rest = format!(
+        "{BLOCKS}type L2 = P(Int) | Q;\n\
+         state ls: Set<L2> = #{{}};\n\
+         keymap keys(src) = chain ls {{ Q => nav_keys(src); }} over main_keys(src);"
+    );
+    assert_eq!(found(&rest), [(8, "not_enumerable")]);
+}
+
+#[test]
+fn a_block_performing_another_effect_gets_the_pure_reason() {
+    let rest = format!(
+        "{BLOCKS}fn clear() -> Behavior involves writes {{ layers := #{{}}; A; }}\n\
+         base other {{ K0 => clear(); _ => A; }}\n\
+         keymap keys(src) = other(src);"
+    );
+    let m = messages(&rest);
+    assert!(m[0].contains("may call only pure functions"), "{m:?}");
 }
 
 #[test]
