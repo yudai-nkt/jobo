@@ -8,6 +8,7 @@ pub mod lists;
 pub mod num;
 pub mod run;
 pub mod spec;
+pub mod stdlib;
 pub mod table;
 
 pub use case::{

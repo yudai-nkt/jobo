@@ -1,5 +1,6 @@
 // The standard library's module `std.overrides` (docs/spec/09-standard-library.md,
-// Rule 9.9). Generated from the chapter's code; keep the two in step.
+// Rule 9.9), copied from the chapter's code. `jobo conformance drift` checks
+// that the two are the same.
 
 export type Mod = Ctrl | Shift | Alt | Gui;
 

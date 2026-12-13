@@ -260,6 +260,20 @@ fn broken_suite(name: &str) -> PathBuf {
         "id = \"3.1\"\nkind = \"static\"\nfollows_from = [\"3.8\"]\n\n[static]\nverdict = \"error\"\n",
     );
     put("conformance/ch03/tv-3-01.jobo", "const X = 2; //~ error\n");
+    put(
+        "docs/spec/09-standard-library.md",
+        "# 9. Library\n\n```std.behaviors\nexport behavior noop() { }\n```\n\n\
+         US host layout:\n\n| c | k | Shift |\n|-|-|-|\n| `!` | `N1` | yes |\n\n\
+         JIS host layout:\n\n| c | k | Shift |\n|-|-|-|\n| `!` | `N1` | yes |\n",
+    );
+    put(
+        "docs/spec/11-concrete-syntax.md",
+        "# 11. Syntax\n\n## Appendix: host-layout constant names\n\n| char | name |\n|-|-|\n| `!` | `Exclamation` |\n",
+    );
+    let constant = "export const Exclamation: KeyIntent = LShift + HostKey.N1;  // !\n";
+    put("std/behaviors.jobo", "export behavior noop() { }\n");
+    put("std/us.jobo", constant);
+    put("std/jis.jobo", constant);
     root
 }
 
@@ -271,6 +285,24 @@ fn drift_reports_on_stderr() {
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(stderr.contains("drift"), "{stderr}");
+}
+
+#[test]
+fn drift_reports_a_std_file_that_differs_from_chapter_9() {
+    let root = broken_suite("drift_std");
+    std::fs::write(
+        root.join("std/behaviors.jobo"),
+        "export behavior noop() { tap A; }\n",
+    )
+    .unwrap();
+    let out = jobo(&["conformance", "drift", "--root", root.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.contains("std/behaviors.jobo: line 1 is `export behavior noop() { tap A; }`"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("2 drifts"), "{stderr}");
 }
 
 #[test]

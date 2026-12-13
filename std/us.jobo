@@ -1,7 +1,8 @@
 // The standard library's module `std.us` (docs/spec/09-standard-library.md,
-// Rule 9.3, and ch. 11's appendix of host-layout constant names).
-// Generated from the chapter's tables; keep the two in step. Host keys are
-// qualified, since several constants are named like host keys (Rule 7.17).
+// Rule 9.3, and ch. 11's appendix of host-layout constant names), generated
+// from the chapter's tables. `jobo conformance drift` checks that the two are
+// the same. Host keys are qualified, since several constants are named like
+// host keys (Rule 7.17).
 
 export const Exclamation: KeyIntent = LShift + HostKey.N1;  // !
 export const Minus: KeyIntent = intent(HostKey.Minus, suppress: #{LShift, RShift});  // -
