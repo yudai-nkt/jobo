@@ -5,6 +5,7 @@ use jobo_syntax::Span;
 use jobo_syntax::ast::*;
 
 use super::{Body, Ctx};
+use crate::diag::{DiagKind, SetSite};
 use crate::names::Entity;
 use crate::types::{Ty, TyId};
 
@@ -155,10 +156,33 @@ impl Body {
             Stmt::Expr(e) => self.expr_stmt(cx, e),
             // Left out (Rule 7.26), or nothing to type.
             // A scoped write's value is a coercion site of the state's
-            // type, as a plain write's is (Rule 7.7).
-            Stmt::Scoped { place, value, .. } => {
+            // type, as a plain write's is (Rule 7.7). A scoped add's
+            // state must be of a set type, and its value is a coercion
+            // site of that type (Rule 8.8).
+            Stmt::Scoped { place, op, value } => {
                 let p = self.expr(cx, place);
-                self.expr_at(cx, value, p);
+                let state = matches!(
+                    &place.kind,
+                    ExprKind::Name(n) if matches!(cx.entity(n.span), Entity::State(_))
+                );
+                let t = cx.shallow(p);
+                let not_set = *op == AssignOp::Union
+                    && state
+                    && !cx.is_error(t)
+                    && !matches!(cx.types.get(t), Ty::Set(_));
+                if not_set {
+                    let found = cx.describe(p);
+                    cx.report(
+                        place.span,
+                        DiagKind::NotSet {
+                            site: SetSite::ScopedAdd,
+                            found,
+                        },
+                    );
+                    self.expr(cx, value);
+                } else {
+                    self.expr_at(cx, value, p);
+                }
             }
             Stmt::Become(_) | Stmt::Take(_) | Stmt::Elided(_) => {}
         }

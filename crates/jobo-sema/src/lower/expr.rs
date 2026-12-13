@@ -339,14 +339,14 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                     _ => ir::Stmt::Assign(self.slot_of(name), v),
                 }
             }
-            Stmt::Scoped {
-                place,
-                op: AssignOp::Set,
-                value,
-            } => {
+            Stmt::Scoped { place, op, value } => {
                 let want = self.ty(place);
                 let v = self.at(value, want.as_ref());
-                ir::Stmt::Scoped(self.state_of(place)?, v)
+                let n = self.state_of(place)?;
+                match op {
+                    AssignOp::Set => ir::Stmt::Scoped(n, v),
+                    AssignOp::Union => ir::Stmt::ScopedAdd(n, v),
+                }
             }
             Stmt::Expr(e) => ir::Stmt::Eval(self.expr(e)),
             Stmt::Return(Some(e), _) => {

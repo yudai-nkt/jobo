@@ -5,7 +5,7 @@ use jobo_diag::text::{quoted, slice};
 
 use super::{
     CellProblem, CompileTimeSite, DiagKind, Effect, Expected, GridProblem, Immutable, PartName,
-    Place, Reserver, Setting, StateUse, TypeDesc, Witness,
+    Place, Reserver, SetSite, Setting, StateUse, TypeDesc, Witness,
 };
 use crate::features::Feature;
 
@@ -51,6 +51,18 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             StateUse::Scoped => "`scoped` writes only a shared state variable (Rule 6.7)",
             StateUse::BaseValue => "`base_value` reads only a shared state variable (Rule 6.7)",
         }),
+        DiagKind::NotSet { site, found } => {
+            out.push_str(match site {
+                SetSite::ScopedAdd => "a scoped add needs a shared state variable of a set type",
+                SetSite::Chain => "a layer chain needs a shared state variable of a set type",
+            });
+            out.push_str(", and this one is of type ");
+            desc(out, src, found);
+            out.push_str(match site {
+                SetSite::ScopedAdd => " (Rule 8.8)",
+                SetSite::Chain => " (Rule 8.10)",
+            });
+        }
         DiagKind::CompileTimeState => {
             out.push_str("shared state cannot hold a behavior or a function (Rule 7.18)")
         }
@@ -521,7 +533,6 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::DeferralCapacity => "the deferral capacity (Rule 5.13)",
         Feature::Resident => "a resident behavior (Rule 3.10)",
         Feature::LayerChain => "a layer chain (Rule 8.7)",
-        Feature::ScopedAdd => "a scoped add (Rule 8.8)",
         Feature::Mapping => "an output mapping (Rule 5.16)",
         Feature::Defer => "deferring (Rules 5.6, 5.7, 5.13)",
         Feature::Become => "`become` (Rule 5.10)",

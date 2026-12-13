@@ -1,5 +1,6 @@
 //! Layers run on the runtime: scoped adds (Rule 8.8) and what a keymap
 //! reads of a held layer.
+#![allow(clippy::disallowed_macros)]
 
 mod common;
 
@@ -141,4 +142,110 @@ fn two_holds_of_one_layer() {
         ]),
     );
     assert_eq!(got, [(30, kb(&[B])), (40, kb(&[])), (60, kb(&[A]))]);
+}
+
+mod from_source {
+    use super::common::run::{Row, run};
+    use super::common::{compile, program};
+    use jobo_runtime::{Input, Key, KeyboardReport, Output, Time};
+
+    const MS: Time = 1_000;
+
+    /// The number of a host key (Rule 7.3).
+    fn key(name: &str) -> u8 {
+        jobo_ir::builtin_constants::HOST_KEYS
+            .iter()
+            .position(|k| *k == name)
+            .expect("a host key") as u8
+    }
+
+    fn kb(keys: &[&str]) -> Output {
+        let mut r = KeyboardReport::default();
+        for k in keys {
+            let k = key(k);
+            r.keys[k as usize / 64] |= 1 << (k % 64);
+        }
+        Output::Keyboard(r)
+    }
+
+    fn rows(inputs: &[(Time, Input)]) -> Vec<Row> {
+        inputs
+            .iter()
+            .map(|(t, i)| Row::At(t * MS, vec![*i]))
+            .collect()
+    }
+
+    fn p(n: u16) -> Input {
+        Input::Press(Key(n))
+    }
+
+    fn r(n: u16) -> Input {
+        Input::Release(Key(n))
+    }
+
+    /// ch. 8's layers and `momentary` (Examples).
+    const LAYERS: &str = "type Layer = Nav | Sym | Game | Numpad;\n\
+        state layers: Set<Layer> = #{};\n\
+        behavior momentary(l: Layer) involves await, writes {\n\
+          scoped layers |= #{l};\n\
+          match await { release(self) => (); };\n\
+        }\n";
+
+    #[test]
+    fn momentary_holds_a_layer() {
+        let keymap = "keymap keys {\n\
+            K0 => momentary(Nav);\n\
+            _ => if Nav in layers { B; } else { A; };\n\
+            }";
+        let ir = compile(&program(keymap, LAYERS));
+        let got = run(
+            &ir,
+            &rows(&[(0, p(0)), (10, p(1)), (20, r(1)), (30, r(0)), (40, p(1))]),
+        );
+        assert_eq!(
+            got,
+            [
+                (10 * MS, kb(&["B"])),
+                (20 * MS, kb(&[])),
+                (40 * MS, kb(&["A"])),
+            ]
+        );
+    }
+
+    #[test]
+    fn tv_8_41_a_second_add_replaces_the_first() {
+        let shift = "behavior shift_layer() involves await, writes {\n\
+              scoped layers |= #{Nav};\n\
+              match await {\n\
+                release(self) => ();\n\
+                after(100ms)  => { scoped layers |= #{Numpad}; match await { release(self) => (); }; };\n\
+              };\n\
+            }\n";
+        let keymap = "keymap keys {\n\
+            K3 => shift_layer();\n\
+            K2 => if Nav in layers { Left; } else { if Numpad in layers { N7; } else { A; }; };\n\
+            _ => A;\n\
+            }";
+        let ir = compile(&program(keymap, &format!("{LAYERS}{shift}")));
+        let got = run(
+            &ir,
+            &rows(&[
+                (0, p(3)),
+                (50, p(2)),
+                (60, r(2)),
+                (150, p(2)),
+                (160, r(2)),
+                (200, r(3)),
+            ]),
+        );
+        assert_eq!(
+            got,
+            [
+                (50 * MS, kb(&["Left"])),
+                (60 * MS, kb(&[])),
+                (150 * MS, kb(&["N7"])),
+                (160 * MS, kb(&[])),
+            ]
+        );
+    }
 }

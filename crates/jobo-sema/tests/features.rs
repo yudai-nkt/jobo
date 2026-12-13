@@ -32,7 +32,6 @@ fn each_feature_of_a_later_step() {
     left_out_at("const F: (Int) -> Int = g;", 1);
     left_out_at("const F = fn(x: Int) -> Int { x; };", 1);
     left_out_at("behavior b() {\n  become b();\n}", 2);
-    left_out_at("behavior b() {\n  scoped s |= #{A};\n}", 2);
     left_out_at(
         "behavior b() {\n  match await deferring { release(self) => (); };\n}",
         2,
@@ -132,11 +131,10 @@ fn state_and_scoped_writes_are_not_left_out() {
 }
 
 #[test]
-fn scoped_add_is_still_left_out() {
+fn a_scoped_add_is_not_left_out() {
     let src = "type L = A1 | B1;\nstate s: Set<L> = #{};\nbehavior h() involves writes { scoped s |= #{A1}; }";
     let a = check(src);
-    let codes: Vec<&str> = a.lines(src).iter().map(|l| l.code).collect();
-    assert_eq!(codes, ["left_out"]);
+    assert_eq!(a.lines(src), []);
 }
 
 #[test]

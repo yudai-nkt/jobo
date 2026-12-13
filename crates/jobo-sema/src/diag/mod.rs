@@ -20,6 +20,7 @@ pub enum Code {
     Shadowing,
     AssignToImmutable,
     NotState,
+    NotSet,
     CompileTimeState,
     DuplicateEntry,
     RecursiveType,
@@ -110,6 +111,7 @@ impl Code {
             Code::Shadowing => "shadowing",
             Code::AssignToImmutable => "assign_to_immutable",
             Code::NotState => "not_state",
+            Code::NotSet => "not_set",
             Code::CompileTimeState => "compile_time_state",
             Code::DuplicateEntry => "duplicate_entry",
             Code::RecursiveType => "recursive_type",
@@ -205,6 +207,7 @@ impl DiagKind {
             DiagKind::Shadowing { .. } => Code::Shadowing,
             DiagKind::AssignToImmutable { .. } => Code::AssignToImmutable,
             DiagKind::NotState { .. } => Code::NotState,
+            DiagKind::NotSet { .. } => Code::NotSet,
             DiagKind::CompileTimeState => Code::CompileTimeState,
             DiagKind::DuplicateEntry { .. } => Code::DuplicateEntry,
             DiagKind::RecursiveType => Code::RecursiveType,
@@ -349,6 +352,9 @@ pub enum DiagKind {
     /// A `scoped` place, or the argument of `base_value`, that is not a
     /// shared state variable (Rule 6.7).
     NotState { what: StateUse },
+    /// A scoped add to, or a chain over, a state that is not of a set
+    /// type (Rules 8.8, 8.10). `found`: the state's type.
+    NotSet { site: SetSite, found: TypeDesc },
     /// A shared state variable of a compile-time type (Rule 7.18).
     CompileTimeState,
     /// A second keymap entry for one input source (Rule 7.17).
@@ -752,6 +758,15 @@ pub enum StateUse {
     Scoped,
     /// The argument of `base_value(x)`.
     BaseValue,
+}
+
+/// Where a state of a set type was required.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetSite {
+    /// The place of `scoped x |= s` (Rule 8.8).
+    ScopedAdd,
+    /// The head of a layer chain (Rule 8.10).
+    Chain,
 }
 
 /// What an assignment's place is, when it cannot be assigned.

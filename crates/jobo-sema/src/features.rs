@@ -18,8 +18,6 @@ pub enum Feature {
     Resident,
     /// `chain … over …` (Rule 8.7).
     LayerChain,
-    /// `scoped x |= s` (Rule 8.8).
-    ScopedAdd,
     /// `mapping` (Rule 5.16).
     Mapping,
     /// `defer await`, `deferred`, `full` (Rules 5.6, 5.7, 5.13).
@@ -261,16 +259,11 @@ impl Walk<'_> {
                 self.expr(place);
                 self.expr(value);
             }
-            // A scoped write (Rule 6.7); a scoped add comes with layers.
-            Stmt::Scoped {
-                place,
-                op: AssignOp::Set,
-                value,
-            } => {
+            // A scoped write (Rule 6.7) or a scoped add (Rule 8.8).
+            Stmt::Scoped { place, value, .. } => {
                 self.expr(place);
                 self.expr(value);
             }
-            Stmt::Scoped { place, .. } => self.report(place.span, Feature::ScopedAdd),
             Stmt::Become(e) => self.report(e.span, Feature::Become),
             Stmt::Tap(e) | Stmt::Claim(e) | Stmt::End(e) | Stmt::Expr(e) => self.expr(e),
             Stmt::Return(Some(e), _) => self.expr(e),

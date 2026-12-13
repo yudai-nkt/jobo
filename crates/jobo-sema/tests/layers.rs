@@ -143,3 +143,38 @@ fn the_keymap_still_reads_state_and_host() {
                 keymap keys(src) = if mac && host.caps_lock { B; } else { main_keys(src); };";
     assert_eq!(found(rest), []);
 }
+
+#[test]
+fn a_scoped_add_place_must_be_a_state() {
+    let rest = "behavior b() involves await { var s = #{A}; scoped s |= #{B}; match await { release(self) => (); }; }\n\
+                keymap keys { _ => A; }";
+    assert_eq!(found(rest), [(1, "not_state")]);
+}
+
+#[test]
+fn tv_8_17_a_scoped_add_to_a_non_set() {
+    let rest = "type Mode = Mac | Win;\n\
+                state mode: Mode = Mac;\n\
+                behavior hold_win() involves await, writes { scoped mode |= #{Win}; match await { release(self) => (); }; }\n\
+                keymap keys { _ => A; }";
+    assert_eq!(found(rest), [(3, "not_set")]);
+}
+
+#[test]
+fn a_scoped_add_value_has_the_set_type() {
+    let rest = format!(
+        "{LAYER}type Mode = Mac | Win;\n\
+         behavior b() involves await, writes {{ scoped layers |= #{{Win}}; match await {{ release(self) => (); }}; }}\n\
+         keymap keys {{ _ => A; }}"
+    );
+    assert_eq!(found(&rest), [(4, "type_mismatch")]);
+}
+
+#[test]
+fn a_scoped_add_is_writes() {
+    let rest = format!(
+        "{LAYER}behavior b() involves await, reads {{ scoped layers |= #{{Nav}}; match await {{ release(self) => (); }}; }}\n\
+         keymap keys {{ _ => A; }}"
+    );
+    assert_eq!(found(&rest), [(3, "effect_not_listed")]);
+}
