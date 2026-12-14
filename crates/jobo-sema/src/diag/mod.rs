@@ -53,6 +53,7 @@ pub enum Code {
     FullCycle,
     DeferWithoutTimeout,
     DeferredPress,
+    Closure,
     DivisorNotConstant,
     DivisionByZero,
     NotCompileTime,
@@ -150,6 +151,7 @@ impl Code {
             Code::FullCycle => "full_cycle",
             Code::DeferWithoutTimeout => "defer_without_timeout",
             Code::DeferredPress => "deferred_press",
+            Code::Closure => "closure",
             Code::DivisorNotConstant => "divisor_not_constant",
             Code::DivisionByZero => "division_by_zero",
             Code::NotCompileTime => "not_compile_time",
@@ -254,6 +256,7 @@ impl DiagKind {
             DiagKind::FullCycle => Code::FullCycle,
             DiagKind::DeferWithoutTimeout => Code::DeferWithoutTimeout,
             DiagKind::DeferredPress => Code::DeferredPress,
+            DiagKind::Closure { .. } => Code::Closure,
             DiagKind::TapOfBehavior => Code::TypeMismatch,
             DiagKind::DivisorNotConstant => Code::DivisorNotConstant,
             DiagKind::DivisionByZero => Code::DivisionByZero,
@@ -457,6 +460,12 @@ pub enum DiagKind {
     DeferWithoutTimeout,
     /// `press(deferred …)`, which no wait can list (Rule 5.3): the wait.
     DeferredPress,
+    /// An anonymous function that refers to a parameter or local of the
+    /// code around it, or to `self` (Rule 7.13): the first such name.
+    Closure {
+        /// The anonymous function.
+        function: Span,
+    },
     /// `become` outside a behavior (Rule 6.5); `become` is not an effect,
     /// but shares the code of effects where none may occur.
     BecomeOutsideBehavior,
