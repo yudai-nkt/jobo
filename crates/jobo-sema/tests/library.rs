@@ -181,3 +181,15 @@ fn an_import_with_a_function_type_of_built_in_types_is_usable() {
     );
     assert_eq!(codes("import std.m.{apply};\n", &[m]), Vec::<&str>::new());
 }
+
+#[test]
+fn an_imported_behaviors_guard_is_checked_at_the_use() {
+    // Final review of plan 3c, Critical 3: the shape of `tap_or_hold`.
+    let g = (
+        "std.g",
+        "export behavior gate(test p: (HostKey) -> Bool) involves await, p { match await { release(self) if p(A) => (); release(self) => (); }; }\n",
+    );
+    let body = "state flag: Bool = false;\nfn wr(k: HostKey) -> Bool involves writes { flag := true; true; }\nkeymap keys { K0 => gate(test: wr); K1 => A; }\n";
+    let src = format!("import std.g.{{gate}};\n{PRE}{body}{MAIN}");
+    assert_eq!(codes(&src, &[g]), ["effect_not_allowed_here"]);
+}

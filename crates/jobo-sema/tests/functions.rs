@@ -261,3 +261,55 @@ fn arguments_of_a_call_through_a_value_are_not_its_effects() {
     let src = program(src);
     assert_eq!(found(&src), []);
 }
+
+// ---- Final review of plan 3c ----
+
+const WR: &str =
+    "state flag: Bool = false;\nfn wr(k: HostKey) -> Bool involves writes { flag := true; true; }";
+
+#[test]
+fn a_function_in_a_record_argument_through_a_value() {
+    // Critical 1: `apply`'s list names `r`, whose argument holds `wr`.
+    let src = format!(
+        "{WR}\ntype Rules = {{ check: (HostKey) -> Bool }};\nfn apply(r: Rules, k: HostKey) -> Bool involves r {{ r.check(k); }}\nfn via(k: HostKey) -> Bool involves reads {{ let g = apply; g(Rules {{ check: wr }}, k); }}"
+    );
+    assert_eq!(found(&src), [(5, "effect_not_listed")]);
+}
+
+/// `gate` asks its parameter in a guard; `mk` builds one.
+const MK: &str = "behavior gate(test p: (HostKey) -> Bool) involves await, p { match await { release(self) if p(A) => (); release(self) => (); }; }\nfn mk(p: (HostKey) -> Bool) -> Behavior { gate(test: p); }";
+
+#[test]
+fn a_guard_through_a_value_is_checked_at_the_use() {
+    // Critical 2.
+    let src = format!(
+        "{WR}\n{MK}\nbehavior outer() involves await, writes {{ let m = mk; become m(wr); }}"
+    );
+    assert_eq!(found(&src), [(5, "effect_not_allowed_here")]);
+    // An anonymous function that builds one.
+    let src = format!(
+        "{WR}\n{MK}\nbehavior outer() involves await, writes {{ let m = fn(q: (HostKey) -> Bool) -> Behavior {{ gate(test: q); }}; become m(wr); }}"
+    );
+    assert_eq!(found(&src), [(5, "effect_not_allowed_here")]);
+}
+
+#[test]
+fn a_behavior_returned_through_a_value_is_not_performed_by_the_call() {
+    // Important 1: building a behavior performs none of its effects.
+    let src = program(&format!(
+        "state flag: Bool = false;\nfn rd(k: HostKey) -> Bool involves reads {{ flag; }}\n{MK}\nconst M: ((HostKey) -> Bool) -> Behavior = mk;\nfn f() -> Behavior {{ let m = mk; m(rd); }}\nkeymap keys {{ K0 => M(rd); _ => f(); }}"
+    ));
+    assert_eq!(found(&src), []);
+}
+
+#[test]
+fn rule_6_3_for_an_anonymous_functions_parameter() {
+    let src = "behavior noop() { }\nfn t(k: HostKey) -> Behavior { let h = fn(b: () -> Behavior) -> Behavior { b(); }; h(fn() -> Behavior { noop(); }); }";
+    assert_eq!(found(src), [(2, "function_returns_behavior")]);
+}
+
+#[test]
+fn a_call_through_a_constant_is_compile_time() {
+    let src = "fn ident(x: Int) -> Int { x; }\nconst F: (Int) -> Int = ident;\nfn h() -> Int { 10 / F(2); }\nfn m() -> Int { var s = 0; for i in 0..F(3) { s := s + i; }; s; }";
+    assert_eq!(found(src), []);
+}

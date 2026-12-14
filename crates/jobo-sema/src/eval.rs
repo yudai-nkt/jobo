@@ -754,6 +754,12 @@ impl<'p> Pass<'p> {
                         Some(DeclKind::Behavior { .. })
                     ),
                     Entity::Vocab(v) => !matches!(v, Vocab::Host | Vocab::None),
+                    // A call through a constant holding a pure function
+                    // (Rule 7.13).
+                    Entity::Const(d) => matches!(
+                        self.consts.get(&d.0),
+                        Some(Value::Function(f)) if self.is_pure(*f)
+                    ),
                     _ => false,
                 };
                 if pure {
