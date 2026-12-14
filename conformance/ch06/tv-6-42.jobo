@@ -1,0 +1,3 @@
+state caps: Bool = false;
+fn caps_on() -> Bool involves reads { caps; }
+test caps { assert !caps_on(); }  //~ error

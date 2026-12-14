@@ -1,0 +1,5 @@
+fn plus_shift(x: KeyIntent) -> KeyIntent { LShift + x; }
+const NoShift = intent(Delete, suppress: #{LShift});
+test addition_wins {
+  assert plus_shift(NoShift) == LShift + Delete;
+}

@@ -1,0 +1,22 @@
+import intrinsic.mcu;
+
+board Bd {
+  mcu: mcu.Virtual;
+  pins { D0 = P0; };
+}
+
+// The hardware declares one key, `K0`.
+hardware Pad {
+  board: Bd;
+  keys { K0 = direct(D0, active: Low); };
+  debounce: debounce(press: eager(5ms), release: eager(5ms));
+  host: usb();
+}
+
+keymap keys { K0 => B; }
+
+main = Firmware { hardware: Pad, keymap: keys };
+
+test nothing_happens {
+  keymap { K0 => A; };
+}

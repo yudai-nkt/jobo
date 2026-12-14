@@ -1,0 +1,8 @@
+const MODES = 3;
+fn next(i: Int) -> Int { (i + 1) % MODES; }
+fn half_of(i: Int) -> Int { i / 2; }
+test division {
+  assert next(2) == 0;
+  assert next(-5) == -1;
+  assert half_of(-7) == -3;
+}

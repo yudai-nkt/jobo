@@ -1,0 +1,13 @@
+// `is_letter` as the vector means it: the vector uses it without a body.
+fn is_letter(k: HostKey) -> Bool {
+  match k {
+    A | B | C | D | E | F | G | H | I | J | K | L | M
+      | N | O | P | Q | R | S | T | U | V | W | X | Y | Z => true;
+    _ => false;
+  };
+}
+
+test letters {
+  assert is_letter(A);
+  assert is_letter(Space);
+}

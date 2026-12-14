@@ -1,0 +1,7 @@
+fn inc(x: Int) -> Int { x + 1; }
+fn sum3(a: Int, b: Int, c: Int) -> Int { a + b + c; }
+test saturation {
+  assert inc(Int.MAX) == Int.MAX;
+  assert sum3(Int.MAX, 1, -1) == Int.MAX - 1;
+  assert sum3(Int.MAX, 0, 0) == Int.MAX;
+}

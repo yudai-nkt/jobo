@@ -75,6 +75,9 @@ rules = [
   "6.7",
   "6.8",
   "6.9",
+  # Rule 6.12 from milestone 3, plan 1: test blocks; assertions in any
+  # checked module, scenarios in the entry module.
+  "6.12",
   "7.1",
   "7.2",
   "7.3",

@@ -78,10 +78,11 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
 
   A case is a module unless the vector needs a program to mean what it
   says:
-  - the vector is dynamic or a test block, which runs on hardware and a
-    keymap;
+  - the vector is dynamic, or a test block with a scenario, which runs
+    on hardware and a keymap; a test block of assertions runs in a
+    module (Rule 10.15);
   - its code has a keymap, a base or layer block, a binding, a hardware
-    declaration, a test block or `main`;
+    declaration, a scenario or `main`;
   - its check is one whose scope is the program or the keymap, such as
     the behaviors the keymap can start (Rule 5.14);
   - it names keys, or uses the program's types `PhysicalKey`,
@@ -116,7 +117,8 @@ outputs = ["kb{LShift}", "kb{LShift, B}", "kb{LShift}"]
   syntax of a test-block line (Rule 11.21), as the specification's tables
   do. A row the specification states only in words (a range of times,
   ch. 4's extra columns) is written out as the events it stands for.
-- A **test-block** case has a `[test_block]` table with `passes`.
+- A **test-block** case has a `[test_block]` table with `passes`: whether
+  the program's one test block passes.
 - `boundary_only = true` marks a ch. 4 vector run only at the layer
   boundary (design §6.3).
 - `waits_for = "input boundary"` or `"delivery"` marks a dynamic vector
@@ -138,14 +140,16 @@ vector about coercions whose keymap calls `tap_or_hold` needs Rule 9.6,
 one that declares `state` needs Rule 3.6. The drift check does not
 compare `needs`. It is **skipped**, with the reason printed, when a
 rule is missing, when it `waits_for` a component milestone 1 leaves out,
-when it is a test block, when it states `findings`, or when its program
+when it states `findings`, or when its program
 is accepted but the interpreter does not run it yet. A static case that
 runs **passes** when the verdict, the warnings and the marked error lines
 match. A dynamic case runs each of its runs: its rows become test-block
 lines (`t` in milliseconds becomes an exact `…us` literal), the program
 runs on the runtime, and it **passes** when the whole sequence of outputs
 equals the rows' outputs, in order (inside `kb{…}` and `cc{…}` the
-order does not matter). A failure names the first row that differs. The command
+order does not matter). A failure names the first row that differs. A
+test-block case runs its program's one test block, which **passes** when
+the test passes or fails as `passes` says. The command
 prints each failure and skip, then the counts per chapter, and exits with
 1 if any case failed. CI runs it.
 
