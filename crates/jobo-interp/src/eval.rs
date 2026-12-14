@@ -225,6 +225,24 @@ impl Env<'_> {
                     self.view,
                 )
             }
+            Expr::CallValue { callee, args } => {
+                let Value::Function(func) = self.eval(callee)? else {
+                    return Ok(self.fail(Fault::Operand));
+                };
+                let mut vals = Vec::with_capacity(args.len());
+                for a in args {
+                    vals.push(self.eval(a)?);
+                }
+                call_with(
+                    self.program,
+                    func,
+                    vals,
+                    self.host,
+                    self.fault,
+                    self.act.as_deref_mut(),
+                    self.view,
+                )
+            }
             Expr::Behavior { id, args } => {
                 if *id as usize >= self.program.behaviors.len() {
                     return Ok(self.fail(Fault::Callable));

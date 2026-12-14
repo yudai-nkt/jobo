@@ -217,3 +217,66 @@ fn the_intent_constructor() {
         }
     );
 }
+
+/// Function values in the IR (Rule 7.13), without the front end.
+mod ir_level {
+    use jobo_interp::call;
+    use jobo_ir::{BinOp, Expr, Function, Program, Value};
+
+    /// Function 1 doubles its parameter.
+    fn double() -> Function {
+        Function {
+            params: 1,
+            locals: 1,
+            body: Expr::Binary(
+                BinOp::Add,
+                Box::new(Expr::Local(0)),
+                Box::new(Expr::Local(0)),
+            ),
+        }
+    }
+
+    fn program(functions: Vec<Function>) -> Program {
+        Program {
+            functions,
+            ..Program::default()
+        }
+    }
+
+    #[test]
+    fn a_call_through_a_value() {
+        let main = Function {
+            params: 0,
+            locals: 0,
+            body: Expr::CallValue {
+                callee: Box::new(Expr::Const(Value::Function(1))),
+                args: vec![Expr::Const(Value::Int(21))],
+            },
+        };
+        let p = program(vec![main, double()]);
+        assert_eq!(call(&p, 0, Vec::new()), Ok(Value::Int(42)));
+    }
+
+    #[test]
+    fn a_value_passed_as_an_argument() {
+        // Function 2 calls its parameter 0 on its parameter 1.
+        let apply = Function {
+            params: 2,
+            locals: 2,
+            body: Expr::CallValue {
+                callee: Box::new(Expr::Local(0)),
+                args: vec![Expr::Local(1)],
+            },
+        };
+        let main = Function {
+            params: 0,
+            locals: 0,
+            body: Expr::Call {
+                func: 2,
+                args: vec![Expr::Const(Value::Function(1)), Expr::Const(Value::Int(5))],
+            },
+        };
+        let p = program(vec![main, double(), apply]);
+        assert_eq!(call(&p, 0, Vec::new()), Ok(Value::Int(10)));
+    }
+}
