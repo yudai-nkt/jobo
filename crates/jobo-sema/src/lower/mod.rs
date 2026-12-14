@@ -102,7 +102,10 @@ pub(crate) fn lower(
         let n = (index.funcs.len() + index.anons.len()) as u32;
         index.anons.insert((None, e.span.start), n);
     }
-    let mut library_anons: Vec<(Callable, &jobo_syntax::ast::Expr)> = Vec::new();
+    let mut library_anons: Vec<(crate::units::UnitId, &jobo_syntax::ast::Expr)> = Vec::new();
+    // The callables that reach each library anonymous function: one that
+    // fails fails them all.
+    let mut anon_users: HashMap<(crate::units::UnitId, u32), Vec<Callable>> = HashMap::new();
     for c in &reached {
         let Some(u) = c.unit else { continue };
         let module = &units.list[u.0 as usize].module;
@@ -118,12 +121,13 @@ pub(crate) fn lower(
             }
         }
         for e in found {
+            anon_users.entry((u, e.span.start)).or_default().push(*c);
             if index.anons.contains_key(&(Some(u), e.span.start)) {
                 continue;
             }
             let n = (index.funcs.len() + index.anons.len()) as u32;
             index.anons.insert((Some(u), e.span.start), n);
-            library_anons.push((*c, e));
+            library_anons.push((u, e));
         }
     }
     // Type numbers: the entry module's own types, then each unit's.
@@ -204,7 +208,12 @@ pub(crate) fn lower(
         // error or a gap fails, and is reported where it is used.
         let fine = match view.checked(c.item as usize) {
             Some(d) => {
-                let has_error = unit.has_error_in(d.span);
+                // An error in it, or in a constant it refers to.
+                let has_error = unit.has_error_in(d.span)
+                    || reach::constants(*c, units)
+                        .iter()
+                        .filter_map(|&k| unit.module.decl(k))
+                        .any(|k| unit.has_error_in(k.span));
                 callable(&ucx, c.item, d, Some(&path), &mut program, &mut symbols).is_ok()
                     && !has_error
             }
@@ -216,8 +225,7 @@ pub(crate) fn lower(
     }
     // A library anonymous function that fails fails its callable.
     let mut library_functions = Vec::new();
-    for (c, e) in &library_anons {
-        let Some(u) = c.unit else { continue };
+    for &(u, e) in &library_anons {
         let unit = &units.list[u.0 as usize];
         let view = unit.checked.view(&unit.module.tree);
         let ucx = expr::Names {
@@ -237,8 +245,10 @@ pub(crate) fn lower(
                     locals: 0,
                     body: ir::Expr::Const(ir::Value::Unit),
                 });
-                if !failed.contains(c) {
-                    failed.push(*c);
+                for c in anon_users.get(&(u, e.span.start)).into_iter().flatten() {
+                    if !failed.contains(c) {
+                        failed.push(*c);
+                    }
                 }
             }
         }

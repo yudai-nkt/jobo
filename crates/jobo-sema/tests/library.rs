@@ -474,3 +474,18 @@ fn a_library_problem_is_reported_at_the_call() {
         "{lines:?}"
     );
 }
+
+#[test]
+fn a_broken_library_constant_fails_every_use() {
+    // A library constant with an error fails every declaration that
+    // refers to it, where the program uses them (Rule 9.1).
+    let m = (
+        "std.m",
+        "const F: (Int) -> Int = fn(x: Int) -> Int { x / 0; };\n\
+         export fn a(x: Int) -> Int { F(x); }\n\
+         export fn b(x: Int) -> Int { F(x) + 1; }\n",
+    );
+    let body = "keymap keys { K0 => if m.a(1) == 1 { A; } else { B; }; K1 => if m.b(1) == 1 { A; } else { B; }; }\n";
+    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    assert_eq!(codes(&src, &[m]), ["left_out", "left_out"]);
+}
