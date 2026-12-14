@@ -13,12 +13,13 @@ use std::collections::{HashMap, HashSet};
 use jobo_syntax::Span;
 use jobo_syntax::ast::*;
 
-use crate::builtins::{self, Constant, Limit, Vocab};
+use crate::builtins::{Constant, Limit, Vocab};
 use crate::diag::{CompileTimeSite, DiagKind, Diagnostic};
 use crate::effects::{Effects, Lists, arguments};
 use crate::graph;
-use crate::names::{DeclId, Entity, KeysetId, LocalId, TypeId};
+use crate::names::{DeclId, Entity, KeysetId, LocalId, ModuleTable, TypeId, mirror_origin};
 use crate::program::Program;
+use crate::units::{UnitId, Units};
 use crate::walk::{self, Node};
 
 /// `Duration.MAX`, in microseconds (Rule 7.9).
@@ -76,6 +77,9 @@ pub(crate) enum Value {
 pub(crate) enum FnRef {
     Decl(DeclId),
     Anon(u32),
+    /// A function of an imported module: the module (in the module
+    /// table) and its item. It is never called at compile time.
+    Imported(u32, u32),
 }
 
 /// Why evaluation stopped.
@@ -123,6 +127,9 @@ impl Dep {
 
 struct Pass<'p> {
     p: &'p Program<'p>,
+    /// The modules this one imports, checked: an imported constant's
+    /// value is the one its own module found.
+    units: &'p Units,
     /// The effect lists of the module's functions and behaviors.
     lists: &'p HashMap<u32, Effects>,
     /// What a call of each anonymous function performs, by its span's
@@ -158,7 +165,12 @@ struct Memo {
 
 /// Evaluates every compile-time context; gives the value of each
 /// constant evaluated, by item.
-pub(crate) fn check(p: &Program, lists: &Lists, out: &mut Vec<Diagnostic>) -> HashMap<u32, Value> {
+pub(crate) fn check(
+    p: &Program,
+    lists: &Lists,
+    units: &Units,
+    out: &mut Vec<Diagnostic>,
+) -> HashMap<u32, Value> {
     let refs = graph::references(p);
     let mut anons = HashMap::new();
     for i in 0..p.module.items.len() {
@@ -174,6 +186,7 @@ pub(crate) fn check(p: &Program, lists: &Lists, out: &mut Vec<Diagnostic>) -> Ha
     }
     let mut pass = Pass {
         p,
+        units,
         lists: &lists.decls,
         anon_fx: &lists.anon,
         anons,
@@ -382,12 +395,27 @@ impl<'p> Pass<'p> {
         found
     }
 
+    /// The value of imported constant `i` of `table.imported[m]`, as its
+    /// own module computed it, in this module's types; `None` if that
+    /// module has an error in it (Rule 9.1) or the value holds what
+    /// cannot cross modules.
+    fn imported_const(&self, m: u32, i: u32) -> Option<Value> {
+        let p = self.p;
+        let u = self.units.of(p.table, m)?;
+        let unit = &self.units.list[u.0 as usize];
+        if unit.has_error_in(unit.module.decl(i)?.span) {
+            return None;
+        }
+        translate(self.units, u, unit.consts.get(&i)?, p.table)
+    }
+
     /// Whether a call of `f` performs nothing, so that it can be
     /// evaluated at compile time.
     fn is_pure(&self, f: FnRef) -> bool {
         let fx = match f {
             FnRef::Decl(d) => self.lists.get(&d.0),
             FnRef::Anon(start) => self.anon_fx.get(&start),
+            FnRef::Imported(..) => return false,
         };
         fx.is_some_and(|l| l.kinds == 0 && l.params.is_empty())
     }
@@ -576,9 +604,19 @@ impl<'p> Pass<'p> {
             if callees.contains(&e.span) {
                 continue;
             }
-            if let Entity::Fn(f) = p.entity(e.span)
-                && self.ct.get(&f.0).is_some_and(|ct| ct.iter().any(|c| *c))
-            {
+            let ct = match p.entity(e.span) {
+                Entity::Fn(f) => self.ct.get(&f.0).is_some_and(|ct| ct.iter().any(|c| *c)),
+                // An imported function marks its compile-time parameters
+                // (Rule 7.6).
+                Entity::Imported(m, i) => {
+                    match p.table.imported[m as usize].decl(i).map(|d| &d.kind) {
+                        Some(DeclKind::Fn { params, .. }) => params.iter().any(|q| q.is_const),
+                        _ => false,
+                    }
+                }
+                _ => false,
+            };
+            if ct {
                 self.report(e.span, DiagKind::CompileTimeFunctionValue);
             }
         }
@@ -1134,7 +1172,10 @@ impl Machine<'_, '_> {
             Entity::Fn(d) => Ok(Value::Function(FnRef::Decl(d))),
             Entity::Vocab(Vocab::None) => Ok(Value::Option(None)),
             Entity::Imported(m, i) => match p.table.imported[m as usize].decl(i).map(|d| &d.kind) {
-                Some(DeclKind::Const { value, .. }) => foreign(value),
+                Some(DeclKind::Const { .. }) => {
+                    self.pass.imported_const(m, i).ok_or(Stop::NotConstant)
+                }
+                Some(DeclKind::Fn { .. }) => Ok(Value::Function(FnRef::Imported(m, i))),
                 _ => Err(Stop::NotConstant),
             },
             _ => Err(Stop::NotConstant),
@@ -1237,6 +1278,7 @@ impl Machine<'_, '_> {
             return match f {
                 FnRef::Decl(d) => self.call_fn(d, values),
                 FnRef::Anon(start) => self.call_anon(start, values),
+                FnRef::Imported(..) => Err(Stop::NotConstant),
             };
         }
         let entity = p.entity(callee.span);
@@ -1588,76 +1630,26 @@ fn constant(c: Constant) -> Value {
     }
 }
 
-/// An imported constant's value. Its names are resolved against the
-/// language's own (a standard-library constant is built from built-in
-/// constants and `intent`); anything else is not evaluated. The
-/// standard library is trusted (Rule 9.1): nothing is reported.
-fn foreign(e: &Expr) -> Eval {
-    let name = |path: &[&str]| -> Option<Value> {
-        match path {
-            [n] => builtins::constant(n).map(constant),
-            [t, n] => builtins::constant_of(builtins::builtin_type(t)?, n).map(constant),
-            _ => None,
-        }
+/// `v`, a value of unit `u`, in the types of the module whose table is
+/// `table`; `None` for what cannot cross modules: keys of the program's
+/// opaque keyset and function values of the unit.
+fn translate(units: &Units, u: UnitId, v: &Value, table: &ModuleTable) -> Option<Value> {
+    let all = |vs: &[Value]| -> Option<Vec<Value>> {
+        vs.iter().map(|x| translate(units, u, x, table)).collect()
     };
-    match &e.kind {
-        ExprKind::Name(n) => name(&[&n.text]).ok_or(Stop::NotConstant),
-        ExprKind::Field { expr, name: n } => match &expr.kind {
-            ExprKind::Name(t) => name(&[&t.text, &n.text]).ok_or(Stop::NotConstant),
-            _ => Err(Stop::NotConstant),
-        },
-        ExprKind::Set(xs) => Ok(set_of(xs.iter().map(foreign).collect::<Result<_, _>>()?)),
-        ExprKind::Binary {
-            op: BinOp::Add,
-            lhs,
-            rhs,
-        } => {
-            let (Some((kx, ax, sx)), Some((ky, ay, sy))) =
-                (intent_of(&foreign(lhs)?), intent_of(&foreign(rhs)?))
-            else {
-                return Err(Stop::NotConstant);
-            };
-            let add = ax | ay;
-            Ok(Value::KeyIntent {
-                key: ky.or(kx),
-                add,
-                suppress: (sx | sy) & !add,
-            })
+    let ty = |t: TypeId| table.mirrors.get(&mirror_origin(units, u, t)).copied();
+    Some(match v {
+        Value::Variant(t, i, vs) => Value::Variant(ty(*t)?, *i, all(vs)?),
+        Value::Record(t, vs) => Value::Record(ty(*t)?, all(vs)?),
+        Value::Set(vs) => Value::Set(all(vs)?),
+        Value::Option(x) => Value::Option(match x {
+            Some(x) => Some(Box::new(translate(units, u, x, table)?)),
+            None => None,
+        }),
+        Value::Output(x) => Value::Output(Box::new(translate(units, u, x, table)?)),
+        Value::Key(..) | Value::SourceKey(..) | Value::SourceStep(..) | Value::Function(_) => {
+            return None;
         }
-        ExprKind::Call { callee, args } => {
-            let ExprKind::Name(c) = &callee.kind else {
-                return Err(Stop::NotConstant);
-            };
-            if c.text != "intent" {
-                return Err(Stop::NotConstant);
-            }
-            let (mut key, mut add, mut suppress) = (None, 0u8, 0u8);
-            for (i, a) in args.iter().enumerate() {
-                let v = foreign(&a.value)?;
-                let bits = |v: &Value| match v {
-                    Value::Set(ms) => ms.iter().fold(0u8, |b, m| match m {
-                        Value::Modifier(m) => b | (1 << m),
-                        _ => b,
-                    }),
-                    _ => 0,
-                };
-                match (i, a.label.as_ref().map(|l| l.text.as_str())) {
-                    (0, None) => {
-                        if let Value::HostKey(k) = v {
-                            key = Some(k);
-                        }
-                    }
-                    (_, Some("add")) => add = bits(&v),
-                    (_, Some("suppress")) => suppress = bits(&v),
-                    _ => return Err(Stop::NotConstant),
-                }
-            }
-            Ok(Value::KeyIntent {
-                key,
-                add,
-                suppress: suppress & !add,
-            })
-        }
-        _ => Err(Stop::NotConstant),
-    }
+        other => other.clone(),
+    })
 }

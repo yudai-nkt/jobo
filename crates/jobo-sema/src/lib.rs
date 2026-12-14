@@ -145,18 +145,16 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         };
     }
     let mut errors = Vec::new();
-    let checked = Checked::new(&parse.tree, false, loader, &mut errors);
-    // The imported modules, checked as units for the lowering.
-    let units = units::load(&checked.table, loader);
+    // The imported modules first, each after those it imports (Rule
+    // 10.13).
+    let units = units::load(&parse.tree.imports, loader);
+    let checked = Checked::new(&parse.tree, false, &units, &mut errors);
     let program = &checked.view(&parse.tree);
     let errors = &mut errors;
     closures::check(program, errors);
-    let guarded = |m: u32, i: u32| {
-        let u = units.of(&checked.table, m)?;
-        units.list[u.0 as usize].guarded.get(&i).cloned()
-    };
+    let guarded = units.guarded_of(&checked.table);
     let lists = effects::check(program, &guarded, errors);
-    let consts = eval::check(program, &lists, errors);
+    let consts = eval::check(program, &lists, &units, errors);
     let lowered = hardware::check(program, &consts, errors);
     assembly::check(program, &lowered, &consts, errors);
     patterns::check(program, &consts, errors);
@@ -189,18 +187,26 @@ pub(crate) struct Checked {
 
 impl Checked {
     /// Names and types `module`; `imported` is true for a module the
-    /// program imports.
+    /// program imports. `units` holds the modules it imports, checked.
     pub(crate) fn new(
         module: &ast::Module,
         imported: bool,
-        loader: &dyn Loader,
+        units: &units::Units,
         errors: &mut Vec<Diagnostic>,
     ) -> Checked {
         let gate = features::gate(module, imported, errors);
-        let (table, res) = names::resolve(module, &gate, loader, errors);
+        let (table, res) = names::resolve(module, imported, &gate, units, errors);
         let mut types = types::Types::default();
-        let info = types::lower_all(module, &gate, &table, &mut types, errors);
-        let mut cx = infer::Ctx::new(module, &gate, &table, &res, &info, &mut types, errors);
+        let info = types::lower_all(module, &gate, &table, units, &mut types, errors);
+        let inputs = infer::Inputs {
+            module,
+            units,
+            gate: &gate,
+            table: &table,
+            res: &res,
+            info: &info,
+        };
+        let mut cx = infer::Ctx::new(inputs, &mut types, errors);
         infer::infer_all(&mut cx);
         let typed = cx.finish();
         Checked {
@@ -235,6 +241,7 @@ fn with_program(
     errors: &mut Vec<Diagnostic>,
     passes: &mut dyn FnMut(&program::Program, &mut Vec<Diagnostic>),
 ) {
-    let checked = Checked::new(module, false, loader, errors);
+    let units = units::load(&module.imports, loader);
+    let checked = Checked::new(module, false, &units, errors);
     passes(&checked.view(module), errors);
 }

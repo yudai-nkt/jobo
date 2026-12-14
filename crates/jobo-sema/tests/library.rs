@@ -159,18 +159,18 @@ fn codes(src: &str, modules: &[(&str, &str)]) -> Vec<&'static str> {
 }
 
 #[test]
-fn an_import_whose_signature_names_a_library_type_is_left_out() {
+fn an_import_whose_signature_names_a_library_type_is_usable() {
     let m = (
         "std.m",
         "export type V = X | Y;\nexport fn f(v: V) -> Bool { true; }\n",
     );
-    assert_eq!(codes("import std.m.{f};\n", &[m]), ["left_out"]);
+    assert_eq!(codes("import std.m.{f};\n", &[m]), Vec::<&str>::new());
 }
 
 #[test]
-fn an_import_whose_signature_names_input_source_is_left_out() {
+fn an_import_whose_signature_names_input_source_is_usable() {
     let m = ("std.m", "export fn g(s: InputSource) -> Bool { true; }\n");
-    assert_eq!(codes("import std.m.{g};\n", &[m]), ["left_out"]);
+    assert_eq!(codes("import std.m.{g};\n", &[m]), Vec::<&str>::new());
 }
 
 #[test]
@@ -192,4 +192,205 @@ fn an_imported_behaviors_guard_is_checked_at_the_use() {
     let body = "state flag: Bool = false;\nfn wr(k: HostKey) -> Bool involves writes { flag := true; true; }\nkeymap keys { K0 => gate(test: wr); K1 => A; }\n";
     let src = format!("import std.g.{{gate}};\n{PRE}{body}{MAIN}");
     assert_eq!(codes(&src, &[g]), ["effect_not_allowed_here"]);
+}
+
+#[test]
+fn a_failing_library_declaration_is_left_out_at_its_use() {
+    // Review Focus 4 of plan 3d: a library match on the program's input
+    // source needs a branch for any value (Rule 10.8).
+    let m = (
+        "std.m",
+        "export fn k(s: InputSource) -> Bool { match s { Key(_) => true; }; }\n\
+         export behavior b() involves await, claim { if k(self) { claim A; }; match await { release(self) => (); }; }\n",
+    );
+    let body = "keymap keys { K0 => m.b(); K1 => A; }\n";
+    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    assert_eq!(codes(&src, &[m]), ["left_out"]);
+}
+
+#[test]
+fn guards_pass_through_two_libraries() {
+    let b = (
+        "std.b",
+        "export behavior g(test p: (HostKey) -> Bool) involves await, p { match await { press(other _) if p(A) => (); release(self) => (); }; }\n",
+    );
+    let a = (
+        "std.a",
+        "import std.b.{g};\nexport behavior f(test p: (HostKey) -> Bool) involves p { become g(test: p); }\n",
+    );
+    let body = "state flag: Bool = false;\nfn wr(k: HostKey) -> Bool involves writes { flag := true; true; }\nkeymap keys { K0 => f(test: wr); K1 => A; }\n";
+    let src = format!("import std.a.{{f}};\n{PRE}{body}{MAIN}");
+    assert_eq!(codes(&src, &[a, b]), ["effect_not_allowed_here"]);
+}
+
+#[test]
+fn a_library_may_pass_a_claiming_function_to_an_unguarded_parameter() {
+    // Plan 3c counted every function-typed parameter of another library
+    // as guarded, which rejected this.
+    let b = (
+        "std.b",
+        "export fn apply(f: (Int) -> Int, x: Int) -> Int involves f { f(x); }\n",
+    );
+    let a = (
+        "std.a",
+        "import std.b.{apply};\nfn inc(x: Int) -> Int involves claim { claim C; x + 1; }\nexport fn two() -> Int involves claim { apply(inc, 1); }\nexport behavior t() involves claim { if two() == 2 { claim A; } else { claim B; }; }\n",
+    );
+    let (_, symbols) = accepted(
+        "import std.a.{t};\n",
+        "keymap keys { K0 => t(); K1 => A; }\n",
+        &[a, b],
+    );
+    assert!(
+        symbols.functions.iter().any(|f| f == "std.a.two"),
+        "{:?}",
+        symbols.functions
+    );
+}
+
+#[test]
+fn a_library_grid_fails_where_it_is_used() {
+    let m = (
+        "std.m",
+        "export fn k(s: PhysicalKey) -> Int { match s { grid { 1 2; }; _ => 0; }; }\n\
+         export behavior b() involves claim { match self { Key(j) => if k(j) == 1 { claim A; }; _ => (); }; }\n",
+    );
+    let body = "keymap keys { K0 => m.b(); K1 => A; }\n";
+    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    assert_eq!(codes(&src, &[m]), ["left_out"]);
+}
+
+const V: (&str, &str) = (
+    "std.m",
+    "export type V = Vx | Vy;\n\
+     export type W = Wz;\n\
+     export fn f(v: V) -> Bool { v == Vx; }\n\
+     export const D: V = Vy;\n\
+     export type Verdict = Tapped | Held | Undecided;\n\
+     export fn first_decided(a: Verdict, b: Verdict) -> Verdict { if a == Undecided { b; } else { a; }; }\n",
+);
+
+fn program_codes(imports: &str, body: &str) -> Vec<&'static str> {
+    let src = format!("{imports}{PRE}{body}{MAIN}");
+    codes(&src, &[V])
+}
+
+const KEYS: &str = "keymap keys { K0 => A; K1 => B; }\n";
+
+#[test]
+fn an_imported_type_and_its_variants() {
+    let body = format!("const R = f(Vy);\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{V, f};\n", &body),
+        Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn a_type_reached_two_ways_is_one() {
+    // Review Focus 1 of plan 3d.
+    let body = format!("fn v() -> Verdict {{ first_decided(Tapped, Undecided); }}\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{Verdict, first_decided};\n", &body),
+        Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn a_variant_needs_its_type_in_scope() {
+    let body = format!("const R = f(Vy);\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{f};\n", &body),
+        ["unknown_name"]
+    );
+}
+
+#[test]
+fn a_variant_through_a_module() {
+    let body = format!("const R = m.f(m.V.Vy);\n{KEYS}");
+    assert_eq!(program_codes("import std.m;\n", &body), Vec::<&str>::new());
+}
+
+#[test]
+fn an_imported_type_mismatch() {
+    let body = format!("const R = f(Wz);\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{W, f};\n", &body),
+        ["type_mismatch"]
+    );
+}
+
+#[test]
+fn an_imported_enum_must_be_covered() {
+    let body = format!("fn n(v: V) -> Int {{ match v {{ Vx => 1; }}; }}\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{V};\n", &body),
+        ["not_exhaustive"]
+    );
+}
+
+#[test]
+fn an_imported_constant_of_a_library_type() {
+    let body = format!("const R = f(D);\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{f, D};\n", &body),
+        Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn an_imported_constant_is_a_compile_time_value() {
+    // Its value is the one its module computed: a divisor of 2, not 0.
+    let body =
+        format!("fn g(x: Int) -> Int {{ x / (if D == Vy {{ 2; }} else {{ 0; }}); }}\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{V, D};\n", &body),
+        Vec::<&str>::new()
+    );
+    let body =
+        format!("fn g(x: Int) -> Int {{ x / (if D == Vx {{ 2; }} else {{ 0; }}); }}\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{V, D};\n", &body),
+        ["division_by_zero"]
+    );
+}
+
+#[test]
+fn an_imported_function_with_compile_time_parameters_is_not_a_value() {
+    let m = (
+        "std.m",
+        "export fn scale(const n: Int, x: Int) -> Int { x * n; }\n",
+    );
+    let body = "const F: (Int, Int) -> Int = scale;\nkeymap keys { K0 => A; K1 => B; }\n";
+    let src = format!("import std.m.{{scale}};\n{PRE}{body}{MAIN}");
+    assert_eq!(codes(&src, &[m]), ["compile_time_function_value"]);
+}
+
+#[test]
+fn a_type_through_a_module_in_a_signature() {
+    // Final review of plan 3d, Important 1: `m.T` names the export `T`
+    // (Rule 10.5), in a written type too.
+    let body = format!("fn g(v: m.V) -> Bool {{ m.f(v); }}\n{KEYS}");
+    assert_eq!(program_codes("import std.m;\n", &body), Vec::<&str>::new());
+}
+
+#[test]
+fn a_library_signature_through_a_module() {
+    let b = (
+        "std.b",
+        "export type T = Tx | Ty;\nexport fn is_x(t: T) -> Bool { t == Tx; }\n",
+    );
+    let c = (
+        "std.c",
+        "import std.b;\nexport fn mk() -> b.T { b.T.Ty; }\nexport fn yes() -> Bool { b.is_x(mk()); }\n",
+    );
+    let (_, symbols) = accepted(
+        "import std.c.{yes};\n",
+        "keymap keys { K0 => if yes() { A; } else { B; }; K1 => A; }\n",
+        &[b, c],
+    );
+    assert!(
+        symbols.functions.iter().any(|f| f == "std.c.yes"),
+        "{:?}",
+        symbols.functions
+    );
 }

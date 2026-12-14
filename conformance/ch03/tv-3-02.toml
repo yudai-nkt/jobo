@@ -1,7 +1,6 @@
 id = "3.2"
 kind = "dynamic"
 follows_from = ["3.7", "3.9", "3.12", "3.13", "3.14", "3.15"]
-needs = ["9.6"]
 
 [[runs]]
 [[runs.rows]]

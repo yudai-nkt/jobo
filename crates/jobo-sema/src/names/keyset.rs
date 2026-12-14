@@ -19,6 +19,10 @@ pub(crate) struct KeysetInfo {
     /// For a hardware declaration written against a keyset: its name.
     /// Such a hardware declaration defines no names of its own.
     pub implements: Option<String>,
+    /// The program's keyset as a module other than the entry module sees
+    /// it (Rule 10.8): which keys, encoders and halves exist is not
+    /// known, so it has none, and its `decl` means nothing.
+    pub opaque: bool,
 }
 
 impl KeysetInfo {
@@ -62,6 +66,7 @@ pub(super) fn keyset_of(decl: DeclId, d: &ast::Decl) -> Option<KeysetInfo> {
         indicators: Vec::new(),
         halves: Vec::new(),
         implements: implements.clone(),
+        opaque: false,
     };
     if implements.is_none() {
         collect(parts, false, &mut info);
@@ -102,6 +107,20 @@ fn collect(parts: &[ast::Part], in_keys: bool, info: &mut KeysetInfo) {
             }
             _ => {}
         }
+    }
+}
+
+/// The program's keyset in a module that is not the entry module.
+pub(super) fn opaque() -> KeysetInfo {
+    KeysetInfo {
+        name: String::new(),
+        decl: DeclId(u32::MAX),
+        keys: Vec::new(),
+        encoders: Vec::new(),
+        indicators: Vec::new(),
+        halves: Vec::new(),
+        implements: None,
+        opaque: true,
     }
 }
 

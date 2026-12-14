@@ -3,6 +3,7 @@
 //! the resolution of every name in the bodies (`scope`).
 
 mod keyset;
+mod mirror;
 mod scope;
 
 use std::collections::HashMap;
@@ -10,13 +11,16 @@ use std::collections::HashMap;
 use jobo_syntax::Span;
 use jobo_syntax::ast::{self, DeclKind, TopItem, TypeBody};
 
-use crate::Loader;
+use std::rc::Rc;
+
 use crate::builtins::{self, BuiltinType, Constant, Limit, Vocab};
 use crate::diag::{DiagKind, Diagnostic};
 use crate::features::{Feature, Gate};
 use crate::modules::{self, Imported, ModuleRef};
+use crate::units::{UnitId, Units};
 
 pub(crate) use keyset::KeysetInfo;
+pub(crate) use mirror::origin as mirror_origin;
 
 /// A top-level item of the module, by index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -71,10 +75,23 @@ pub(crate) enum Entity {
     Error,
 }
 
-/// A user-defined type.
+/// Where a type of another module is declared: the unit, and the type's
+/// number there (never a mirror's).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct Origin {
+    pub unit: UnitId,
+    pub ty: TypeId,
+}
+
+/// A user-defined type: one of the module's own, or a *mirror* of an
+/// imported module's type, which stands for it in this module.
 #[derive(Debug, Clone)]
 pub(crate) struct UserType {
-    pub decl: DeclId,
+    /// Its declaration, for one of the module's own.
+    pub decl: Option<DeclId>,
+    pub name: String,
+    /// For a mirror, the type it stands for.
+    pub origin: Option<Origin>,
     /// The variants' names, for an enumeration.
     pub variants: Vec<String>,
     /// Some variant carries values (it is then not enumerable, Rule 7.11).
@@ -118,8 +135,13 @@ pub(crate) struct ModuleTable {
     /// An entry module whose `main` names no hardware: upper names that
     /// name nothing could be its keyset's, so they are `Entity::Error`.
     pub program_unknown: bool,
-    /// The modules the loader gave.
-    pub imported: Vec<Imported>,
+    /// The modules the loader gave, as their units hold them.
+    pub imported: Vec<Rc<Imported>>,
+    /// The mirror of each imported module's type this module reaches.
+    pub mirrors: HashMap<Origin, TypeId>,
+    /// The mirror of each exported type, by its module (in
+    /// [`ModuleTable::imported`]) and item.
+    pub imported_types: HashMap<(u32, u32), TypeId>,
 }
 
 /// The entity of every name expression and pattern, by span, and the
@@ -187,14 +209,12 @@ impl ModuleTable {
             Entity::Module(ModuleRef::Loaded(m)) => {
                 let module = &self.imported[m as usize];
                 let item = module.export(name)?;
+                if let Some(&t) = self.imported_types.get(&(m, item)) {
+                    return Some(Entity::Type(t));
+                }
                 // A declaration of a later step: reported where it is
                 // imported or used, then nothing more (Rule 7.26).
-                // Its signature names types this module cannot type yet
-                // (types across modules come with plan 3d): left out too.
-                let untypeable = module
-                    .decl(item)
-                    .is_some_and(|d| !crate::types::signature_is_typeable(d));
-                Some(if module.left_out(item) || untypeable {
+                Some(if module.left_out(item) {
                     Entity::LeftOut
                 } else {
                     Entity::Imported(m, item)
@@ -214,17 +234,27 @@ pub(crate) enum Lookup {
     Ambiguous,
 }
 
-/// Builds the module table, then resolves every body.
+/// Builds the module table, then resolves every body. `imported`: the
+/// module is not the entry module; `units`: the modules it imports,
+/// already checked.
 pub(crate) fn resolve(
     module: &ast::Module,
+    imported: bool,
     gate: &Gate,
-    loader: &dyn Loader,
+    units: &Units,
     out: &mut Vec<Diagnostic>,
 ) -> (ModuleTable, Resolutions) {
     let mut table = ModuleTable::default();
     declare(module, gate, &mut table, out);
-    import(module, gate, loader, &mut table, out);
-    table.program_keyset = keyset::program_keyset(module, &table);
+    import(module, gate, units, &mut table, out);
+    table.program_keyset = if imported {
+        // The program's keyset, which only the entry module knows
+        // (Rule 10.8).
+        table.keysets.push(keyset::opaque());
+        Some(KeysetId(table.keysets.len() as u32 - 1))
+    } else {
+        keyset::program_keyset(module, &table)
+    };
     // An entry module whose `main` names no hardware: its error is
     // reported at `main`, and the names of the program's keyset are not
     // reported one by one.
@@ -260,7 +290,9 @@ fn declare(module: &ast::Module, gate: &Gate, table: &mut ModuleTable, out: &mut
                         .push((t, k as u32));
                 }
                 table.types.push(UserType {
-                    decl: id,
+                    decl: Some(id),
+                    name: name.text.clone(),
+                    origin: None,
                     variants,
                     has_values,
                     is_record,
@@ -347,7 +379,7 @@ fn add_name(table: &mut ModuleTable, name: &ast::Name, entity: Entity, out: &mut
 fn import(
     module: &ast::Module,
     gate: &Gate,
-    loader: &dyn Loader,
+    units: &Units,
     table: &mut ModuleTable,
     out: &mut Vec<Diagnostic>,
 ) {
@@ -377,9 +409,15 @@ fn import(
         } else if path[0] == modules::INTRINSIC {
             None
         } else {
-            modules::load(loader, &path).map(|loaded| {
-                table.imported.push(loaded);
-                ModuleRef::Loaded(table.imported.len() as u32 - 1)
+            // A module on an import cycle, or one the loader does not
+            // have, has no unit (Rule 10.13's order checks it first).
+            units.at(&path).map(|u| {
+                table
+                    .imported
+                    .push(Rc::clone(&units.list[u.0 as usize].module));
+                let m = table.imported.len() as u32 - 1;
+                mirror::module(table, units, m, u);
+                ModuleRef::Loaded(m)
             })
         };
         let Some(m) = loaded else {
@@ -418,6 +456,17 @@ fn import(
                     if let Some(&(_, first)) = table.names.get(&n.text) {
                         out.push(Diagnostic::new(n.span, DiagKind::DuplicateName { first }));
                         continue;
+                    }
+                    // A type in scope brings its variants (Rule 7.17).
+                    if let Entity::Type(t) = entity {
+                        for (k, v) in table.types[t.0 as usize]
+                            .variants
+                            .clone()
+                            .into_iter()
+                            .enumerate()
+                        {
+                            table.variants.entry(v).or_default().push((t, k as u32));
+                        }
                     }
                     table.names.insert(n.text.clone(), (entity, n.span));
                 }

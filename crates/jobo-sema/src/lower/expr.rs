@@ -16,7 +16,7 @@ use crate::eval::{FnRef, Value};
 use crate::features::Feature;
 use crate::infer::{DeclTy, ParamTy};
 use crate::lower::reach::{self, Callable, Index};
-use crate::names::{DeclId, Entity, LocalId};
+use crate::names::{DeclId, Entity, LocalId, TypeId};
 use crate::program::Program;
 use crate::types::Ty;
 use crate::units::{UnitId, Units};
@@ -46,6 +46,28 @@ impl Names<'_, '_> {
             Callable {
                 unit: self.unit,
                 item,
+            },
+        )
+    }
+
+    /// The IR's number of user type `t` of this module: program-wide,
+    /// a mirror's being that of the type it stands for.
+    pub(crate) fn type_number(&self, t: TypeId) -> u32 {
+        let (unit, own) = match self.p.table.types[t.0 as usize].origin {
+            Some(o) => (Some(o.unit), o.ty),
+            None => (self.unit, t),
+        };
+        self.index.type_base.get(&unit).copied().unwrap_or(0) + own.0
+    }
+
+    /// The IR's number of function `i` of `table.imported[m]`.
+    fn imported_function(&self, m: u32, i: u32) -> Option<u32> {
+        let unit = self.units.of(self.p.table, m)?;
+        self.callable_number(
+            false,
+            Callable {
+                unit: Some(unit),
+                item: i,
             },
         )
     }
@@ -411,7 +433,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         let p = self.p();
         let layer = match self.ty(head) {
             Some(Ty::Set(elem)) => match p.types.get(elem) {
-                Ty::Enum(t) => Some(t.0),
+                Ty::Enum(t) => Some(self.n.type_number(*t)),
                 _ => None,
             },
             _ => None,
@@ -521,7 +543,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     /// shape was checked, Rule 8.3).
     fn grid<'g>(&mut self, g: &'g Grid) -> Vec<(u16, &'g Expr)> {
         let p = self.p();
-        let Some(ks) = p.table.program_keyset else {
+        // Outside the entry module a grid has no layout (Rule 10.8): an
+        // error of that module, which is lowered all the same.
+        let Some(ks) = p
+            .table
+            .program_keyset
+            .filter(|k| !p.table.keysets[k.0 as usize].opaque)
+        else {
             self.gap();
             return Vec::new();
         };
@@ -643,9 +671,9 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             }
             ExprKind::Call { callee, args } => self.call(e, callee, args),
             // A function value (Rule 7.13): its function's number.
-            ExprKind::AnonFn { .. } => match (self.n.unit, self.n.index.anons.get(&e.span.start)) {
-                (None, Some(&f)) => ir::Expr::Const(ir::Value::Function(f)),
-                _ => self.give_up(),
+            ExprKind::AnonFn { .. } => match self.n.index.anons.get(&(self.n.unit, e.span.start)) {
+                Some(&f) => ir::Expr::Const(ir::Value::Function(f)),
+                None => self.give_up(),
             },
             ExprKind::Set(es) => {
                 let elem = match self.ty(e) {
@@ -669,7 +697,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         None => return self.give_up(),
                     }
                 }
-                ir::Expr::Record(t.0, vals)
+                ir::Expr::Record(self.n.type_number(t), vals)
             }
             ExprKind::Block(_) | ExprKind::If { .. } | ExprKind::Match { .. } => self.at(e, None),
             ExprKind::While { cond, body } => {
@@ -716,7 +744,9 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 }
                 None => self.give_up(),
             },
-            Entity::Variant(t, i) => ir::Expr::Const(ir::Value::Variant(t.0, i, Vec::new())),
+            Entity::Variant(t, i) => {
+                ir::Expr::Const(ir::Value::Variant(self.n.type_number(t), i, Vec::new()))
+            }
             Entity::Fn(d) => match self.n.number(false, d.0) {
                 Some(f) => ir::Expr::Const(ir::Value::Function(f)),
                 None => self.give_up(),
@@ -733,6 +763,21 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             }),
             Entity::Key(_, i) => ir::Expr::Const(ir::Value::Key(i as u16)),
             Entity::Vocab(Vocab::None) => ir::Expr::Const(ir::Value::Option(None)),
+            // A function name is a value (Rule 7.13).
+            Entity::Imported(m, i)
+                if matches!(
+                    p.table.imported[m as usize].decl(i).map(|d| &d.kind),
+                    Some(DeclKind::Fn { .. })
+                ) =>
+            {
+                match self.n.imported_function(m, i) {
+                    Some(f) => ir::Expr::Const(ir::Value::Function(f)),
+                    None => {
+                        self.gap_as(Feature::Imported);
+                        ir::Expr::Const(ir::Value::Unit)
+                    }
+                }
+            }
             Entity::Imported(m, i) => match self.imported_const(m, i) {
                 Some((v, Some(to))) => match value_ty(&v) {
                     Some(from) => self.coerce(ir::Expr::Const(v), &from, &to),
@@ -758,8 +803,19 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         if unit.has_error_in(unit.module.decl(i)?.span) {
             return None;
         }
-        let v = value(unit.consts.get(&i)?, self.n)?;
         let view = unit.checked.view(&unit.module.tree);
+        // Its value in its own module's numbering, which is
+        // program-wide.
+        let own = Names {
+            p: &view,
+            consts: &unit.consts,
+            unit: Some(u),
+            units: self.n.units,
+            index: self.n.index,
+            keys: self.n.keys,
+            states: self.n.states,
+        };
+        let v = value(unit.consts.get(&i)?, &own)?;
         let declared = match view.decl_ty(DeclId(i)) {
             Some(DeclTy::Value(t)) => Some(view.types.get(*t).clone()),
             _ => None,
@@ -847,7 +903,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         self.at(&a.value, Some(&want))
                     })
                     .collect();
-                ir::Expr::Variant(t.0, i, vals)
+                ir::Expr::Variant(self.n.type_number(t), i, vals)
             }
             Entity::Vocab(v) => {
                 let first = args.first().map(|a| &a.value);
@@ -1000,7 +1056,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         None => ir::Pattern::Wild,
                     })
                     .collect();
-                ir::Pattern::Record(t.0, subs)
+                ir::Pattern::Record(self.n.type_number(*t), subs)
             }
             PatternKind::Path { path, args } => {
                 let none: &[Pattern] = &[];
@@ -1019,7 +1075,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                                 None => ir::Pattern::Wild,
                             })
                             .collect();
-                        ir::Pattern::Variant(t.0, i, subs)
+                        ir::Pattern::Variant(self.n.type_number(t), i, subs)
                     }
                     Entity::Key(_, i) => match head {
                         Some(Ty::InputSource(_)) => ir::Pattern::SourceKey(i as u16),
@@ -1156,13 +1212,14 @@ pub(crate) fn value(v: &Value, n: &Names) -> Option<ir::Value> {
             _ => return None,
         }),
         Value::Variant(t, i, vs) => ir::Value::Variant(
-            t.0,
+            n.type_number(*t),
             *i,
             vs.iter().map(|x| value(x, n)).collect::<Option<_>>()?,
         ),
-        Value::Record(t, vs) => {
-            ir::Value::Record(t.0, vs.iter().map(|x| value(x, n)).collect::<Option<_>>()?)
-        }
+        Value::Record(t, vs) => ir::Value::Record(
+            n.type_number(*t),
+            vs.iter().map(|x| value(x, n)).collect::<Option<_>>()?,
+        ),
         Value::Set(vs) => ir::Value::Set(vs.iter().map(|x| value(x, n)).collect::<Option<_>>()?),
         Value::Option(o) => ir::Value::Option(match o {
             Some(x) => Some(Box::new(value(x, n)?)),
@@ -1172,10 +1229,10 @@ pub(crate) fn value(v: &Value, n: &Names) -> Option<ir::Value> {
         Value::SourceKey(_, i) => ir::Value::Source(*i as u16),
         Value::SourceStep(_, e, cw) => ir::Value::Source(n.keys + 2 * *e as u16 + u16::from(!cw)),
         Value::Function(FnRef::Decl(d)) => ir::Value::Function(n.number(false, d.0)?),
-        Value::Function(FnRef::Anon(start)) => match n.unit {
-            None => ir::Value::Function(*n.index.anons.get(start)?),
-            Some(_) => return None,
-        },
+        Value::Function(FnRef::Anon(start)) => {
+            ir::Value::Function(*n.index.anons.get(&(n.unit, *start))?)
+        }
+        Value::Function(FnRef::Imported(m, i)) => ir::Value::Function(n.imported_function(*m, *i)?),
         Value::Behavior => return None,
     })
 }

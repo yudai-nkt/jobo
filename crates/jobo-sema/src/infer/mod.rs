@@ -18,6 +18,7 @@ use crate::diag::{DiagKind, Diagnostic, TypeDesc};
 use crate::features::Gate;
 use crate::names::{DeclId, Entity, LocalId, ModuleTable, Resolutions};
 use crate::types::{Ty, TyId, TypeInfo, Types};
+use crate::units::{UnitId, Units};
 
 /// What a declaration gives the code that refers to it.
 #[derive(Debug, Clone)]
@@ -29,6 +30,16 @@ pub(crate) enum DeclTy {
     /// Nothing typing uses (or not typed: a left-out construct, or a
     /// call cycle, which Rule 7.16 reports).
     Other,
+}
+
+/// The types a declaration gives: its parameters' and result's, or a
+/// constant's.
+pub(crate) fn decl_tys(d: &DeclTy) -> Vec<TyId> {
+    match d {
+        DeclTy::Value(t) => vec![*t],
+        DeclTy::Callable { params, ret } => params.iter().map(|p| p.ty).chain([*ret]).collect(),
+        DeclTy::Other => Vec::new(),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -68,6 +79,8 @@ pub(crate) struct Typed {
 
 pub(crate) struct Ctx<'a> {
     pub module: &'a Module,
+    /// The modules this one imports, checked.
+    pub units: &'a Units,
     pub gate: &'a Gate,
     pub table: &'a ModuleTable,
     pub res: &'a Resolutions,
@@ -147,22 +160,26 @@ pub(crate) fn infer_all(cx: &mut Ctx) {
     }
 }
 
+/// What typing reads and does not change: the module, what naming found,
+/// and the modules it imports.
+pub(crate) struct Inputs<'a> {
+    pub module: &'a Module,
+    pub units: &'a Units,
+    pub gate: &'a Gate,
+    pub table: &'a ModuleTable,
+    pub res: &'a Resolutions,
+    pub info: &'a TypeInfo,
+}
+
 impl<'a> Ctx<'a> {
-    pub(crate) fn new(
-        module: &'a Module,
-        gate: &'a Gate,
-        table: &'a ModuleTable,
-        res: &'a Resolutions,
-        info: &'a TypeInfo,
-        types: &'a mut Types,
-        out: &'a mut Vec<Diagnostic>,
-    ) -> Self {
+    pub(crate) fn new(i: Inputs<'a>, types: &'a mut Types, out: &'a mut Vec<Diagnostic>) -> Self {
         Ctx {
-            module,
-            gate,
-            table,
-            res,
-            info,
+            module: i.module,
+            units: i.units,
+            gate: i.gate,
+            table: i.table,
+            res: i.res,
+            info: i.info,
             types,
             out,
             vars: Vec::new(),
@@ -179,6 +196,19 @@ impl<'a> Ctx<'a> {
             }
         }
         self.typed
+    }
+
+    /// What item `i` of `table.imported[m]` gives, as its unit typed it,
+    /// with the unit.
+    pub(crate) fn imported_decl(&self, m: u32, i: u32) -> Option<(UnitId, DeclTy)> {
+        let u = self.units.of(self.table, m)?;
+        let d = self.units.list[u.0 as usize].checked.typed.decls.get(&i)?;
+        Some((u, d.clone()))
+    }
+
+    /// `ty`, a type of unit `u`, in this module's types.
+    pub(crate) fn translate(&mut self, u: UnitId, ty: TyId) -> TyId {
+        crate::types::translate(self.units, u, ty, self.table, self.types)
     }
 
     pub(crate) fn intern(&mut self, ty: Ty) -> TyId {
@@ -315,9 +345,11 @@ impl<'a> Ctx<'a> {
     }
 
     fn desc(&self, ty: TyId) -> TypeDesc {
+        // The program's keyset outside the entry module has no name
+        // (Rule 10.8).
         let keyset = |k: crate::names::KeysetId| {
-            let decl = self.table.keysets[k.0 as usize].decl;
-            decl_name_span(self.module, decl)
+            let info = &self.table.keysets[k.0 as usize];
+            (!info.opaque).then(|| decl_name_span(self.module, info.decl))
         };
         match self.types.get(ty) {
             Ty::Bool => TypeDesc::Bool,
@@ -335,9 +367,17 @@ impl<'a> Ctx<'a> {
             Ty::PhysicalKey(k) => TypeDesc::PhysicalKey { keyset: keyset(*k) },
             Ty::InputSource(k) => TypeDesc::InputSource { keyset: keyset(*k) },
             Ty::Half(k) => TypeDesc::Half { keyset: keyset(*k) },
-            Ty::Enum(t) | Ty::Record(t) => TypeDesc::Named {
-                name: decl_name_span(self.module, self.table.types[t.0 as usize].decl),
-            },
+            Ty::Enum(t) | Ty::Record(t) => {
+                let u = &self.table.types[t.0 as usize];
+                match u.decl {
+                    Some(d) => TypeDesc::Named {
+                        name: decl_name_span(self.module, d),
+                    },
+                    None => TypeDesc::Imported {
+                        name: u.name.clone(),
+                    },
+                }
+            }
             Ty::Set(t) => TypeDesc::Set(Box::new(self.desc(*t))),
             Ty::Option(t) => TypeDesc::Option(Box::new(self.desc(*t))),
             Ty::Fn(ps, r) => TypeDesc::Fn(

@@ -367,12 +367,7 @@ impl Resolver<'_> {
     /// `X.Y`: qualified when `X` names a type, a keyset or a module;
     /// otherwise `Y` is a field, which typing checks.
     fn field(&mut self, span: Span, base: &Expr, name: &Name) {
-        if let ExprKind::Name(n) = &base.kind
-            && self.local(&n.text).is_none()
-            && let Some(Lookup::Found(b)) = self.table.lookup(&n.text)
-            && is_qualifier(b)
-        {
-            self.record(n.span, b);
+        if let Some(b) = self.qualifier(base) {
             match self.table.qualified(b, &name.text) {
                 Some(e) => self.record(span, e),
                 None => {
@@ -383,6 +378,29 @@ impl Resolver<'_> {
             return;
         }
         self.expr(base);
+    }
+
+    /// The type, keyset or module `e` names, if it is a name or a
+    /// qualified name of one (`m.V` in `m.V.Vy`), recorded.
+    fn qualifier(&mut self, e: &Expr) -> Option<Entity> {
+        let b = match &e.kind {
+            ExprKind::Name(n) if self.local(&n.text).is_none() => {
+                match self.table.lookup(&n.text) {
+                    Some(Lookup::Found(b)) => b,
+                    _ => return None,
+                }
+            }
+            ExprKind::Field { expr, name } => {
+                let base = self.qualifier(expr)?;
+                self.table.qualified(base, &name.text)?
+            }
+            _ => return None,
+        };
+        if !is_qualifier(b) {
+            return None;
+        }
+        self.record(e.span, b);
+        Some(b)
     }
 
     /// The type named by a record literal's path (`Firmware { … }`).
@@ -502,20 +520,29 @@ impl Resolver<'_> {
                 let e = self.res.entities[&n.span];
                 self.record(span, e);
             }
-            [base, name] => {
-                let b = self.value_name(base);
-                let e = match self.table.qualified(b, &name.text) {
-                    Some(e) => e,
-                    // `E0.cw`: an encoder's direction, which typing reads.
-                    None if matches!(b, Entity::Encoder(..)) => b,
-                    None => {
-                        self.error(name.span, DiagKind::UnknownName);
-                        Entity::Error
-                    }
-                };
+            [base, names @ ..] => {
+                let mut e = self.value_name(base);
+                for (k, name) in names.iter().enumerate() {
+                    let last = k + 1 == names.len();
+                    e = match self.table.qualified(e, &name.text) {
+                        Some(q) => q,
+                        // `E0.cw`: an encoder's direction, which typing
+                        // reads; nothing follows it.
+                        None if matches!(e, Entity::Encoder(..))
+                            && last
+                            && matches!(&name.text[..], "cw" | "ccw") =>
+                        {
+                            e
+                        }
+                        None => {
+                            self.error(name.span, DiagKind::UnknownName);
+                            Entity::Error
+                        }
+                    };
+                }
                 self.record(span, e);
             }
-            _ => {}
+            [] => {}
         }
     }
 }

@@ -344,3 +344,15 @@ fn tv_8_22_a_fallback_that_reads_state() {
                 } over match alpha { Qwerty => qwerty_keys(src); Colemak => colemak_keys(src); };";
     assert_eq!(found(rest), []);
 }
+
+#[test]
+fn an_encoder_pattern_names_a_direction() {
+    // Final review of plan 3d, Important 2: only `cw` and `ccw` follow an
+    // encoder, and nothing follows a direction.
+    let bogus = "keymap keys { E0.bogus => A; _ => B; }";
+    assert_eq!(found(bogus), [(1, "unknown_name")]);
+    let deeper = "keymap keys { E0.cw.bogus => A; _ => B; }";
+    assert_eq!(found(deeper), [(1, "unknown_name")]);
+    let fine = "keymap keys { E0.cw => A; E0.ccw => C; _ => B; }";
+    assert_eq!(found(fine), []);
+}

@@ -9,7 +9,8 @@ use jobo_syntax::ast::*;
 use super::{Lowerer, Ty, TyId, Types, type_span};
 use crate::diag::{DiagKind, Diagnostic};
 use crate::features::Gate;
-use crate::names::{ModuleTable, TypeId};
+use crate::names::{DeclId, ModuleTable, TypeId};
+use crate::units::Units;
 
 /// A user-defined type's parts, lowered.
 #[derive(Debug, Clone, Default)]
@@ -64,6 +65,7 @@ pub(crate) fn lower_all(
     module: &Module,
     gate: &Gate,
     table: &ModuleTable,
+    units: &Units,
     types: &mut Types,
     out: &mut Vec<Diagnostic>,
 ) -> TypeInfo {
@@ -71,6 +73,7 @@ pub(crate) fn lower_all(
         defs: vec![TypeDef::default(); table.types.len()],
         ..TypeInfo::default()
     };
+    super::import::mirror_defs(units, table, types, &mut info.defs);
     let mut l = Lowerer { table, types, out };
     let mut names: Vec<(TypeId, Span)> = Vec::new();
     for (i, item) in module.items.iter().enumerate() {
@@ -80,7 +83,11 @@ pub(crate) fn lower_all(
         }
         match &d.kind {
             DeclKind::Type { name, body } => {
-                let Some(t) = table.types.iter().position(|u| u.decl.0 as usize == i) else {
+                let Some(t) = table
+                    .types
+                    .iter()
+                    .position(|u| u.decl == Some(DeclId(i as u32)))
+                else {
                     continue;
                 };
                 let def = &mut info.defs[t];

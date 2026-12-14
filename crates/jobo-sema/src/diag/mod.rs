@@ -789,19 +789,24 @@ pub enum TypeDesc {
     HostLed,
     Firmware,
     Behavior,
-    /// A keyset's type; `keyset` is the keyset's name.
+    /// A keyset's type; `keyset` is the keyset's name, or `None` for
+    /// the program's keyset outside the entry module (Rule 10.8).
     PhysicalKey {
-        keyset: Span,
+        keyset: Option<Span>,
     },
     InputSource {
-        keyset: Span,
+        keyset: Option<Span>,
     },
     Half {
-        keyset: Span,
+        keyset: Option<Span>,
     },
     /// A user-defined type: `name` is its declaration's name.
     Named {
         name: Span,
+    },
+    /// A type declared in an imported module, by its name there.
+    Imported {
+        name: String,
     },
     Set(Box<TypeDesc>),
     Option(Box<TypeDesc>),

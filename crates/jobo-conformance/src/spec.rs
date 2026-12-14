@@ -185,7 +185,8 @@ fn sentence_at(text: &str) -> &str {
     text
 }
 
-/// Every rule number and range in `text`, except numbers written as `TV a.b`.
+/// Every rule number and range in `text`, except numbers written as `TV
+/// a.b` or `Principle a.b` (a principle is not a rule).
 fn rules_in(text: &str) -> Vec<SpecNum> {
     let chars: Vec<char> = text.chars().collect();
     let mut out: Vec<SpecNum> = Vec::new();
@@ -197,7 +198,11 @@ fn rules_in(text: &str) -> Vec<SpecNum> {
             k += 1;
             continue;
         }
-        let preceded_by_tv = k >= 3 && chars[k - 3..k].iter().collect::<String>() == "TV ";
+        let preceded_by = |word: &str| {
+            let n = word.chars().count();
+            k >= n && chars[k - n..k].iter().collect::<String>() == word
+        };
+        let preceded_by_tv = preceded_by("TV ") || preceded_by("Principle ");
         let (first, next) = read_number(&chars, k);
         k = next;
         let Some(first) = first else { continue };
@@ -324,6 +329,13 @@ mod tests {
     #[test]
     fn follows_from_stops_at_sentence_end() {
         assert_eq!(nums(&find("4.29").follows_from), ["3.15", "4.22"]);
+    }
+
+    #[test]
+    fn follows_from_leaves_out_principles() {
+        // TV 9.18: "Rules 9.6, 3.11, Principle 1.2". A principle is not
+        // a rule, so no case can wait for it.
+        assert_eq!(nums(&find("9.18").follows_from), ["9.6", "3.11"]);
     }
 
     #[test]
