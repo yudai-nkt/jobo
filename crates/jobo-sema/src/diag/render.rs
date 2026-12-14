@@ -334,6 +334,9 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(", which belongs to the code around it: it would be a closure (Rule 7.13)");
         }
+        DiagKind::CompileTimeFunctionValue => out.push_str(
+            "a function with compile-time parameters cannot be used as a value: its parameters must be known where it is called (Rule 7.13)",
+        ),
         DiagKind::FunctionReturnsBehavior => out.push_str(
             "a parameter of a function type whose result holds a behavior is not allowed: the effects of the behaviors it returns could not be named (Rule 6.3)",
         ),

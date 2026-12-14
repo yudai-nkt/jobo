@@ -229,3 +229,20 @@ fn a_call_through_a_value_may_carry_a_claim_across_iterations() {
     );
     assert_eq!(found(&src), []);
 }
+
+#[test]
+fn a_function_with_a_compile_time_parameter_as_a_value() {
+    // TV 7.51.
+    let src = "fn wrap(i: Int, const n: Int) -> Int { i % n; }\nconst WrapFn = wrap;";
+    assert_eq!(found(src), [(2, "compile_time_function_value")]);
+    // An implicit one: `n` is a divisor (Rule 7.8).
+    let src = "fn wrap(i: Int, n: Int) -> Int { i % n; }\nconst WrapFn = wrap;";
+    assert_eq!(found(src), [(2, "compile_time_function_value")]);
+}
+
+#[test]
+fn an_anonymous_function_with_a_divisor_parameter() {
+    // Review Focus 3.
+    let src = "fn apply(f: (Int) -> Int) -> Int { f(5); }\nfn g() -> Int { apply(fn(x: Int) -> Int { 10 / x; }); }";
+    assert_eq!(found(src), [(2, "compile_time_function_value")]);
+}

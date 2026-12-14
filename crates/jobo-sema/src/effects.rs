@@ -139,10 +139,22 @@ struct Fx<'p> {
     guarded: HashMap<u32, Vec<u32>>,
 }
 
-/// Checks the effects of every declaration; gives the effect list of
-/// each function and behavior of the module, by item.
-pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) -> HashMap<u32, Effects> {
-    run(p, out).lists
+/// What the effects of a module's code are, for the passes after.
+pub(crate) struct Lists {
+    /// The effect list of each function and behavior, by item.
+    pub decls: HashMap<u32, Effects>,
+    /// What a call of each anonymous function performs, by its span's
+    /// start (Rule 7.13).
+    pub anon: HashMap<u32, Effects>,
+}
+
+/// Checks the effects of every declaration.
+pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) -> Lists {
+    let fx = run(p, out);
+    Lists {
+        decls: fx.lists,
+        anon: fx.anon,
+    }
 }
 
 /// Checks, and gives what was worked out.
@@ -373,10 +385,10 @@ impl<'p> Fx<'p> {
     /// where it is called, Rule 7.13).
     fn perform(&self, scope: &Scope, d: &Decl, within: Option<Span>) -> Vec<Op> {
         let p = self.p;
-        let anons = anonymous_spans(d);
+        let anons = walk::anonymous_spans(d);
         let mut ops = Vec::new();
         let mut op = |span: Span, fx: Effects, read: bool| {
-            if !fx.is_empty() && innermost(&anons, span) == within {
+            if !fx.is_empty() && walk::innermost(&anons, span) == within {
                 ops.push(Op { span, fx, read });
             }
         };
@@ -923,29 +935,6 @@ fn guards(d: &Decl, ops: &[Op], out: &mut Vec<Diagnostic>) -> Vec<u32> {
     guarded
 }
 
-/// The spans of the anonymous functions of `d`.
-fn anonymous_spans(d: &Decl) -> Vec<Span> {
-    let mut spans = Vec::new();
-    walk::decl(d, &mut |n| {
-        if let Node::Expr(e) = n
-            && matches!(e.kind, ExprKind::AnonFn { .. })
-        {
-            spans.push(e.span);
-        }
-    });
-    spans
-}
-
-/// The innermost anonymous function among `anons` that holds `span`
-/// (not `span` itself).
-fn innermost(anons: &[Span], span: Span) -> Option<Span> {
-    anons
-        .iter()
-        .filter(|a| **a != span && a.start <= span.start && span.end <= a.end)
-        .min_by_key(|a| a.end - a.start)
-        .copied()
-}
-
 /// Rule 6.9: no statement after `bootloader(…)` or `reset()` in its
 /// block. Only the block that holds it: a statement after an `if` whose
 /// branch enters the bootloader is allowed.
@@ -953,10 +942,10 @@ fn innermost(anons: &[Span], span: Span) -> Option<Span> {
 /// An anonymous function is a function, also inside a behavior.
 fn become_outside_behavior(d: &Decl, out: &mut Vec<Diagnostic>) {
     let behavior = matches!(d.kind, DeclKind::Behavior { .. });
-    let anons = anonymous_spans(d);
+    let anons = walk::anonymous_spans(d);
     walk::decl(d, &mut |n| {
         if let Node::Stmt(s @ Stmt::Become { .. }) = n
-            && (!behavior || innermost(&anons, stmt_span(s)).is_some())
+            && (!behavior || walk::innermost(&anons, stmt_span(s)).is_some())
         {
             out.push(Diagnostic::new(
                 stmt_span(s),

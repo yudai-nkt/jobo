@@ -35,6 +35,32 @@ pub(crate) fn decl<'a>(d: &'a Decl, f: &mut dyn FnMut(Node<'a>)) {
     }
 }
 
+/// The spans of the anonymous functions of `d`, outermost first.
+pub(crate) fn anonymous_spans(d: &Decl) -> Vec<jobo_syntax::Span> {
+    let mut spans = Vec::new();
+    decl(d, &mut |n| {
+        if let Node::Expr(e) = n
+            && matches!(e.kind, ExprKind::AnonFn { .. })
+        {
+            spans.push(e.span);
+        }
+    });
+    spans
+}
+
+/// The innermost of `anons` that holds `span` (not `span` itself): the
+/// anonymous function whose body `span` belongs to, if any.
+pub(crate) fn innermost(
+    anons: &[jobo_syntax::Span],
+    span: jobo_syntax::Span,
+) -> Option<jobo_syntax::Span> {
+    anons
+        .iter()
+        .filter(|a| **a != span && a.start <= span.start && span.end <= a.end)
+        .min_by_key(|a| a.end - a.start)
+        .copied()
+}
+
 /// Every block of a function's or behavior's body whose statements run in
 /// order: the body, and the blocks of blocks, `if` branches and loops in
 /// it. Rules 5.17 and 6.9 forbid a statement after one that ends the code.

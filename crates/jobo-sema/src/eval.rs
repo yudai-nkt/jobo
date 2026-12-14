@@ -15,7 +15,7 @@ use jobo_syntax::ast::*;
 
 use crate::builtins::{self, Constant, Limit, Vocab};
 use crate::diag::{CompileTimeSite, DiagKind, Diagnostic};
-use crate::effects::{Effects, arguments};
+use crate::effects::{Effects, Lists, arguments};
 use crate::graph;
 use crate::names::{DeclId, Entity, KeysetId, LocalId, TypeId};
 use crate::program::Program;
@@ -66,6 +66,16 @@ pub(crate) enum Value {
     SourceStep(KeysetId, u32, bool),
     /// A behavior; only its structure is known (Rule 7.10).
     Behavior,
+    /// A function value (Rule 7.13).
+    Function(FnRef),
+}
+
+/// The function a function value is: a declared function, or an
+/// anonymous function by its span's start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum FnRef {
+    Decl(DeclId),
+    Anon(u32),
 }
 
 /// Why evaluation stopped.
@@ -115,6 +125,11 @@ struct Pass<'p> {
     p: &'p Program<'p>,
     /// The effect lists of the module's functions and behaviors.
     lists: &'p HashMap<u32, Effects>,
+    /// What a call of each anonymous function performs, by its span's
+    /// start.
+    anon_fx: &'p HashMap<u32, Effects>,
+    /// Each anonymous function of the module, by its span's start.
+    anons: HashMap<u32, &'p Expr>,
     consts: HashMap<u32, Value>,
     /// Per function or behavior, which parameters are compile-time:
     /// marked, or required as divisors or as arguments of compile-time
@@ -143,15 +158,25 @@ struct Memo {
 
 /// Evaluates every compile-time context; gives the value of each
 /// constant evaluated, by item.
-pub(crate) fn check(
-    p: &Program,
-    lists: &HashMap<u32, Effects>,
-    out: &mut Vec<Diagnostic>,
-) -> HashMap<u32, Value> {
+pub(crate) fn check(p: &Program, lists: &Lists, out: &mut Vec<Diagnostic>) -> HashMap<u32, Value> {
     let refs = graph::references(p);
+    let mut anons = HashMap::new();
+    for i in 0..p.module.items.len() {
+        if let Some(d) = p.checked(i) {
+            walk::decl(d, &mut |n| {
+                if let Node::Expr(e) = n
+                    && matches!(e.kind, ExprKind::AnonFn { .. })
+                {
+                    anons.insert(e.span.start, e);
+                }
+            });
+        }
+    }
     let mut pass = Pass {
         p,
-        lists,
+        lists: &lists.decls,
+        anon_fx: &lists.anon,
+        anons,
         consts: HashMap::new(),
         ct: HashMap::new(),
         out: Vec::new(),
@@ -335,6 +360,14 @@ impl<'p> Pass<'p> {
                         .lists
                         .get(&d.0)
                         .is_some_and(|l| l.kinds == 0 && l.params.is_empty()),
+                    // A call through a value: compile-time when the value
+                    // is known and its function is pure (Rule 7.13).
+                    _ if matches!(p.ty_at(callee.span), Some(crate::types::Ty::Fn(..))) => {
+                        match self.evaluate(callee, HashMap::new(), &HashMap::new()) {
+                            (Some(Value::Function(f)), _) => !self.is_pure(f),
+                            _ => true,
+                        }
+                    }
                     _ => false,
                 },
                 ExprKind::Wait { .. } | ExprKind::SelfValue => true,
@@ -347,6 +380,16 @@ impl<'p> Pass<'p> {
             };
         });
         found
+    }
+
+    /// Whether a call of `f` performs nothing, so that it can be
+    /// evaluated at compile time.
+    fn is_pure(&self, f: FnRef) -> bool {
+        let fx = match f {
+            FnRef::Decl(d) => self.lists.get(&d.0),
+            FnRef::Anon(start) => self.anon_fx.get(&start),
+        };
+        fx.is_some_and(|l| l.kinds == 0 && l.params.is_empty())
     }
 
     fn constant(&mut self, i: u32, value: &Expr, site: CompileTimeSite) {
@@ -366,6 +409,37 @@ impl<'p> Pass<'p> {
     fn body(&mut self, i: u32, d: &'p Decl) {
         let p = self.p;
         let scope = scope_of(p, d);
+        let anons = walk::anonymous_spans(d);
+        // Inside an anonymous function, its own parameters are the ones
+        // a divisor or bound may need; needing one makes it a function
+        // with a compile-time parameter, which cannot be a value (Rule
+        // 7.13), and an anonymous function is always one.
+        let anon_scopes: HashMap<u32, Scope> = anons
+            .iter()
+            .filter_map(|a| {
+                let ExprKind::AnonFn { params, .. } = &self.anons.get(&a.start)?.kind else {
+                    return None;
+                };
+                let params = params
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(k, q)| Some((p.local(&q.name)?, k as u32)))
+                    .collect();
+                Some((
+                    a.start,
+                    Scope {
+                        params,
+                        lets: scope.lets.clone(),
+                    },
+                ))
+            })
+            .collect();
+        let scope_at = |span: Span| -> (&Scope, Option<Span>) {
+            match walk::innermost(&anons, span) {
+                Some(a) => (anon_scopes.get(&a.start).unwrap_or(&scope), Some(a)),
+                None => (&scope, None),
+            }
+        };
         let callable = matches!(d.kind, DeclKind::Fn { .. } | DeclKind::Behavior { .. });
         let mut deps: HashMap<Span, Dep> = HashMap::new();
         let mut divisors: Vec<&Expr> = Vec::new();
@@ -396,15 +470,19 @@ impl<'p> Pass<'p> {
             }
         });
         let mut needed: Vec<u32> = Vec::new();
+        let mut anon_needs: Vec<Span> = Vec::new();
         for bound in bounds {
-            match self.dep(&scope, bound, &mut deps) {
+            let (sc, anon) = scope_at(bound.span);
+            match self.dep(sc, bound, &mut deps) {
                 Dep::Const => {}
+                Dep::Params(_) if anon.is_some() => anon_needs.extend(anon),
                 Dep::Params(ps) if callable => needed.extend(ps),
                 _ => self.report(bound.span, DiagKind::UnboundedLoop),
             }
         }
         for rhs in divisors {
-            match self.dep(&scope, rhs, &mut deps) {
+            let (sc, anon) = scope_at(rhs.span);
+            match self.dep(sc, rhs, &mut deps) {
                 Dep::Const => {
                     if let (Some(Value::Int(0)), _) =
                         self.evaluate(rhs, HashMap::new(), &scope.lets)
@@ -412,6 +490,7 @@ impl<'p> Pass<'p> {
                         self.report(rhs.span, DiagKind::DivisionByZero);
                     }
                 }
+                Dep::Params(_) if anon.is_some() => anon_needs.extend(anon),
                 Dep::Params(ps) if callable => needed.extend(ps),
                 _ => self.report(rhs.span, DiagKind::DivisorNotConstant),
             }
@@ -427,8 +506,13 @@ impl<'p> Pass<'p> {
                     continue;
                 }
                 let Some(arg) = arg else { continue };
-                match self.dep(&scope, arg, &mut deps) {
+                let (sc, anon) = scope_at(arg.span);
+                match self.dep(sc, arg, &mut deps) {
                     Dep::Const => {}
+                    Dep::Params(_) if anon.is_some() => {
+                        all_const = false;
+                        anon_needs.extend(anon);
+                    }
                     Dep::Params(ps) if callable => {
                         all_const = false;
                         needed.extend(ps);
@@ -471,6 +555,31 @@ impl<'p> Pass<'p> {
                 if let Some(slot) = ct.get_mut(q as usize) {
                     *slot = true;
                 }
+            }
+        }
+        for a in anon_needs {
+            self.report(a, DiagKind::CompileTimeFunctionValue);
+        }
+        // A function with compile-time parameters used as a value.
+        let mut callees: Vec<Span> = Vec::new();
+        let mut names: Vec<&Expr> = Vec::new();
+        walk::decl(d, &mut |n| {
+            if let Node::Expr(e) = n {
+                match &e.kind {
+                    ExprKind::Call { callee, .. } => callees.push(callee.span),
+                    ExprKind::Name(_) => names.push(e),
+                    _ => {}
+                }
+            }
+        });
+        for e in names {
+            if callees.contains(&e.span) {
+                continue;
+            }
+            if let Entity::Fn(f) = p.entity(e.span)
+                && self.ct.get(&f.0).is_some_and(|ct| ct.iter().any(|c| *c))
+            {
+                self.report(e.span, DiagKind::CompileTimeFunctionValue);
             }
         }
         if matches!(d.kind, DeclKind::Const { .. }) {
@@ -608,9 +717,12 @@ impl<'p> Pass<'p> {
                 | Entity::Limit(_)
                 | Entity::Key(..)
                 | Entity::Imported(..)
+                | Entity::Fn(_)
                 | Entity::Vocab(Vocab::None) => Dep::Const,
                 _ => Dep::RunTime,
             },
+            // A function value is a compile-time value (Rule 7.13).
+            ExprKind::AnonFn { .. } => Dep::Const,
             ExprKind::Field { expr, .. } => {
                 if p.res.entities.contains_key(&e.span) {
                     // A qualified name.
@@ -892,6 +1004,7 @@ impl Machine<'_, '_> {
             },
             ExprKind::Binary { op, lhs, rhs } => self.binary(e.span, *op, lhs, rhs),
             ExprKind::Call { callee, args } => self.call(callee, args),
+            ExprKind::AnonFn { .. } => Ok(Value::Function(FnRef::Anon(e.span.start))),
             ExprKind::Set(xs) => {
                 let mut vs = Vec::new();
                 for x in xs {
@@ -1012,6 +1125,7 @@ impl Machine<'_, '_> {
                 Limit::DurationMax => Value::Duration(DURATION_MAX),
             }),
             Entity::Key(k, i) => Ok(Value::Key(k, i)),
+            Entity::Fn(d) => Ok(Value::Function(FnRef::Decl(d))),
             Entity::Vocab(Vocab::None) => Ok(Value::Option(None)),
             Entity::Imported(m, i) => match p.table.imported[m as usize].decl(i).map(|d| &d.kind) {
                 Some(DeclKind::Const { value, .. }) => foreign(value),
@@ -1098,10 +1212,28 @@ impl Machine<'_, '_> {
 
     fn call(&mut self, callee: &Expr, args: &[Arg]) -> Eval {
         let p = self.pass.p;
-        let entity = match &callee.kind {
-            ExprKind::Name(_) | ExprKind::Field { .. } => p.entity(callee.span),
-            _ => return Err(Stop::NotConstant),
+        let named = match &callee.kind {
+            ExprKind::Name(_) => {
+                !matches!(p.entity(callee.span), Entity::Local(_) | Entity::Const(_))
+            }
+            ExprKind::Field { .. } => p.res.entities.contains_key(&callee.span),
+            _ => false,
         };
+        if !named {
+            // A call through a value (Rule 7.13): positional arguments.
+            let Value::Function(f) = self.expr(callee)? else {
+                return Err(Stop::NotConstant);
+            };
+            let mut values = Vec::new();
+            for a in args {
+                values.push(self.expr(&a.value)?);
+            }
+            return match f {
+                FnRef::Decl(d) => self.call_fn(d, values),
+                FnRef::Anon(start) => self.call_anon(start, values),
+            };
+        }
+        let entity = p.entity(callee.span);
         match entity {
             Entity::Variant(t, i) => {
                 let mut vs = Vec::new();
@@ -1197,6 +1329,33 @@ impl Machine<'_, '_> {
             self.found.problems.push((decl.span, k));
         }
         memo.value.ok_or(Stop::NotConstant)
+    }
+
+    /// A call of the anonymous function at `start`, if it is pure.
+    fn call_anon(&mut self, start: u32, values: Vec<Value>) -> Eval {
+        let pass = self.pass;
+        let p = pass.p;
+        if !pass.is_pure(FnRef::Anon(start)) || self.depth >= DEPTH {
+            return Err(Stop::NotConstant);
+        }
+        let Some(ExprKind::AnonFn { params, body, .. }) = pass.anons.get(&start).map(|e| &e.kind)
+        else {
+            return Err(Stop::NotConstant);
+        };
+        let mut frame = HashMap::new();
+        for (q, v) in params.iter().zip(values) {
+            let l = p.local(&q.name).ok_or(Stop::NotConstant)?;
+            frame.insert(l, v);
+        }
+        let saved = std::mem::replace(&mut self.env, frame);
+        self.depth += 1;
+        let value = match self.block(body) {
+            Ok(v) | Err(Stop::Return(v)) => Ok(v),
+            Err(e) => Err(e),
+        };
+        self.depth -= 1;
+        self.env = saved;
+        value
     }
 
     fn vocab(&mut self, at: Span, v: Vocab, args: &[Arg]) -> Eval {

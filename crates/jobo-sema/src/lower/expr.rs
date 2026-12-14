@@ -1099,7 +1099,8 @@ pub(crate) fn value(v: &Value, n: &Names) -> Option<ir::Value> {
         Value::Key(_, i) => ir::Value::Key(*i as u16),
         Value::SourceKey(_, i) => ir::Value::Source(*i as u16),
         Value::SourceStep(_, e, cw) => ir::Value::Source(n.keys + 2 * *e as u16 + u16::from(!cw)),
-        Value::Behavior => return None,
+        // Lowered with plan 3c, Task 6.
+        Value::Behavior | Value::Function(_) => return None,
     })
 }
 

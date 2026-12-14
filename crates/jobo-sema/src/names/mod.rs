@@ -19,7 +19,7 @@ use crate::modules::{self, Imported, ModuleRef};
 pub(crate) use keyset::KeysetInfo;
 
 /// A top-level item of the module, by index.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct DeclId(pub u32);
 
 /// A user-defined type, by index into [`ModuleTable::types`].
