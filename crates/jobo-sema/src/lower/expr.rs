@@ -377,14 +377,20 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 ir::Stmt::Let(self.slot_of(name), v)
             }
             Stmt::Assign { place, value, .. } => {
-                let ExprKind::Name(name) = &place.kind else {
+                let want = self.ty(place);
+                let v = self.at(value, want.as_ref());
+                // A field's assignment assigns its root a copy with the
+                // field replaced (Rule 7.5: values are copied).
+                let Some((root, v)) = self.updated(place, v) else {
                     self.gap();
                     return None;
                 };
-                let want = self.ty(place);
-                let v = self.at(value, want.as_ref());
+                let ExprKind::Name(name) = &root.kind else {
+                    self.gap();
+                    return None;
+                };
                 match self.p().entity(name.span) {
-                    Entity::State(_) => ir::Stmt::Write(self.state_of(place)?, v),
+                    Entity::State(_) => ir::Stmt::Write(self.state_of(root)?, v),
                     _ => ir::Stmt::Assign(self.slot_of(name), v),
                 }
             }
@@ -417,6 +423,36 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 return None;
             }
         })
+    }
+
+    /// The root variable of the place `place` and the value it gets when
+    /// `place` gets `v`: for a field, the record it is in with that field
+    /// replaced, up to the variable.
+    fn updated<'e>(&mut self, place: &'e Expr, v: ir::Expr) -> Option<(&'e Expr, ir::Expr)> {
+        match &place.kind {
+            ExprKind::Name(_) => Some((place, v)),
+            ExprKind::Field { expr, name } => {
+                let Some(Ty::Record(t)) = self.ty(expr) else {
+                    return None;
+                };
+                let n = self.p().info.defs[t.0 as usize].fields.len();
+                let at = self.p().info.defs[t.0 as usize]
+                    .fields
+                    .iter()
+                    .position(|(f, _)| *f == name.text)?;
+                let old = self.expr(expr);
+                let mut v = Some(v);
+                let fields = (0..n)
+                    .map(|i| match i == at {
+                        true => v.take().unwrap_or(ir::Expr::Const(ir::Value::Unit)),
+                        false => ir::Expr::Field(Box::new(old.clone()), i as u32),
+                    })
+                    .collect();
+                let record = ir::Expr::Record(self.n.type_number(t), fields);
+                self.updated(expr, record)
+            }
+            _ => None,
+        }
     }
 
     /// A layer chain as Rule 8.7 defines it: from the last entry up,

@@ -279,3 +279,18 @@ fn a_double_press() {
         ["input_alternation"]
     );
 }
+
+#[test]
+fn an_assertion_is_not_a_compile_time_context() {
+    // TV 7.44: formed at run time, adding LShift removes it from the
+    // suppressed modifiers; in a constant, it is an error (Rule 3.12).
+    accepted(
+        "fn plus_shift(x: KeyIntent) -> KeyIntent { LShift + x; }\n\
+         const NoShift = intent(Delete, suppress: #{LShift});\n\
+         test addition_wins { assert plus_shift(NoShift) == LShift + Delete; }\n",
+    );
+    assert_eq!(
+        codes("const Bad = LShift + intent(Delete, suppress: #{LShift});\n"),
+        ["intent_conflict"]
+    );
+}

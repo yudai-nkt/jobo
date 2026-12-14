@@ -196,8 +196,8 @@ struct Pass<'p> {
     /// arguments.
     instantiated: HashSet<(u32, Vec<(LocalId, Value)>)>,
     /// The declaration being checked is a test block's assertion: it
-    /// holds no compile-time context, so nothing evaluated in it draws a
-    /// saturation warning (Rule 7.10).
+    /// holds no compile-time context, so what evaluating it finds, a
+    /// saturation or a key intent problem, is not reported (Rule 7.10).
     in_test: bool,
 }
 
@@ -375,7 +375,12 @@ impl<'p> Pass<'p> {
 
     /// Reports what evaluating the context at `span` found.
     fn findings(&mut self, span: Span, found: Found) {
-        if found.saturated && !self.in_test {
+        // An assertion is evaluated when its test runs (Rule 7.10):
+        // nothing found evaluating it now is a finding.
+        if self.in_test {
+            return;
+        }
+        if found.saturated {
             self.report(span, DiagKind::ConstantSaturation);
         }
         for (at, problem) in found.problems {

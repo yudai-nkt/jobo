@@ -25,9 +25,28 @@ const CLAIMS: usize = 256;
 ///
 /// After `reset`, a new run starts at the reset's step time (Rule 6.9),
 /// and a key held through it produces no input event until it has been
-/// seen open (Rule 4.16). A test block (Rule 6.12) stops at the end of
-/// the run instead; it will need that choice when test blocks come.
+/// seen open (Rule 4.16). A test block's scenario stops at the end of
+/// the run instead (Rule 6.12): see [`run_with`].
 pub fn run_scenario(program: &Program, s: &Scenario) -> Result<Vec<(u64, Output)>, Fault> {
+    run_with(program, s, AfterReset::NewRun)
+}
+
+/// What a scenario's run does after `reset`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AfterReset {
+    /// A new run starts, as on a keyboard (Rule 6.9).
+    NewRun,
+    /// The scenario ends: later input is not processed (Rule 6.12).
+    Stop,
+}
+
+/// Runs `s` on `program` as [`run_scenario`] does, with `after_reset`
+/// saying whether a reset starts a new run.
+pub fn run_with(
+    program: &Program,
+    s: &Scenario,
+    after_reset: AfterReset,
+) -> Result<Vec<(u64, Output)>, Fault> {
     let mut interp = Interp::new(program);
     let mut acts = vec![ActivationSlot::default(); ACTIVATIONS];
     let mut claims = vec![ClaimSlot::default(); CLAIMS];
@@ -55,7 +74,11 @@ pub fn run_scenario(program: &Program, s: &Scenario) -> Result<Vec<(u64, Output)
         rt.process(0, &mut [], &mut interp, &mut |t, o| got.push((t, o)));
     }
     let mut i = 0;
-    while i < s.lines.len() && !ended(&got, Output::Bootloader) {
+    let stop = |got: &[(u64, Output)]| {
+        ended(got, Output::Bootloader)
+            || (after_reset == AfterReset::Stop && ended(got, Output::Reset))
+    };
+    while i < s.lines.len() && !stop(&got) {
         let at = s.lines[i].at;
         let mut inputs = Vec::new();
         while i < s.lines.len() && s.lines[i].at == at {
@@ -72,10 +95,13 @@ pub fn run_scenario(program: &Program, s: &Scenario) -> Result<Vec<(u64, Output)
             let Some(t) = reset_at(&got[before..]) else {
                 break;
             };
+            if after_reset == AfterReset::Stop {
+                break;
+            }
             held.clone_from(&down);
             new_run(&mut rt, &mut interp, t, &mut got);
         }
-        if ended(&got, Output::Bootloader) {
+        if stop(&got) {
             break;
         }
         let mut batch = Vec::new();
@@ -102,7 +128,9 @@ pub fn run_scenario(program: &Program, s: &Scenario) -> Result<Vec<(u64, Output)
         }
         // The rest of the batch is lost with the step (Rule 6.9), so the
         // keys down after it are held.
-        if let Some(t) = reset_at(&got[before..]) {
+        if let Some(t) = reset_at(&got[before..])
+            && after_reset == AfterReset::NewRun
+        {
             held.clone_from(&down);
             new_run(&mut rt, &mut interp, t, &mut got);
         }
