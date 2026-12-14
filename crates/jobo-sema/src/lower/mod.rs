@@ -79,6 +79,23 @@ pub(crate) fn lower(
         let n = list.len() as u32;
         list.insert(*c, n);
     }
+    // The entry module's anonymous functions, after every named one, in
+    // source order.
+    let mut anons: Vec<&jobo_syntax::ast::Expr> = Vec::new();
+    for i in 0..p.module.items.len() {
+        let Some(d) = p.checked(i) else { continue };
+        crate::walk::decl(d, &mut |n| {
+            if let crate::walk::Node::Expr(e) = n
+                && matches!(e.kind, ExprKind::AnonFn { .. })
+            {
+                anons.push(e);
+            }
+        });
+    }
+    for e in &anons {
+        let n = (index.funcs.len() + index.anons.len()) as u32;
+        index.anons.insert(e.span.start, n);
+    }
     let cx = expr::Names {
         p,
         consts,
@@ -171,6 +188,18 @@ pub(crate) fn lower(
             break;
         }
         failed.extend(more);
+    }
+    for e in anons {
+        match expr::anonymous(&cx, e) {
+            Ok(f) => {
+                program.functions.push(f);
+                symbols.functions.push(String::from("<anonymous>"));
+            }
+            Err(spans) => {
+                not_run(spans, out);
+                ok = false;
+            }
+        }
     }
     for (span, c) in reach::entry_uses(p, units) {
         if failed.contains(&c) {

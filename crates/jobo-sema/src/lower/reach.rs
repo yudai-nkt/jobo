@@ -23,6 +23,9 @@ pub(crate) struct Callable {
 pub(crate) struct Index {
     pub funcs: HashMap<Callable, u32>,
     pub behaviors: HashMap<Callable, u32>,
+    /// The entry module's anonymous functions, by their span's start:
+    /// numbered among the functions after every named one (Rule 7.13).
+    pub anons: HashMap<u32, u32>,
 }
 
 /// Whether item `item` of unit `u` is a behavior (`Some(true)`) or a

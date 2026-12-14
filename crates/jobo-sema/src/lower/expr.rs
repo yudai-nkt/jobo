@@ -12,7 +12,7 @@ use jobo_syntax::ast::{
 };
 
 use crate::builtins::{Constant, HOST_FIELDS, Limit, Vocab};
-use crate::eval::Value;
+use crate::eval::{FnRef, Value};
 use crate::features::Feature;
 use crate::infer::{DeclTy, ParamTy};
 use crate::lower::reach::{self, Callable, Index};
@@ -132,6 +132,33 @@ pub(crate) fn function(
     }
     Ok(ir::Function {
         params,
+        locals: lx.next,
+        body,
+    })
+}
+
+/// An anonymous function of the entry module, as a function (Rule
+/// 7.13): its parameters take slots `0..k`, its locals follow.
+pub(crate) fn anonymous(n: &Names, e: &Expr) -> Result<ir::Function, Vec<(Span, Feature)>> {
+    let ExprKind::AnonFn { params, body, .. } = &e.kind else {
+        return Err(vec![(e.span, Feature::NotRun)]);
+    };
+    let mut lx = Lx::new(n);
+    lx.here = e.span;
+    for q in params {
+        lx.param(q.name.span);
+    }
+    let ret = match n.p.ty_at(e.span) {
+        Some(Ty::Fn(_, r)) => Some(n.p.types.get(*r).clone()),
+        _ => None,
+    };
+    lx.ret = ret.clone();
+    let body = lx.block(body, ret.as_ref());
+    if !lx.gaps.is_empty() {
+        return Err(lx.gaps);
+    }
+    Ok(ir::Function {
+        params: params.len() as u32,
         locals: lx.next,
         body,
     })
@@ -615,6 +642,11 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 ir::Expr::Unary(op, Box::new(self.expr(expr)))
             }
             ExprKind::Call { callee, args } => self.call(e, callee, args),
+            // A function value (Rule 7.13): its function's number.
+            ExprKind::AnonFn { .. } => match (self.n.unit, self.n.index.anons.get(&e.span.start)) {
+                (None, Some(&f)) => ir::Expr::Const(ir::Value::Function(f)),
+                _ => self.give_up(),
+            },
             ExprKind::Set(es) => {
                 let elem = match self.ty(e) {
                     Some(Ty::Set(t)) => Some(p.types.get(t).clone()),
@@ -685,6 +717,10 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 None => self.give_up(),
             },
             Entity::Variant(t, i) => ir::Expr::Const(ir::Value::Variant(t.0, i, Vec::new())),
+            Entity::Fn(d) => match self.n.number(false, d.0) {
+                Some(f) => ir::Expr::Const(ir::Value::Function(f)),
+                None => self.give_up(),
+            },
             Entity::State(d) => match self.n.states.get(&d.0) {
                 Some(n) => ir::Expr::State(*n),
                 None => self.give_up(),
@@ -748,6 +784,17 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
 
     fn call(&mut self, e: &Expr, callee: &Expr, args: &[Arg]) -> ir::Expr {
         let p = self.p();
+        let named = match &callee.kind {
+            ExprKind::Name(_) => !matches!(
+                p.entity(callee.span),
+                Entity::Local(_) | Entity::Const(_) | Entity::State(_)
+            ),
+            ExprKind::Field { .. } => p.res.entities.contains_key(&callee.span),
+            _ => false,
+        };
+        if !named {
+            return self.call_value(callee, args);
+        }
         match p.entity(callee.span) {
             Entity::Fn(d) | Entity::Block(d) | Entity::Keymap(d) => {
                 let Some(func) = self.n.number(false, d.0) else {
@@ -861,6 +908,31 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 }
             }
             _ => self.give_up(),
+        }
+    }
+
+    /// A call through a value of function type (Rule 7.13): positional
+    /// arguments, each at its parameter's type.
+    fn call_value(&mut self, callee: &Expr, args: &[Arg]) -> ir::Expr {
+        let p = self.p();
+        let Some(Ty::Fn(params, _)) = self.ty(callee) else {
+            return self.give_up();
+        };
+        if params.len() != args.len() {
+            return self.give_up();
+        }
+        let f = self.expr(callee);
+        let args = args
+            .iter()
+            .zip(&params)
+            .map(|(a, t)| {
+                let want = p.types.get(*t).clone();
+                self.at(&a.value, Some(&want))
+            })
+            .collect();
+        ir::Expr::CallValue {
+            callee: Box::new(f),
+            args,
         }
     }
 
@@ -1099,8 +1171,12 @@ pub(crate) fn value(v: &Value, n: &Names) -> Option<ir::Value> {
         Value::Key(_, i) => ir::Value::Key(*i as u16),
         Value::SourceKey(_, i) => ir::Value::Source(*i as u16),
         Value::SourceStep(_, e, cw) => ir::Value::Source(n.keys + 2 * *e as u16 + u16::from(!cw)),
-        // Lowered with plan 3c, Task 6.
-        Value::Behavior | Value::Function(_) => return None,
+        Value::Function(FnRef::Decl(d)) => ir::Value::Function(n.number(false, d.0)?),
+        Value::Function(FnRef::Anon(start)) => match n.unit {
+            None => ir::Value::Function(*n.index.anons.get(start)?),
+            Some(_) => return None,
+        },
+        Value::Behavior => return None,
     })
 }
 
