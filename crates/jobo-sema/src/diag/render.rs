@@ -329,6 +329,21 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(" is a position of a connector the board does not implement (Rule 4.2)");
         }
+        DiagKind::MissingFull => out.push_str(
+            "a deferring wait needs a `full` outcome without a guard, for when the deferral capacity is reached (Rule 5.13)",
+        ),
+        DiagKind::FullCycle => out.push_str(
+            "the reaction to `full` can defer again: it must not reach a deferring wait of this behavior, and following `full` from behavior to behavior must not lead back to one already passed (Rule 5.13)",
+        ),
+        DiagKind::DeferWithoutTimeout => out.push_str(
+            "this deferring wait has no `after` outcome: while its key is held, the keys pressed behind it wait (Rules 7.20, 5.8)",
+        ),
+        DiagKind::DeferredPress => out.push_str(
+            "a wait can list `release(deferred …)`, a release whose press it deferred, but not `press(deferred …)` (Rule 5.3)",
+        ),
+        DiagKind::BadDeferralCapacity => {
+            out.push_str("a deferral capacity is a positive integer (Rule 5.13)");
+        }
         DiagKind::BadCapacity => {
             out.push_str("a report capacity is a positive integer (Rule 4.22)");
         }
@@ -556,10 +571,8 @@ fn desc_inner(out: &mut String, src: &str, t: &TypeDesc) {
 fn feature_phrase(f: Feature) -> &'static str {
     match f {
         Feature::State => "shared state (`state`, Rule 3.6)",
-        Feature::DeferralCapacity => "the deferral capacity (Rule 5.13)",
         Feature::Resident => "a resident behavior (Rule 3.10)",
         Feature::Mapping => "an output mapping (Rule 5.16)",
-        Feature::Defer => "deferring (Rules 5.6, 5.7, 5.13)",
         Feature::TestBlock => "a test block (Rule 6.12)",
         Feature::AnonymousFunction => "an anonymous function (Rule 7.13)",
         Feature::FunctionType => "a function type (Rule 7.13)",

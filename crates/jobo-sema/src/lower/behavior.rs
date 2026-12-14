@@ -126,7 +126,7 @@ impl Builder<'_, '_, '_> {
         }
         match &e.kind {
             ExprKind::Wait {
-                deferring: false,
+                deferring,
                 branches,
             } => {
                 let join = self.new_block();
@@ -167,7 +167,11 @@ impl Builder<'_, '_, '_> {
                     self.lx.gap();
                 }
                 let timeout = timeouts.pop();
-                self.seal(ir::Term::Wait { outcomes, timeout });
+                self.seal(ir::Term::Wait {
+                    outcomes,
+                    timeout,
+                    deferring: *deferring,
+                });
                 for (blk, body) in bodies {
                     self.cur = blk;
                     self.stmt(body);
@@ -257,7 +261,10 @@ impl Builder<'_, '_, '_> {
                     ir::Subject::Other(p.as_ref().map(|p| lx.pattern(p, source.as_ref())))
                 }
                 Subject::Pattern(p) => ir::Subject::Source(lx.pattern(p, source.as_ref())),
-                Subject::Deferred(_) => return None,
+                // Only a release can be of a deferred press (Rule 5.3).
+                Subject::Deferred(p) => {
+                    ir::Subject::Deferred(p.as_ref().map(|p| lx.pattern(p, source.as_ref())))
+                }
             })
         };
         Some(Ok(match o {
@@ -277,6 +284,7 @@ impl Builder<'_, '_, '_> {
             }
             Outcome::Suspend => ir::Outcome::Suspend,
             Outcome::Resume => ir::Outcome::Resume,
+            Outcome::Full => ir::Outcome::Full,
             _ => return None,
         }))
     }

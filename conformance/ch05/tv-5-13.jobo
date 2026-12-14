@@ -25,18 +25,17 @@ hardware Pad {
 /// What a key without an entry does: nothing.
 behavior nothing() { }
 
-// ch. 5's `bspc_ctrl` waits deferring at first: deferring comes with plan 3b; no event is deferred in this vector, so
-// the stand-in without it behaves the same.
+// Ch. 5's owner's Backspace key (Examples).
 behavior bspc_ctrl() involves await, claim {
-  match await {
+  match await deferring {
     release(self) => {
       tap Backspace;
-      match await {
+      match await {                         // not deferring: deferred events go on
         press(self)  => { take; become Backspace; };
-        after(150ms) => ();
+        after(150ms) => ();                 // finish
       };
     };
-    after(200ms) => become LCtrl;
+    after(200ms) | full => become LCtrl;
   };
 }
 

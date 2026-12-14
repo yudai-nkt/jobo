@@ -44,10 +44,12 @@ pub enum Term {
     /// Arms in order, each with an optional guard and its block.
     Match(Expr, Vec<(Pattern, Option<Expr>, u32)>),
     /// A wait (Rule 5.3): its outcomes in order, and its timeout's
-    /// duration and block.
+    /// duration and block; `deferring` for `match await deferring`
+    /// (Rule 5.6).
     Wait {
         outcomes: Vec<WaitArm>,
         timeout: Option<Timeout>,
+        deferring: bool,
     },
     Finish,
     /// `become` (`tap: false`) or `become tap` the behavior `target`
@@ -84,6 +86,8 @@ pub enum Outcome {
     Led(u8, Option<bool>),
     Suspend,
     Resume,
+    /// `full`, of a deferring wait (Rule 5.13).
+    Full,
 }
 
 /// Whose press or release.
@@ -96,4 +100,7 @@ pub enum Subject {
     Other(Option<Pattern>),
     /// A source the pattern matches.
     Source(Pattern),
+    /// A source whose press the activation defers, matched against the
+    /// pattern if given (`release(deferred s)`, Rule 5.3).
+    Deferred(Option<Pattern>),
 }

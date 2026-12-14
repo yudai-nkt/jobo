@@ -30,14 +30,6 @@ fn each_feature_of_a_later_step() {
     left_out_at("@expect(unreachable)\nconst A = 1;", 1);
     left_out_at("const F: (Int) -> Int = g;", 1);
     left_out_at("const F = fn(x: Int) -> Int { x; };", 1);
-    left_out_at(
-        "behavior b() {\n  match await deferring { release(self) => (); };\n}",
-        2,
-    );
-    left_out_at(
-        "behavior b() {\n  match await { full => (); release(self) => (); };\n}",
-        2,
-    );
     left_out_at("keyset Big extends Small { keys { K9; }; }", 1);
     left_out_at(
         "hardware H { LeftHalf: B1; keys { K0 = direct(D2, active: Low); }; }",

@@ -44,6 +44,7 @@ fn behavior(stmts: Vec<Stmt>, wait: bool) -> Behavior {
                     block: 1,
                 }],
                 timeout: None,
+                deferring: false,
             }
         } else {
             Term::Finish

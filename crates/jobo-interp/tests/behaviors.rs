@@ -434,3 +434,98 @@ fn a_key_pattern_over_an_input_source() {
         ]
     );
 }
+
+/// Ch. 5's simple tap-hold, which defers (Rules 5.6, 5.13).
+const TAP_OR_HOLD: &str = "behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {\n\
+  match await deferring {\n\
+    release(self)   => become tap t;\n\
+    after(d) | full => become h;\n\
+  };\n\
+}";
+
+const LCTRL: u8 = 0;
+
+#[test]
+fn a_tap_hold_defers_a_key_pressed_during_its_term() {
+    let got = go(
+        "keymap keys { K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms); _ => B; }",
+        TAP_OR_HOLD,
+        &[
+            Row::At(0, vec![press(0)]),
+            Row::At(50 * MS, vec![press(1)]),
+            Row::At(100 * MS, vec![release(0)]),
+        ],
+    );
+    assert_eq!(
+        got,
+        [
+            (100 * MS, kb(0, &[A])),
+            (100 * MS, kb(0, &[])),
+            (100 * MS, kb(0, &[B])),
+        ]
+    );
+}
+
+#[test]
+fn a_permissive_hold() {
+    // TV 5.6.
+    let got = go(
+        "keymap keys { K0 => permissive(tap: A, hold: LShift, term: 200ms); _ => B; }",
+        "behavior permissive(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {\n\
+           match await deferring {\n\
+             release(self)                       => become tap t;\n\
+             release(deferred) | after(d) | full => become h;\n\
+           };\n\
+         }",
+        &[
+            Row::At(0, vec![press(0)]),
+            Row::At(50 * MS, vec![press(1)]),
+            Row::At(70 * MS, vec![release(1)]),
+            Row::At(120 * MS, vec![release(0)]),
+        ],
+    );
+    assert_eq!(
+        got,
+        [
+            (70 * MS, kb(1 << LSHIFT, &[])),
+            (70 * MS, kb(1 << LSHIFT, &[B])),
+            (70 * MS, kb(1 << LSHIFT, &[])),
+            (120 * MS, kb(0, &[])),
+        ]
+    );
+}
+
+#[test]
+fn the_deferral_capacity_comes_from_main() {
+    // TV 5.15, with the keys of this keyboard.
+    let src = program(
+        "keymap keys { K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms); K1 => B; K2 => C; _ => D; }",
+        TAP_OR_HOLD,
+    )
+    .replace(
+        "main = Firmware { hardware: Pad, keymap: keys };",
+        "main = Firmware { hardware: Pad, keymap: keys, deferral_capacity: 2 };",
+    );
+    let ir = compile(&src);
+    assert_eq!(ir.deferral_capacity, 2);
+    const D: u8 = 3;
+    let got = run(
+        &ir,
+        &[
+            Row::At(0, vec![press(0)]),
+            Row::At(10 * MS, vec![press(1)]),
+            Row::At(20 * MS, vec![press(2)]),
+            Row::At(30 * MS, vec![press(3)]),
+        ],
+    );
+    let ctrl = 1 << LCTRL;
+    assert_eq!(
+        got,
+        [
+            (30 * MS, kb(ctrl, &[])),
+            (30 * MS, kb(ctrl, &[B])),
+            (30 * MS, kb(ctrl, &[B, C])),
+            (30 * MS, kb(ctrl, &[B, C, D])),
+        ]
+    );
+}

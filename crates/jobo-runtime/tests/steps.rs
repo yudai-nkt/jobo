@@ -38,10 +38,12 @@ enum Row<'a> {
 fn run(double: &mut Double, rows: &[Row]) -> Vec<(Time, Output)> {
     let mut acts = vec![ActivationSlot::default(); 8];
     let mut claims = [ClaimSlot::default(); 16];
+    let mut deferred = vec![jobo_runtime::DeferredSlot::default(); 16];
     let mut rt = Runtime::new(
         0,
         &mut acts,
         &mut claims,
+        &mut deferred,
         State::new(&[], &mut [], &mut [], |_: &mut u8, _: &u8| {}),
     );
     let mut got = Vec::new();

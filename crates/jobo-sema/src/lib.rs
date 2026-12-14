@@ -6,6 +6,7 @@ mod activation;
 mod assembly;
 mod builtins;
 mod control;
+mod defer;
 mod diag;
 mod effects;
 mod eval;
@@ -154,6 +155,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     assembly::check(program, &lowered, &consts, errors);
     patterns::check(program, &consts, errors);
     control::check(program, errors);
+    defer::check(program, errors);
     activation::check(program, errors);
     let mut lowered_ir = None;
     if !errors.iter().any(|d| d.severity() == Severity::Error) {

@@ -48,10 +48,12 @@ fn run(
     d.indicators = indicators.to_vec();
     let mut acts = vec![ActivationSlot::default(); 8];
     let mut claims = [ClaimSlot::default(); 16];
+    let mut deferred = vec![jobo_runtime::DeferredSlot::default(); 16];
     let mut rt = Runtime::new(
         indicators.len() as u16,
         &mut acts,
         &mut claims,
+        &mut deferred,
         State::new(&[], &mut [], &mut [], |_: &mut u8, _: &u8| {}),
     );
     let mut got = Vec::new();
@@ -183,10 +185,12 @@ fn bootloader_from_a_timer_outputs_no_indicator_change() {
     d.indicators = vec![flag];
     let mut acts = vec![ActivationSlot::default(); 4];
     let mut claims = [ClaimSlot::default(); 4];
+    let mut deferred = vec![jobo_runtime::DeferredSlot::default(); 16];
     let mut rt = Runtime::new(
         1,
         &mut acts,
         &mut claims,
+        &mut deferred,
         State::new(&[], &mut [], &mut [], |_: &mut u8, _: &u8| {}),
     );
     let mut got = Vec::new();

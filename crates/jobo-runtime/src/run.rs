@@ -1,6 +1,6 @@
 //! Steps in timestamp order, and timers (Rules 5.3, 5.4, 5.9).
 
-use crate::behaviors::{Behaviors, Reaction};
+use crate::behaviors::Behaviors;
 use crate::claims::Output;
 use crate::event::Time;
 use crate::queue::{Cause, Runtime};
@@ -15,10 +15,9 @@ impl<B: Behaviors> Runtime<'_, B> {
 
     pub(crate) fn advance_dyn(&mut self, to: Time, b: &mut B, out: &mut dyn FnMut(Time, Output)) {
         while !self.ended {
-            let next = self.queue[..self.len]
-                .iter()
-                .filter(|a| a.live && self.is_due(a))
-                .filter_map(|a| a.timer)
+            let next = (0..self.len)
+                .filter(|&i| self.queue[i].live && self.is_due(i))
+                .filter_map(|i| self.queue[i].timer)
                 .filter(|&t| t < to)
                 .min();
             let Some(t) = next else { break };
@@ -37,9 +36,9 @@ impl<B: Behaviors> Runtime<'_, B> {
     /// until none is left (a reaction may set one that is due at once).
     pub(crate) fn expire(&mut self, t: Time, b: &mut B, out: &mut dyn FnMut(Time, Output)) {
         while !self.ended {
-            let Some(i) = (0..self.len).find(|&i| {
-                self.queue[i].live && self.queue[i].timer == Some(t) && self.is_due(&self.queue[i])
-            }) else {
+            let Some(i) = (0..self.len)
+                .find(|&i| self.queue[i].live && self.queue[i].timer == Some(t) && self.is_due(i))
+            else {
                 break;
             };
             self.fire(i, t, t, b, out);
@@ -60,7 +59,7 @@ impl<B: Behaviors> Runtime<'_, B> {
     ) {
         while !self.ended {
             let next = (0..self.len)
-                .filter(|&i| self.queue[i].live && self.is_due(&self.queue[i]))
+                .filter(|&i| self.queue[i].live && self.is_due(i))
                 .filter_map(|i| self.queue[i].timer.map(|t| (t, i)))
                 .filter(|&(t, _)| t < before)
                 .min();
@@ -81,25 +80,22 @@ impl<B: Behaviors> Runtime<'_, B> {
     ) {
         self.queue[i].timer = None;
         let id = self.queue[i].id;
-        let mut r = Reaction {
-            claims: &mut self.claims,
-            state: &mut self.state,
-            owner: id,
-            at,
-            // A reaction to a timer has its deadline as event time
-            // (Rule 5.9).
-            event_time: deadline,
-            host: self.host,
-            out: &mut *out,
-        };
+        // A reaction to a timer has its deadline as event time (Rule 5.9).
+        let mut r = self.reaction(id, deadline, at, out);
         let ending = b.timeout(id, &mut r);
         self.ended_with(i, ending, Cause::Timer, deadline, at, b, out);
     }
 
-    /// Whether a timer may expire: always in step 1; 4b adds activations
-    /// behind a pending one (Rule 5.8).
-    pub(crate) fn is_due(&self, _a: &crate::queue::ActivationSlot) -> bool {
-        true
+    /// Whether activation `i`'s timer may expire: no activation ahead of
+    /// it defers an event with a timestamp at or before its deadline
+    /// (Rule 5.8).
+    pub(crate) fn is_due(&self, i: usize) -> bool {
+        let Some(deadline) = self.queue[i].timer else {
+            return false;
+        };
+        !self.queue[..i]
+            .iter()
+            .any(|a| a.live && self.deferred.defers_by(a.id, deadline))
     }
 
     /// Records that processing reached timestamp `t`; time never goes

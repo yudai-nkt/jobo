@@ -130,7 +130,10 @@ impl<'p> Interp<'p> {
                         None => break Ending::Finish,
                     }
                 }
-                Term::Wait { timeout, .. } => {
+                Term::Wait {
+                    timeout, deferring, ..
+                } => {
+                    let deferring = *deferring;
                     let timeout = match timeout {
                         Some(t) => match env.eval(&t.duration) {
                             Ok(Value::Duration(us)) => Some(us),
@@ -144,7 +147,7 @@ impl<'p> Interp<'p> {
                     };
                     *took |= acting.took;
                     frame.block = block;
-                    return Ending::Wait { timeout };
+                    return Ending::Wait { timeout, deferring };
                 }
                 Term::Finish => break Ending::Finish,
                 Term::Become { tap, target } => match env.eval(target) {
@@ -286,7 +289,10 @@ impl Behaviors for Interp<'_> {
                         block: 0,
                     },
                 );
-                Ending::Wait { timeout: None }
+                Ending::Wait {
+                    timeout: None,
+                    deferring: false,
+                }
             }
             BehaviorValue::Bootloader => Ending::Bootloader,
             BehaviorValue::Reset => Ending::Reset,
@@ -359,15 +365,22 @@ impl Behaviors for Interp<'_> {
         let mut target = None;
         for arm in outcomes {
             let hit = match (&arm.outcome, e) {
-                (Outcome::Press(subject), Event::Press(s))
-                | (Outcome::Release(subject), Event::Release(s)) => {
-                    let s = s.index(keys);
+                (Outcome::Press(subject), Event::Press(raw))
+                | (Outcome::Release(subject), Event::Release(raw)) => {
+                    let s = raw.index(keys);
                     match subject {
                         Subject::SelfSource => s == own,
                         Subject::Other(p) => {
                             s != own && p.as_ref().is_none_or(|p| env.matches(p, &Value::Source(s)))
                         }
                         Subject::Source(p) => env.matches(p, &Value::Source(s)),
+                        // A release whose press this activation defers
+                        // (Rule 5.3).
+                        Subject::Deferred(p) => {
+                            matches!(e, Event::Release(_))
+                                && r.deferred_press(*raw)
+                                && p.as_ref().is_none_or(|p| env.matches(p, &Value::Source(s)))
+                        }
                     }
                 }
                 (Outcome::Led(l, state), Event::Host(HostEvent::Led(led, on))) => {
@@ -404,7 +417,10 @@ impl Behaviors for Interp<'_> {
             return Ending::Finish;
         };
         let Kind::Decl(id) = frame.kind else {
-            return Ending::Wait { timeout: None };
+            return Ending::Wait {
+                timeout: None,
+                deferring: false,
+            };
         };
         let Some(Term::Wait {
             timeout: Some(t), ..
@@ -433,9 +449,64 @@ impl Behaviors for Interp<'_> {
             };
             // A false guard: the timeout does not end the wait (Rule 5.3).
             if !matches!(env.cond(g), Ok(true)) {
-                return Ending::Wait { timeout: None };
+                let deferring = matches!(
+                    program.behaviors[id as usize].blocks[frame.block as usize].term,
+                    Term::Wait {
+                        deferring: true,
+                        ..
+                    }
+                );
+                return Ending::Wait {
+                    timeout: None,
+                    deferring,
+                };
             }
         }
+        let mut took = false;
+        self.run(act, block, r, &mut took)
+    }
+
+    fn full(&mut self, act: ActId, r: &mut Reaction<'_, '_, Value>) -> Ending {
+        let program = self.program;
+        let Some(frame) = self.frames.get_mut(&act.0) else {
+            return Ending::Finish;
+        };
+        let target = match frame.kind {
+            Kind::Decl(id) => match program.behaviors[id as usize]
+                .blocks
+                .get(frame.block as usize)
+                .map(|b| &b.term)
+            {
+                Some(Term::Wait { outcomes, .. }) => {
+                    let mut env = Env {
+                        program,
+                        locals: &mut frame.locals,
+                        host: r.host(),
+                        source: Some(frame.source),
+                        fault: &self.fault,
+                        act: None,
+                        view: Some(&*r),
+                    };
+                    outcomes
+                        .iter()
+                        .filter(|arm| arm.outcome == Outcome::Full)
+                        .find(|arm| match &arm.guard {
+                            Some(g) => matches!(env.cond(g), Ok(true)),
+                            None => true,
+                        })
+                        .map(|arm| arm.block)
+                }
+                _ => None,
+            },
+            Kind::Hold(_) => None,
+        };
+        // A deferring wait has a `full` outcome that leaves it (Rule
+        // 5.13): anything else is ill-formed IR.
+        let Some(block) = target else {
+            self.fault.record(Fault::Callable);
+            self.frames.remove(&act.0);
+            return Ending::Finish;
+        };
         let mut took = false;
         self.run(act, block, r, &mut took)
     }

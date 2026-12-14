@@ -46,6 +46,7 @@ fn momentary() -> Behavior {
                 block: 1,
             }],
             timeout: None,
+            deferring: false,
         },
     };
     let end = Block {

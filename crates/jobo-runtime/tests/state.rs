@@ -41,7 +41,8 @@ fn run(d: &mut Double, indicators: u16, rows: &[Row]) -> Vec<(Time, Output)> {
     let state = State::new(&initial, &mut base, &mut scoped, union);
     let mut acts = vec![ActivationSlot::default(); 8];
     let mut claims = [ClaimSlot::default(); 16];
-    let mut rt = Runtime::new(indicators, &mut acts, &mut claims, state);
+    let mut deferred = vec![jobo_runtime::DeferredSlot::default(); 16];
+    let mut rt = Runtime::new(indicators, &mut acts, &mut claims, &mut deferred, state);
     let mut got = Vec::new();
     for row in rows {
         match row {

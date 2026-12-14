@@ -45,7 +45,8 @@ fn run(d: &mut Double, rows: &[(Time, Vec<Input>)]) -> Vec<(Time, Output)> {
     let state = State::new(&initial, &mut base, &mut scoped, union);
     let mut acts = vec![ActivationSlot::default(); 8];
     let mut claims = [ClaimSlot::default(); 16];
-    let mut rt = Runtime::new(0, &mut acts, &mut claims, state);
+    let mut deferred = vec![jobo_runtime::DeferredSlot::default(); 16];
+    let mut rt = Runtime::new(0, &mut acts, &mut claims, &mut deferred, state);
     let mut got = Vec::new();
     for (t, batch) in rows {
         rt.process(*t, &mut batch.clone(), d, &mut |t, o| got.push((t, o)));

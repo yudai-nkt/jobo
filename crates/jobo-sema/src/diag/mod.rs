@@ -49,6 +49,10 @@ pub enum Code {
     EffectNotAllowedHere,
     AfterBootloader,
     AfterBecome,
+    MissingFull,
+    FullCycle,
+    DeferWithoutTimeout,
+    DeferredPress,
     DivisorNotConstant,
     DivisionByZero,
     NotCompileTime,
@@ -142,6 +146,10 @@ impl Code {
             Code::EffectNotAllowedHere => "effect_not_allowed_here",
             Code::AfterBootloader => "after_bootloader",
             Code::AfterBecome => "after_become",
+            Code::MissingFull => "missing_full",
+            Code::FullCycle => "full_cycle",
+            Code::DeferWithoutTimeout => "defer_without_timeout",
+            Code::DeferredPress => "deferred_press",
             Code::DivisorNotConstant => "divisor_not_constant",
             Code::DivisionByZero => "division_by_zero",
             Code::NotCompileTime => "not_compile_time",
@@ -242,6 +250,10 @@ impl DiagKind {
             }
             DiagKind::AfterBootloader => Code::AfterBootloader,
             DiagKind::AfterBecome => Code::AfterBecome,
+            DiagKind::MissingFull => Code::MissingFull,
+            DiagKind::FullCycle => Code::FullCycle,
+            DiagKind::DeferWithoutTimeout => Code::DeferWithoutTimeout,
+            DiagKind::DeferredPress => Code::DeferredPress,
             DiagKind::TapOfBehavior => Code::TypeMismatch,
             DiagKind::DivisorNotConstant => Code::DivisorNotConstant,
             DiagKind::DivisionByZero => Code::DivisionByZero,
@@ -270,7 +282,7 @@ impl DiagKind {
             DiagKind::NotGeneralPurpose { .. } => Code::NotGeneralPurpose,
             DiagKind::ConnectorNotImplemented => Code::ConnectorNotImplemented,
             DiagKind::BadResolution => Code::BadResolution,
-            DiagKind::BadCapacity => Code::BadCapacity,
+            DiagKind::BadCapacity | DiagKind::BadDeferralCapacity => Code::BadCapacity,
             DiagKind::LatencyBelowBound { .. } => Code::LatencyBelowBound,
             DiagKind::DuplicateWiring { .. } => Code::DuplicateWiring,
             DiagKind::NotRowAndColumn => Code::NotRowAndColumn,
@@ -300,9 +312,10 @@ impl DiagKind {
 
     pub fn severity(&self) -> Severity {
         match self {
-            DiagKind::ConstantSaturation | DiagKind::Unreachable | DiagKind::OnBoardPart { .. } => {
-                Severity::Warning
-            }
+            DiagKind::ConstantSaturation
+            | DiagKind::Unreachable
+            | DiagKind::DeferWithoutTimeout
+            | DiagKind::OnBoardPart { .. } => Severity::Warning,
             _ => Severity::Error,
         }
     }
@@ -431,6 +444,19 @@ pub enum DiagKind {
     EffectNotListed { effect: Effect },
     /// An effect where it may not occur (Rule 6.5).
     EffectNotAllowedHere { effect: EffectKind, place: Place },
+    /// `main`'s `deferral_capacity` is not a positive integer (Rule 5.13).
+    BadDeferralCapacity,
+    /// A deferring wait without a `full` outcome (Rule 5.13): the wait.
+    MissingFull,
+    /// The reaction to `full` can defer again: it reaches a deferring
+    /// wait of the same behavior, or following `full` leads back to a
+    /// behavior already passed (Rule 5.13). The `full` branch's body.
+    FullCycle,
+    /// A warning: a deferring wait without an `after` outcome (Rules
+    /// 7.20, 5.8): the wait.
+    DeferWithoutTimeout,
+    /// `press(deferred …)`, which no wait can list (Rule 5.3): the wait.
+    DeferredPress,
     /// `become` outside a behavior (Rule 6.5); `become` is not an effect,
     /// but shares the code of effects where none may occur.
     BecomeOutsideBehavior,

@@ -1,0 +1,7 @@
+behavior wait_other() {
+  match await deferring {  //~ warning
+    press(other)  => become A;
+    release(self) => tap B;
+    full          => tap B;
+  };
+}
