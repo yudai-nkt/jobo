@@ -521,7 +521,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     /// shape was checked, Rule 8.3).
     fn grid<'g>(&mut self, g: &'g Grid) -> Vec<(u16, &'g Expr)> {
         let p = self.p();
-        let Some(ks) = p.table.program_keyset else {
+        // Outside the entry module a grid has no layout (Rule 10.8): an
+        // error of that module, which is lowered all the same.
+        let Some(ks) = p
+            .table
+            .program_keyset
+            .filter(|k| !p.table.keysets[k.0 as usize].opaque)
+        else {
             self.gap();
             return Vec::new();
         };

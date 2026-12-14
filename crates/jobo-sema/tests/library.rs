@@ -193,3 +193,68 @@ fn an_imported_behaviors_guard_is_checked_at_the_use() {
     let src = format!("import std.g.{{gate}};\n{PRE}{body}{MAIN}");
     assert_eq!(codes(&src, &[g]), ["effect_not_allowed_here"]);
 }
+
+#[test]
+fn a_failing_library_declaration_is_left_out_at_its_use() {
+    // Review Focus 4 of plan 3d: a library match on the program's input
+    // source needs a branch for any value (Rule 10.8).
+    let m = (
+        "std.m",
+        "export fn k(s: InputSource) -> Bool { match s { Key(_) => true; }; }\n\
+         export behavior b() involves await, claim { if k(self) { claim A; }; match await { release(self) => (); }; }\n",
+    );
+    let body = "keymap keys { K0 => m.b(); K1 => A; }\n";
+    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    assert_eq!(codes(&src, &[m]), ["left_out"]);
+}
+
+#[test]
+fn guards_pass_through_two_libraries() {
+    let b = (
+        "std.b",
+        "export behavior g(test p: (HostKey) -> Bool) involves await, p { match await { press(other _) if p(A) => (); release(self) => (); }; }\n",
+    );
+    let a = (
+        "std.a",
+        "import std.b.{g};\nexport behavior f(test p: (HostKey) -> Bool) involves p { become g(test: p); }\n",
+    );
+    let body = "state flag: Bool = false;\nfn wr(k: HostKey) -> Bool involves writes { flag := true; true; }\nkeymap keys { K0 => f(test: wr); K1 => A; }\n";
+    let src = format!("import std.a.{{f}};\n{PRE}{body}{MAIN}");
+    assert_eq!(codes(&src, &[a, b]), ["effect_not_allowed_here"]);
+}
+
+#[test]
+fn a_library_may_pass_a_claiming_function_to_an_unguarded_parameter() {
+    // Plan 3c counted every function-typed parameter of another library
+    // as guarded, which rejected this.
+    let b = (
+        "std.b",
+        "export fn apply(f: (Int) -> Int, x: Int) -> Int involves f { f(x); }\n",
+    );
+    let a = (
+        "std.a",
+        "import std.b.{apply};\nfn inc(x: Int) -> Int involves claim { claim C; x + 1; }\nexport fn two() -> Int involves claim { apply(inc, 1); }\nexport behavior t() involves claim { if two() == 2 { claim A; } else { claim B; }; }\n",
+    );
+    let (_, symbols) = accepted(
+        "import std.a.{t};\n",
+        "keymap keys { K0 => t(); K1 => A; }\n",
+        &[a, b],
+    );
+    assert!(
+        symbols.functions.iter().any(|f| f == "std.a.two"),
+        "{:?}",
+        symbols.functions
+    );
+}
+
+#[test]
+fn a_library_grid_fails_where_it_is_used() {
+    let m = (
+        "std.m",
+        "export fn k(s: PhysicalKey) -> Int { match s { grid { 1 2; }; _ => 0; }; }\n\
+         export behavior b() involves claim { match self { Key(j) => if k(j) == 1 { claim A; }; _ => (); }; }\n",
+    );
+    let body = "keymap keys { K0 => m.b(); K1 => A; }\n";
+    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    assert_eq!(codes(&src, &[m]), ["left_out"]);
+}

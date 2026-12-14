@@ -77,7 +77,11 @@ pub(crate) fn check(p: &Program, consts: &HashMap<u32, Value>, out: &mut Vec<Dia
             | DeclKind::Layer { name, param, body } => {
                 let ty = match param.as_ref().and_then(|q| p.local(&q.name)) {
                     Some(l) => p.typed.locals.get(&l).map(|t| cx.pty(*t)),
-                    None => p.table.program_keyset.map(PTy::Source),
+                    None => p
+                        .table
+                        .program_keyset
+                        .filter(|k| !p.table.keysets[k.0 as usize].opaque)
+                        .map(PTy::Source),
                 };
                 if let Some(ty) = ty {
                     cx.check_match(&ty, body, name.span, true, out);
@@ -110,6 +114,11 @@ impl Cx<'_> {
             Ty::Option(inner) => PTy::Option(Box::new(self.pty(*inner))),
             Ty::Enum(t) => PTy::Enum(*t),
             Ty::Record(t) => PTy::Record(*t),
+            // Outside the entry module the program's keys are not known
+            // (Rule 10.8): only a branch for any value covers them.
+            Ty::PhysicalKey(k) | Ty::InputSource(k) | Ty::Half(k) if self.opaque_keyset(*k) => {
+                PTy::Infinite
+            }
             Ty::PhysicalKey(k) => PTy::Phys(*k),
             Ty::InputSource(k) => PTy::Source(*k),
             Ty::Half(k) => PTy::Half(*k),
@@ -121,6 +130,10 @@ impl Cx<'_> {
             Ty::KeyIntent => PTy::KeyIntent,
             _ => PTy::Infinite,
         }
+    }
+
+    fn opaque_keyset(&self, k: KeysetId) -> bool {
+        self.p.table.keysets[k.0 as usize].opaque
     }
 
     /// The constructors of a finite type, each with its fields' types;
@@ -438,12 +451,19 @@ impl Cx<'_> {
         let p = self.p;
         let k = p.table.program_keyset?;
         let info = &p.table.keysets[k.0 as usize];
-        let TopItem::Decl(d) = &p.module.items[info.decl.0 as usize] else {
-            return None;
-        };
-        let parts = match &d.kind {
-            DeclKind::Hardware { parts, .. } | DeclKind::Keyset { parts, .. } => parts,
-            _ => return None,
+        let no_parts = Vec::new();
+        // Outside the entry module the program's keyset has no layout
+        // that a module can see (Rule 10.8).
+        let parts = if info.opaque {
+            &no_parts
+        } else {
+            let TopItem::Decl(d) = &p.module.items[info.decl.0 as usize] else {
+                return None;
+            };
+            match &d.kind {
+                DeclKind::Hardware { parts, .. } | DeclKind::Keyset { parts, .. } => parts,
+                _ => return None,
+            }
         };
         let layouts: Vec<(Option<&Name>, &Vec<Part>)> = parts
             .iter()
