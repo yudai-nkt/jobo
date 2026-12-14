@@ -2,10 +2,10 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** test blocks in the entry module are checked and run (Rule 6.12). `jobo test` runs them, and the conformance runner runs the test-block cases.
+**Goal:** test blocks are checked and run (Rule 6.12): assertions in any module the command is given, scenarios in the entry module. `jobo test` runs them, and the conformance runner runs the test-block cases.
 
 **Architecture:**
-- **Hidden declarations** (the owner's choice). Before naming, sema rewrites each test block of the entry module into ordinary declarations that no name in the source can refer to:
+- **Hidden declarations** (the owner's choice). Before naming, sema rewrites each test block of the checked module into ordinary declarations that no name in the source can refer to:
   - each `assert e` becomes a function without parameters that returns `Bool`, with body `e`;
   - a keymap written in place becomes a keymap declaration.
 
@@ -33,7 +33,13 @@
 - **An assertion is checked as `Place::Assertion`**, a new place of Rule 6.5 that allows nothing.
   - Without it, the hidden function would get an inferred effect list, as any unexported function does. Then `assert !caps_on()` would be accepted, against TV 6.42.
   - The diagnostic is the existing `effect_not_allowed_here`, with the place "an assertion".
-- **Only the entry module, with `main`.** A test block in a module without `main`, or in an imported module, stays `left_out` (Rule 10.15, milestone 3's non-goal). The conformance cases of the ch. 7 vectors are therefore complete programs.
+- **Assertions in any checked module; scenarios only with `main`** (owner's choice, 2026-12-15).
+  - A module without `main` is not an entry module. Rule 10.15 lets its test blocks hold assertions with nothing more.
+  - Its scenarios need a keyset declaration (Rule 10.6) and a program assembled for the scenario. Both are later items, so a scenario block in a module without `main` stays `left_out`. The rewrite keeps it as a test item, so the gate reports it and naming never sees its key names.
+  - Such a module's program keyset is opaque (Rule 10.8), so its assertions cannot name keys. That is the specification, not a limit of this plan.
+  - The test lowering works without `main`: it numbers the module's functions and what they reach. `Program::keymap` is then unused, since there is no scenario to run.
+  - Test blocks of an imported module are not run, and stay `left_out` as now. The standard library has none.
+  - The conformance cases of assertion-only vectors are modules without `main`, as the README's rule for cases asks: nothing in them needs a program.
 - **A block is assertions or a scenario.** A block with both is an error, `mixed_test`, since Rule 6.12 says "either assertions or a scenario". A block with neither is a scenario with no lines: it runs to the end of timestamp 0 (TV 6.38).
 - **New errors:**
   - `mixed_test`;
@@ -77,7 +83,7 @@
 
 ## Review Focus
 
-1. A library function called only from an assertion must not reach the firmware IR. The firmware lowering must not take hidden declarations as roots.
+1. A library function called only from an assertion must not reach the firmware IR. A module without `main` gives no firmware IR at all, only tests. The firmware lowering must not take hidden declarations as roots.
 2. An assertion that calls an unexported function with an inferred `reads` is an error (TV 6.42's shape without a written list).
 3. A scenario whose run ends at `reset` or `bootloader` processes no later input. A test expecting an output after it fails.
 4. No hidden declaration's name appears in a diagnostic, for example for `assert 1;` or an in-place keymap missing a key.
@@ -102,7 +108,7 @@
   - `test_blocks::rewrite(module: ast::Module) -> (ast::Module, TestBlocks)`.
   - `TestBlocks { blocks: Vec<Block> }` and `Block { name: Name, span: Span, assertions: Vec<u32>, keymap: Option<KeymapRef>, deferral_capacity: Option<u64>, lines: Vec<TestItem> }`. Here `assertions` and `KeymapRef::Hidden(u32)` hold item indices, and `KeymapRef::Named(Expr)` is a keymap given by name.
   - `Program::hidden(item: usize) -> Option<Hidden>`, with `Hidden::{Assertion, Keymap}`.
-  - `rewrite` leaves the module unchanged (test items kept, so the gate reports them `left_out`) when it has no `main`.
+  - In a module without `main`, `rewrite` rewrites assertion blocks and keeps scenario blocks as test items, which the gate reports `left_out`.
 
 - [ ] **Step 1: Write the failing tests** in `crates/jobo-sema/tests/test_blocks.rs`, on a complete program with keys `K0`, `K1` (copy the helper style of `tests/library.rs`). Each asserts the diagnostics' codes and, where named, the span's text:
   - `assertions_are_accepted`: TV 7.10's and TV 7.48's code, with no diagnostic and no warning.
@@ -112,11 +118,12 @@
   - `a_keymap_by_name`: `keymap other { _ => A; }` with `test t { keymap other; }` is accepted. `keymap K0;` gives `not_a_keymap`.
   - `mixed_and_duplicate_tests`: a block with `assert true;` and `0ms press K0;` gives `mixed_test`. Two `test t { assert true; }` give `duplicate_name` at the second `t`.
   - `a_keyset_in_the_entry_module`: `test t { keyset Ortho; }` gives `keyset_in_entry_test`.
-  - `no_main_is_left_out`: a module without `main` and with `test t { assert true; }` gives `left_out`.
+  - `assertions_without_main`: a module without `main` with TV 7.11's code has no diagnostic. TV 6.42's code there gives `effect_not_allowed_here`.
+  - `a_scenario_without_main_is_left_out`: a module without `main` with `test t { 0ms press K0; }` gives exactly one diagnostic, `left_out`, and no `unknown_name`.
 - [ ] **Step 2: Run them and see them fail**
 
   Run: `cargo test -p jobo-sema --test test_blocks`
-  Expected: every test fails with `left_out` (test blocks are left out today), except `no_main_is_left_out`, which passes.
+  Expected: every test fails with `left_out` (test blocks are left out today), except `a_scenario_without_main_is_left_out`, which passes.
 - [ ] **Step 3: Implement**
   - `rewrite`: build the hidden declarations as `ast::Decl`s with the user's spans. An assertion becomes `DeclKind::Fn` with no parameters, `ret` the type `Bool`, no effect list, and a body of the one expression statement. An in-place keymap becomes `DeclKind::Keymap` with the `MatchBody`.
   - Check names: duplicate tests, a mixed block, a keyset, and a named keymap (after naming, through `Program::entity`). These checks go in `test_blocks::check(p, &blocks, out)`, called in `analyze` after `activation::check`.
@@ -143,13 +150,14 @@
 - Consumes: Task 1's `TestBlocks`, `Program::hidden`.
 - Produces:
   - `jobo_ir::{Tests, Test, TestKind, Assertion}` (see Decisions).
-  - `Analysis::tests: Option<jobo_ir::Tests>`: `Some` when the module is accepted, has `main` and has a test block.
+  - `Analysis::tests: Option<jobo_ir::Tests>`: `Some` when the module is accepted and has a test block, with or without `main`.
   - `lower::lower(p, consts, units, with_tests: Option<&TestBlocks>, out)`.
   - `scenario::lines(symbols: &Symbols, items: &[TestItem], out: &mut Vec<Diagnostic>) -> Vec<ScenarioLine>`.
 
 - [ ] **Step 1: Write the failing tests**
   - `the_firmware_has_no_test`: with `fn helper() -> Bool { true; }` used only by `test t { assert helper(); }`, `Analysis::ir`'s functions do not include the hidden assertion. Every function name in `symbols.functions` is a user's name. `Analysis::tests` has one test, `TestKind::Assertions` with one assertion.
   - `a_library_function_only_tests_call_is_not_firmware`: `import std.behaviors;`, and an assertion that calls a pure std function that nothing else uses. It is absent from `Analysis::ir`'s symbols and present in `Analysis::tests`' symbols. Pick the function from `std/` when writing the test; if `std` has none, use `std.tap_hold`'s `first_decided`.
+  - `tests_without_main_are_lowered`: a module without `main` with TV 7.10's code. `Analysis::ir` is `None`, and `Analysis::tests` has one test with three assertions.
   - `a_scenario_is_lowered`: TV 6.36's block gives `TestKind::Scenario` with `main`'s keymap and three lines. TV 6.38's block gives its own keymap.
   - `lines_out_of_rule_4_14_order`: TV 6.41's block gives `same_time_order` at the `release K0` of the second line at 50. Through `jobo_sema::scenario`, the same lines give the same code.
   - `a_double_press`: TV 6.40's block gives `input_alternation` at the second `press K0`. So does a release first (`0ms release K0;`).
@@ -161,7 +169,8 @@
 - [ ] **Step 3: Implement**
   - `lower` with `None` skips hidden items in the numbering loops and in `reach` roots.
   - With `Some`, it numbers them, as the entry's other functions and keymaps, and builds each `Test`. A scenario's keymap is its hidden keymap, its named one, or `main`'s. Its deferral capacity is its own, or the program's. Its lines go through `scenario::lines` with the test symbols.
-  - `analyze` runs the second lowering after the first, when the first gave a program and the module has a block.
+  - `analyze` runs the second lowering when the module is accepted and has a block, after the first lowering if there is `main`.
+  - Without `main`, `lower` does not need the program keyset or a keymap: the keys, encoders and indicators are 0, and `keymap` is unused.
   - In `scenario::lines`, a line's input is compared with the previous line at the same time by Rule 4.14's place: host events 0, releases `(1, key)`, steps `(2, encoder)`, presses `(3, key)`. Alternation is tracked per key from the first line.
 - [ ] **Step 4: Run them and see them pass**
 
@@ -187,7 +196,7 @@
   - TV 6.37 gives `Mismatch` at line 1 (its second line).
   - TV 6.38 gives `Passed`.
   - TV 6.39, with `fn is_letter(k: HostKey) -> Bool` written as a match on `A` to `Z` (ch. 6's helper if one exists, else a two-arm match `A => true; _ => false;`), gives `AssertionFailed(1)`.
-  - TVs 7.7, 7.10, 7.11, 7.15, 7.44 and 7.48 give `Passed`.
+  - TVs 7.7, 7.10, 7.11, 7.15, 7.44 and 7.48, each as a module without `main`, give `Passed`.
   - `a_scenario_stops_at_reset`: keymap `K1 => reset(); K0 => A;`, lines `0ms press K1 expect reset; 10ms press K0 expect kb{A};`. The result is `Mismatch`, since nothing follows the reset (Rule 6.12). The same lines through `run_scenario` pass.
 - [ ] **Step 2: Run them and see them fail**
 
@@ -218,6 +227,7 @@
 - Produces: `Checker::run_test_block(&self, program: &str) -> TestBlockOutcome`. Its default returns `Unsupported`.
 
 - [ ] **Step 1: Write the failing tests**
+  - CLI: `jobo test` on a module without `main` with TV 7.11's code prints `test division ... ok` and exits 0.
   - CLI: a file with one passing and one failing block. `jobo test` prints `test ok_one ... ok` and `test bad_one ... FAILED`, then `1 passed, 1 failed`, and exits 1. With only the passing block, it exits 0.
   - The runner, with a fake `Checker`:
     - a test-block case whose checker says `Passed` and whose `passes = true` passes;
@@ -241,10 +251,11 @@
 - Modify:
   - `conformance/implemented.toml` (add `"6.12"`, with a comment naming milestone 3, plan 1)
   - `conformance/pending.toml` (remove the 13 ids)
-  - `conformance/README.md` (test-block cases now run; complete programs for them)
+  - `conformance/README.md` (test-block cases now run; only a test block with a scenario makes a case a complete program)
 
 - [ ] **Step 1: Write the cases.**
-  - Every program is complete: ch. 6's defaults as in `tv-6-28.jobo`, with ch. 5's simple `tap_or_hold` where TV 6.36 and 6.37 need it. TV 6.38's hardware declares one key, `K0`.
+  - The scenario vectors (TVs 6.36–6.38, 6.40, 6.41) are complete programs: ch. 6's defaults as in `tv-6-28.jobo`, with ch. 5's simple `tap_or_hold` where TV 6.36 and 6.37 need it. TV 6.38's hardware declares one key, `K0`.
+  - The assertion vectors (TVs 6.39, 6.42, 7.7, 7.10, 7.11, 7.15, 7.44, 7.48) are modules without `main`.
   - The test-block cases have `kind = "test-block"` and `[test_block] passes`: true for TVs 6.36, 6.38, 7.7, 7.10, 7.11, 7.15, 7.44 and 7.48, false for TVs 6.37 and 6.39.
   - TVs 6.40–6.42 are static, with `//~ error` on the line the error is on.
   - TV 6.39's `is_letter` is written in the case, since the vector uses it without a definition. Note this in a comment.
