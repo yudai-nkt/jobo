@@ -246,3 +246,18 @@ fn an_anonymous_function_with_a_divisor_parameter() {
     let src = "fn apply(f: (Int) -> Int) -> Int { f(5); }\nfn g() -> Int { apply(fn(x: Int) -> Int { 10 / x; }); }";
     assert_eq!(found(src), [(2, "compile_time_function_value")]);
 }
+
+#[test]
+fn a_parameter_returning_a_behavior_is_reported_once() {
+    // TV 6.18, as the vector gives it: nothing follows from the excluded
+    // parameter, and `A`, an argument, is not a behavior performed.
+    let src = "behavior make_then(make m: (HostKey) -> Behavior) involves await { become m(A); }";
+    assert_eq!(found(src), [(1, "function_returns_behavior")]);
+}
+
+#[test]
+fn arguments_of_a_call_through_a_value_are_not_its_effects() {
+    let src = "fn apply(f: (HostKey) -> Bool, k: HostKey) -> Bool { f(k); }\nfn g() -> Bool { apply(fn(x) { x == A; }, B); }\nkeymap keys { _ => if g() { A; } else { B; }; }";
+    let src = program(src);
+    assert_eq!(found(&src), []);
+}

@@ -334,8 +334,16 @@ impl<'p> Fx<'p> {
                 let l = self.p.local(&params[i].name)?;
                 scope.params.get(&l).copied()
             });
+            // A parameter Rule 6.3 excludes is reported at its type.
+            let excluded = param.is_some_and(|i| {
+                self.p
+                    .local(&params[i].name)
+                    .and_then(|l| self.p.typed.locals.get(&l))
+                    .is_some_and(|&t| excluded(self.p, t))
+            });
             match holds {
                 Some(i) => list.union(&Effects::param(i)),
+                None if excluded => {}
                 None => out.push(Diagnostic::new(n.span, DiagKind::UnknownEffect)),
             }
         }
@@ -349,7 +357,12 @@ impl<'p> Fx<'p> {
         let mut scope = Scope::default();
         for (i, q) in params.iter().enumerate() {
             let Some(l) = p.local(&q.name) else { continue };
-            if p.typed.locals.get(&l).is_some_and(|t| p.holds_behavior(*t)) {
+            let Some(&t) = p.typed.locals.get(&l) else {
+                continue;
+            };
+            // A parameter Rule 6.3 excludes is reported once: its
+            // effects are not asked for.
+            if p.holds_behavior(t) && !excluded(p, t) {
                 scope.params.insert(l, i as u32);
             }
         }
@@ -645,10 +658,16 @@ impl<'p> Fx<'p> {
                 // call through a value gives what its callee's functions
                 // return, which their effects include.
                 None => {
-                    if matches!(p.ty_at(callee.span), Some(Ty::Fn(..))) {
+                    let through_value = matches!(p.ty_at(callee.span), Some(Ty::Fn(..)));
+                    if through_value {
                         fx.union(&self.behavior_value(scope, callee, seen));
                     }
                     for a in args {
+                        // Passed to a function, an argument is part of
+                        // the value only as a function it may call.
+                        if through_value && !matches!(p.ty_at(a.value.span), Some(Ty::Fn(..))) {
+                            continue;
+                        }
                         fx.union(&self.behavior_value(scope, &a.value, seen));
                     }
                 }
@@ -865,6 +884,12 @@ pub(crate) fn arguments<'a>(params: &[Param], args: &'a [Arg]) -> Vec<Option<&'a
     given
 }
 
+/// Whether a parameter of type `t` is one Rule 6.3 excludes: of a
+/// function type whose result holds a behavior.
+fn excluded(p: &Program, t: crate::types::TyId) -> bool {
+    matches!(p.types.get(t), Ty::Fn(_, r) if p.contains_behavior(*r))
+}
+
 /// Rule 6.3: a parameter of a function type whose result holds a
 /// behavior is not allowed, since the effects of the behaviors it
 /// returns could not be named.
@@ -876,9 +901,7 @@ fn returns_behavior_params(p: &Program, params: &[Param], out: &mut Vec<Diagnost
         let Some(&ty) = p.typed.locals.get(&l) else {
             continue;
         };
-        if let Ty::Fn(_, r) = p.types.get(ty)
-            && p.contains_behavior(*r)
-        {
+        if excluded(p, ty) {
             out.push(Diagnostic::new(
                 crate::types::type_span(t),
                 DiagKind::FunctionReturnsBehavior,
