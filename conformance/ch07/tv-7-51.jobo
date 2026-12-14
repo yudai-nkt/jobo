@@ -1,0 +1,2 @@
+fn wrap(i: Int, const n: Int) -> Int { i % n; }
+const WrapFn = wrap;  //~ error
