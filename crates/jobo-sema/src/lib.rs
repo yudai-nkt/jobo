@@ -154,7 +154,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     closures::check(program, errors);
     let guarded = units.guarded_of(&checked.table);
     let lists = effects::check(program, &guarded, errors);
-    let consts = eval::check(program, &lists, errors);
+    let consts = eval::check(program, &lists, &units, errors);
     let lowered = hardware::check(program, &consts, errors);
     assembly::check(program, &lowered, &consts, errors);
     patterns::check(program, &consts, errors);
@@ -197,8 +197,16 @@ impl Checked {
         let gate = features::gate(module, imported, errors);
         let (table, res) = names::resolve(module, imported, &gate, units, errors);
         let mut types = types::Types::default();
-        let info = types::lower_all(module, &gate, &table, &mut types, errors);
-        let mut cx = infer::Ctx::new(module, &gate, &table, &res, &info, &mut types, errors);
+        let info = types::lower_all(module, &gate, &table, units, &mut types, errors);
+        let inputs = infer::Inputs {
+            module,
+            units,
+            gate: &gate,
+            table: &table,
+            res: &res,
+            info: &info,
+        };
+        let mut cx = infer::Ctx::new(inputs, &mut types, errors);
         infer::infer_all(&mut cx);
         let typed = cx.finish();
         Checked {

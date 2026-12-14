@@ -8,7 +8,7 @@ use crate::builtins::{Constant, HOST_FIELDS, Limit, Vocab};
 use crate::diag::{DiagKind, SetSite};
 use crate::features::Feature;
 use crate::names::{Entity, TypeId};
-use crate::types::{Ty, TyId, lower_builtin};
+use crate::types::{Ty, TyId};
 
 impl Body {
     /// A layer chain (Rules 8.7, 8.10): a `Behavior`. Each entry's layer
@@ -366,18 +366,18 @@ impl Body {
             Entity::Imported(m, i) => {
                 let decl = cx.table.imported[m as usize].decl(i).map(|d| &d.kind);
                 match decl {
-                    Some(DeclKind::Const { ty: Some(t), .. }) => lower_builtin(cx.types, t),
-                    // Imported function values come with types across
-                    // modules (plan 3d).
-                    Some(DeclKind::Fn { .. }) => {
-                        cx.report(
-                            span,
-                            DiagKind::LeftOut {
-                                feature: Feature::Imported,
-                            },
-                        );
-                        cx.error_ty()
-                    }
+                    Some(DeclKind::Const { .. }) => match cx.imported_decl(m, i) {
+                        Some((u, DeclTy::Value(t))) => cx.translate(u, t),
+                        _ => cx.error_ty(),
+                    },
+                    // A function name is a value (Rule 7.13).
+                    Some(DeclKind::Fn { .. }) => match imported_signature(cx, m, i, span) {
+                        Some((params, ret)) => {
+                            let params = params.iter().map(|p| p.ty).collect();
+                            cx.intern(Ty::Fn(params, ret))
+                        }
+                        None => cx.error_ty(),
+                    },
                     Some(DeclKind::Behavior { .. }) => {
                         cx.report(span, DiagKind::NotAValue);
                         cx.error_ty()
@@ -1328,39 +1328,29 @@ fn op_rule(cx: &mut Ctx, op: BinOp, l: TyId, r: TyId, result: TyId, span: Span) 
     true
 }
 
-/// The signature of an imported function or behavior, from its written
-/// types (an exported declaration writes them, Rule 7.6).
+/// The signature of an imported function or behavior: as its own module
+/// typed it (an exported declaration writes its types, Rule 7.6), in
+/// this module's types.
 fn imported_signature(cx: &mut Ctx, m: u32, i: u32, span: Span) -> Option<(Vec<ParamTy>, TyId)> {
-    let (params, ret) = match cx.table.imported[m as usize].decl(i).map(|d| &d.kind) {
-        Some(DeclKind::Behavior { params, .. }) => (params, None),
-        Some(DeclKind::Fn { params, ret, .. }) => (params, ret.as_ref()),
-        _ => {
-            cx.report(span, DiagKind::NotAValue);
-            return None;
-        }
+    if !matches!(
+        cx.table.imported[m as usize].decl(i).map(|d| &d.kind),
+        Some(DeclKind::Behavior { .. } | DeclKind::Fn { .. })
+    ) {
+        cx.report(span, DiagKind::NotAValue);
+        return None;
+    }
+    let Some((u, DeclTy::Callable { params, ret })) = cx.imported_decl(m, i) else {
+        return None;
     };
     let params = params
         .iter()
         .map(|p| ParamTy {
-            label: p.label.as_ref().unwrap_or(&p.name).text.clone(),
+            label: p.label.clone(),
             // The parameter is in another module's text.
             name_span: span,
-            ty: match &p.ty {
-                Some(t) => lower_builtin(cx.types, t),
-                None => cx.error_ty(),
-            },
+            ty: cx.translate(u, p.ty),
         })
-        .collect::<Vec<_>>();
-    let ret = match ret {
-        Some(t) => lower_builtin(cx.types, t),
-        None if matches!(
-            cx.table.imported[m as usize].decl(i).map(|d| &d.kind),
-            Some(DeclKind::Behavior { .. })
-        ) =>
-        {
-            cx.intern(Ty::Behavior)
-        }
-        None => cx.intern(Ty::Unit),
-    };
+        .collect();
+    let ret = cx.translate(u, ret);
     Some((params, ret))
 }

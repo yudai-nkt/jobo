@@ -1182,6 +1182,8 @@ pub(crate) fn value(v: &Value, n: &Names) -> Option<ir::Value> {
             None => ir::Value::Function(*n.index.anons.get(start)?),
             Some(_) => return None,
         },
+        // Numbered with the library's callables (Task 3).
+        Value::Function(FnRef::Imported(..)) => return None,
         Value::Behavior => return None,
     })
 }

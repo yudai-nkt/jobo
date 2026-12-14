@@ -291,13 +291,7 @@ impl Cx<'_> {
             PTy::Option(_) => named(String::from(if i == 0 { "None" } else { "Some" })),
             PTy::Enum(t) => named(p.table.types[t.0 as usize].variants[i].clone()),
             PTy::Record(t) => {
-                let name = match &p.module.items[p.table.types[t.0 as usize].decl.0 as usize] {
-                    TopItem::Decl(d) => match &d.kind {
-                        DeclKind::Type { name, .. } => name.text.clone(),
-                        _ => String::new(),
-                    },
-                    _ => String::new(),
-                };
+                let name = p.table.types[t.0 as usize].name.clone();
                 return Witness {
                     name: Some(name),
                     args,

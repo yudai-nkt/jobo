@@ -88,7 +88,7 @@ fn visit(
         closures::check(&view, &mut errors);
         let guarded = units.guarded_of(&checked.table);
         let lists = effects::check(&view, &guarded, &mut errors);
-        let consts = eval::check(&view, &lists, &mut errors);
+        let consts = eval::check(&view, &lists, units, &mut errors);
         patterns::check(&view, &consts, &mut errors);
         control::check(&view, &mut errors);
         defer::check(&view, &mut errors);

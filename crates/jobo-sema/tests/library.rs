@@ -159,18 +159,18 @@ fn codes(src: &str, modules: &[(&str, &str)]) -> Vec<&'static str> {
 }
 
 #[test]
-fn an_import_whose_signature_names_a_library_type_is_left_out() {
+fn an_import_whose_signature_names_a_library_type_is_usable() {
     let m = (
         "std.m",
         "export type V = X | Y;\nexport fn f(v: V) -> Bool { true; }\n",
     );
-    assert_eq!(codes("import std.m.{f};\n", &[m]), ["left_out"]);
+    assert_eq!(codes("import std.m.{f};\n", &[m]), Vec::<&str>::new());
 }
 
 #[test]
-fn an_import_whose_signature_names_input_source_is_left_out() {
+fn an_import_whose_signature_names_input_source_is_usable() {
     let m = ("std.m", "export fn g(s: InputSource) -> Bool { true; }\n");
-    assert_eq!(codes("import std.m.{g};\n", &[m]), ["left_out"]);
+    assert_eq!(codes("import std.m.{g};\n", &[m]), Vec::<&str>::new());
 }
 
 #[test]
@@ -257,4 +257,110 @@ fn a_library_grid_fails_where_it_is_used() {
     let body = "keymap keys { K0 => m.b(); K1 => A; }\n";
     let src = format!("import std.m;\n{PRE}{body}{MAIN}");
     assert_eq!(codes(&src, &[m]), ["left_out"]);
+}
+
+const V: (&str, &str) = (
+    "std.m",
+    "export type V = Vx | Vy;\n\
+     export type W = Wz;\n\
+     export fn f(v: V) -> Bool { v == Vx; }\n\
+     export const D: V = Vy;\n\
+     export type Verdict = Tapped | Held | Undecided;\n\
+     export fn first_decided(a: Verdict, b: Verdict) -> Verdict { if a == Undecided { b; } else { a; }; }\n",
+);
+
+fn program_codes(imports: &str, body: &str) -> Vec<&'static str> {
+    let src = format!("{imports}{PRE}{body}{MAIN}");
+    codes(&src, &[V])
+}
+
+const KEYS: &str = "keymap keys { K0 => A; K1 => B; }\n";
+
+#[test]
+fn an_imported_type_and_its_variants() {
+    let body = format!("const R = f(Vy);\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{V, f};\n", &body),
+        Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn a_type_reached_two_ways_is_one() {
+    // Review Focus 1 of plan 3d.
+    let body = format!("fn v() -> Verdict {{ first_decided(Tapped, Undecided); }}\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{Verdict, first_decided};\n", &body),
+        Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn a_variant_needs_its_type_in_scope() {
+    let body = format!("const R = f(Vy);\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{f};\n", &body),
+        ["unknown_name"]
+    );
+}
+
+#[test]
+fn a_variant_through_a_module() {
+    let body = format!("const R = m.f(m.V.Vy);\n{KEYS}");
+    assert_eq!(program_codes("import std.m;\n", &body), Vec::<&str>::new());
+}
+
+#[test]
+fn an_imported_type_mismatch() {
+    let body = format!("const R = f(Wz);\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{W, f};\n", &body),
+        ["type_mismatch"]
+    );
+}
+
+#[test]
+fn an_imported_enum_must_be_covered() {
+    let body = format!("fn n(v: V) -> Int {{ match v {{ Vx => 1; }}; }}\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{V};\n", &body),
+        ["not_exhaustive"]
+    );
+}
+
+#[test]
+fn an_imported_constant_of_a_library_type() {
+    let body = format!("const R = f(D);\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{f, D};\n", &body),
+        Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn an_imported_constant_is_a_compile_time_value() {
+    // Its value is the one its module computed: a divisor of 2, not 0.
+    let body =
+        format!("fn g(x: Int) -> Int {{ x / (if D == Vy {{ 2; }} else {{ 0; }}); }}\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{V, D};\n", &body),
+        Vec::<&str>::new()
+    );
+    let body =
+        format!("fn g(x: Int) -> Int {{ x / (if D == Vx {{ 2; }} else {{ 0; }}); }}\n{KEYS}");
+    assert_eq!(
+        program_codes("import std.m.{V, D};\n", &body),
+        ["division_by_zero"]
+    );
+}
+
+#[test]
+fn an_imported_function_with_compile_time_parameters_is_not_a_value() {
+    let m = (
+        "std.m",
+        "export fn scale(const n: Int, x: Int) -> Int { x * n; }\n",
+    );
+    let body = "const F: (Int, Int) -> Int = scale;\nkeymap keys { K0 => A; K1 => B; }\n";
+    let src = format!("import std.m.{{scale}};\n{PRE}{body}{MAIN}");
+    assert_eq!(codes(&src, &[m]), ["compile_time_function_value"]);
 }

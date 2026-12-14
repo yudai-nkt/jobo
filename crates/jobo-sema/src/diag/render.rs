@@ -545,8 +545,10 @@ fn desc_inner(out: &mut String, src: &str, t: &TypeDesc) {
         TypeDesc::PhysicalKey { keyset }
         | TypeDesc::InputSource { keyset }
         | TypeDesc::Half { keyset } => {
-            out.push_str(slice(src, *keyset));
-            out.push('.');
+            if let Some(k) = keyset {
+                out.push_str(slice(src, *k));
+                out.push('.');
+            }
             match t {
                 TypeDesc::PhysicalKey { .. } => "PhysicalKey",
                 TypeDesc::InputSource { .. } => "InputSource",
@@ -554,6 +556,7 @@ fn desc_inner(out: &mut String, src: &str, t: &TypeDesc) {
             }
         }
         TypeDesc::Named { name } => slice(src, *name),
+        TypeDesc::Imported { name } => name,
         TypeDesc::Set(inner) | TypeDesc::Option(inner) => {
             out.push_str(if matches!(t, TypeDesc::Set(_)) {
                 "Set<"
