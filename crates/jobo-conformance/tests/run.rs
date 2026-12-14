@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use jobo_conformance::examples::ExampleBlock;
 use jobo_conformance::run::{
-    CaseResult, CheckOutcome, Checker, DynamicOutcome, run_suite, scenario_of,
+    CaseResult, CheckOutcome, Checker, DynamicOutcome, TestBlockOutcome, run_suite, scenario_of,
 };
 use jobo_conformance::table::{Row, Run};
 use jobo_conformance::{Case, Verdict};
@@ -30,6 +30,14 @@ impl Checker for Fake {
             DynamicOutcome::Passed
         } else {
             DynamicOutcome::Mismatch("line 2: expected 30ms kb{}, got nothing".into())
+        }
+    }
+    /// `pass` passes, `fail` fails, anything else is not run.
+    fn run_test_block(&self, program: &str) -> TestBlockOutcome {
+        match program.trim() {
+            "pass" => TestBlockOutcome::Passed,
+            "fail" => TestBlockOutcome::Failed("assertion 2 is false".into()),
+            _ => TestBlockOutcome::Unsupported,
         }
     }
 }
@@ -332,4 +340,39 @@ fn rows_at_the_start_and_rows_of_nothing() {
         rows: vec![row("—", vec![]), row("start", vec!["kb{}".into()])],
     };
     assert_eq!(scenario_of(&run).unwrap(), "0us expect kb{};\n");
+}
+
+/// A test-block case of TV 6.39 whose program is `program`.
+fn test_block_case(name: &str, passes: bool, program: &'static str) -> PathBuf {
+    let case: &'static str = if passes {
+        "id = \"6.39\"\nkind = \"test-block\"\nfollows_from = [\"6.12\"]\n[test_block]\npasses = true\n"
+    } else {
+        "id = \"6.39\"\nkind = \"test-block\"\nfollows_from = [\"6.12\"]\n[test_block]\npasses = false\n"
+    };
+    suite(
+        name,
+        "\"6.12\"",
+        &[("ch06/tv-6-39.toml", case), ("ch06/tv-6-39.jobo", program)],
+    )
+}
+
+#[test]
+fn a_test_block_case_runs() {
+    let fake = || Fake(vec![]);
+    assert_eq!(
+        only(&test_block_case("tb-pass", true, "pass\n"), fake()),
+        CaseResult::Passed
+    );
+    assert_eq!(
+        only(&test_block_case("tb-fail", false, "fail\n"), fake()),
+        CaseResult::Passed
+    );
+    match only(&test_block_case("tb-wrong", true, "fail\n"), fake()) {
+        CaseResult::Failed(m) => assert!(m.contains("assertion 2"), "{m}"),
+        r => panic!("{r:?}"),
+    }
+    match only(&test_block_case("tb-unsupported", true, "other\n"), fake()) {
+        CaseResult::Skipped(_) => {}
+        r => panic!("{r:?}"),
+    }
 }
