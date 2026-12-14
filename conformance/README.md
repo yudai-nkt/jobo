@@ -32,8 +32,6 @@ what their case needs exists:
   that owns it, against Rule 5.5's delivery order (#68).
 - **Keysets** (TV 10.16): a hardware declaration that implements a
   keyset needs keyset declarations (Rule 10.6), a later step.
-- **Layers with a tap-hold** (TVs 8.31, 8.32, 8.33, 8.46): they need
-  deferring, `become` or a tap of a behavior, which come with tap-hold.
 - **`unused_layer`** (TVs 8.14, 8.15): Rule 8.10's warning and
   `@expect` are not reported yet.
 - **Rule 8.11** (TVs 8.18, 8.36, 8.37, 8.44): a later step.
