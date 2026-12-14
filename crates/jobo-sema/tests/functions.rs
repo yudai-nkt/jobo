@@ -142,3 +142,90 @@ fn a_behavior_name_is_not_a_value() {
     let src = format!("{WHEN_KEY}\nfn f() -> Behavior {{\n  let b = when_key;\n  A;\n}}");
     assert_eq!(found(&src), [(5, "not_a_value")]);
 }
+
+#[test]
+fn effects_through_a_parameter() {
+    // `when_key` calls `p` without naming it in its list.
+    let src = program(
+        "behavior when_key(test p: (HostKey) -> Bool, key k: HostKey, then t: Behavior) involves claim, t {\n  if p(k) { become t; } else { tap k; };\n}\nkeymap keys { _ => A; }",
+    );
+    assert_eq!(found(&src), [(5, "effect_not_listed")]);
+}
+
+const FLAG: &str = "state flag: Bool = false;\nfn reads_flag(k: HostKey) -> Bool { flag; }\nfn pure(k: HostKey) -> Bool { k == A; }";
+
+#[test]
+fn a_call_through_a_local_unites_its_candidates() {
+    // Review Focus 1.
+    let src = format!(
+        "{FLAG}\nfn pick(c: Bool, k: HostKey) -> Bool involves claim {{\n  let g = if c {{ reads_flag; }} else {{ pure; }};\n  g(k);\n}}"
+    );
+    assert_eq!(found(&src), [(6, "effect_not_listed")]);
+    let src = format!(
+        "{FLAG}\nfn pick(c: Bool, k: HostKey) -> Bool involves reads {{\n  let g = if c {{ reads_flag; }} else {{ pure; }};\n  g(k);\n}}"
+    );
+    assert_eq!(found(&src), []);
+}
+
+#[test]
+fn an_anonymous_function_is_a_function() {
+    let src = "fn g() -> Int {\n  let f = fn(x: Int) -> Int { match await { after(1ms) => (); }; x; };\n  1;\n}";
+    assert_eq!(found(src), [(2, "effect_not_allowed_here")]);
+    // In a behavior, which may wait, its body is still a function's.
+    let src = "behavior b() involves await {\n  let f = fn(x: Int) -> Int { match await { after(1ms) => (); }; x; };\n  match await { after(1ms) => (); };\n}";
+    assert_eq!(found(src), [(2, "effect_not_allowed_here")]);
+    let src = "behavior b() involves await {\n  let f = fn(x: Int) -> Int { become A; x; };\n  match await { after(1ms) => (); };\n}";
+    assert_eq!(found(src), [(2, "effect_not_allowed_here")]);
+}
+
+#[test]
+fn an_anonymous_functions_effects_count_where_it_is_called() {
+    let src = "state flag: Bool = false;\nfn g() -> Int involves claim {\n  let f = fn() -> Bool { flag; };\n  tap A;\n  1;\n}";
+    assert_eq!(found(src), []);
+    let src = "state flag: Bool = false;\nfn h() -> Bool involves claim {\n  let f = fn() -> Bool { flag; };\n  tap A;\n  f();\n}";
+    assert_eq!(found(src), [(5, "effect_not_listed")]);
+}
+
+/// A behavior that asks `p` in a guard, and a function that writes.
+const GATE: &str = "state seen: Bool = false;\nfn noting(k: HostKey) -> Bool { seen := true; true; }\nbehavior gate(test p: (HostKey) -> Bool) involves await, p {\n  match await { release(self) if p(A) => (); release(self) => (); };\n}";
+
+#[test]
+fn a_guard_through_a_parameter_is_checked_at_the_use() {
+    let src = program(&format!(
+        "{GATE}\nkeymap keys {{ K0 => gate(test: noting); _ => A; }}"
+    ));
+    assert_eq!(found(&src), [(9, "effect_not_allowed_here")]);
+}
+
+#[test]
+fn a_guarded_parameter_passed_on() {
+    // Review Focus 2.
+    let src = program(&format!(
+        "{GATE}\nbehavior outer(test q: (HostKey) -> Bool) involves await, q {{ become gate(test: q); }}\nkeymap keys {{ K0 => outer(test: noting); _ => A; }}"
+    ));
+    assert_eq!(found(&src), [(10, "effect_not_allowed_here")]);
+}
+
+#[test]
+fn a_reading_argument_for_a_guard_is_fine() {
+    let src = program(&format!(
+        "{GATE}\nfn looks(k: HostKey) -> Bool {{ seen; }}\nkeymap keys {{ K0 => gate(test: looks); _ => A; }}"
+    ));
+    assert_eq!(found(&src), []);
+}
+
+#[test]
+fn a_call_through_a_value_may_carry_a_claim_across_iterations() {
+    // Rule 5.17: `grab` leaves `A` claimed and is used as a value, so a
+    // call through a value may leave a claim begun.
+    let b = "behavior b(f: (Int) -> Bool) involves await, claim, f {\n  loop {\n    f(1);\n    match await { release(self) => return; press(other) => (); };\n  };\n}";
+    let src = format!(
+        "fn grab(n: Int) -> Bool {{ claim A; true; }}\n{b}\nfn use_it() -> Behavior {{ b(f: grab); }}"
+    );
+    assert_eq!(found(&src), [(4, "claim_across_iterations")]);
+    // No function used as a value leaves one.
+    let src = format!(
+        "fn grab(n: Int) -> Bool {{ claim A; true; }}\nfn calm(n: Int) -> Bool {{ true; }}\n{b}\nfn use_it() -> Behavior {{ grab(1); b(f: calm); }}"
+    );
+    assert_eq!(found(&src), []);
+}

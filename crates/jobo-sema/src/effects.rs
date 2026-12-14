@@ -128,6 +128,15 @@ struct Fx<'p> {
     returns: HashMap<u32, Effects>,
     /// For each constant: the effects of the behaviors it holds.
     consts: HashMap<u32, Effects>,
+    /// For each anonymous function, by its span's start: what a call of
+    /// it may perform, also through the functions it returns (Rule
+    /// 7.13). Its own parameters are not named: a call through a value
+    /// adds the effects of the functions passed to it.
+    anon: HashMap<u32, Effects>,
+    /// For each function and behavior, by item: the parameters whose
+    /// effects a wait's guard performs, directly or by passing them on
+    /// (Rule 5.3). Their arguments must only read, at each use.
+    guarded: HashMap<u32, Vec<u32>>,
 }
 
 /// Checks the effects of every declaration; gives the effect list of
@@ -143,11 +152,14 @@ fn run<'p>(p: &'p Program<'p>, out: &mut Vec<Diagnostic>) -> Fx<'p> {
         lists: HashMap::new(),
         returns: HashMap::new(),
         consts: HashMap::new(),
+        anon: HashMap::new(),
+        guarded: HashMap::new(),
     };
     for i in graph::post_order(&graph::references(p)) {
         let Some(d) = p.checked(i as usize) else {
             continue;
         };
+        fx.anonymous(d, out);
         match &d.kind {
             DeclKind::Fn {
                 params,
@@ -182,6 +194,7 @@ fn run<'p>(p: &'p Program<'p>, out: &mut Vec<Diagnostic>) -> Fx<'p> {
         after_bootloader(p, d, out);
         become_outside_behavior(d, out);
     }
+    fx.guard_uses(out);
     fx
 }
 
@@ -204,9 +217,10 @@ impl<'p> Fx<'p> {
         returns_behavior_params(p, params, out);
         let scope = self.scope(params, d);
         let written = written.map(|names| self.written_list(&scope, params, names, function, out));
-        let ops = self.perform(&scope, d);
+        let ops = self.perform(&scope, d, None);
         let is_fn = function.is_some();
-        guards(d, &ops, out);
+        let guarded = guards(d, &ops, out);
+        self.guarded.insert(i, guarded);
         let list = match written {
             Some(w) => {
                 for op in &ops {
@@ -353,12 +367,16 @@ impl<'p> Fx<'p> {
         scope
     }
 
-    /// The effectful operations of `d`'s bodies (Rule 6.2).
-    fn perform(&self, scope: &Scope, d: &Decl) -> Vec<Op> {
+    /// The effectful operations of `d`'s bodies (Rule 6.2): those of
+    /// the anonymous function `within`, or, if `None`, those outside
+    /// every anonymous function (an anonymous function's effects count
+    /// where it is called, Rule 7.13).
+    fn perform(&self, scope: &Scope, d: &Decl, within: Option<Span>) -> Vec<Op> {
         let p = self.p;
+        let anons = anonymous_spans(d);
         let mut ops = Vec::new();
         let mut op = |span: Span, fx: Effects, read: bool| {
-            if !fx.is_empty() {
+            if !fx.is_empty() && innermost(&anons, span) == within {
                 ops.push(Op { span, fx, read });
             }
         };
@@ -393,10 +411,12 @@ impl<'p> Fx<'p> {
                 ExprKind::Call { callee, args } => {
                     if p.typed.actions.contains(&e.span) {
                         op(e.span, Effects::of(SYSTEM), false);
-                    } else if let Some(c) = self.callee(callee)
-                        && self.is_function(c)
-                    {
-                        let fx = self.call(scope, c, args);
+                    } else if let Some(c) = self.callee(callee) {
+                        if self.is_function(c) {
+                            let fx = self.call(scope, c, args);
+                            op(e.span, fx, false);
+                        }
+                    } else if let Some(fx) = self.call_value(scope, callee, args) {
                         op(e.span, fx, false);
                     }
                 }
@@ -417,7 +437,9 @@ impl<'p> Fx<'p> {
                 }
                 // Outside a behavior, `become` is reported on its own
                 // (Rule 6.5), not by the effects of its target.
-                Stmt::Become { target: e, .. } if matches!(d.kind, DeclKind::Behavior { .. }) => {
+                Stmt::Become { target: e, .. }
+                    if matches!(d.kind, DeclKind::Behavior { .. }) && within.is_none() =>
+                {
                     let fx = self.behavior_value(scope, e, &mut HashSet::new());
                     op(e.span, fx, false);
                 }
@@ -447,7 +469,7 @@ impl<'p> Fx<'p> {
     /// state reaches it only through the keymap (Rule 8.1).
     fn pure(&self, d: &Decl, place: Place, reads_given: bool, out: &mut Vec<Diagnostic>) {
         let scope = self.scope(&[], d);
-        for op in self.perform(&scope, d) {
+        for op in self.perform(&scope, d, None) {
             if (op.read && reads_given) || op.fx.kinds == 0 {
                 continue;
             }
@@ -577,8 +599,19 @@ impl<'p> Fx<'p> {
                         fx.union(c);
                     }
                 }
+                // A function used as a value (Rule 7.13): what a call of
+                // it performs, and what the functions it returns do.
+                Entity::Fn(d) => {
+                    fx.kinds |= self.lists.get(&d.0).map_or(0, |l| l.kinds);
+                    fx.kinds |= self.returns.get(&d.0).map_or(0, |r| r.kinds);
+                }
                 _ => {}
             },
+            ExprKind::AnonFn { .. } => {
+                if let Some(a) = self.anon.get(&e.span.start) {
+                    fx.union(a);
+                }
+            }
             ExprKind::Call { callee, args } => match self.callee(callee) {
                 Some(c) if self.is_function(c) => {
                     let returned = match c {
@@ -596,8 +629,13 @@ impl<'p> Fx<'p> {
                     let list = self.list_of(c);
                     fx.union(&self.substitute(scope, c, &list, args));
                 }
-                // A variant, `Some`, `kb`, ...: what its parts hold.
+                // A variant, `Some`, `kb`, ...: what its parts hold. A
+                // call through a value gives what its callee's functions
+                // return, which their effects include.
                 None => {
+                    if matches!(p.ty_at(callee.span), Some(Ty::Fn(..))) {
+                        fx.union(&self.behavior_value(scope, callee, seen));
+                    }
                     for a in args {
                         fx.union(&self.behavior_value(scope, &a.value, seen));
                     }
@@ -647,6 +685,133 @@ impl<'p> Fx<'p> {
             fx.kinds |= AWAIT | CLAIM;
         }
         fx
+    }
+
+    /// What a call through a value of function type performs (Rule
+    /// 7.13): the union of what its candidates do, and of the functions
+    /// passed to it, which it may call. `None` if `callee` is no such
+    /// value.
+    fn call_value(&self, scope: &Scope, callee: &Expr, args: &[Arg]) -> Option<Effects> {
+        let p = self.p;
+        if !matches!(p.ty_at(callee.span), Some(Ty::Fn(..))) {
+            return None;
+        }
+        let mut fx = self.behavior_value(scope, callee, &mut HashSet::new());
+        for a in args {
+            if matches!(p.ty_at(a.value.span), Some(Ty::Fn(..))) {
+                fx.union(&self.behavior_value(scope, &a.value, &mut HashSet::new()));
+            }
+        }
+        Some(fx)
+    }
+
+    /// Checks each anonymous function of `d` as a function body (Rules
+    /// 6.5, 7.13), innermost first, and records what a call of it
+    /// performs.
+    fn anonymous(&mut self, d: &Decl, out: &mut Vec<Diagnostic>) {
+        let mut found: Vec<&Expr> = Vec::new();
+        walk::decl(d, &mut |n| {
+            if let Node::Expr(e) = n
+                && matches!(e.kind, ExprKind::AnonFn { .. })
+            {
+                found.push(e);
+            }
+        });
+        for e in found.into_iter().rev() {
+            let ExprKind::AnonFn { params, body, .. } = &e.kind else {
+                continue;
+            };
+            let scope = self.scope(params, d);
+            let mut list = Effects::default();
+            for op in self.perform(&scope, d, Some(e.span)) {
+                let banned = op.fx.kinds & (AWAIT | SYSTEM);
+                if banned != 0 {
+                    out.push(Diagnostic::new(
+                        op.span,
+                        DiagKind::EffectNotAllowedHere {
+                            effect: first_kind(banned),
+                            place: Place::Function,
+                        },
+                    ));
+                }
+                list.kinds |= op.fx.kinds & !(AWAIT | SYSTEM);
+            }
+            // What the functions it returns do counts too.
+            let mut seen = HashSet::new();
+            list.kinds |= self.block_value(&scope, body, &mut seen).kinds;
+            self.anon.insert(e.span.start, list);
+        }
+    }
+
+    /// Rule 5.3 at each use: the arguments for guarded parameters only
+    /// read. A parameter passed on as such an argument is guarded too,
+    /// to a fixed point, so a finding is reported at the outermost use
+    /// that gives the argument, never in the library.
+    fn guard_uses(&mut self, out: &mut Vec<Diagnostic>) {
+        let p = self.p;
+        let mut report = false;
+        loop {
+            let mut changed = false;
+            for i in 0..p.module.items.len() {
+                let Some(d) = p.checked(i) else { continue };
+                let params: &[Param] = match &d.kind {
+                    DeclKind::Fn { params, .. } | DeclKind::Behavior { params, .. } => params,
+                    _ => &[],
+                };
+                let scope = self.scope(params, d);
+                let mut found: Vec<(Span, Effects)> = Vec::new();
+                walk::decl(d, &mut |n| {
+                    let Node::Expr(Expr {
+                        kind: ExprKind::Call { callee, args },
+                        ..
+                    }) = n
+                    else {
+                        return;
+                    };
+                    let Some(c @ Callee::Local(cd)) = self.callee(callee) else {
+                        return;
+                    };
+                    let Some(guarded) = self.guarded.get(&cd.0) else {
+                        return;
+                    };
+                    let given = arguments(self.params_of(c), args);
+                    for &g in guarded {
+                        if let Some(Some(arg)) = given.get(g as usize) {
+                            let fx = self.behavior_value(&scope, arg, &mut HashSet::new());
+                            found.push((arg.span, fx));
+                        }
+                    }
+                });
+                for (span, fx) in found {
+                    if report {
+                        let bad = fx.kinds & !READS;
+                        if bad != 0 {
+                            out.push(Diagnostic::new(
+                                span,
+                                DiagKind::EffectNotAllowedHere {
+                                    effect: first_kind(bad),
+                                    place: Place::Guard,
+                                },
+                            ));
+                        }
+                    } else if !fx.params.is_empty() {
+                        let mine = self.guarded.entry(i as u32).or_default();
+                        for q in fx.params {
+                            if !mine.contains(&q) {
+                                mine.push(q);
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if report {
+                break;
+            }
+            if !changed {
+                report = true;
+            }
+        }
     }
 
     fn block_value(&self, scope: &Scope, b: &Block, seen: &mut HashSet<LocalId>) -> Effects {
@@ -700,7 +865,7 @@ fn returns_behavior_params(p: &Program, params: &[Param], out: &mut Vec<Diagnost
             continue;
         };
         if let Ty::Fn(_, r) = p.types.get(ty)
-            && p.holds_behavior(*r)
+            && p.contains_behavior(*r)
         {
             out.push(Diagnostic::new(
                 crate::types::type_span(t),
@@ -712,7 +877,9 @@ fn returns_behavior_params(p: &Program, params: &[Param], out: &mut Vec<Diagnost
 
 /// Rule 5.3: a wait's guard may read shared state and performs no other
 /// effect, also through the functions it calls. One error per guard.
-fn guards(d: &Decl, ops: &[Op], out: &mut Vec<Diagnostic>) {
+/// Gives the parameters whose effects a guard performs: their arguments
+/// are checked at each use.
+fn guards(d: &Decl, ops: &[Op], out: &mut Vec<Diagnostic>) -> Vec<u32> {
     let mut spans: Vec<Span> = Vec::new();
     walk::decl(d, &mut |n| {
         if let Node::Expr(Expr {
@@ -727,6 +894,18 @@ fn guards(d: &Decl, ops: &[Op], out: &mut Vec<Diagnostic>) {
             );
         }
     });
+    let mut guarded: Vec<u32> = Vec::new();
+    for &g in &spans {
+        for op in ops {
+            if g.start <= op.span.start && op.span.end <= g.end {
+                for &q in &op.fx.params {
+                    if !guarded.contains(&q) {
+                        guarded.push(q);
+                    }
+                }
+            }
+        }
+    }
     for g in spans {
         let inside = ops.iter().find(|op| {
             g.start <= op.span.start && op.span.end <= g.end && op.fx.kinds & !READS != 0
@@ -741,18 +920,44 @@ fn guards(d: &Decl, ops: &[Op], out: &mut Vec<Diagnostic>) {
             ));
         }
     }
+    guarded
+}
+
+/// The spans of the anonymous functions of `d`.
+fn anonymous_spans(d: &Decl) -> Vec<Span> {
+    let mut spans = Vec::new();
+    walk::decl(d, &mut |n| {
+        if let Node::Expr(e) = n
+            && matches!(e.kind, ExprKind::AnonFn { .. })
+        {
+            spans.push(e.span);
+        }
+    });
+    spans
+}
+
+/// The innermost anonymous function among `anons` that holds `span`
+/// (not `span` itself).
+fn innermost(anons: &[Span], span: Span) -> Option<Span> {
+    anons
+        .iter()
+        .filter(|a| **a != span && a.start <= span.start && span.end <= a.end)
+        .min_by_key(|a| a.end - a.start)
+        .copied()
 }
 
 /// Rule 6.9: no statement after `bootloader(…)` or `reset()` in its
 /// block. Only the block that holds it: a statement after an `if` whose
 /// branch enters the bootloader is allowed.
 /// Rule 6.5: `become`, with or without `tap`, only in a behavior.
+/// An anonymous function is a function, also inside a behavior.
 fn become_outside_behavior(d: &Decl, out: &mut Vec<Diagnostic>) {
-    if matches!(d.kind, DeclKind::Behavior { .. }) {
-        return;
-    }
+    let behavior = matches!(d.kind, DeclKind::Behavior { .. });
+    let anons = anonymous_spans(d);
     walk::decl(d, &mut |n| {
-        if let Node::Stmt(s @ Stmt::Become { .. }) = n {
+        if let Node::Stmt(s @ Stmt::Become { .. }) = n
+            && (!behavior || innermost(&anons, stmt_span(s)).is_some())
+        {
             out.push(Diagnostic::new(
                 stmt_span(s),
                 DiagKind::BecomeOutsideBehavior,

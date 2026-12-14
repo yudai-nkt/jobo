@@ -13,6 +13,7 @@ use crate::diag::{DiagKind, Diagnostic};
 use crate::graph;
 use crate::names::{Entity, LocalId};
 use crate::program::Program;
+use crate::types::Ty;
 use crate::walk::{self, Node};
 
 pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) {
@@ -43,21 +44,72 @@ pub(crate) fn check(p: &Program, out: &mut Vec<Diagnostic>) {
     let mut claims = Claims {
         p,
         leaves_open: HashMap::new(),
+        values_open: false,
     };
-    for i in graph::post_order(&refs) {
-        let Some(d) = p.checked(i as usize) else {
-            continue;
-        };
-        loops(p, d, &claims, out);
-        behavior_calls(p, d, out);
-        after_ending(d, out);
-        if let DeclKind::Fn { body, .. } = &d.kind {
+    let order = graph::post_order(&refs);
+    // Every function first, callees before callers, so that a call
+    // through a value knows them all.
+    for &i in &order {
+        if let Some(d) = p.checked(i as usize)
+            && let DeclKind::Fn { body, .. } = &d.kind
+        {
             let open = claims
                 .block(Some(Vec::new()), body)
                 .is_some_and(|o| !o.is_empty());
             claims.leaves_open.insert(i, open);
         }
     }
+    claims.values_open = values_leave_open(p, &claims);
+    for &i in &order {
+        let Some(d) = p.checked(i as usize) else {
+            continue;
+        };
+        loops(p, d, &claims, out);
+        behavior_calls(p, d, out);
+        after_ending(d, out);
+    }
+}
+
+/// Whether a function used as a value can leave a claim begun: a named
+/// one that does, or an anonymous one that does. A call through a value
+/// is taken to leave one when any can (Rule 5.17; a coarse and sound
+/// answer, since the candidates of one call are not followed here).
+fn values_leave_open(p: &Program, claims: &Claims) -> bool {
+    let mut open = false;
+    for i in 0..p.module.items.len() {
+        let Some(d) = p.checked(i) else { continue };
+        let mut callees: Vec<Span> = Vec::new();
+        walk::decl(d, &mut |n| {
+            if let Node::Expr(Expr {
+                kind: ExprKind::Call { callee, .. },
+                ..
+            }) = n
+            {
+                callees.push(callee.span);
+            }
+        });
+        walk::decl(d, &mut |n| {
+            let Node::Expr(e) = n else { return };
+            match &e.kind {
+                ExprKind::Name(_) if !callees.contains(&e.span) => {
+                    if let Entity::Fn(f) = p.entity(e.span)
+                        && claims.leaves_open.get(&f.0).copied().unwrap_or(false)
+                    {
+                        open = true;
+                    }
+                }
+                ExprKind::AnonFn { body, .. }
+                    if claims
+                        .block(Some(Vec::new()), body)
+                        .is_some_and(|o| !o.is_empty()) =>
+                {
+                    open = true;
+                }
+                _ => {}
+            }
+        });
+    }
+    open
 }
 
 /// Every loop of `d`: it waits on every iteration (Rule 7.16), and, not
@@ -291,6 +343,8 @@ struct Claims<'p> {
     p: &'p Program<'p>,
     /// Per function: whether some path through it leaves a claim begun.
     leaves_open: HashMap<u32, bool>,
+    /// Whether a call through a value can leave a claim begun.
+    values_open: bool,
 }
 
 fn join<'a>(a: State<'a>, b: State<'a>) -> State<'a> {
@@ -432,10 +486,12 @@ impl<'p> Claims<'p> {
                 }
                 // A function that leaves a claim begun (Rule 6.5: it is
                 // the caller's activation's).
-                if let Entity::Fn(d) = p.entity(callee.span)
-                    && self.leaves_open.get(&d.0).copied().unwrap_or(false)
-                    && let Some(v) = st.as_mut()
-                {
+                let through_value = matches!(p.ty_at(callee.span), Some(Ty::Fn(..)));
+                let open = match p.entity(callee.span) {
+                    Entity::Fn(d) => self.leaves_open.get(&d.0).copied().unwrap_or(false),
+                    _ => through_value && self.values_open,
+                };
+                if open && let Some(v) = st.as_mut() {
                     v.push(Open {
                         key: Key::Opaque,
                         span: e.span,
