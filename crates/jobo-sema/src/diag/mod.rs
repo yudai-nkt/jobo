@@ -54,6 +54,7 @@ pub enum Code {
     DeferWithoutTimeout,
     DeferredPress,
     Closure,
+    FunctionReturnsBehavior,
     DivisorNotConstant,
     DivisionByZero,
     NotCompileTime,
@@ -152,6 +153,7 @@ impl Code {
             Code::DeferWithoutTimeout => "defer_without_timeout",
             Code::DeferredPress => "deferred_press",
             Code::Closure => "closure",
+            Code::FunctionReturnsBehavior => "function_returns_behavior",
             Code::DivisorNotConstant => "divisor_not_constant",
             Code::DivisionByZero => "division_by_zero",
             Code::NotCompileTime => "not_compile_time",
@@ -257,6 +259,7 @@ impl DiagKind {
             DiagKind::DeferWithoutTimeout => Code::DeferWithoutTimeout,
             DiagKind::DeferredPress => Code::DeferredPress,
             DiagKind::Closure { .. } => Code::Closure,
+            DiagKind::FunctionReturnsBehavior => Code::FunctionReturnsBehavior,
             DiagKind::TapOfBehavior => Code::TypeMismatch,
             DiagKind::DivisorNotConstant => Code::DivisorNotConstant,
             DiagKind::DivisionByZero => Code::DivisionByZero,
@@ -466,6 +469,9 @@ pub enum DiagKind {
         /// The anonymous function.
         function: Span,
     },
+    /// A parameter of a function type whose result holds a behavior
+    /// (Rule 6.3): its type.
+    FunctionReturnsBehavior,
     /// `become` outside a behavior (Rule 6.5); `become` is not an effect,
     /// but shares the code of effects where none may occur.
     BecomeOutsideBehavior,

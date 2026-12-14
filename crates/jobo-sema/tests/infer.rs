@@ -187,10 +187,11 @@ fn kinds_are_distinct() {
 }
 
 #[test]
-fn functions_are_not_values_yet() {
+fn behaviors_are_not_values() {
+    // Rule 7.13 makes a function name a value, not a behavior name.
     assert_eq!(
         found("import std.behaviors.{noop};\nconst B = noop;"),
-        [(2, "left_out")]
+        [(2, "not_a_value")]
     );
     assert_eq!(found("import std.behaviors.{noop};\nconst B = noop();"), []);
 }

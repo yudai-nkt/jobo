@@ -201,6 +201,7 @@ impl<'p> Fx<'p> {
         let TopItem::Decl(d) = &p.module.items[i as usize] else {
             return;
         };
+        returns_behavior_params(p, params, out);
         let scope = self.scope(params, d);
         let written = written.map(|names| self.written_list(&scope, params, names, function, out));
         let ops = self.perform(&scope, d);
@@ -685,6 +686,28 @@ pub(crate) fn arguments<'a>(params: &[Param], args: &'a [Arg]) -> Vec<Option<&'a
         }
     }
     given
+}
+
+/// Rule 6.3: a parameter of a function type whose result holds a
+/// behavior is not allowed, since the effects of the behaviors it
+/// returns could not be named.
+fn returns_behavior_params(p: &Program, params: &[Param], out: &mut Vec<Diagnostic>) {
+    for q in params {
+        let (Some(t), Some(l)) = (&q.ty, p.local(&q.name)) else {
+            continue;
+        };
+        let Some(&ty) = p.typed.locals.get(&l) else {
+            continue;
+        };
+        if let Ty::Fn(_, r) = p.types.get(ty)
+            && p.holds_behavior(*r)
+        {
+            out.push(Diagnostic::new(
+                crate::types::type_span(t),
+                DiagKind::FunctionReturnsBehavior,
+            ));
+        }
+    }
 }
 
 /// Rule 5.3: a wait's guard may read shared state and performs no other

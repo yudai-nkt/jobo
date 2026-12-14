@@ -207,7 +207,6 @@ fn review_focus_5_only_the_containing_block_is_checked() {
 }
 
 #[test]
-#[ignore = "plan 3c, Task 2: Rule 6.3's parameter check"]
 fn tv_6_18_a_parameter_that_returns_a_behavior() {
     // Rule 6.3: the effects of the behaviors such a parameter returns
     // could not be named.

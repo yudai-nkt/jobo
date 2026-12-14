@@ -20,8 +20,6 @@ pub enum Feature {
     Mapping,
     /// `test` blocks (Rules 6.12, 10.15).
     TestBlock,
-    /// A function or behavior name used as a value, not called (Rule 7.13).
-    FunctionValue,
     /// `export` (Rule 10.4).
     Export,
     /// An import of a module outside the standard library and the

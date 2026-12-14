@@ -332,8 +332,14 @@ impl Annotations<'_, '_> {
                 entries.iter().for_each(|(_, v)| self.expr(v));
                 self.expr(over);
             }
-            ExprKind::AnonFn { .. }
-            | ExprKind::Int(_)
+            ExprKind::AnonFn { params, ret, body } => {
+                self.params(params);
+                if let Some(t) = ret {
+                    self.put(t);
+                }
+                self.block(body);
+            }
+            ExprKind::Int(_)
             | ExprKind::Duration(_)
             | ExprKind::Bool(_)
             | ExprKind::Unit
