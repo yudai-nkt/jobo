@@ -136,3 +136,32 @@ fn a_field_of_a_field_is_assigned() {
          test nested { assert deep() == 16; }\n",
     );
 }
+
+// ---- Final review ----
+
+#[test]
+fn a_state_field_write_changes_the_base_value_only() {
+    // Final review, Important: a plain write of a field of state changes
+    // the base value (Rule 6.7); a scoped write's other fields stay out.
+    let src = program(
+        "keymap keys { K0 => hold(); K1 => seta(); _ => if cfg.b == 0 { A; } else { B; }; }",
+        "type Cfg = { a: Int, b: Int };\n\
+         state cfg: Cfg = Cfg { a: 0, b: 0 };\n\
+         behavior hold() involves await, writes {\n  scoped cfg := Cfg { a: 5, b: 5 };\n  match await { release(self) => (); };\n}\n\
+         behavior seta() involves writes { cfg.a := 1; }\n\
+         test leak {\n  0ms press K0;\n  10ms press K1;\n  20ms release K1;\n  30ms release K0;\n  40ms step(E0, cw) expect kb{A}, kb{};\n}\n",
+    );
+    passes(&src);
+}
+
+#[test]
+fn a_field_assignment_evaluates_its_value_first() {
+    // Final review, Minor 1: the value first, then the variable, read
+    // once, whichever field is assigned.
+    passes(
+        "type P = { a: Int, b: Int };\n\
+         fn second() -> Int { var p = P { a: 0, b: 0 }; p.b := { p := P { a: 7, b: 0 }; 1; }; p.a; }\n\
+         fn first() -> Int { var p = P { a: 0, b: 0 }; p.a := { p := P { a: 0, b: 7 }; 1; }; p.b; }\n\
+         test order { assert second() == 7; assert first() == 7; }\n",
+    );
+}

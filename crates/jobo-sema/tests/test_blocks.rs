@@ -294,3 +294,29 @@ fn an_assertion_is_not_a_compile_time_context() {
         ["intent_conflict"]
     );
 }
+
+#[test]
+fn a_line_without_input_reports_in_its_block() {
+    // Final review, Minor 2: not at the start of the module.
+    let src = program("test t {\n  10ms press K0 expect kb{A};\n  5ms expect kb{};\n}\n");
+    let l = &check(&src).lines(&src)[0];
+    assert_eq!(l.code, "time_order");
+    assert!(
+        l.span.start as usize >= src.find("test t").expect("the block"),
+        "{l:?}"
+    );
+}
+
+#[test]
+fn a_scenario_without_main_says_so() {
+    // Final review, Minor 5: test blocks are implemented; a scenario
+    // outside an entry module is not.
+    let src = "test t { 0ms press K0; }\n";
+    let l = &check(src).lines(src)[0];
+    assert_eq!(l.code, "left_out");
+    assert!(
+        l.message.contains("a scenario outside an entry module"),
+        "{}",
+        l.message
+    );
+}

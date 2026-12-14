@@ -38,7 +38,7 @@ pub fn scenario(symbols: &Symbols, src: &str) -> Result<Scenario, Vec<Line>> {
             ));
         }
     }
-    let lines = lines(symbols, &parse.tree, &mut out);
+    let lines = lines(symbols, &parse.tree, Span::new(0, 0), &mut out);
     if out.is_empty() {
         Ok(Scenario { lines })
     } else {
@@ -57,10 +57,13 @@ pub fn scenario(symbols: &Symbols, src: &str) -> Result<Scenario, Vec<Line>> {
 /// The lines among `items`, resolved against `symbols`, with the static
 /// errors of Rule 6.12: lines out of timestamp order, events at one
 /// timestamp in an order Rule 4.14 does not give them, and presses and
-/// releases of one input source that do not alternate (Rule 3.4).
+/// releases of one input source that do not alternate (Rule 3.4). An
+/// error on a line without a name in it is reported at `fallback`: the
+/// test block's name, or the start of `jobo run`'s input.
 pub(crate) fn lines(
     symbols: &Symbols,
     items: &[TestItem],
+    fallback: Span,
     out: &mut Vec<Diagnostic>,
 ) -> Vec<ScenarioLine> {
     let mut lines: Vec<ScenarioLine> = Vec::new();
@@ -81,7 +84,7 @@ pub(crate) fn lines(
             Some(TestInput::Press(e) | TestInput::Release(e)) => e.span,
             Some(TestInput::Step { encoder, .. }) => encoder.span,
             Some(TestInput::Led { led, .. }) => led.span,
-            _ => Span::new(0, 0),
+            _ => fallback,
         };
         // In timestamp order (Rule 6.12).
         if lines.last().is_some_and(|l| l.at > *time) {

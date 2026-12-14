@@ -379,20 +379,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             Stmt::Assign { place, value, .. } => {
                 let want = self.ty(place);
                 let v = self.at(value, want.as_ref());
-                // A field's assignment assigns its root a copy with the
-                // field replaced (Rule 7.5: values are copied).
-                let Some((root, v)) = self.updated(place, v) else {
-                    self.gap();
-                    return None;
-                };
-                let ExprKind::Name(name) = &root.kind else {
-                    self.gap();
-                    return None;
-                };
-                match self.p().entity(name.span) {
-                    Entity::State(_) => ir::Stmt::Write(self.state_of(root)?, v),
-                    _ => ir::Stmt::Assign(self.slot_of(name), v),
+                if let ExprKind::Name(name) = &place.kind {
+                    return Some(match self.p().entity(name.span) {
+                        Entity::State(_) => ir::Stmt::Write(self.state_of(place)?, v),
+                        _ => ir::Stmt::Assign(self.slot_of(name), v),
+                    });
                 }
+                self.field_assign(place, v)?
             }
             Stmt::Scoped { place, op, value } => {
                 let want = self.ty(place);
@@ -425,34 +418,84 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         })
     }
 
-    /// The root variable of the place `place` and the value it gets when
-    /// `place` gets `v`: for a field, the record it is in with that field
-    /// replaced, up to the variable.
-    fn updated<'e>(&mut self, place: &'e Expr, v: ir::Expr) -> Option<(&'e Expr, ir::Expr)> {
+    /// `place := v` for a field `place`: the value first, then the
+    /// variable, read once; the variable gets a copy with the field
+    /// replaced (Rule 7.5). For shared state the copy is of the base
+    /// value, since a plain write changes only that (Rule 6.7).
+    fn field_assign(&mut self, place: &Expr, v: ir::Expr) -> Option<ir::Stmt> {
+        let mut path = Vec::new();
+        let Some(root) = self.field_path(place, &mut path) else {
+            self.gap();
+            return None;
+        };
+        let ExprKind::Name(name) = &root.kind else {
+            self.gap();
+            return None;
+        };
+        let state = match self.p().entity(name.span) {
+            Entity::State(_) => Some(self.state_of(root)?),
+            _ => None,
+        };
+        let value = self.next;
+        let old = self.next + 1;
+        self.next += 2;
+        let read = match state {
+            Some(n) => ir::Expr::BaseValue(n),
+            None => ir::Expr::Local(self.slot_of(name)),
+        };
+        let new = self.rebuild(ir::Expr::Local(old), &path, ir::Expr::Local(value));
+        let set = match state {
+            Some(n) => ir::Stmt::Write(n, new),
+            None => ir::Stmt::Assign(self.slot_of(name), new),
+        };
+        Some(ir::Stmt::Eval(ir::Expr::Block(
+            vec![ir::Stmt::Let(value, v), ir::Stmt::Let(old, read), set],
+            None,
+        )))
+    }
+
+    /// The variable at the root of the place `place`, with the record
+    /// types and field positions from it to `place`, in that order.
+    fn field_path<'e>(
+        &mut self,
+        place: &'e Expr,
+        path: &mut Vec<(TypeId, u32)>,
+    ) -> Option<&'e Expr> {
         match &place.kind {
-            ExprKind::Name(_) => Some((place, v)),
+            ExprKind::Name(_) => Some(place),
             ExprKind::Field { expr, name } => {
+                let root = self.field_path(expr, path)?;
                 let Some(Ty::Record(t)) = self.ty(expr) else {
                     return None;
                 };
-                let n = self.p().info.defs[t.0 as usize].fields.len();
                 let at = self.p().info.defs[t.0 as usize]
                     .fields
                     .iter()
                     .position(|(f, _)| *f == name.text)?;
-                let old = self.expr(expr);
-                let mut v = Some(v);
-                let fields = (0..n)
-                    .map(|i| match i == at {
-                        true => v.take().unwrap_or(ir::Expr::Const(ir::Value::Unit)),
-                        false => ir::Expr::Field(Box::new(old.clone()), i as u32),
-                    })
-                    .collect();
-                let record = ir::Expr::Record(self.n.type_number(t), fields);
-                self.updated(expr, record)
+                path.push((t, at as u32));
+                Some(root)
             }
             _ => None,
         }
+    }
+
+    /// `cur` with the field at the end of `path` replaced by `v`.
+    fn rebuild(&self, cur: ir::Expr, path: &[(TypeId, u32)], v: ir::Expr) -> ir::Expr {
+        let Some(&(t, at)) = path.first() else {
+            return v;
+        };
+        let n = self.p().info.defs[t.0 as usize].fields.len() as u32;
+        let fields = (0..n)
+            .map(|i| {
+                let field = ir::Expr::Field(Box::new(cur.clone()), i);
+                if i == at {
+                    self.rebuild(field, &path[1..], v.clone())
+                } else {
+                    field
+                }
+            })
+            .collect();
+        ir::Expr::Record(self.n.type_number(t), fields)
     }
 
     /// A layer chain as Rule 8.7 defines it: from the last entry up,

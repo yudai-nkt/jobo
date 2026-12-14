@@ -612,6 +612,7 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::Resident => "a resident behavior (Rule 3.10)",
         Feature::Mapping => "an output mapping (Rule 5.16)",
         Feature::TestBlock => "a test block (Rule 6.12)",
+        Feature::ModuleScenario => "a scenario outside an entry module (Rule 10.15)",
         Feature::Export => "`export` (Rule 10.4)",
         Feature::UserImport => "importing a module outside the standard library (Rule 10.3)",
         Feature::Imported => "what this import brings in",
