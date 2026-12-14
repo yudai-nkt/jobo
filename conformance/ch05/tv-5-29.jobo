@@ -1,0 +1,3 @@
+behavior th() {
+  match await deferring { release(self) => tap A; after(200ms) => become LCtrl; };  //~ error
+}
