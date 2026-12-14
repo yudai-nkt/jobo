@@ -28,9 +28,10 @@ pub(crate) struct Unit {
     pub checked: Checked,
     /// The values of its constants, by item.
     pub consts: HashMap<u32, eval::Value>,
-    /// The guarded parameters of its functions and behaviors, by item
-    /// (Rule 5.3): their arguments are checked where they are used.
-    pub guarded: HashMap<u32, Vec<u32>>,
+    /// The effect lists of its functions, behaviors and anonymous
+    /// functions, and their guarded parameters (Rule 5.3), whose
+    /// arguments are checked where they are used.
+    pub lists: effects::Lists,
     pub errors: Vec<Diagnostic>,
 }
 
@@ -88,7 +89,8 @@ fn visit(
         closures::check(&view, &mut errors);
         let guarded = units.guarded_of(&checked.table);
         let lists = effects::check(&view, &guarded, &mut errors);
-        let consts = eval::check(&view, &lists, units, &mut errors);
+        let here = Some(UnitId(units.list.len() as u32));
+        let consts = eval::check(&view, &lists, units, here, &mut errors);
         patterns::check(&view, &consts, &mut errors);
         control::check(&view, &mut errors);
         defer::check(&view, &mut errors);
@@ -99,7 +101,7 @@ fn visit(
         module: Rc::new(module),
         checked,
         consts,
-        guarded: lists.guarded,
+        lists,
         errors,
     });
 }
@@ -136,6 +138,7 @@ impl Units {
             let u = self.of(table, m)?;
             Some(
                 self.list[u.0 as usize]
+                    .lists
                     .guarded
                     .get(&i)
                     .cloned()

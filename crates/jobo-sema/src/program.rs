@@ -9,6 +9,7 @@ use crate::infer::{DeclTy, Typed};
 use crate::names::{DeclId, Entity, LocalId, ModuleTable, Resolutions, TypeId};
 use crate::types::{Ty, TyId, TypeInfo, Types};
 
+#[derive(Clone, Copy)]
 pub(crate) struct Program<'a> {
     pub module: &'a Module,
     pub gate: &'a Gate,

@@ -1228,11 +1228,17 @@ pub(crate) fn value(v: &Value, n: &Names) -> Option<ir::Value> {
         Value::Key(_, i) => ir::Value::Key(*i as u16),
         Value::SourceKey(_, i) => ir::Value::Source(*i as u16),
         Value::SourceStep(_, e, cw) => ir::Value::Source(n.keys + 2 * *e as u16 + u16::from(!cw)),
-        Value::Function(FnRef::Decl(d)) => ir::Value::Function(n.number(false, d.0)?),
-        Value::Function(FnRef::Anon(start)) => {
-            ir::Value::Function(*n.index.anons.get(&(n.unit, *start))?)
+        // Function values are program-wide (Rule 7.13).
+        Value::Function(FnRef::Decl(f)) => ir::Value::Function(n.callable_number(
+            false,
+            Callable {
+                unit: f.unit,
+                item: f.item,
+            },
+        )?),
+        Value::Function(FnRef::Anon { unit, start }) => {
+            ir::Value::Function(*n.index.anons.get(&(*unit, *start))?)
         }
-        Value::Function(FnRef::Imported(m, i)) => ir::Value::Function(n.imported_function(*m, *i)?),
         Value::Behavior => return None,
     })
 }
