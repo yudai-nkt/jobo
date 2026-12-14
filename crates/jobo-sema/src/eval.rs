@@ -17,7 +17,7 @@ use crate::builtins::{Constant, Limit, Vocab};
 use crate::diag::{CompileTimeSite, DiagKind, Diagnostic};
 use crate::effects::{Effects, Lists, arguments};
 use crate::graph;
-use crate::names::{DeclId, Entity, KeysetId, LocalId, ModuleTable, TypeId, mirror_origin};
+use crate::names::{DeclId, Entity, KeysetId, LocalId, ModuleTable, Origin, TypeId, mirror_origin};
 use crate::program::Program;
 use crate::units::{UnitId, Units};
 use crate::walk::{self, Node};
@@ -71,15 +71,21 @@ pub(crate) enum Value {
     Function(FnRef),
 }
 
-/// The function a function value is: a declared function, or an
-/// anonymous function by its span's start.
+/// A declared function, program-wide: its module (`None` for the entry
+/// module) and its item there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct FnId {
+    pub unit: Option<UnitId>,
+    pub item: u32,
+}
+
+/// The function a function value is, program-wide: a declared function,
+/// or an anonymous function by its module and its span's start. The same
+/// value means the same function in every module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum FnRef {
-    Decl(DeclId),
-    Anon(u32),
-    /// A function of an imported module: the module (in the module
-    /// table) and its item. It is never called at compile time.
-    Imported(u32, u32),
+    Decl(FnId),
+    Anon { unit: Option<UnitId>, start: u32 },
 }
 
 /// Why evaluation stopped.
@@ -125,16 +131,52 @@ impl Dep {
     }
 }
 
+/// A module the evaluator can be in: the module being checked, or a
+/// unit it imports, whose functions a call may enter.
+struct Context<'p> {
+    p: Program<'p>,
+    unit: Option<UnitId>,
+    lists: &'p HashMap<u32, Effects>,
+    anon_fx: &'p HashMap<u32, Effects>,
+    anons: HashMap<u32, &'p Expr>,
+    /// Its constants' values; `None` for the module being checked, whose
+    /// values are the pass's own.
+    consts: Option<&'p HashMap<u32, Value>>,
+}
+
+/// Each anonymous function of `p`, by its span's start.
+fn anonymous_functions<'p>(p: &Program<'p>) -> HashMap<u32, &'p Expr> {
+    let module: &'p Module = p.module;
+    let mut anons = HashMap::new();
+    for (i, item) in module.items.iter().enumerate() {
+        if p.gate.declaration[i] || p.gate.body[i] {
+            continue;
+        }
+        if let TopItem::Decl(d) = item {
+            walk::decl(d, &mut |n| {
+                if let Node::Expr(e) = n
+                    && matches!(e.kind, ExprKind::AnonFn { .. })
+                {
+                    anons.insert(e.span.start, e);
+                }
+            });
+        }
+    }
+    anons
+}
+
 struct Pass<'p> {
     p: &'p Program<'p>,
+    /// The unit being checked; `None` for the entry module.
+    here: Option<UnitId>,
+    /// The modules the evaluator can be in: this one first, then each
+    /// unit.
+    contexts: Vec<Context<'p>>,
     /// The modules this one imports, checked: an imported constant's
     /// value is the one its own module found.
     units: &'p Units,
     /// The effect lists of the module's functions and behaviors.
     lists: &'p HashMap<u32, Effects>,
-    /// What a call of each anonymous function performs, by its span's
-    /// start.
-    anon_fx: &'p HashMap<u32, Effects>,
     /// Each anonymous function of the module, by its span's start.
     anons: HashMap<u32, &'p Expr>,
     consts: HashMap<u32, Value>,
@@ -148,7 +190,7 @@ struct Pass<'p> {
     fuel: std::cell::Cell<u64>,
     /// Calls of pure functions evaluated, by function and arguments:
     /// the value (none if not compile-time), and what evaluating found.
-    calls: std::cell::RefCell<HashMap<(u32, Vec<Value>), Memo>>,
+    calls: std::cell::RefCell<HashMap<(FnId, Vec<Value>), Memo>>,
     /// The instantiations checked, by function and compile-time
     /// arguments.
     instantiated: HashSet<(u32, Vec<(LocalId, Value)>)>,
@@ -165,30 +207,40 @@ struct Memo {
 
 /// Evaluates every compile-time context; gives the value of each
 /// constant evaluated, by item.
-pub(crate) fn check(
-    p: &Program,
-    lists: &Lists,
-    units: &Units,
+pub(crate) fn check<'p>(
+    p: &'p Program<'p>,
+    lists: &'p Lists,
+    units: &'p Units,
+    here: Option<UnitId>,
     out: &mut Vec<Diagnostic>,
 ) -> HashMap<u32, Value> {
     let refs = graph::references(p);
-    let mut anons = HashMap::new();
-    for i in 0..p.module.items.len() {
-        if let Some(d) = p.checked(i) {
-            walk::decl(d, &mut |n| {
-                if let Node::Expr(e) = n
-                    && matches!(e.kind, ExprKind::AnonFn { .. })
-                {
-                    anons.insert(e.span.start, e);
-                }
-            });
-        }
+    let anons = anonymous_functions(p);
+    let mut contexts = vec![Context {
+        p: *p,
+        unit: here,
+        lists: &lists.decls,
+        anon_fx: &lists.anon,
+        anons: anons.clone(),
+        consts: None,
+    }];
+    for (i, unit) in units.list.iter().enumerate() {
+        let view = unit.checked.view(&unit.module.tree);
+        contexts.push(Context {
+            p: view,
+            unit: Some(UnitId(i as u32)),
+            lists: &unit.lists.decls,
+            anon_fx: &unit.lists.anon,
+            anons: anonymous_functions(&view),
+            consts: Some(&unit.consts),
+        });
     }
     let mut pass = Pass {
         p,
+        here,
+        contexts,
         units,
         lists: &lists.decls,
-        anon_fx: &lists.anon,
         anons,
         consts: HashMap::new(),
         ct: HashMap::new(),
@@ -251,7 +303,11 @@ pub(crate) fn check(
                 {
                     let none = HashMap::new();
                     let mut m = pass.machine(HashMap::new(), &none);
-                    let _ = m.call_fn(DeclId(i), Vec::new());
+                    let f = FnId {
+                        unit: here,
+                        item: i,
+                    };
+                    let _ = m.call_fn(f, Vec::new(), d.span);
                 }
             }
             _ => {}
@@ -335,6 +391,8 @@ impl<'p> Pass<'p> {
     ) -> Machine<'a, 'p> {
         Machine {
             pass: self,
+            here: 0,
+            boundary: None,
             env,
             lets,
             fuel: FUEL,
@@ -395,27 +453,48 @@ impl<'p> Pass<'p> {
         found
     }
 
-    /// The value of imported constant `i` of `table.imported[m]`, as its
-    /// own module computed it, in this module's types; `None` if that
-    /// module has an error in it (Rule 9.1) or the value holds what
-    /// cannot cross modules.
-    fn imported_const(&self, m: u32, i: u32) -> Option<Value> {
-        let p = self.p;
-        let u = self.units.of(p.table, m)?;
+    /// The context of module `unit`, by index.
+    fn context(&self, unit: Option<UnitId>) -> Option<usize> {
+        if unit == self.here {
+            return Some(0);
+        }
+        let u = unit?;
+        (self.contexts.len() > u.0 as usize + 1).then_some(u.0 as usize + 1)
+    }
+
+    /// `v`, a value of context `from`, in context `to`'s numbers.
+    fn cross(&self, from: usize, to: usize, v: &Value) -> Option<Value> {
+        if from == to {
+            return Some(v.clone());
+        }
+        let (a, b) = (&self.contexts[from], &self.contexts[to]);
+        translate(self.units, (a.unit, a.p.table), (b.unit, b.p.table), v)
+    }
+
+    /// The value of imported constant `i` of `table.imported[m]` of
+    /// context `at`, as its own module computed it, in that context's
+    /// numbers; `None` if its module has an error in it (Rule 9.1) or
+    /// the value cannot cross.
+    fn imported_const(&self, at: usize, m: u32, i: u32) -> Option<Value> {
+        let u = self.units.of(self.contexts[at].p.table, m)?;
         let unit = &self.units.list[u.0 as usize];
         if unit.has_error_in(unit.module.decl(i)?.span) {
             return None;
         }
-        translate(self.units, u, unit.consts.get(&i)?, p.table)
+        let from = self.context(Some(u))?;
+        self.cross(from, at, unit.consts.get(&i)?)
     }
 
     /// Whether a call of `f` performs nothing, so that it can be
     /// evaluated at compile time.
     fn is_pure(&self, f: FnRef) -> bool {
         let fx = match f {
-            FnRef::Decl(d) => self.lists.get(&d.0),
-            FnRef::Anon(start) => self.anon_fx.get(&start),
-            FnRef::Imported(..) => return false,
+            FnRef::Decl(id) => self
+                .context(id.unit)
+                .and_then(|c| self.contexts[c].lists.get(&id.item)),
+            FnRef::Anon { unit, start } => self
+                .context(unit)
+                .and_then(|c| self.contexts[c].anon_fx.get(&start)),
         };
         fx.is_some_and(|l| l.kinds == 0 && l.params.is_empty())
     }
@@ -787,10 +866,20 @@ impl<'p> Pass<'p> {
                         .get(&d.0)
                         .is_some_and(|l| l.kinds == 0 && l.params.is_empty()),
                     Entity::Behavior(_) | Entity::Block(_) | Entity::Variant(..) => true,
-                    Entity::Imported(m, i) => matches!(
-                        p.table.imported[m as usize].decl(i).map(|d| &d.kind),
-                        Some(DeclKind::Behavior { .. })
-                    ),
+                    Entity::Imported(m, i) => match p.table.imported[m as usize]
+                        .decl(i)
+                        .map(|d| &d.kind)
+                    {
+                        Some(DeclKind::Behavior { .. }) => true,
+                        // A pure function of its own module (Rule 7.10).
+                        Some(DeclKind::Fn { .. }) => self.units.of(p.table, m).is_some_and(|u| {
+                            self.is_pure(FnRef::Decl(FnId {
+                                unit: Some(u),
+                                item: i,
+                            }))
+                        }),
+                        _ => false,
+                    },
                     Entity::Vocab(v) => !matches!(v, Vocab::Host | Vocab::None),
                     // A call through a constant holding a pure function
                     // (Rule 7.13).
@@ -884,6 +973,11 @@ struct Found {
 /// The evaluator: one context at a time.
 struct Machine<'a, 'p> {
     pass: &'a Pass<'p>,
+    /// The context being evaluated in, by index into the pass's.
+    here: usize,
+    /// Where the evaluation left the module being checked for another
+    /// module's function: what that function finds is reported there.
+    boundary: Option<Span>,
     env: HashMap<LocalId, Value>,
     /// The initializers of the `let`s of the declaration being checked,
     /// read when the context refers to one.
@@ -951,7 +1045,7 @@ fn modifiers(bits: u8) -> Value {
     )
 }
 
-impl Machine<'_, '_> {
+impl<'a, 'p> Machine<'a, 'p> {
     fn tick(&mut self) -> Result<(), Stop> {
         let total = &self.pass.fuel;
         if self.fuel == 0 || total.get() == 0 {
@@ -1003,7 +1097,7 @@ impl Machine<'_, '_> {
 
     fn expr_inner(&mut self, e: &Expr) -> Eval {
         self.tick()?;
-        let p = self.pass.p;
+        let p = &self.cx().p;
         match &e.kind {
             ExprKind::Int(n) => Ok(self.int(*n as i64)),
             ExprKind::Duration(us) => Ok(Value::Duration(*us)),
@@ -1048,7 +1142,10 @@ impl Machine<'_, '_> {
             },
             ExprKind::Binary { op, lhs, rhs } => self.binary(e.span, *op, lhs, rhs),
             ExprKind::Call { callee, args } => self.call(callee, args),
-            ExprKind::AnonFn { .. } => Ok(Value::Function(FnRef::Anon(e.span.start))),
+            ExprKind::AnonFn { .. } => Ok(Value::Function(FnRef::Anon {
+                unit: self.cx().unit,
+                start: e.span.start,
+            })),
             ExprKind::Set(xs) => {
                 let mut vs = Vec::new();
                 for x in xs {
@@ -1153,14 +1250,20 @@ impl Machine<'_, '_> {
     }
 
     fn name(&mut self, span: Span) -> Eval {
-        let p = self.pass.p;
+        let cx = self.cx();
+        let p = &cx.p;
         match p.entity(span) {
             Entity::Local(l) => match (self.env.get(&l), self.lets.get(&l)) {
                 (Some(v), _) => Ok(v.clone()),
                 (None, Some(init)) => self.read_let(l, init),
                 (None, None) => Err(Stop::NotConstant),
             },
-            Entity::Const(d) => self.pass.consts.get(&d.0).cloned().ok_or(Stop::NotConstant),
+            Entity::Const(d) => cx
+                .consts
+                .unwrap_or(&self.pass.consts)
+                .get(&d.0)
+                .cloned()
+                .ok_or(Stop::NotConstant),
             Entity::Variant(t, i) => Ok(Value::Variant(t, i, Vec::new())),
             Entity::Constant(c) => Ok(constant(c)),
             Entity::Limit(l) => Ok(match l {
@@ -1169,13 +1272,23 @@ impl Machine<'_, '_> {
                 Limit::DurationMax => Value::Duration(DURATION_MAX),
             }),
             Entity::Key(k, i) => Ok(Value::Key(k, i)),
-            Entity::Fn(d) => Ok(Value::Function(FnRef::Decl(d))),
+            Entity::Fn(d) => Ok(Value::Function(FnRef::Decl(FnId {
+                unit: cx.unit,
+                item: d.0,
+            }))),
             Entity::Vocab(Vocab::None) => Ok(Value::Option(None)),
             Entity::Imported(m, i) => match p.table.imported[m as usize].decl(i).map(|d| &d.kind) {
-                Some(DeclKind::Const { .. }) => {
-                    self.pass.imported_const(m, i).ok_or(Stop::NotConstant)
+                Some(DeclKind::Const { .. }) => self
+                    .pass
+                    .imported_const(self.here, m, i)
+                    .ok_or(Stop::NotConstant),
+                Some(DeclKind::Fn { .. }) => {
+                    let unit = self.pass.units.of(p.table, m).ok_or(Stop::NotConstant)?;
+                    Ok(Value::Function(FnRef::Decl(FnId {
+                        unit: Some(unit),
+                        item: i,
+                    })))
                 }
-                Some(DeclKind::Fn { .. }) => Ok(Value::Function(FnRef::Imported(m, i))),
                 _ => Err(Stop::NotConstant),
             },
             _ => Err(Stop::NotConstant),
@@ -1258,7 +1371,8 @@ impl Machine<'_, '_> {
     }
 
     fn call(&mut self, callee: &Expr, args: &[Arg]) -> Eval {
-        let p = self.pass.p;
+        let cx = self.cx();
+        let p = &cx.p;
         let named = match &callee.kind {
             ExprKind::Name(_) => {
                 !matches!(p.entity(callee.span), Entity::Local(_) | Entity::Const(_))
@@ -1276,9 +1390,8 @@ impl Machine<'_, '_> {
                 values.push(self.expr(&a.value)?);
             }
             return match f {
-                FnRef::Decl(d) => self.call_fn(d, values),
-                FnRef::Anon(start) => self.call_anon(start, values),
-                FnRef::Imported(..) => Err(Stop::NotConstant),
+                FnRef::Decl(id) => self.call_fn(id, values, callee.span),
+                FnRef::Anon { unit, start } => self.call_anon(unit, start, values, callee.span),
             };
         }
         let entity = p.entity(callee.span);
@@ -1290,20 +1403,31 @@ impl Machine<'_, '_> {
                 }
                 Ok(Value::Variant(t, i, vs))
             }
-            Entity::Behavior(_) | Entity::Block(_) | Entity::Imported(..) => {
-                if let Entity::Imported(m, i) = entity
-                    && !matches!(
-                        p.table.imported[m as usize].decl(i).map(|d| &d.kind),
-                        Some(DeclKind::Behavior { .. })
-                    )
-                {
-                    return Err(Stop::NotConstant);
-                }
+            Entity::Behavior(_) | Entity::Block(_) => {
                 for a in args {
                     self.expr(&a.value)?;
                 }
                 Ok(Value::Behavior)
             }
+            Entity::Imported(m, i) => match p.table.imported[m as usize].decl(i).map(|d| &d.kind) {
+                Some(DeclKind::Behavior { .. }) => {
+                    for a in args {
+                        self.expr(&a.value)?;
+                    }
+                    Ok(Value::Behavior)
+                }
+                // A function of another module, evaluated there.
+                Some(DeclKind::Fn { params, .. }) => {
+                    let unit = self.pass.units.of(p.table, m).ok_or(Stop::NotConstant)?;
+                    let values = self.arguments(params, args)?;
+                    let f = FnId {
+                        unit: Some(unit),
+                        item: i,
+                    };
+                    self.call_fn(f, values, callee.span)
+                }
+                _ => Err(Stop::NotConstant),
+            },
             Entity::Fn(d) => {
                 let TopItem::Decl(decl) = &p.module.items[d.0 as usize] else {
                     return Err(Stop::NotConstant);
@@ -1311,54 +1435,87 @@ impl Machine<'_, '_> {
                 let DeclKind::Fn { params, .. } = &decl.kind else {
                     return Err(Stop::NotConstant);
                 };
-                let given = arguments(params, args);
-                let mut values = Vec::new();
-                for a in &given {
-                    values.push(self.expr(a.ok_or(Stop::NotConstant)?)?);
-                }
-                self.call_fn(d, values)
+                let values = self.arguments(params, args)?;
+                let f = FnId {
+                    unit: cx.unit,
+                    item: d.0,
+                };
+                self.call_fn(f, values, callee.span)
             }
             Entity::Vocab(v) => self.vocab(callee.span, v, args),
             _ => Err(Stop::NotConstant),
         }
     }
 
-    /// A call of the pure function `d` with these arguments, evaluated
-    /// once per module: later calls replay what the first found.
-    fn call_fn(&mut self, d: DeclId, values: Vec<Value>) -> Eval {
+    /// The values of the arguments `args` gives `params`.
+    fn arguments(&mut self, params: &[Param], args: &[Arg]) -> Result<Vec<Value>, Stop> {
+        let given = arguments(params, args);
+        let mut values = Vec::new();
+        for a in &given {
+            values.push(self.expr(a.ok_or(Stop::NotConstant)?)?);
+        }
+        Ok(values)
+    }
+
+    /// The context being evaluated in.
+    fn cx(&self) -> &'a Context<'p> {
+        &self.pass.contexts[self.here]
+    }
+
+    /// Enters context `to` for a call at `at`; gives what to restore.
+    fn enter(&mut self, to: usize, at: Span) -> (usize, Option<Span>) {
+        let saved = (self.here, self.boundary);
+        if self.here == 0 && to != 0 {
+            self.boundary = Some(at);
+        }
+        self.here = to;
+        saved
+    }
+
+    /// A call of the pure function `f` with these arguments (in the
+    /// current context's numbers), at `at`; evaluated once per module
+    /// checked: later calls replay what the first found. A function of
+    /// another module is evaluated there, its arguments and result
+    /// translated at the boundary.
+    fn call_fn(&mut self, f: FnId, values: Vec<Value>, at: Span) -> Eval {
         let pass = self.pass;
-        let p = pass.p;
-        let pure = pass
-            .lists
-            .get(&d.0)
-            .is_some_and(|l| l.kinds == 0 && l.params.is_empty());
+        let target = pass.context(f.unit).ok_or(Stop::NotConstant)?;
+        let tcx = &pass.contexts[target];
+        let pure = pass.is_pure(FnRef::Decl(f));
         if !pure || self.depth >= DEPTH {
             return Err(Stop::NotConstant);
         }
-        let TopItem::Decl(decl) = &p.module.items[d.0 as usize] else {
+        let TopItem::Decl(decl) = &tcx.p.module.items[f.item as usize] else {
             return Err(Stop::NotConstant);
         };
         let DeclKind::Fn { params, body, .. } = &decl.kind else {
             return Err(Stop::NotConstant);
         };
-        let key = (d.0, values);
+        let values = values
+            .iter()
+            .map(|v| pass.cross(self.here, target, v))
+            .collect::<Option<Vec<_>>>()
+            .ok_or(Stop::NotConstant)?;
+        let key = (f, values);
         let memo = pass.calls.borrow().get(&key).cloned();
         let memo = match memo {
             Some(m) => m,
             None => {
                 let mut frame = HashMap::new();
                 for (q, v) in params.iter().zip(&key.1) {
-                    let l = p.local(&q.name).ok_or(Stop::NotConstant)?;
+                    let l = tcx.p.local(&q.name).ok_or(Stop::NotConstant)?;
                     frame.insert(l, v.clone());
                 }
                 let saved_env = std::mem::replace(&mut self.env, frame);
                 let saved_found = std::mem::take(&mut self.found);
+                let saved_cx = self.enter(target, at);
                 self.depth += 1;
                 let value = match self.block(body) {
                     Ok(v) | Err(Stop::Return(v)) => Some(v),
                     Err(Stop::NotConstant) => None,
                 };
                 self.depth -= 1;
+                (self.here, self.boundary) = saved_cx;
                 self.env = saved_env;
                 let found = std::mem::replace(&mut self.found, saved_found);
                 let m = Memo {
@@ -1371,39 +1528,60 @@ impl Machine<'_, '_> {
             }
         };
         // What the call found is the context's (Rule 7.10): reported
-        // there, since the function's text is outside it.
+        // there, since the function's text is outside it. Another
+        // module's function reports where the evaluation left the module
+        // being checked.
+        let span = if target == 0 {
+            decl.span
+        } else {
+            self.boundary.unwrap_or(at)
+        };
         self.found.saturated |= memo.saturated;
         for k in memo.problems {
-            self.found.problems.push((decl.span, k));
+            self.found.problems.push((span, k));
         }
-        memo.value.ok_or(Stop::NotConstant)
+        let value = memo.value.ok_or(Stop::NotConstant)?;
+        pass.cross(target, self.here, &value)
+            .ok_or(Stop::NotConstant)
     }
 
-    /// A call of the anonymous function at `start`, if it is pure.
-    fn call_anon(&mut self, start: u32, values: Vec<Value>) -> Eval {
+    /// A call of the anonymous function at `start` of module `unit`, if
+    /// it is pure, at `at`.
+    fn call_anon(
+        &mut self,
+        unit: Option<UnitId>,
+        start: u32,
+        values: Vec<Value>,
+        at: Span,
+    ) -> Eval {
         let pass = self.pass;
-        let p = pass.p;
-        if !pass.is_pure(FnRef::Anon(start)) || self.depth >= DEPTH {
+        let target = pass.context(unit).ok_or(Stop::NotConstant)?;
+        let tcx = &pass.contexts[target];
+        if !pass.is_pure(FnRef::Anon { unit, start }) || self.depth >= DEPTH {
             return Err(Stop::NotConstant);
         }
-        let Some(ExprKind::AnonFn { params, body, .. }) = pass.anons.get(&start).map(|e| &e.kind)
+        let Some(ExprKind::AnonFn { params, body, .. }) = tcx.anons.get(&start).map(|e| &e.kind)
         else {
             return Err(Stop::NotConstant);
         };
         let mut frame = HashMap::new();
         for (q, v) in params.iter().zip(values) {
-            let l = p.local(&q.name).ok_or(Stop::NotConstant)?;
+            let l = tcx.p.local(&q.name).ok_or(Stop::NotConstant)?;
+            let v = pass.cross(self.here, target, &v).ok_or(Stop::NotConstant)?;
             frame.insert(l, v);
         }
         let saved = std::mem::replace(&mut self.env, frame);
+        let saved_cx = self.enter(target, at);
         self.depth += 1;
         let value = match self.block(body) {
             Ok(v) | Err(Stop::Return(v)) => Ok(v),
             Err(e) => Err(e),
         };
         self.depth -= 1;
+        (self.here, self.boundary) = saved_cx;
         self.env = saved;
-        value
+        pass.cross(target, self.here, &value?)
+            .ok_or(Stop::NotConstant)
     }
 
     fn vocab(&mut self, at: Span, v: Vocab, args: &[Arg]) -> Eval {
@@ -1479,7 +1657,7 @@ impl Machine<'_, '_> {
             match &item.stmt {
                 Stmt::Let { name, value, .. } => {
                     let v = self.expr(value)?;
-                    let l = self.pass.p.local(name).ok_or(Stop::NotConstant)?;
+                    let l = self.cx().p.local(name).ok_or(Stop::NotConstant)?;
                     self.env.insert(l, v);
                 }
                 Stmt::Assign {
@@ -1491,7 +1669,7 @@ impl Machine<'_, '_> {
                         return Err(Stop::NotConstant);
                     };
                     let v = self.expr(value)?;
-                    let l = self.pass.p.local(name).ok_or(Stop::NotConstant)?;
+                    let l = self.cx().p.local(name).ok_or(Stop::NotConstant)?;
                     self.env.insert(l, v);
                 }
                 Stmt::Expr(e) => last = self.expr(e)?,
@@ -1524,7 +1702,7 @@ impl Machine<'_, '_> {
 
     /// Whether `v` matches `pat`, binding its names.
     fn pattern(&mut self, pat: &Pattern, v: &Value) -> Result<bool, Stop> {
-        let p = self.pass.p;
+        let p = &self.cx().p;
         Ok(match &pat.kind {
             PatternKind::Wildcard => true,
             PatternKind::Bind(n) => {
@@ -1630,26 +1808,51 @@ fn constant(c: Constant) -> Value {
     }
 }
 
-/// `v`, a value of unit `u`, in the types of the module whose table is
-/// `table`; `None` for what cannot cross modules: keys of the program's
-/// opaque keyset and function values of the unit.
-fn translate(units: &Units, u: UnitId, v: &Value, table: &ModuleTable) -> Option<Value> {
+/// `v`, a value of module `from` (its unit, `None` for the entry
+/// module, and its table), in the numbers of module `to`; `None` for
+/// what cannot cross: a type `to` has no mirror of, or a key of another
+/// keyset than the program's.
+fn translate(
+    units: &Units,
+    from: (Option<UnitId>, &ModuleTable),
+    to: (Option<UnitId>, &ModuleTable),
+    v: &Value,
+) -> Option<Value> {
     let all = |vs: &[Value]| -> Option<Vec<Value>> {
-        vs.iter().map(|x| translate(units, u, x, table)).collect()
+        vs.iter().map(|x| translate(units, from, to, x)).collect()
     };
-    let ty = |t: TypeId| table.mirrors.get(&mirror_origin(units, u, t)).copied();
+    let ty = |t: TypeId| -> Option<TypeId> {
+        let o = match from.1.types[t.0 as usize].origin {
+            Some(o) => o,
+            None => Origin {
+                unit: from.0?,
+                ty: t,
+            },
+        };
+        let o = mirror_origin(units, o.unit, o.ty);
+        if to.0 == Some(o.unit) {
+            Some(o.ty)
+        } else {
+            to.1.mirrors.get(&o).copied()
+        }
+    };
+    // The program's keyset, which every module has, by index (Rule
+    // 10.8).
+    let keyset = |k: KeysetId| -> Option<KeysetId> {
+        (from.1.program_keyset == Some(k)).then_some(to.1.program_keyset)?
+    };
     Some(match v {
         Value::Variant(t, i, vs) => Value::Variant(ty(*t)?, *i, all(vs)?),
         Value::Record(t, vs) => Value::Record(ty(*t)?, all(vs)?),
         Value::Set(vs) => Value::Set(all(vs)?),
         Value::Option(x) => Value::Option(match x {
-            Some(x) => Some(Box::new(translate(units, u, x, table)?)),
+            Some(x) => Some(Box::new(translate(units, from, to, x)?)),
             None => None,
         }),
-        Value::Output(x) => Value::Output(Box::new(translate(units, u, x, table)?)),
-        Value::Key(..) | Value::SourceKey(..) | Value::SourceStep(..) | Value::Function(_) => {
-            return None;
-        }
+        Value::Output(x) => Value::Output(Box::new(translate(units, from, to, x)?)),
+        Value::Key(k, i) => Value::Key(keyset(*k)?, *i),
+        Value::SourceKey(k, i) => Value::SourceKey(keyset(*k)?, *i),
+        Value::SourceStep(k, e, cw) => Value::SourceStep(keyset(*k)?, *e, *cw),
         other => other.clone(),
     })
 }

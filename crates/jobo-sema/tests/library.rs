@@ -394,3 +394,83 @@ fn a_library_signature_through_a_module() {
         symbols.functions
     );
 }
+
+/// `body` with module `m` and the standard keymap, as codes.
+fn codes_with(imports: &str, body: &str, m: (&str, &str)) -> Vec<&'static str> {
+    let src = format!("{imports}{PRE}{body}{KEYS}{MAIN}");
+    codes(&src, &[m])
+}
+
+#[test]
+fn a_constant_calling_a_library_function_is_compile_time() {
+    // #69: a divisor must be compile-time (Rule 7.8).
+    let imports = "import std.m.{Verdict, first_decided};\n";
+    let held = "const W: Verdict = first_decided(Undecided, Held);\n\
+                fn g(x: Int) -> Int { x / (if W == Held { 2; } else { 0; }); }\n";
+    assert_eq!(codes_with(imports, held, V), Vec::<&str>::new());
+    let tapped = held.replace("W == Held", "W == Tapped");
+    assert_eq!(codes_with(imports, &tapped, V), ["division_by_zero"]);
+}
+
+#[test]
+fn a_key_crosses_into_a_library_function() {
+    // Review Focus 1.
+    let k = (
+        "std.k",
+        "export fn same(a: PhysicalKey, b: PhysicalKey) -> Bool { a == b; }\n",
+    );
+    let imports = "import std.k.{same};\n";
+    let differ = "fn g(x: Int) -> Int { x / (if same(K0, K1) { 0; } else { 2; }); }\n";
+    assert_eq!(codes_with(imports, differ, k), Vec::<&str>::new());
+    let equal = "fn g(x: Int) -> Int { x / (if same(K0, K0) { 0; } else { 2; }); }\n";
+    assert_eq!(codes_with(imports, equal, k), ["division_by_zero"]);
+}
+
+#[test]
+fn a_library_function_through_a_constant() {
+    let imports = "import std.m.{Verdict, first_decided};\n";
+    let body = "const F: (Verdict, Verdict) -> Verdict = first_decided;\n\
+                fn g(x: Int) -> Int { x / (if F(Undecided, Held) == Held { 2; } else { 0; }); }\n";
+    assert_eq!(codes_with(imports, body, V), Vec::<&str>::new());
+    let zero = body.replace("== Held {", "== Tapped {");
+    assert_eq!(codes_with(imports, &zero, V), ["division_by_zero"]);
+}
+
+#[test]
+fn a_function_value_comes_back() {
+    // Review Focus 3: the entry's function, kept by a library function,
+    // is the entry's when called.
+    let s = (
+        "std.s",
+        "export fn keep(f: (Int) -> Int) -> (Int) -> Int { f; }\n",
+    );
+    // Through a constant: a call of a call's result is run-time, in one
+    // module too (plan 3c).
+    let body = "fn inc(x: Int) -> Int { x + 1; }\n\
+                const K: (Int) -> Int = keep(inc);\n\
+                fn g(x: Int) -> Int { x / (K(1) - 2); }\n";
+    assert_eq!(
+        codes_with("import std.s.{keep};\n", body, s),
+        ["division_by_zero"]
+    );
+}
+
+#[test]
+fn a_library_problem_is_reported_at_the_call() {
+    // Review Focus 4.
+    let p = (
+        "std.p",
+        "export fn bad() -> KeyIntent { intent(A, add: #{LShift}, suppress: #{LShift}); }\n",
+    );
+    let imports = "import std.p.{bad};\n";
+    let body = "const I = bad();\n";
+    let src = format!("{imports}{PRE}{body}{KEYS}{MAIN}");
+    let lines = check(&src, &Modules(&[p])).lines(&src);
+    let codes: Vec<&str> = lines.iter().map(|l| l.code).collect();
+    assert_eq!(codes, ["intent_conflict"]);
+    let at = src.find(body).unwrap() as u32;
+    assert!(
+        lines[0].span.start >= at && lines[0].span.end <= at + body.len() as u32,
+        "{lines:?}"
+    );
+}

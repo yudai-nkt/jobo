@@ -154,7 +154,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     closures::check(program, errors);
     let guarded = units.guarded_of(&checked.table);
     let lists = effects::check(program, &guarded, errors);
-    let consts = eval::check(program, &lists, &units, errors);
+    let consts = eval::check(program, &lists, &units, None, errors);
     let lowered = hardware::check(program, &consts, errors);
     assembly::check(program, &lowered, &consts, errors);
     patterns::check(program, &consts, errors);
