@@ -50,6 +50,13 @@ impl<'p> Interp<'p> {
         }
     }
 
+    /// Forgets every activation, for a new run after `reset` (Rule 6.9).
+    /// A fault found earlier is kept.
+    pub fn restart(&mut self) {
+        self.frames.clear();
+        self.successors.clear();
+    }
+
     /// The first fault of the run, if the IR turned out ill-formed.
     pub fn fault(&self) -> Option<Fault> {
         self.fault.get()

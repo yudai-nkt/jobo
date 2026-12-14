@@ -1,6 +1,8 @@
 //! Running a scenario on the runtime, and comparing what it outputs
 //! with what its lines expect.
 
+use std::collections::BTreeSet;
+
 use jobo_ir::{Expected, Program, Scenario, ScenarioInput, Value};
 use jobo_runtime::{
     ActivationSlot, ClaimSlot, Dir, Encoder, HostEvent, HostLed, Input, Key, Output, Runtime,
@@ -15,10 +17,16 @@ use crate::run::Interp;
 const ACTIVATIONS: usize = 64;
 const CLAIMS: usize = 256;
 
-/// Runs `s` on `program`: timestamp 0 first, then the lines; lines with
-/// one timestamp are one batch; a line without input lets the timers up
-/// to its time expire. It stops after the last line. It fails if the IR
-/// turned out ill-formed.
+/// Runs `s` on `program`, simulating the keyboard: timestamp 0 first,
+/// then the lines; lines with one timestamp are one batch; a line
+/// without input lets the timers up to its time expire. It stops after
+/// the last line, or at `bootloader`. It fails if the IR turned out
+/// ill-formed.
+///
+/// After `reset`, a new run starts at the reset's step time (Rule 6.9),
+/// and a key held through it produces no input event until it has been
+/// seen open (Rule 4.16). A test block (Rule 6.12) stops at the end of
+/// the run instead; it will need that choice when test blocks come.
 pub fn run_scenario(program: &Program, s: &Scenario) -> Result<Vec<(u64, Output)>, Fault> {
     let mut interp = Interp::new(program);
     let mut acts = vec![ActivationSlot::default(); ACTIVATIONS];
@@ -37,27 +45,97 @@ pub fn run_scenario(program: &Program, s: &Scenario) -> Result<Vec<(u64, Output)
         State::new(&program.states, &mut base, &mut scoped, Value::union_with),
     );
     let mut got = Vec::new();
+    // The switches: the keys whose last line is a press, and those held
+    // since the start of the current run (Rule 4.16).
+    let mut down = BTreeSet::new();
+    let mut held = BTreeSet::new();
     // A scenario runs at least to the end of timestamp 0 (Rule 6.12),
     // where the bindings are first evaluated (Rule 4.25).
     if s.lines.first().is_none_or(|l| l.at != 0) {
         rt.process(0, &mut [], &mut interp, &mut |t, o| got.push((t, o)));
     }
     let mut i = 0;
-    while i < s.lines.len() {
+    while i < s.lines.len() && !ended(&got, Output::Bootloader) {
         let at = s.lines[i].at;
-        let mut batch = Vec::new();
+        let mut inputs = Vec::new();
         while i < s.lines.len() && s.lines[i].at == at {
             if let Some(input) = s.lines[i].input {
-                batch.push(input_of(input));
+                inputs.push(input);
             }
             i += 1;
         }
+        // A timer before `at` may reset: the batch then belongs to the
+        // new run, and the keys down before it are held.
+        loop {
+            let before = got.len();
+            rt.advance(at, &mut interp, &mut |t, o| got.push((t, o)));
+            let Some(t) = reset_at(&got[before..]) else {
+                break;
+            };
+            held.clone_from(&down);
+            new_run(&mut rt, &mut interp, t, &mut got);
+        }
+        if ended(&got, Output::Bootloader) {
+            break;
+        }
+        let mut batch = Vec::new();
+        for &input in &inputs {
+            if let ScenarioInput::Release(k) = input
+                && held.remove(&k)
+            {
+                continue;
+            }
+            batch.push(input_of(input));
+        }
+        let before = got.len();
         rt.process(at, &mut batch, &mut interp, &mut |t, o| got.push((t, o)));
+        for &input in &inputs {
+            match input {
+                ScenarioInput::Press(k) => {
+                    down.insert(k);
+                }
+                ScenarioInput::Release(k) => {
+                    down.remove(&k);
+                }
+                _ => {}
+            }
+        }
+        // The rest of the batch is lost with the step (Rule 6.9), so the
+        // keys down after it are held.
+        if let Some(t) = reset_at(&got[before..]) {
+            held.clone_from(&down);
+            new_run(&mut rt, &mut interp, t, &mut got);
+        }
     }
     match interp.fault() {
         Some(f) => Err(f),
         None => Ok(got),
     }
+}
+
+/// The step time of a `reset` among `outputs`.
+fn reset_at(outputs: &[(u64, Output)]) -> Option<u64> {
+    outputs
+        .iter()
+        .find(|(_, o)| *o == Output::Reset)
+        .map(|&(t, _)| t)
+}
+
+/// Whether the run ended with `end`, the last output.
+fn ended(got: &[(u64, Output)], end: Output) -> bool {
+    got.last().is_some_and(|(_, o)| *o == end)
+}
+
+/// Starts a new run at `t`, its timestamp 0 (Rules 5.18, 6.9).
+fn new_run<'p>(
+    rt: &mut Runtime<'_, Interp<'p>>,
+    interp: &mut Interp<'p>,
+    t: u64,
+    got: &mut Vec<(u64, Output)>,
+) {
+    rt.restart();
+    interp.restart();
+    rt.process(t, &mut [], interp, &mut |t, o| got.push((t, o)));
 }
 
 fn input_of(i: ScenarioInput) -> Input {
