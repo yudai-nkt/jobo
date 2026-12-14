@@ -364,3 +364,33 @@ fn an_imported_function_with_compile_time_parameters_is_not_a_value() {
     let src = format!("import std.m.{{scale}};\n{PRE}{body}{MAIN}");
     assert_eq!(codes(&src, &[m]), ["compile_time_function_value"]);
 }
+
+#[test]
+fn a_type_through_a_module_in_a_signature() {
+    // Final review of plan 3d, Important 1: `m.T` names the export `T`
+    // (Rule 10.5), in a written type too.
+    let body = format!("fn g(v: m.V) -> Bool {{ m.f(v); }}\n{KEYS}");
+    assert_eq!(program_codes("import std.m;\n", &body), Vec::<&str>::new());
+}
+
+#[test]
+fn a_library_signature_through_a_module() {
+    let b = (
+        "std.b",
+        "export type T = Tx | Ty;\nexport fn is_x(t: T) -> Bool { t == Tx; }\n",
+    );
+    let c = (
+        "std.c",
+        "import std.b;\nexport fn mk() -> b.T { b.T.Ty; }\nexport fn yes() -> Bool { b.is_x(mk()); }\n",
+    );
+    let (_, symbols) = accepted(
+        "import std.c.{yes};\n",
+        "keymap keys { K0 => if yes() { A; } else { B; }; K1 => A; }\n",
+        &[b, c],
+    );
+    assert!(
+        symbols.functions.iter().any(|f| f == "std.c.yes"),
+        "{:?}",
+        symbols.functions
+    );
+}

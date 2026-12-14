@@ -522,11 +522,18 @@ impl Resolver<'_> {
             }
             [base, names @ ..] => {
                 let mut e = self.value_name(base);
-                for name in names {
+                for (k, name) in names.iter().enumerate() {
+                    let last = k + 1 == names.len();
                     e = match self.table.qualified(e, &name.text) {
                         Some(q) => q,
-                        // `E0.cw`: an encoder's direction, which typing reads.
-                        None if matches!(e, Entity::Encoder(..)) => e,
+                        // `E0.cw`: an encoder's direction, which typing
+                        // reads; nothing follows it.
+                        None if matches!(e, Entity::Encoder(..))
+                            && last
+                            && matches!(&name.text[..], "cw" | "ccw") =>
+                        {
+                            e
+                        }
                         None => {
                             self.error(name.span, DiagKind::UnknownName);
                             Entity::Error

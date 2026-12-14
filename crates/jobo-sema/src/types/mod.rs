@@ -120,6 +120,9 @@ impl Lowerer<'_> {
                     "Half" => return self.no_args(args, span, Ty::Half(ks)),
                     _ => None,
                 },
+                // `m.T`: the export `T` of the module imported as `m`
+                // (Rule 10.5).
+                Some(Lookup::Found(m @ Entity::Module(_))) => self.table.qualified(m, &n.text),
                 _ => None,
             },
             _ => None,
