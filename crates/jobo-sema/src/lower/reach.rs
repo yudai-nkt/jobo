@@ -23,9 +23,14 @@ pub(crate) struct Callable {
 pub(crate) struct Index {
     pub funcs: HashMap<Callable, u32>,
     pub behaviors: HashMap<Callable, u32>,
-    /// The entry module's anonymous functions, by their span's start:
-    /// numbered among the functions after every named one (Rule 7.13).
-    pub anons: HashMap<u32, u32>,
+    /// The anonymous functions, by module (`None` for the entry module)
+    /// and their span's start: numbered among the functions after every
+    /// named one (Rule 7.13), the entry module's first.
+    pub anons: HashMap<(Option<UnitId>, u32), u32>,
+    /// The IR's first type number of each module's own types: the entry
+    /// module's from 0, then each unit's in unit order. A mirror takes
+    /// the number of the type it stands for.
+    pub type_base: HashMap<Option<UnitId>, u32>,
 }
 
 /// Whether item `item` of unit `u` is a behavior (`Some(true)`) or a

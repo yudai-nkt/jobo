@@ -23,6 +23,17 @@ use reach::{Callable, Index};
 
 pub(crate) use expr::Lx;
 
+/// The anonymous functions in `d`, in source order.
+fn anonymous_in<'d>(d: &'d Decl, found: &mut Vec<&'d jobo_syntax::ast::Expr>) {
+    crate::walk::decl(d, &mut |n| {
+        if let crate::walk::Node::Expr(e) = n
+            && matches!(e.kind, ExprKind::AnonFn { .. })
+        {
+            found.push(e);
+        }
+    });
+}
+
 /// The IR of the program and its symbols, or `None` when it uses
 /// something the lowering does not handle yet (it never panics on an
 /// accepted program). The IR holds the entry module's functions and
@@ -79,22 +90,43 @@ pub(crate) fn lower(
         let n = list.len() as u32;
         list.insert(*c, n);
     }
-    // The entry module's anonymous functions, after every named one, in
-    // source order.
+    // The anonymous functions, after every named one: the entry
+    // module's in source order, then those of the library callables
+    // reached, in the order reached.
     let mut anons: Vec<&jobo_syntax::ast::Expr> = Vec::new();
     for i in 0..p.module.items.len() {
         let Some(d) = p.checked(i) else { continue };
-        crate::walk::decl(d, &mut |n| {
-            if let crate::walk::Node::Expr(e) = n
-                && matches!(e.kind, ExprKind::AnonFn { .. })
-            {
-                anons.push(e);
-            }
-        });
+        anonymous_in(d, &mut anons);
     }
     for e in &anons {
         let n = (index.funcs.len() + index.anons.len()) as u32;
-        index.anons.insert(e.span.start, n);
+        index.anons.insert((None, e.span.start), n);
+    }
+    let mut library_anons: Vec<(Callable, &jobo_syntax::ast::Expr)> = Vec::new();
+    for c in &reached {
+        let Some(u) = c.unit else { continue };
+        let Some(d) = units.list[u.0 as usize].module.decl(c.item) else {
+            continue;
+        };
+        let mut found = Vec::new();
+        anonymous_in(d, &mut found);
+        for e in found {
+            let n = (index.funcs.len() + index.anons.len()) as u32;
+            index.anons.insert((Some(u), e.span.start), n);
+            library_anons.push((*c, e));
+        }
+    }
+    // Type numbers: the entry module's own types, then each unit's.
+    let own = |table: &crate::names::ModuleTable| {
+        table.types.iter().filter(|t| t.origin.is_none()).count() as u32
+    };
+    let mut next_type = own(p.table);
+    index.type_base.insert(None, 0);
+    for (i, unit) in units.list.iter().enumerate() {
+        index
+            .type_base
+            .insert(Some(crate::units::UnitId(i as u32)), next_type);
+        next_type += own(&unit.checked.table);
     }
     let cx = expr::Names {
         p,
@@ -172,6 +204,35 @@ pub(crate) fn lower(
             failed.push(*c);
         }
     }
+    // A library anonymous function that fails fails its callable.
+    let mut library_functions = Vec::new();
+    for (c, e) in &library_anons {
+        let Some(u) = c.unit else { continue };
+        let unit = &units.list[u.0 as usize];
+        let view = unit.checked.view(&unit.module.tree);
+        let ucx = expr::Names {
+            p: &view,
+            consts: &unit.consts,
+            unit: Some(u),
+            units,
+            index: &index,
+            keys,
+            states: &no_states,
+        };
+        match expr::anonymous(&ucx, e) {
+            Ok(f) => library_functions.push(f),
+            Err(_) => {
+                library_functions.push(ir::Function {
+                    params: 0,
+                    locals: 0,
+                    body: ir::Expr::Const(ir::Value::Unit),
+                });
+                if !failed.contains(c) {
+                    failed.push(*c);
+                }
+            }
+        }
+    }
     // A library callable that calls a failed one fails too.
     loop {
         let more: Vec<Callable> = reached
@@ -200,6 +261,10 @@ pub(crate) fn lower(
                 ok = false;
             }
         }
+    }
+    for f in library_functions {
+        program.functions.push(f);
+        symbols.functions.push(String::from("<anonymous>"));
     }
     for (span, c) in reach::entry_uses(p, units) {
         if failed.contains(&c) {

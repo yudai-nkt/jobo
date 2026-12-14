@@ -34,7 +34,6 @@ fn found(body: &str) -> Vec<(usize, &'static str)> {
 }
 
 #[test]
-#[ignore = "plan 3d, Task 3: imported functions as values are lowered"]
 fn a_tap_or_hold_key() {
     let body = "keymap keys { K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms, decide: by_term); _ => B; }\n";
     assert_eq!(found(body), []);
@@ -84,7 +83,6 @@ fn a_behavior_as_now() {
 }
 
 #[test]
-#[ignore = "plan 3d, Task 3: imported functions as values are lowered"]
 fn linger_steps() {
     let body = "keymap keys {\n\
   K0 => tap_or_hold(\n\
