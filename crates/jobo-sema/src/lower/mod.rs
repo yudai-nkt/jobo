@@ -105,12 +105,22 @@ pub(crate) fn lower(
     let mut library_anons: Vec<(Callable, &jobo_syntax::ast::Expr)> = Vec::new();
     for c in &reached {
         let Some(u) = c.unit else { continue };
-        let Some(d) = units.list[u.0 as usize].module.decl(c.item) else {
+        let module = &units.list[u.0 as usize].module;
+        let Some(d) = module.decl(c.item) else {
             continue;
         };
         let mut found = Vec::new();
         anonymous_in(d, &mut found);
+        // And those of the constants it refers to (Rule 7.13).
+        for k in reach::constants(*c, units) {
+            if let Some(d) = module.decl(k) {
+                anonymous_in(d, &mut found);
+            }
+        }
         for e in found {
+            if index.anons.contains_key(&(Some(u), e.span.start)) {
+                continue;
+            }
             let n = (index.funcs.len() + index.anons.len()) as u32;
             index.anons.insert((Some(u), e.span.start), n);
             library_anons.push((*c, e));

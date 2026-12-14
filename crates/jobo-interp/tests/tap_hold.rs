@@ -210,3 +210,39 @@ fn a_library_anonymous_function_runs() {
     let got = with_m(m, "K0 => if m.pick()(1) == 2 { A; } else { B; };");
     assert_eq!(got, vec![(0, kb(0, &[A])), (10 * MS, kb(0, &[]))]);
 }
+
+#[test]
+fn a_library_constant_holding_a_function_runs() {
+    // #70: the argument is the call's, so nothing is folded.
+    let m = "fn helper(x: Int) -> Int { x + 1; }\n\
+             const H: (Int) -> Int = helper;\n\
+             export fn use_h(x: Int) -> Int { H(x); }\n";
+    let got = with_m(m, "K0 => if m.use_h(1) == 2 { A; } else { B; };");
+    assert_eq!(got, vec![(0, kb(0, &[A])), (10 * MS, kb(0, &[]))]);
+}
+
+#[test]
+fn a_library_constant_holding_an_anonymous_function_runs() {
+    // Review Focus 5.
+    let m = "const F: (Int) -> Int = fn(x: Int) -> Int { x + 2; };\n\
+             export fn use_f(x: Int) -> Int { F(x); }\n";
+    let got = with_m(m, "K0 => if m.use_f(1) == 3 { A; } else { B; };");
+    assert_eq!(got, vec![(0, kb(0, &[A])), (10 * MS, kb(0, &[]))]);
+}
+
+#[test]
+fn an_entry_constant_holding_a_library_function_runs() {
+    let m = "export fn helper2(x: Int) -> Int { x + 1; }\n";
+    let mut modules: Vec<(&str, &str)> = STD.to_vec();
+    modules.push(("std.m", m));
+    let ir = compile(
+        &program(
+            "import std.m;\n",
+            "const G: (Int) -> Int = m.helper2;\nfn g(x: Int) -> Int { G(x); }\n",
+            "K0 => if g(1) == 2 { A; } else { B; };",
+        ),
+        &modules,
+    );
+    let got = run(&ir, &[Row::At(0, vec![p(0)]), Row::At(10 * MS, vec![r(0)])]);
+    assert_eq!(got, vec![(0, kb(0, &[A])), (10 * MS, kb(0, &[]))]);
+}

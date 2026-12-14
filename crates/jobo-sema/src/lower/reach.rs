@@ -72,6 +72,43 @@ pub(crate) fn callees(c: Callable, units: &Units) -> Vec<Callable> {
     };
     let view = unit.checked.view(&unit.module.tree);
     uses(&view, Some(decl.span), Some(u), units, &mut found);
+    // The functions the constants it refers to hold (Rule 7.13).
+    for k in constants(c, units) {
+        if let Some(d) = unit.module.decl(k) {
+            uses(&view, Some(d.span), Some(u), units, &mut found);
+        }
+    }
+    found
+}
+
+/// The constants of its own module that library callable `c` refers to,
+/// directly or through other constants, each once; none for one of the
+/// entry module, whose constants are all lowered.
+pub(crate) fn constants(c: Callable, units: &Units) -> Vec<u32> {
+    let mut found: Vec<u32> = Vec::new();
+    let Some(u) = c.unit else { return found };
+    let unit = &units.list[u.0 as usize];
+    let view = unit.checked.view(&unit.module.tree);
+    let mut spans: Vec<Span> = unit
+        .module
+        .decl(c.item)
+        .map(|d| d.span)
+        .into_iter()
+        .collect();
+    while let Some(within) = spans.pop() {
+        for (s, e) in &view.res.entities {
+            if let Entity::Const(d) = *e
+                && within.start <= s.start
+                && s.end <= within.end
+                && !found.contains(&d.0)
+                && let Some(decl) = unit.module.decl(d.0)
+            {
+                found.push(d.0);
+                spans.push(decl.span);
+            }
+        }
+    }
+    found.sort_unstable();
     found
 }
 
