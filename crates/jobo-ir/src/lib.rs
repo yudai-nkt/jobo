@@ -9,11 +9,13 @@ pub mod builtin_constants;
 mod cfg;
 mod expr;
 mod scenario;
+mod test;
 mod value;
 
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 pub use expr::{Arm, BinOp, CoerceKind, Expr, Function, HostRead, Pattern, UnOp};
 pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
+pub use test::{Assertion, Test, TestKind, Tests};
 pub use value::{BehaviorValue, OutputItem, Value};
 
 /// A lowered entry module.

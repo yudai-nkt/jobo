@@ -69,7 +69,7 @@ pub(crate) struct Test {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Scenario {
     pub keymap: Option<KeymapRef>,
-    pub deferral_capacity: Option<u64>,
+    pub deferral_capacity: Option<u32>,
     /// Its lines, as written.
     pub lines: Vec<TestItem>,
 }
@@ -159,10 +159,16 @@ pub(crate) fn rewrite(mut module: Module, out: &mut Vec<Diagnostic>) -> (Module,
                 },
                 TestItem::KeymapBody(body) => {
                     let at = first + hidden_items.len() as u32;
-                    hidden_items.push(keymap(b, body.clone(), t.name.span));
+                    hidden_items.push(keymap(b, body.clone(), t.span));
                     s.keymap = Some(KeymapRef::Hidden(at));
                 }
-                TestItem::DeferralCapacity(c) => s.deferral_capacity = Some(*c),
+                TestItem::DeferralCapacity(c) => match u32::try_from(*c) {
+                    Ok(c) if c >= 1 => s.deferral_capacity = Some(c),
+                    _ => {
+                        out.push(Diagnostic::new(t.name.span, DiagKind::BadDeferralCapacity));
+                        ok = false;
+                    }
+                },
                 TestItem::Line { .. } => s.lines.push(i.clone()),
                 TestItem::Assert(_) | TestItem::Elided => {}
             }
@@ -252,7 +258,7 @@ fn assertion(b: usize, n: usize, e: &Expr) -> TopItem {
     }))
 }
 
-/// `keymap test#b#keymap { … }`, at the block's name.
+/// `keymap test#b#keymap { … }`, at the test block.
 fn keymap(b: usize, body: jobo_syntax::ast::MatchBody, span: Span) -> TopItem {
     TopItem::Decl(Box::new(Decl {
         annotations: Vec::new(),

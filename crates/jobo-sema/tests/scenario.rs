@@ -95,3 +95,34 @@ fn times_go_forward() {
     assert_eq!(err.len(), 1);
     assert_eq!(err[0].code, "time_order");
 }
+
+fn errors(src: &str) -> Vec<&'static str> {
+    match jobo_sema::scenario(&symbols(), src) {
+        Ok(_) => Vec::new(),
+        Err(e) => e.iter().map(|l| l.code).collect(),
+    }
+}
+
+#[test]
+fn rule_4_14_order_at_one_time() {
+    assert_eq!(
+        errors("0ms press K0; 50ms press K1; 50ms release K0;"),
+        ["same_time_order"]
+    );
+    // Host events, releases, steps, then presses.
+    assert_eq!(
+        errors(
+            "0ms press K1; 10ms led(Caps, on); 10ms release K1; 10ms step(E0, cw); 10ms press K0;"
+        ),
+        Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn presses_and_releases_alternate() {
+    assert_eq!(
+        errors("0ms press K0; 10ms press K0; 20ms release K0;"),
+        ["input_alternation"]
+    );
+    assert_eq!(errors("0ms release K0;"), ["input_alternation"]);
+}

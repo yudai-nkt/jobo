@@ -28,46 +28,17 @@ pub fn scenario(symbols: &Symbols, src: &str) -> Result<Scenario, Vec<Line>> {
             .collect());
     }
     let mut out = Vec::new();
-    let mut lines: Vec<ScenarioLine> = Vec::new();
     for item in &parse.tree {
-        match item {
-            TestItem::Line {
-                time,
-                input,
-                expect,
-            } => {
-                // In timestamp order (Rule 6.12).
-                if lines.last().is_some_and(|l| l.at > *time) {
-                    let span = match input {
-                        Some(TestInput::Press(e) | TestInput::Release(e)) => e.span,
-                        Some(TestInput::Step { encoder, .. }) => encoder.span,
-                        Some(TestInput::Led { led, .. }) => led.span,
-                        _ => Span::new(0, 0),
-                    };
-                    out.push(Diagnostic::new(span, DiagKind::TimeOrder));
-                }
-                let input = input
-                    .as_ref()
-                    .and_then(|i| resolve_input(symbols, i, &mut out));
-                let expect = expect
-                    .iter()
-                    .filter_map(|e| resolve_expected(symbols, e, &mut out))
-                    .collect();
-                lines.push(ScenarioLine {
-                    at: *time,
-                    input,
-                    expect,
-                });
-            }
-            TestItem::Elided => {}
-            _ => out.push(Diagnostic::new(
+        if !matches!(item, TestItem::Line { .. } | TestItem::Elided) {
+            out.push(Diagnostic::new(
                 Span::new(0, 0),
                 DiagKind::LeftOut {
                     feature: Feature::TestBlock,
                 },
-            )),
+            ));
         }
     }
+    let lines = lines(symbols, &parse.tree, &mut out);
     if out.is_empty() {
         Ok(Scenario { lines })
     } else {
@@ -80,6 +51,93 @@ pub fn scenario(symbols: &Symbols, src: &str) -> Result<Scenario, Vec<Line>> {
                 message: d.render(src),
             })
             .collect())
+    }
+}
+
+/// The lines among `items`, resolved against `symbols`, with the static
+/// errors of Rule 6.12: lines out of timestamp order, events at one
+/// timestamp in an order Rule 4.14 does not give them, and presses and
+/// releases of one input source that do not alternate (Rule 3.4).
+pub(crate) fn lines(
+    symbols: &Symbols,
+    items: &[TestItem],
+    out: &mut Vec<Diagnostic>,
+) -> Vec<ScenarioLine> {
+    let mut lines: Vec<ScenarioLine> = Vec::new();
+    // The place in Rule 4.14's order of the last input at the time of
+    // the last line, and the keys pressed.
+    let mut last: Option<(u64, (u8, u16))> = None;
+    let mut pressed: Vec<u16> = Vec::new();
+    for item in items {
+        let TestItem::Line {
+            time,
+            input,
+            expect,
+        } = item
+        else {
+            continue;
+        };
+        let span = match input {
+            Some(TestInput::Press(e) | TestInput::Release(e)) => e.span,
+            Some(TestInput::Step { encoder, .. }) => encoder.span,
+            Some(TestInput::Led { led, .. }) => led.span,
+            _ => Span::new(0, 0),
+        };
+        // In timestamp order (Rule 6.12).
+        if lines.last().is_some_and(|l| l.at > *time) {
+            out.push(Diagnostic::new(span, DiagKind::TimeOrder));
+        }
+        let input = input.as_ref().and_then(|i| resolve_input(symbols, i, out));
+        if let Some(i) = input {
+            let place = place(i);
+            if let Some((t, before)) = last
+                && t == *time
+                && before > place
+            {
+                out.push(Diagnostic::new(span, DiagKind::SameTimeOrder));
+            }
+            last = Some((*time, place));
+            match i {
+                ScenarioInput::Press(k) if pressed.contains(&k) => {
+                    out.push(Diagnostic::new(
+                        span,
+                        DiagKind::InputAlternation { press: true },
+                    ));
+                }
+                ScenarioInput::Press(k) => pressed.push(k),
+                ScenarioInput::Release(k) => match pressed.iter().position(|&x| x == k) {
+                    Some(at) => {
+                        pressed.remove(at);
+                    }
+                    None => out.push(Diagnostic::new(
+                        span,
+                        DiagKind::InputAlternation { press: false },
+                    )),
+                },
+                _ => {}
+            }
+        }
+        let expect = expect
+            .iter()
+            .filter_map(|e| resolve_expected(symbols, e, out))
+            .collect();
+        lines.push(ScenarioLine {
+            at: *time,
+            input,
+            expect,
+        });
+    }
+    lines
+}
+
+/// The place of an input in Rule 4.14's order: host events, releases,
+/// encoder steps, presses; keys and encoders in declaration order.
+fn place(i: ScenarioInput) -> (u8, u16) {
+    match i {
+        ScenarioInput::Led(..) | ScenarioInput::Suspend | ScenarioInput::Resume => (0, 0),
+        ScenarioInput::Release(k) => (1, k),
+        ScenarioInput::Step(e, _) => (2, e),
+        ScenarioInput::Press(k) => (3, k),
     }
 }
 

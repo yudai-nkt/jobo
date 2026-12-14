@@ -109,6 +109,8 @@ pub enum Code {
     MixedTest,
     KeysetInEntryTest,
     NotAKeymap,
+    SameTimeOrder,
+    InputAlternation,
 }
 
 impl Code {
@@ -212,6 +214,8 @@ impl Code {
             Code::MixedTest => "mixed_test",
             Code::KeysetInEntryTest => "keyset_in_entry_test",
             Code::NotAKeymap => "not_a_keymap",
+            Code::SameTimeOrder => "same_time_order",
+            Code::InputAlternation => "input_alternation",
         }
     }
 }
@@ -324,6 +328,8 @@ impl DiagKind {
             DiagKind::MixedTest => Code::MixedTest,
             DiagKind::KeysetInEntryTest => Code::KeysetInEntryTest,
             DiagKind::NotAKeymap => Code::NotAKeymap,
+            DiagKind::SameTimeOrder => Code::SameTimeOrder,
+            DiagKind::InputAlternation { .. } => Code::InputAlternation,
             DiagKind::DuplicatePart { .. } | DiagKind::SecondMain { .. } => Code::DuplicateName,
         }
     }
@@ -652,6 +658,12 @@ pub enum DiagKind {
     /// A scenario's keymap by name that is not a keymap declaration with
     /// no further parameters (Rule 10.15).
     NotAKeymap,
+    /// A scenario line at the same time as the line before it, in an
+    /// order Rule 4.14 does not give them: the input's source.
+    SameTimeOrder,
+    /// A press of an input source already pressed, or a release of one
+    /// not pressed (Rules 3.4, 6.12): the input's source.
+    InputAlternation { press: bool },
 }
 
 /// What a name declared twice in a hardware declaration names.

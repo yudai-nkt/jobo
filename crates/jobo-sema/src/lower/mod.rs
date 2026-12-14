@@ -18,6 +18,7 @@ use crate::features::Feature;
 use crate::hardware;
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
+use crate::test_blocks::{self, KeymapRef, TestBlocks};
 use crate::units::Units;
 use reach::{Callable, Index};
 
@@ -63,22 +64,104 @@ fn anonymous_in<'d>(d: &'d Decl, found: &mut Vec<&'d jobo_syntax::ast::Expr>) {
 /// something the lowering does not handle yet (it never panics on an
 /// accepted program). The IR holds the entry module's functions and
 /// behaviors, then the library's that the program reaches (`reach`).
+/// Test blocks are not part of it (Rule 10.15).
 pub(crate) fn lower(
     p: &Program,
     consts: &HashMap<u32, Value>,
     units: &Units,
     out: &mut Vec<Diagnostic>,
 ) -> Option<(ir::Program, ir::Symbols)> {
-    let ks = p.table.program_keyset?;
-    let keyset = &p.table.keysets[ks.0 as usize];
-    let keys = keyset.keys.len() as u16;
+    lower_with(p, consts, units, false, out).map(|(program, symbols, _)| (program, symbols))
+}
+
+/// The module's tests (Rule 6.12): the program with the test blocks'
+/// hidden declarations, and each block. A module without `main` gives
+/// one too: its blocks are assertions, which need no keymap.
+pub(crate) fn lower_tests(
+    p: &Program,
+    consts: &HashMap<u32, Value>,
+    units: &Units,
+    blocks: &TestBlocks,
+    out: &mut Vec<Diagnostic>,
+) -> Option<ir::Tests> {
+    let (program, symbols, index) = lower_with(p, consts, units, true, out)?;
+    let entry = |item| Callable { unit: None, item };
+    let mut tests = Vec::new();
+    let mut ok = true;
+    for b in &blocks.blocks {
+        let kind = match &b.scenario {
+            None => ir::TestKind::Assertions(
+                b.assertions
+                    .iter()
+                    .map(|&(item, span)| {
+                        Some(ir::Assertion {
+                            function: *index.funcs.get(&entry(item))?,
+                            at: span.start,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()?,
+            ),
+            Some(s) => {
+                let keymap = match s.keymap {
+                    Some(KeymapRef::Hidden(i) | KeymapRef::Named(i)) => {
+                        *index.funcs.get(&entry(i))?
+                    }
+                    None => program.keymap,
+                };
+                let mut found = Vec::new();
+                let lines = crate::scenario::lines(&symbols, &s.lines, &mut found);
+                if !found.is_empty() {
+                    out.append(&mut found);
+                    ok = false;
+                }
+                ir::TestKind::Scenario {
+                    keymap,
+                    deferral_capacity: s.deferral_capacity.unwrap_or(program.deferral_capacity),
+                    scenario: ir::Scenario { lines },
+                }
+            }
+        };
+        tests.push(ir::Test {
+            name: b.name.text.clone(),
+            kind,
+        });
+    }
+    ok.then_some(ir::Tests {
+        program,
+        symbols,
+        tests,
+    })
+}
+
+/// The lowering of [`lower`], with the test blocks' hidden declarations
+/// if `tests`; also the callables' numbers.
+fn lower_with(
+    p: &Program,
+    consts: &HashMap<u32, Value>,
+    units: &Units,
+    tests: bool,
+    out: &mut Vec<Diagnostic>,
+) -> Option<(ir::Program, ir::Symbols, Index)> {
+    // A module without `main` has no program keyset; only its tests are
+    // lowered, and they name no key.
+    let ks = p.table.program_keyset;
+    if ks.is_none() && !tests {
+        return None;
+    }
+    let keyset = ks.map(|k| &p.table.keysets[k.0 as usize]);
+    let keys = keyset.map_or(0, |k| k.keys.len() as u16);
+    // Whether declaration `d` is lowered: a test block's hidden one only
+    // with the tests.
+    let shown = |d: &Decl| tests || test_blocks::hidden(d).is_none();
     // The numbers of callables: the entry module's functions (with base
     // blocks and keymaps) and behaviors in declaration order, then the
     // library's in the order first reached.
     let mut index = Index::default();
     let entry = |item| Callable { unit: None, item };
     for i in 0..p.module.items.len() {
-        let Some(d) = p.checked(i) else { continue };
+        let Some(d) = p.checked(i).filter(|d| shown(d)) else {
+            continue;
+        };
         match d.kind {
             DeclKind::Fn { .. }
             | DeclKind::Base { .. }
@@ -104,7 +187,7 @@ pub(crate) fn lower(
             states.insert(i as u32, n);
         }
     }
-    let reached = reach::reachable(p, consts, units);
+    let reached = reach::reachable(p, consts, units, tests);
     for c in &reached {
         let Some(u) = c.unit else { continue };
         let list = match reach::kind(units, u, c.item) {
@@ -120,7 +203,9 @@ pub(crate) fn lower(
     // reached, in the order reached.
     let mut anons: Vec<&jobo_syntax::ast::Expr> = Vec::new();
     for i in 0..p.module.items.len() {
-        let Some(d) = p.checked(i) else { continue };
+        let Some(d) = p.checked(i).filter(|d| shown(d)) else {
+            continue;
+        };
         anonymous_in(d, &mut anons);
     }
     for e in &anons {
@@ -196,21 +281,23 @@ pub(crate) fn lower(
     };
     let mut program = ir::Program {
         keys,
-        encoders: keyset.encoders.len() as u16,
-        indicators: keyset.indicators.len() as u16,
+        encoders: keyset.map_or(0, |k| k.encoders.len() as u16),
+        indicators: keyset.map_or(0, |k| k.indicators.len() as u16),
         deferral_capacity: crate::assembly::deferral_capacity(p, consts)?,
         ..ir::Program::default()
     };
     let text = |names: &[jobo_syntax::ast::Name]| names.iter().map(|n| n.text.clone()).collect();
     let mut symbols = ir::Symbols {
-        keys: text(&keyset.keys),
-        encoders: text(&keyset.encoders),
-        indicators: text(&keyset.indicators),
+        keys: keyset.map_or(Vec::new(), |k| text(&k.keys)),
+        encoders: keyset.map_or(Vec::new(), |k| text(&k.encoders)),
+        indicators: keyset.map_or(Vec::new(), |k| text(&k.indicators)),
         ..ir::Symbols::default()
     };
     let mut ok = true;
     for i in 0..p.module.items.len() {
-        let Some(d) = p.checked(i) else { continue };
+        let Some(d) = p.checked(i).filter(|d| shown(d)) else {
+            continue;
+        };
         if let Err(spans) = callable(&cx, i as u32, d, None, &mut program, &mut symbols) {
             not_run(spans, out);
             ok = false;
@@ -338,7 +425,7 @@ pub(crate) fn lower(
         program.functions.push(f);
         symbols.functions.push(String::from("<anonymous>"));
     }
-    for (span, c) in reach::entry_uses(p, units) {
+    for (span, c) in reach::entry_uses(p, units, tests) {
         if failed.contains(&c) {
             out.push(Diagnostic::new(
                 span,
@@ -350,18 +437,23 @@ pub(crate) fn lower(
         }
     }
     // The keymap `main` names, and the bindings by indicator.
-    program.keymap = main_keymap(p).and_then(|d| index.funcs.get(&entry(d.0)).copied())?;
+    program.keymap = match main_keymap(p) {
+        Some(d) => index.funcs.get(&entry(d.0)).copied()?,
+        // Without `main`, only assertions run, and no keymap.
+        None if tests => 0,
+        None => return None,
+    };
     let off = ir::Function {
         params: 0,
         locals: 0,
         body: ir::Expr::Const(ir::Value::Bool(false)),
     };
-    program.bindings = vec![off; keyset.indicators.len()];
+    program.bindings = vec![off; program.indicators as usize];
     for i in 0..p.module.items.len() {
         let Some(d) = p.checked(i) else { continue };
         if let DeclKind::Bind { target, value } = &d.kind
             && let Entity::Indicator(k, n) = p.entity(target.span)
-            && k == ks
+            && Some(k) == ks
         {
             let mut lx = Lx::new(&cx);
             lx.here = value.span;
@@ -377,7 +469,7 @@ pub(crate) fn lower(
             };
         }
     }
-    ok.then_some((program, symbols))
+    ok.then_some((program, symbols, index))
 }
 
 /// The initial value of state `item`, at its declared type (Rule 3.6).

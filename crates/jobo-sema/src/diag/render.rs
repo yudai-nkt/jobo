@@ -491,6 +491,17 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(" is not a keymap declaration with no further parameters, so it cannot be a scenario's keymap (Rule 10.15)");
         }
+        DiagKind::SameTimeOrder => {
+            out.push_str("at one timestamp, host events come first, then releases, encoder steps and presses, each in declaration order (Rules 4.14, 6.12)");
+        }
+        DiagKind::InputAlternation { press } => {
+            quoted(out, own);
+            out.push_str(if *press {
+                " is pressed again without a release; presses and releases of one input source alternate (Rules 3.4, 6.12)"
+            } else {
+                " is released while not pressed; presses and releases of one input source alternate, starting with a press (Rules 3.4, 6.12)"
+            });
+        }
         DiagKind::TimeOrder => {
             out.push_str("this line is earlier than the line before it; lines are in timestamp order (Rule 6.12)");
         }

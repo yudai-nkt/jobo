@@ -156,3 +156,126 @@ fn assertions_without_main() {
 fn a_scenario_without_main_is_left_out() {
     assert_eq!(codes("test t { 0ms press K0; }\n"), ["left_out"]);
 }
+
+// ---- Lowering (Task 2) ----
+
+fn lowered(src: &str) -> jobo_sema::Analysis {
+    let a = check(src);
+    assert!(a.is_accepted(), "{:?}", a.lines(src));
+    a
+}
+
+#[test]
+fn the_firmware_has_no_test() {
+    let a = lowered(&program(
+        "fn helper() -> Bool { true; }\ntest t { assert helper(); }\n",
+    ));
+    let symbols = a.symbols.expect("firmware symbols");
+    assert!(
+        symbols.functions.iter().all(|f| !f.starts_with("test#")),
+        "{:?}",
+        symbols.functions
+    );
+    let tests = a.tests.expect("tests");
+    assert_eq!(tests.tests.len(), 1);
+    assert_eq!(tests.tests[0].name, "t");
+    match &tests.tests[0].kind {
+        jobo_ir::TestKind::Assertions(v) => assert_eq!(v.len(), 1),
+        k => panic!("{k:?}"),
+    }
+}
+
+#[test]
+fn a_library_function_only_tests_call_is_not_firmware() {
+    let a = lowered(&format!(
+        "import std.tap_hold.{{first_decided, Verdict}};\n{}",
+        program("test t { assert first_decided(Undecided, Held) == Held; }\n")
+    ));
+    let firmware = a.symbols.expect("firmware symbols");
+    assert!(
+        !firmware
+            .functions
+            .iter()
+            .any(|f| f.ends_with("first_decided")),
+        "{:?}",
+        firmware.functions
+    );
+    let tests = a.tests.expect("tests");
+    assert!(
+        tests
+            .symbols
+            .functions
+            .iter()
+            .any(|f| f.ends_with("first_decided")),
+        "{:?}",
+        tests.symbols.functions
+    );
+}
+
+#[test]
+fn tests_without_main_are_lowered() {
+    let a = lowered(TV_7_10);
+    assert!(a.ir.is_none());
+    let tests = a.tests.expect("tests");
+    match &tests.tests[0].kind {
+        jobo_ir::TestKind::Assertions(v) => assert_eq!(v.len(), 3),
+        k => panic!("{k:?}"),
+    }
+}
+
+const TV_6_36: &str = "test hold {\n\
+  0ms    press K1;\n\
+  200ms               expect kb{LCtrl};\n\
+  300ms  release K1   expect kb{};\n\
+}\n";
+
+#[test]
+fn a_scenario_is_lowered() {
+    let a = lowered(&program(TV_6_36));
+    let tests = a.tests.expect("tests");
+    let main_keymap = a.ir.expect("firmware").keymap;
+    match &tests.tests[0].kind {
+        jobo_ir::TestKind::Scenario {
+            keymap,
+            deferral_capacity,
+            scenario,
+        } => {
+            assert_eq!(*keymap, main_keymap);
+            assert_eq!(*deferral_capacity, 16);
+            assert_eq!(scenario.lines.len(), 3);
+        }
+        k => panic!("{k:?}"),
+    }
+    let a = lowered(&program("test t { keymap { _ => A; }; }\n"));
+    let firmware_keymap = a.ir.expect("firmware").keymap;
+    match &a.tests.expect("tests").tests[0].kind {
+        jobo_ir::TestKind::Scenario {
+            keymap, scenario, ..
+        } => {
+            assert_ne!(*keymap, firmware_keymap);
+            assert!(scenario.lines.is_empty());
+        }
+        k => panic!("{k:?}"),
+    }
+}
+
+#[test]
+fn lines_out_of_rule_4_14_order() {
+    let src = program("test t {\n  0ms press K0;\n  50ms press K1;\n  50ms release K0;\n}\n");
+    let f = found(&src);
+    assert_eq!(f, [("same_time_order", "K0".to_string())]);
+    let line = src.find("50ms release K0").expect("the line");
+    assert!(check(&src).lines(&src)[0].span.start as usize > line);
+}
+
+#[test]
+fn a_double_press() {
+    let src = program("test t {\n  0ms press K0;\n  10ms press K0;\n  20ms release K0;\n}\n");
+    let l = &check(&src).lines(&src)[0];
+    assert_eq!(l.code, "input_alternation");
+    assert!(l.span.start as usize > src.find("10ms press").expect("the line"));
+    assert_eq!(
+        codes(&program("test t { 0ms release K0; }\n")),
+        ["input_alternation"]
+    );
+}
