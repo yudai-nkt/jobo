@@ -4,6 +4,7 @@ mod common;
 
 use common::{ORDER_MD, compile, compile_with_symbols, program};
 use jobo_interp::{compare, run_scenario};
+use jobo_runtime::{KeyboardReport, Output};
 
 fn scenario(src: &str, lines: &str) -> (jobo_ir::Program, jobo_ir::Scenario) {
     let (ir, symbols) = compile_with_symbols(src);
@@ -87,4 +88,140 @@ fn timestamp_zero_is_always_processed() {
     );
     let (ir, s) = scenario(&src, "10ms press K0;");
     assert_eq!(run_scenario(&ir, &s).expect("well-formed IR")[0].0, 0);
+}
+
+// A reset starts a new run (Rule 6.9); keys held through it are ignored
+// until released (Rule 4.16).
+
+/// Runs `lines` on `src` and asserts that every expectation holds.
+fn passes(src: &str, lines: &str) {
+    let (ir, s) = scenario(src, lines);
+    let got = run_scenario(&ir, &s).expect("well-formed IR");
+    assert_eq!(compare(&s, &got), None, "{got:?}");
+}
+
+const TOGGLE: &str = "type Layer = Base | Nav;\n\
+    state layer: Layer = Base;\n\
+    behavior toggle(l: Layer) involves reads, writes {\n\
+      layer := if layer == l { Base; } else { l; };\n\
+    }";
+
+/// Output times are in microseconds.
+const MS: u64 = 1000;
+
+/// Resets 100 ms after its press, unless released first.
+const LATER: &str = "behavior later() involves await, system {\n\
+      match await { release(self) => (); after(100ms) => reset(); };\n\
+    }";
+
+const TAP_OR_HOLD: &str = "behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {\n\
+      match await deferring {\n\
+        release(self)   => become tap t;\n\
+        after(d) | full => become h;\n\
+      };\n\
+    }";
+
+#[test]
+fn a_reset_starts_a_new_run_with_initial_state() {
+    let src = program(
+        "keymap keys { K0 => toggle(Nav); K1 => reset(); K2 => match layer { Base => A; Nav => B; }; _ => C; }",
+        TOGGLE,
+    );
+    passes(
+        &src,
+        "0ms press K0;\n10ms release K0;\n20ms press K2 expect kb{B};\n30ms release K2 expect kb{};\n\
+         40ms press K1 expect reset;\n50ms release K1;\n60ms press K2 expect kb{A};\n70ms release K2 expect kb{};",
+    );
+}
+
+#[test]
+fn a_key_held_through_a_reset_releases_silently() {
+    let src = program("keymap keys { K0 => A; K1 => reset(); _ => C; }", "");
+    passes(
+        &src,
+        "0ms press K0 expect kb{A};\n10ms press K1 expect reset;\n20ms release K0;\n\
+         30ms press K0 expect kb{A};\n40ms release K0 expect kb{};",
+    );
+}
+
+#[test]
+fn a_key_pressed_after_the_reset_at_its_time_is_held() {
+    // K2 comes after K1 at 10 (Rule 4.14), so the step has stopped.
+    let src = program("keymap keys { K1 => reset(); K2 => B; _ => C; }", "");
+    passes(
+        &src,
+        "10ms press K1 expect reset;\n10ms press K2;\n20ms release K2;\n30ms press K2 expect kb{B};",
+    );
+}
+
+#[test]
+fn a_reset_by_a_timer_comes_before_a_later_batch() {
+    let src = program("keymap keys { K0 => later(); K2 => B; _ => C; }", LATER);
+    let (ir, s) = scenario(
+        &src,
+        "0ms press K0;\n150ms press K2;\n160ms release K2;\n200ms release K0;",
+    );
+    let got = run_scenario(&ir, &s).expect("well-formed IR");
+    assert_eq!(got.len(), 3, "{got:?}");
+    assert_eq!(got[0], (100 * MS, Output::Reset));
+    assert!(
+        matches!(got[1], (t, Output::Keyboard(r)) if t == 150 * MS && r != KeyboardReport::default()),
+        "{got:?}"
+    );
+    assert_eq!(
+        got[2],
+        (160 * MS, Output::Keyboard(KeyboardReport::default()))
+    );
+}
+
+#[test]
+fn the_old_runs_timers_and_deferrals_end_with_it() {
+    // K3's activation is ahead of K0's tap-hold, so its timer is not held
+    // back by K0's deferral (Rule 5.8): the reset at 100 comes while K2's
+    // press is deferred and K0's term is pending.
+    let src = program(
+        "keymap keys { K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms); K2 => B; K3 => later(); _ => C; }",
+        &[TAP_OR_HOLD, LATER].join("\n"),
+    );
+    let (ir, s) = scenario(
+        &src,
+        "0ms press K3;\n10ms press K0;\n50ms press K2;\n300ms release K0;\n310ms release K2;\n320ms release K3;",
+    );
+    let got = run_scenario(&ir, &s).expect("well-formed IR");
+    assert_eq!(got, [(100 * MS, Output::Reset)]);
+}
+
+#[test]
+fn two_resets_each_start_a_run() {
+    let src = program("keymap keys { K0 => A; K1 => reset(); _ => C; }", "");
+    passes(
+        &src,
+        "0ms press K1 expect reset;\n10ms release K1;\n20ms press K1 expect reset;\n\
+         30ms press K0 expect kb{A};\n40ms release K1;\n50ms release K0 expect kb{};",
+    );
+}
+
+#[test]
+fn indicators_are_evaluated_again_in_the_new_run() {
+    let src = program("keymap keys { K1 => reset(); _ => C; }", "").replace(
+        "bind CapsInd = host.caps_lock;",
+        "bind CapsInd = !host.caps_lock;",
+    );
+    let (ir, s) = scenario(&src, "10ms press K1;");
+    let on = Output::Indicator { index: 0, on: true };
+    assert_eq!(
+        run_scenario(&ir, &s).expect("well-formed IR"),
+        [(0, on), (10 * MS, Output::Reset), (10 * MS, on)]
+    );
+}
+
+#[test]
+fn a_bootloader_still_ends_the_scenario() {
+    // A regression test: it passes before and after the change.
+    let src = program("keymap keys { K0 => A; K1 => bootloader(); _ => C; }", "");
+    let (ir, s) = scenario(&src, "0ms press K1;\n10ms press K0;");
+    assert_eq!(
+        run_scenario(&ir, &s).expect("well-formed IR"),
+        [(0, Output::Bootloader)]
+    );
 }
