@@ -193,12 +193,13 @@ impl Body {
                 entries,
                 over,
             } => self.chain(cx, head, entries, over),
+            ExprKind::AnonFn { params, ret, body } => {
+                self.anonymous(cx, params, ret.as_ref(), body, None)
+            }
             // Left out (Rule 7.26) or reported: nothing more.
-            ExprKind::List(_)
-            | ExprKind::AnonFn { .. }
-            | ExprKind::Annotated { .. }
-            | ExprKind::Elided
-            | ExprKind::Error => cx.error_ty(),
+            ExprKind::List(_) | ExprKind::Annotated { .. } | ExprKind::Elided | ExprKind::Error => {
+                cx.error_ty()
+            }
         }
     }
 
@@ -281,6 +282,19 @@ impl Body {
                 }
                 _ => self.synth_at(cx, e, want),
             },
+            // An anonymous function takes its types from the site (Rule
+            // 7.13).
+            ExprKind::AnonFn { params, ret, body } => {
+                let t = match cx.types.get(cx.shallow(want)).clone() {
+                    Ty::Fn(ps, r) if ps.len() == params.len() => {
+                        self.anonymous(cx, params, ret.as_ref(), body, Some((ps, r)))
+                    }
+                    _ => self.anonymous(cx, params, ret.as_ref(), body, None),
+                };
+                self.exprs.push((e.span, t));
+                self.site(t, want, e.span);
+                t
+            }
             ExprKind::Call { callee, args }
                 if matches!(cx.entity(callee.span), Entity::Vocab(Vocab::Some)) =>
             {
@@ -353,13 +367,19 @@ impl Body {
                 let decl = cx.table.imported[m as usize].decl(i).map(|d| &d.kind);
                 match decl {
                     Some(DeclKind::Const { ty: Some(t), .. }) => lower_builtin(cx.types, t),
-                    Some(DeclKind::Fn { .. } | DeclKind::Behavior { .. }) => {
+                    // Imported function values come with types across
+                    // modules (plan 3d).
+                    Some(DeclKind::Fn { .. }) => {
                         cx.report(
                             span,
                             DiagKind::LeftOut {
-                                feature: Feature::FunctionValue,
+                                feature: Feature::Imported,
                             },
                         );
+                        cx.error_ty()
+                    }
+                    Some(DeclKind::Behavior { .. }) => {
+                        cx.report(span, DiagKind::NotAValue);
                         cx.error_ty()
                     }
                     _ => {
@@ -377,15 +397,20 @@ impl Body {
                 );
                 cx.error_ty()
             }
-            // A keymap appears as a name only in `main`, which `assembly`
-            // checks; elsewhere it would be a function value.
-            Entity::Fn(_) | Entity::Behavior(_) | Entity::Block(_) | Entity::Keymap(_) => {
-                cx.report(
-                    span,
-                    DiagKind::LeftOut {
-                        feature: Feature::FunctionValue,
-                    },
-                );
+            // A function name used as a value (Rule 7.13).
+            Entity::Fn(d) => match cx.decl_ty(d) {
+                DeclTy::Callable { params, ret } => {
+                    let ps = params.iter().map(|p| p.ty).collect();
+                    cx.intern(Ty::Fn(ps, ret))
+                }
+                // On a call cycle, which Rule 7.16 reports.
+                _ => cx.error_ty(),
+            },
+            // A behavior, block or keymap name is no function value; a
+            // keymap appears as a name only in `main`, which `assembly`
+            // checks.
+            Entity::Behavior(_) | Entity::Block(_) | Entity::Keymap(_) => {
+                cx.report(span, DiagKind::NotAValue);
                 cx.error_ty()
             }
             Entity::Error => cx.error_ty(),
@@ -496,17 +521,21 @@ impl Body {
     }
 
     fn call(&mut self, cx: &mut Ctx, span: Span, callee: &Expr, args: &[Arg]) -> TyId {
-        let entity = match &callee.kind {
-            ExprKind::Name(_) | ExprKind::Field { .. } => cx.entity(callee.span),
-            _ => {
-                // Calling a computed value needs function values (left out).
-                self.expr(cx, callee);
-                for a in args {
-                    self.expr(cx, &a.value);
-                }
-                return cx.error_ty();
-            }
+        // A name of a declaration, or a qualified one, is called by its
+        // signature; anything else is a value of function type (Rule
+        // 7.13): a parameter, a local, a constant, a field.
+        let named = match &callee.kind {
+            ExprKind::Name(_) => !matches!(
+                cx.entity(callee.span),
+                Entity::Local(_) | Entity::Const(_) | Entity::State(_)
+            ),
+            ExprKind::Field { .. } => cx.res.entities.contains_key(&callee.span),
+            _ => false,
         };
+        if !named {
+            return self.call_value(cx, span, callee, args);
+        }
+        let entity = cx.entity(callee.span);
         let sig = match entity {
             Entity::Fn(d) | Entity::Behavior(d) | Entity::Block(d) | Entity::Keymap(d) => {
                 match cx.decl_ty(d) {
@@ -562,6 +591,81 @@ impl Body {
             }
             return cx.error_ty();
         };
+        self.arguments(cx, span, &params, args);
+        ret
+    }
+
+    /// An anonymous function (Rule 7.13): its parameters take their
+    /// written types, else those of `given` (the site's function type),
+    /// else variables the body determines; its body is typed as a
+    /// function's, with its own result.
+    fn anonymous(
+        &mut self,
+        cx: &mut Ctx,
+        params: &[Param],
+        ret: Option<&Type>,
+        body: &Block,
+        given: Option<(Vec<TyId>, TyId)>,
+    ) -> TyId {
+        let typed = self.params(cx, params);
+        let mut ps = Vec::with_capacity(typed.len());
+        for (i, p) in typed.iter().enumerate() {
+            if let Some((want, _)) = &given {
+                cx.expect(p.name_span, want[i], p.ty);
+            }
+            ps.push(p.ty);
+        }
+        let r = match (ret, &given) {
+            (Some(t), _) => cx.annotation(t),
+            (None, Some((_, r))) => *r,
+            (None, None) => cx.fresh(),
+        };
+        let outer = self.ret.replace(r);
+        self.block_at(cx, body, r);
+        self.ret = outer;
+        if let (Some(t), Some((_, want))) = (ret, &given) {
+            let written = cx.annotation(t);
+            cx.expect(body.span, *want, written);
+        }
+        cx.intern(Ty::Fn(ps, r))
+    }
+
+    /// A call through a value of function type: its arguments are
+    /// positional, since a function type has no labels.
+    fn call_value(&mut self, cx: &mut Ctx, span: Span, callee: &Expr, args: &[Arg]) -> TyId {
+        let t = self.expr(cx, callee);
+        let t = cx.shallow(t);
+        let (params, ret) = match cx.types.get(t).clone() {
+            Ty::Fn(ps, r) => (ps, r),
+            Ty::Var(_) => {
+                let ps: Vec<TyId> = args.iter().map(|_| cx.fresh()).collect();
+                let r = cx.fresh();
+                let f = cx.intern(Ty::Fn(ps.clone(), r));
+                cx.expect(callee.span, f, t);
+                (ps, r)
+            }
+            Ty::Error => {
+                for a in args {
+                    self.expr(cx, &a.value);
+                }
+                return cx.error_ty();
+            }
+            _ => {
+                cx.report(callee.span, DiagKind::NotAValue);
+                for a in args {
+                    self.expr(cx, &a.value);
+                }
+                return cx.error_ty();
+            }
+        };
+        let params: Vec<ParamTy> = params
+            .into_iter()
+            .map(|ty| ParamTy {
+                label: String::new(),
+                name_span: callee.span,
+                ty,
+            })
+            .collect();
         self.arguments(cx, span, &params, args);
         ret
     }

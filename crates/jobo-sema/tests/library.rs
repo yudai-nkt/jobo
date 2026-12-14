@@ -148,3 +148,48 @@ fn a_library_constant_with_an_error_is_reported_at_the_use() {
     assert_eq!(lines[0].span.start, at, "{lines:?}");
     assert!(a.ir.is_none());
 }
+
+/// The diagnostics' codes of `src` against the modules `modules`.
+fn codes(src: &str, modules: &[(&str, &str)]) -> Vec<&'static str> {
+    check(src, &Modules(modules))
+        .lines(src)
+        .into_iter()
+        .map(|l| l.code)
+        .collect()
+}
+
+#[test]
+fn an_import_whose_signature_names_a_library_type_is_left_out() {
+    let m = (
+        "std.m",
+        "export type V = X | Y;\nexport fn f(v: V) -> Bool { true; }\n",
+    );
+    assert_eq!(codes("import std.m.{f};\n", &[m]), ["left_out"]);
+}
+
+#[test]
+fn an_import_whose_signature_names_input_source_is_left_out() {
+    let m = ("std.m", "export fn g(s: InputSource) -> Bool { true; }\n");
+    assert_eq!(codes("import std.m.{g};\n", &[m]), ["left_out"]);
+}
+
+#[test]
+fn an_import_with_a_function_type_of_built_in_types_is_usable() {
+    let m = (
+        "std.m",
+        "export fn apply(f: (Int) -> Int, x: Int) -> Int involves f { f(x); }\n",
+    );
+    assert_eq!(codes("import std.m.{apply};\n", &[m]), Vec::<&str>::new());
+}
+
+#[test]
+fn an_imported_behaviors_guard_is_checked_at_the_use() {
+    // Final review of plan 3c, Critical 3: the shape of `tap_or_hold`.
+    let g = (
+        "std.g",
+        "export behavior gate(test p: (HostKey) -> Bool) involves await, p { match await { release(self) if p(A) => (); release(self) => (); }; }\n",
+    );
+    let body = "state flag: Bool = false;\nfn wr(k: HostKey) -> Bool involves writes { flag := true; true; }\nkeymap keys { K0 => gate(test: wr); K1 => A; }\n";
+    let src = format!("import std.g.{{gate}};\n{PRE}{body}{MAIN}");
+    assert_eq!(codes(&src, &[g]), ["effect_not_allowed_here"]);
+}

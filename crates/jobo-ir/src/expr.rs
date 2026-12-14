@@ -65,6 +65,12 @@ pub enum Expr {
         func: u32,
         args: Vec<Expr>,
     },
+    /// A call through a value of function type (Rule 7.13): the callee
+    /// evaluates to a `Value::Function`.
+    CallValue {
+        callee: Box<Expr>,
+        args: Vec<Expr>,
+    },
     Unary(UnOp, Box<Expr>),
     Binary(BinOp, Box<Expr>, Box<Expr>),
     /// A record's field, by its position.

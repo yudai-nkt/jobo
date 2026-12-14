@@ -35,6 +35,8 @@ pub enum Value {
     /// A physical key, by its declaration index.
     Key(u16),
     Behavior(BehaviorValue),
+    /// A function value (Rule 7.13), by index into `Program::functions`.
+    Function(u32),
 }
 
 /// An output item (Rule 3.11): a key intent or a consumer control.

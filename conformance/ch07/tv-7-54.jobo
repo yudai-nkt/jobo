@@ -1,0 +1,2 @@
+state k: HostKey = Escape;
+fn equals(k: HostKey) -> (HostKey) -> Bool { fn(x) { x == k; }; }  //~ error

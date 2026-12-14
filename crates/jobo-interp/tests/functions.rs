@@ -1,4 +1,5 @@
 //! Lowering expressions and functions, and evaluating them.
+#![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
 mod common;
 
@@ -216,4 +217,170 @@ fn the_intent_constructor() {
             suppress: 0
         }
     );
+}
+
+/// Function values in the IR (Rule 7.13), without the front end.
+mod ir_level {
+    use jobo_interp::call;
+    use jobo_ir::{BinOp, Expr, Function, Program, Value};
+
+    /// Function 1 doubles its parameter.
+    fn double() -> Function {
+        Function {
+            params: 1,
+            locals: 1,
+            body: Expr::Binary(
+                BinOp::Add,
+                Box::new(Expr::Local(0)),
+                Box::new(Expr::Local(0)),
+            ),
+        }
+    }
+
+    fn program(functions: Vec<Function>) -> Program {
+        Program {
+            functions,
+            ..Program::default()
+        }
+    }
+
+    #[test]
+    fn a_call_through_a_value() {
+        let main = Function {
+            params: 0,
+            locals: 0,
+            body: Expr::CallValue {
+                callee: Box::new(Expr::Const(Value::Function(1))),
+                args: vec![Expr::Const(Value::Int(21))],
+            },
+        };
+        let p = program(vec![main, double()]);
+        assert_eq!(call(&p, 0, Vec::new()), Ok(Value::Int(42)));
+    }
+
+    #[test]
+    fn a_value_passed_as_an_argument() {
+        // Function 2 calls its parameter 0 on its parameter 1.
+        let apply = Function {
+            params: 2,
+            locals: 2,
+            body: Expr::CallValue {
+                callee: Box::new(Expr::Local(0)),
+                args: vec![Expr::Local(1)],
+            },
+        };
+        let main = Function {
+            params: 0,
+            locals: 0,
+            body: Expr::Call {
+                func: 2,
+                args: vec![Expr::Const(Value::Function(1)), Expr::Const(Value::Int(5))],
+            },
+        };
+        let p = program(vec![main, double(), apply]);
+        assert_eq!(call(&p, 0, Vec::new()), Ok(Value::Int(10)));
+    }
+}
+
+/// Programs with function values, from source, run on the runtime.
+mod from_source {
+    use super::common::run::{Row, run};
+    use super::common::{compile, program};
+    use jobo_runtime::{Input, Key, KeyboardReport, Output, Time};
+
+    const MS: Time = 1_000;
+    const A: u8 = 0;
+    const B: u8 = 1;
+
+    fn kb(keys: &[u8]) -> Output {
+        let mut r = KeyboardReport::default();
+        for &k in keys {
+            r.keys[k as usize / 64] |= 1 << (k % 64);
+        }
+        Output::Keyboard(r)
+    }
+
+    fn rows(inputs: &[(Time, Input)]) -> Vec<Row> {
+        inputs
+            .iter()
+            .map(|(t, i)| Row::At(t * MS, vec![*i]))
+            .collect()
+    }
+
+    fn p(n: u16) -> Input {
+        Input::Press(Key(n))
+    }
+
+    fn r(n: u16) -> Input {
+        Input::Release(Key(n))
+    }
+
+    /// TV 7.18's `when_key`, not exported (Rule 10.4 is a later item):
+    /// `then` if the test holds for `key`, else a tap of `key`.
+    const WHEN_KEY: &str = "fn is_letter(k: HostKey) -> Bool { k == A || k == B; }\n\
+        behavior when_key(test p: (HostKey) -> Bool, key k: HostKey, then t: Behavior) involves claim, p, t {\n\
+          if p(k) { become t; } else { tap k; };\n\
+        }\n";
+
+    /// Press K0 at 0 and release it at 10.
+    fn press_k0(rest: &str, entry: &str) -> Vec<(Time, Output)> {
+        let keymap = format!("keymap keys {{ K0 => {entry}; _ => A; }}");
+        let ir = compile(&program(&keymap, &format!("{WHEN_KEY}{rest}")));
+        run(&ir, &rows(&[(0, p(0)), (10, r(0))]))
+    }
+
+    /// Becoming `B`: held from the press to the release.
+    fn became_b() -> Vec<(Time, Output)> {
+        vec![(0, kb(&[B])), (10 * MS, kb(&[]))]
+    }
+
+    /// A tap of `A` at the press.
+    fn tapped_a() -> Vec<(Time, Output)> {
+        vec![(0, kb(&[A])), (0, kb(&[]))]
+    }
+
+    #[test]
+    fn a_named_function_decides() {
+        let got = press_k0("", "when_key(test: is_letter, key: A, then: B)");
+        assert_eq!(got, became_b());
+    }
+
+    #[test]
+    fn an_anonymous_function_decides() {
+        let got = press_k0("", "when_key(test: fn(x) { x == C; }, key: A, then: B)");
+        assert_eq!(got, tapped_a());
+    }
+
+    #[test]
+    fn a_candidate_chosen_at_run_time() {
+        // Review Focus 1: `flag` picks the candidate.
+        let rest = "state flag: Bool = false;\n\
+            fn yes(k: HostKey) -> Bool { true; }\n\
+            fn no(k: HostKey) -> Bool { false; }\n\
+            fn pick(k: HostKey) -> Bool { let g = if flag { yes; } else { no; }; g(k); }\n\
+            behavior set_flag() involves writes { flag := true; }\n";
+        let keymap = "keymap keys { K0 => when_key(test: pick, key: A, then: B); K1 => set_flag(); _ => A; }";
+        let ir = compile(&program(keymap, &format!("{WHEN_KEY}{rest}")));
+        let first = run(&ir, &rows(&[(0, p(0)), (10, r(0))]));
+        assert_eq!(first, tapped_a());
+        let second = run(&ir, &rows(&[(0, p(1)), (5, r(1)), (20, p(0)), (30, r(0))]));
+        assert_eq!(second, [(20 * MS, kb(&[B])), (30 * MS, kb(&[]))]);
+    }
+
+    #[test]
+    fn a_function_in_a_record_field() {
+        // Review Focus 4.
+        let rest = "type Rules = { check: (HostKey) -> Bool };\n\
+            const R = Rules { check: is_letter };\n\
+            fn by_rules(k: HostKey) -> Bool { R.check(k); }\n";
+        let got = press_k0(rest, "when_key(test: by_rules, key: A, then: B)");
+        assert_eq!(got, became_b());
+    }
+
+    #[test]
+    fn a_constant_holding_a_function() {
+        let rest = "const F: (HostKey) -> Bool = is_letter;\n";
+        let got = press_k0(rest, "when_key(test: F, key: A, then: B)");
+        assert_eq!(got, became_b());
+    }
 }

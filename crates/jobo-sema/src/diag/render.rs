@@ -329,6 +329,17 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(" is a position of a connector the board does not implement (Rule 4.2)");
         }
+        DiagKind::Closure { .. } => {
+            out.push_str("an anonymous function cannot refer to ");
+            quoted(out, own);
+            out.push_str(", which belongs to the code around it: it would be a closure (Rule 7.13)");
+        }
+        DiagKind::CompileTimeFunctionValue => out.push_str(
+            "a function with compile-time parameters cannot be used as a value: its parameters must be known where it is called (Rule 7.13)",
+        ),
+        DiagKind::FunctionReturnsBehavior => out.push_str(
+            "a parameter of a function type whose result holds a behavior is not allowed: the effects of the behaviors it returns could not be named (Rule 6.3)",
+        ),
         DiagKind::MissingFull => out.push_str(
             "a deferring wait needs a `full` outcome without a guard, for when the deferral capacity is reached (Rule 5.13)",
         ),
@@ -574,9 +585,6 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::Resident => "a resident behavior (Rule 3.10)",
         Feature::Mapping => "an output mapping (Rule 5.16)",
         Feature::TestBlock => "a test block (Rule 6.12)",
-        Feature::AnonymousFunction => "an anonymous function (Rule 7.13)",
-        Feature::FunctionType => "a function type (Rule 7.13)",
-        Feature::FunctionValue => "a function used as a value (Rule 7.13)",
         Feature::Export => "`export` (Rule 10.4)",
         Feature::UserImport => "importing a module outside the standard library (Rule 10.3)",
         Feature::Imported => "what this import brings in",

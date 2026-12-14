@@ -212,42 +212,89 @@ pub(crate) fn type_span(t: &ast::Type) -> Span {
     }
 }
 
-/// A written type of an imported declaration. Until modules other than
-/// the standard library come (after milestone 1), an imported signature
-/// uses built-in types only; anything else is the error type.
+/// A built-in type without arguments, by name (Rule 7.1).
+fn simple_builtin(name: &str) -> Option<Ty> {
+    Some(match crate::builtins::builtin_type(name)? {
+        BuiltinType::Int => Ty::Int,
+        BuiltinType::Bool => Ty::Bool,
+        BuiltinType::Duration => Ty::Duration,
+        BuiltinType::Behavior => Ty::Behavior,
+        BuiltinType::Output => Ty::Output,
+        BuiltinType::KeyIntent => Ty::KeyIntent,
+        BuiltinType::HostKey => Ty::HostKey,
+        BuiltinType::Modifier => Ty::Modifier,
+        BuiltinType::ConsumerControl => Ty::ConsumerControl,
+        BuiltinType::HostLed => Ty::HostLed,
+        _ => return None,
+    })
+}
+
+/// Whether the entry module can type `t`, a written type of an imported
+/// declaration: a built-in type, `Set` or `Option` of one, or a
+/// function type of such types. A type declared in a library, and a
+/// keyset's types, wait for types across modules (plan 3d).
+pub(crate) fn typeable(t: &ast::Type) -> bool {
+    match t {
+        ast::Type::Unit(_) => true,
+        ast::Type::Error(_) => false,
+        ast::Type::Fn { params, ret, .. } => params.iter().all(typeable) && typeable(ret),
+        ast::Type::Path { path, args, .. } => match path.as_slice() {
+            [name] if name.text == "Set" || name.text == "Option" => {
+                matches!(args.as_slice(), [arg] if typeable(arg))
+            }
+            [name] => args.is_empty() && simple_builtin(&name.text).is_some(),
+            _ => false,
+        },
+    }
+}
+
+/// Whether the entry module can type the signature of the imported
+/// declaration `d`: its parameters', result's or constant's written
+/// types are all [`typeable`].
+pub(crate) fn signature_is_typeable(d: &ast::Decl) -> bool {
+    match &d.kind {
+        ast::DeclKind::Fn { params, ret, .. } => {
+            params.iter().all(|p| p.ty.as_ref().is_some_and(typeable))
+                && ret.as_ref().is_none_or(typeable)
+        }
+        ast::DeclKind::Behavior { params, .. } => {
+            params.iter().all(|p| p.ty.as_ref().is_some_and(typeable))
+        }
+        ast::DeclKind::Const { ty, .. } => ty.as_ref().is_some_and(typeable),
+        _ => true,
+    }
+}
+
+/// A written type of an imported declaration, which [`typeable`]
+/// accepted; anything else is the error type.
 pub(crate) fn lower_builtin(types: &mut Types, t: &ast::Type) -> TyId {
     match t {
         ast::Type::Unit(_) => types.intern(Ty::Unit),
+        ast::Type::Fn { params, ret, .. } => {
+            let params = params.iter().map(|p| lower_builtin(types, p)).collect();
+            let ret = lower_builtin(types, ret);
+            types.intern(Ty::Fn(params, ret))
+        }
         ast::Type::Path { path, args, .. } => {
             let [name] = path.as_slice() else {
                 return types.error();
             };
-            let simple = match crate::builtins::builtin_type(&name.text) {
-                Some(BuiltinType::Int) => Ty::Int,
-                Some(BuiltinType::Bool) => Ty::Bool,
-                Some(BuiltinType::Duration) => Ty::Duration,
-                Some(BuiltinType::Behavior) => Ty::Behavior,
-                Some(BuiltinType::Output) => Ty::Output,
-                Some(BuiltinType::KeyIntent) => Ty::KeyIntent,
-                Some(BuiltinType::HostKey) => Ty::HostKey,
-                Some(BuiltinType::Modifier) => Ty::Modifier,
-                Some(BuiltinType::ConsumerControl) => Ty::ConsumerControl,
-                Some(BuiltinType::HostLed) => Ty::HostLed,
-                Some(BuiltinType::Set | BuiltinType::Option) => {
-                    let [arg] = args.as_slice() else {
-                        return types.error();
-                    };
-                    let inner = lower_builtin(types, arg);
-                    return types.intern(if name.text == "Set" {
-                        Ty::Set(inner)
-                    } else {
-                        Ty::Option(inner)
-                    });
-                }
-                _ => return types.error(),
-            };
-            types.intern(simple)
+            if name.text == "Set" || name.text == "Option" {
+                let [arg] = args.as_slice() else {
+                    return types.error();
+                };
+                let inner = lower_builtin(types, arg);
+                return types.intern(if name.text == "Set" {
+                    Ty::Set(inner)
+                } else {
+                    Ty::Option(inner)
+                });
+            }
+            match simple_builtin(&name.text) {
+                Some(ty) => types.intern(ty),
+                None => types.error(),
+            }
         }
-        ast::Type::Fn { .. } | ast::Type::Error(_) => types.error(),
+        ast::Type::Error(_) => types.error(),
     }
 }

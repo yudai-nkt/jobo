@@ -70,6 +70,34 @@ impl Program<'_> {
         self.holds(ty, &mut seen)
     }
 
+    /// Whether a value of `ty` holds a behavior, also as the result of a
+    /// function it holds (Rule 6.3's excluded parameter types).
+    pub(crate) fn contains_behavior(&self, ty: TyId) -> bool {
+        let mut seen = Vec::new();
+        self.contains(ty, &mut seen)
+    }
+
+    fn contains(&self, ty: TyId, seen: &mut Vec<TypeId>) -> bool {
+        match self.types.get(ty) {
+            Ty::Behavior => true,
+            Ty::Fn(_, r) => self.contains(*r, seen),
+            Ty::Option(t) | Ty::Set(t) => self.contains(*t, seen),
+            Ty::Enum(t) | Ty::Record(t) => {
+                if seen.contains(t) {
+                    return false;
+                }
+                seen.push(*t);
+                let def = &self.info.defs[t.0 as usize];
+                def.variants
+                    .iter()
+                    .flatten()
+                    .any(|v| self.contains(*v, seen))
+                    || def.fields.iter().any(|(_, f)| self.contains(*f, seen))
+            }
+            _ => false,
+        }
+    }
+
     fn holds(&self, ty: TyId, seen: &mut Vec<TypeId>) -> bool {
         match self.types.get(ty) {
             Ty::Behavior | Ty::Fn(..) => true,

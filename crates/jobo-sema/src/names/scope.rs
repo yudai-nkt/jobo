@@ -347,8 +347,13 @@ impl Resolver<'_> {
                 entries.iter().for_each(|(_, v)| self.expr(v));
                 self.expr(over);
             }
-            // Left out (Rule 7.26): not resolved.
-            ExprKind::AnonFn { .. } => {}
+            // Names inside resolve as everywhere else (Rule 7.13); a
+            // reference to a local around it is a closure, which
+            // `closures` reports.
+            ExprKind::AnonFn { params, body, .. } => self.scoped(&mut |r| {
+                r.params(params);
+                r.block(body);
+            }),
             ExprKind::Int(_)
             | ExprKind::Duration(_)
             | ExprKind::Bool(_)

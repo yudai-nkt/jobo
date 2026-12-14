@@ -87,6 +87,8 @@ rules = [
   "7.10",
   "7.11",
   "7.12",
+  # Rule 7.13 whole from milestone 2, plan 3c: function types and values
+  # within the entry module (step 1 had function declarations only).
   "7.13",
   "7.14",
   "7.15",

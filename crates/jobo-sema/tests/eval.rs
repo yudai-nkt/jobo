@@ -322,3 +322,18 @@ fn not_compile_time_says_where_it_must_be() {
         text("const C: Bool = host.caps_lock;")
     );
 }
+
+#[test]
+fn a_constant_holds_a_function() {
+    // Rule 7.13: a function value is a compile-time value, called at
+    // compile time like the function it names.
+    let src = "fn double(x: Int) -> Int { x * 2; }\n\
+               const F: (Int) -> Int = double;\n\
+               const X = F(4);\n\
+               const Y = 10 / (X - 8);";
+    assert_eq!(found(src), [(4, "division_by_zero")]);
+    let anon = "const F: (Int) -> Int = fn(x) { x * 2; };\n\
+                const X = F(4);\n\
+                const Y = 10 / (X - 8);";
+    assert_eq!(found(anon), [(3, "division_by_zero")]);
+}

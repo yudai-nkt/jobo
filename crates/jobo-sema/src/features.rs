@@ -20,12 +20,6 @@ pub enum Feature {
     Mapping,
     /// `test` blocks (Rules 6.12, 10.15).
     TestBlock,
-    /// `fn(…) { … }` as a value (Rule 7.13).
-    AnonymousFunction,
-    /// `(T) -> U` (Rule 7.13).
-    FunctionType,
-    /// A function or behavior name used as a value, not called (Rule 7.13).
-    FunctionValue,
     /// `export` (Rule 10.4).
     Export,
     /// An import of a module outside the standard library and the
@@ -202,7 +196,10 @@ impl Walk<'_> {
 
     fn ty(&mut self, t: &Type) {
         match t {
-            Type::Fn { span, .. } => self.report(*span, Feature::FunctionType),
+            Type::Fn { params, ret, .. } => {
+                params.iter().for_each(|p| self.ty(p));
+                self.ty(ret);
+            }
             Type::Path { args, .. } => args.iter().for_each(|a| self.ty(a)),
             Type::Unit(_) | Type::Error(_) => {}
         }
@@ -358,7 +355,13 @@ impl Walk<'_> {
                 entries.iter().for_each(|(_, v)| self.expr(v));
                 self.expr(over);
             }
-            ExprKind::AnonFn { .. } => self.report(e.span, Feature::AnonymousFunction),
+            ExprKind::AnonFn { params, ret, body } => {
+                self.params(params);
+                if let Some(t) = ret {
+                    self.ty(t);
+                }
+                self.block(body);
+            }
             ExprKind::Annotated { annotation, .. } => {
                 self.report(annotation.span, Feature::Annotation)
             }

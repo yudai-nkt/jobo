@@ -5,6 +5,7 @@
 mod activation;
 mod assembly;
 mod builtins;
+mod closures;
 mod control;
 mod defer;
 mod diag;
@@ -149,7 +150,12 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     let units = units::load(&checked.table, loader);
     let program = &checked.view(&parse.tree);
     let errors = &mut errors;
-    let lists = effects::check(program, errors);
+    closures::check(program, errors);
+    let guarded = |m: u32, i: u32| {
+        let u = units.of(&checked.table, m)?;
+        units.list[u.0 as usize].guarded.get(&i).cloned()
+    };
+    let lists = effects::check(program, &guarded, errors);
     let consts = eval::check(program, &lists, errors);
     let lowered = hardware::check(program, &consts, errors);
     assembly::check(program, &lowered, &consts, errors);

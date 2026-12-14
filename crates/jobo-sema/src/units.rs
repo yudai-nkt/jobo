@@ -25,6 +25,9 @@ pub(crate) struct Unit {
     pub checked: Checked,
     /// The values of its constants, by item.
     pub consts: HashMap<u32, eval::Value>,
+    /// The guarded parameters of its functions and behaviors, by item
+    /// (Rule 5.3): their arguments are checked where they are used.
+    pub guarded: HashMap<u32, Vec<u32>>,
     pub errors: Vec<Diagnostic>,
 }
 
@@ -54,7 +57,9 @@ pub(crate) fn load(entry: &ModuleTable, loader: &dyn Loader) -> Units {
         let mut errors = Vec::new();
         let checked = Checked::new(&module.tree, true, loader, &mut errors);
         let view = checked.view(&module.tree);
-        let lists = effects::check(&view, &mut errors);
+        // What the modules it imports guard is not known here: each of
+        // their function-typed parameters counts as guarded.
+        let lists = effects::check(&view, &|_, _| None, &mut errors);
         let consts = eval::check(&view, &lists, &mut errors);
         queue.extend(checked.table.imported.iter().map(|m| m.path.clone()));
         units.list.push(Unit {
@@ -62,6 +67,7 @@ pub(crate) fn load(entry: &ModuleTable, loader: &dyn Loader) -> Units {
             module,
             checked,
             consts,
+            guarded: lists.guarded,
             errors,
         });
     }

@@ -19,7 +19,7 @@ use crate::modules::{self, Imported, ModuleRef};
 pub(crate) use keyset::KeysetInfo;
 
 /// A top-level item of the module, by index.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct DeclId(pub u32);
 
 /// A user-defined type, by index into [`ModuleTable::types`].
@@ -189,7 +189,12 @@ impl ModuleTable {
                 let item = module.export(name)?;
                 // A declaration of a later step: reported where it is
                 // imported or used, then nothing more (Rule 7.26).
-                Some(if module.left_out(item) {
+                // Its signature names types this module cannot type yet
+                // (types across modules come with plan 3d): left out too.
+                let untypeable = module
+                    .decl(item)
+                    .is_some_and(|d| !crate::types::signature_is_typeable(d));
+                Some(if module.left_out(item) || untypeable {
                     Entity::LeftOut
                 } else {
                     Entity::Imported(m, item)
