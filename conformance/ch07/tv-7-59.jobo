@@ -1,4 +1,5 @@
 import intrinsic.mcu;
+import std.tap_hold.{tap_or_hold, by_term};
 
 board VirtualBoard {
   mcu: mcu.Virtual;
@@ -28,7 +29,6 @@ hardware Pad {
   host: usb();
 }
 
-import std.tap_hold.{tap_or_hold, by_term};
 keymap keys {
   K0 => tap_or_hold(A, LCtrl, decide: by_term, term: 200ms);
   K1 => tap_or_hold(tap: A, LCtrl, term: 200ms, decide: by_term);  //~ error

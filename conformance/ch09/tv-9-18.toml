@@ -1,0 +1,22 @@
+id = "9.18"
+kind = "dynamic"
+follows_from = ["9.6", "3.11"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+[[runs.rows]]
+t = "100"
+input = "release K0"
+outputs = ["cc{VolumeUp}", "cc{}"]
+[[runs.rows]]
+t = "300"
+input = "press K0"
+[[runs.rows]]
+t = "500"
+outputs = ["kb{LCtrl, LShift}"]
+[[runs.rows]]
+t = "600"
+input = "release K0"
+outputs = ["kb{}"]

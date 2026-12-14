@@ -1,0 +1,68 @@
+id = "9.6"
+kind = "dynamic"
+follows_from = ["9.4", "9.6", "5.13"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+[[runs.rows]]
+t = "10"
+input = "press K1"
+[[runs.rows]]
+t = "20"
+input = "release K1"
+[[runs.rows]]
+t = "30"
+input = "press K2"
+[[runs.rows]]
+t = "40"
+input = "release K2"
+[[runs.rows]]
+t = "50"
+input = "press K3"
+[[runs.rows]]
+t = "60"
+input = "release K3"
+[[runs.rows]]
+t = "70"
+input = "press K4"
+[[runs.rows]]
+t = "80"
+input = "release K4"
+[[runs.rows]]
+t = "90"
+input = "press K5"
+[[runs.rows]]
+t = "100"
+input = "release K5"
+[[runs.rows]]
+t = "110"
+input = "press K6"
+[[runs.rows]]
+t = "120"
+input = "release K6"
+[[runs.rows]]
+t = "130"
+input = "press K7"
+[[runs.rows]]
+t = "140"
+input = "release K7"
+[[runs.rows]]
+t = "150"
+input = "press K8"
+[[runs.rows]]
+t = "160"
+input = "release K8"
+[[runs.rows]]
+t = "170"
+input = "press K9"
+outputs = ["kb{LShift}", "kb{LShift, X}", "kb{LShift}", "kb{LShift, X}", "kb{LShift}", "kb{LShift, X}", "kb{LShift}", "kb{LShift, X}", "kb{LShift}", "kb{LShift, X}", "kb{LShift}", "kb{LShift, X}", "kb{LShift}", "kb{LShift, X}", "kb{LShift}", "kb{LShift, X}", "kb{LShift}", "kb{LShift, X}"]
+[[runs.rows]]
+t = "200"
+input = "release K9"
+outputs = ["kb{LShift}"]
+[[runs.rows]]
+t = "300"
+input = "release K0"
+outputs = ["kb{}"]

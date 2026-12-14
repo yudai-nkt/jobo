@@ -1,0 +1,30 @@
+id = "9.22"
+kind = "dynamic"
+follows_from = ["9.7", "5.10", "5.14"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+[[runs.rows]]
+t = "80"
+input = "release K0"
+[[runs.rows]]
+t = "280"
+outputs = ["kb{Escape}", "kb{}"]
+
+[[runs]]
+[[runs.rows]]
+t = "0"
+input = "press K0"
+[[runs.rows]]
+t = "80"
+input = "release K0"
+[[runs.rows]]
+t = "150"
+input = "press K0"
+outputs = ["kb{CapsLock}"]
+[[runs.rows]]
+t = "220"
+input = "release K0"
+outputs = ["kb{}"]

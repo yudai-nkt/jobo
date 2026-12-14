@@ -114,6 +114,11 @@ rules = [
   "9.1",
   "9.2",
   "9.4",
+  # Rules 9.5–9.7 from milestone 2, plan 3d: the library's decision
+  # functions, `tap_or_hold` and `linger`, with types across modules.
+  "9.5",
+  "9.6",
+  "9.7",
   "10.1",
   "10.3",
   "10.5",

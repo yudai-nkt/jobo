@@ -50,3 +50,7 @@ reason = "the input column is headed \"in delivered order\"; the rows are writte
 [[entry]]
 id = "4.30"
 reason = "an output is stated in words (\"again every 0.5 ms\"); the case waits for delivery"
+
+[[entry]]
+id = "9.6"
+reason = "a row spans a range of times (10–160): the case writes out each press and release"

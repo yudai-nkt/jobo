@@ -28,8 +28,8 @@ what their case needs exists:
   10.8, 10.10, 10.11, 10.13, 10.14, 10.15, 10.22, 10.23): step 1 has one
   entry module with standard-library imports, and a case holds one
   program.
-- **Function values** (TVs 7.21, 7.51, 7.54): step 1 has function
-  declarations only (Rule 7.13); function values come with tap-hold.
+- **TV 9.38**: its table has a release held back ahead of the activation
+  that owns it, against Rule 5.5's delivery order (#68).
 - **Keysets** (TV 10.16): a hardware declaration that implements a
   keyset needs keyset declarations (Rule 10.6), a later step.
 - **Layers with a tap-hold** (TVs 8.31, 8.32, 8.33, 8.46): they need

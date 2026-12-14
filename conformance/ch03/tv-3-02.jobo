@@ -1,5 +1,4 @@
 import intrinsic.mcu;
-import std.tap_hold.{tap_or_hold};
 import std.us;
 
 board Bd {
@@ -26,6 +25,14 @@ hardware Pad {
 
 /// What a key without an entry does: nothing.
 behavior nothing() { }
+
+// Ch. 5's simple tap-hold (Examples), which ch. 3's vocabulary names.
+behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {
+  match await deferring {
+    release(self)   => become tap t;
+    after(d) | full => become h;
+  };
+}
 
 keymap keys {
   K0 => tap_or_hold(tap: us.Plus, hold: LCtrl, term: 200ms);

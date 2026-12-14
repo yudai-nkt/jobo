@@ -1,5 +1,4 @@
 import intrinsic.mcu;
-import std.tap_hold.{tap_or_hold};
 
 connector FootprintX {
   positions { p0: Io; p1: Io; p2: Io; p3: Io; p4: Io; p5: Io; p6: Io; vcc: Power; gnd: Ground; };
@@ -40,6 +39,14 @@ hardware Pad {
   host: usb();
 }
 
+
+// Ch. 5's simple tap-hold (Examples), which ch. 3's vocabulary names.
+behavior tap_or_hold(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {
+  match await deferring {
+    release(self)   => become tap t;
+    after(d) | full => become h;
+  };
+}
 
 keymap keys {
   K0 => A;
