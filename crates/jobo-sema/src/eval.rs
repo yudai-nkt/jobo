@@ -1074,9 +1074,21 @@ impl<'a, 'p> Machine<'a, 'p> {
 
     /// A key intent formed here (Rule 3.12): problems are noted, and the
     /// run-time result is given (the addition wins; the right key).
+    /// Records a problem found at `at`, a span of the current context:
+    /// in another module than the one being checked, it is reported
+    /// where the evaluation left that one, since `at` is not in its text.
+    fn problem(&mut self, at: Span, k: Problem) {
+        let at = if self.here == 0 {
+            at
+        } else {
+            self.boundary.unwrap_or(at)
+        };
+        self.found.problems.push((at, k));
+    }
+
     fn intent(&mut self, at: Span, key: Option<u16>, add: u8, suppress: u8) -> Value {
         if add & suppress != 0 {
-            self.found.problems.push((at, Problem::Conflict));
+            self.problem(at, Problem::Conflict);
         }
         Value::KeyIntent {
             key,
@@ -1362,7 +1374,7 @@ impl<'a, 'p> Machine<'a, 'p> {
                     return Err(Stop::NotConstant);
                 };
                 if kx.is_some() && ky.is_some() {
-                    self.found.problems.push((at, Problem::TwoKeys));
+                    self.problem(at, Problem::TwoKeys);
                 }
                 self.intent(at, ky.or(kx), ax | ay, sx | sy)
             }
@@ -1528,17 +1540,11 @@ impl<'a, 'p> Machine<'a, 'p> {
             }
         };
         // What the call found is the context's (Rule 7.10): reported
-        // there, since the function's text is outside it. Another
-        // module's function reports where the evaluation left the module
-        // being checked.
-        let span = if target == 0 {
-            decl.span
-        } else {
-            self.boundary.unwrap_or(at)
-        };
+        // there, since the function's text is outside it.
+        let span = if target == 0 { decl.span } else { at };
         self.found.saturated |= memo.saturated;
         for k in memo.problems {
-            self.found.problems.push((span, k));
+            self.problem(span, k);
         }
         let value = memo.value.ok_or(Stop::NotConstant)?;
         pass.cross(target, self.here, &value)

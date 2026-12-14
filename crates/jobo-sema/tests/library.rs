@@ -489,3 +489,25 @@ fn a_broken_library_constant_fails_every_use() {
     let src = format!("import std.m;\n{PRE}{body}{MAIN}");
     assert_eq!(codes(&src, &[m]), ["left_out", "left_out"]);
 }
+
+#[test]
+fn a_problem_in_a_library_anonymous_function_is_reported_at_the_call() {
+    // Final review, Important 1: through a function value. The library
+    // is padded so that its own offset of the conflict falls on the
+    // entry's other, sound `intent`, inside the same constant.
+    let body = "const G: () -> KeyIntent = MK;\n\
+                const I: Bool = G() == intent(B, add: #{LCtrl}, suppress: #{LAlt});\n";
+    let imports = "import std.p.{MK};\n";
+    let src = format!("{imports}{PRE}{body}{KEYS}{MAIN}");
+    let target = src.find("intent(B").unwrap();
+    let core = "export const MK: () -> KeyIntent = fn() -> KeyIntent { intent(A, add: #{LShift}, suppress: #{LShift}); };\n";
+    let at = core.find("intent(A").unwrap();
+    assert!(target > at + 4);
+    let lib = format!("//{}\n{core}", "x".repeat(target - at - 3));
+    assert_eq!(lib.find("intent(A").unwrap(), target);
+    let lines = check(&src, &Modules(&[("std.p", lib.as_str())])).lines(&src);
+    let codes: Vec<&str> = lines.iter().map(|l| l.code).collect();
+    assert_eq!(codes, ["intent_conflict"], "{lines:?}");
+    let call = src.find("G() ==").unwrap() as u32;
+    assert_eq!(lines[0].span.start, call, "{lines:?}");
+}
