@@ -21,6 +21,7 @@ mod names;
 mod patterns;
 mod program;
 mod scenario;
+mod test_blocks;
 mod types;
 mod units;
 mod walk;
@@ -145,11 +146,13 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         };
     }
     let mut errors = Vec::new();
+    // Test blocks become hidden declarations (Rule 6.12).
+    let (module, _tests) = test_blocks::rewrite(parse.tree, &mut errors);
     // The imported modules first, each after those it imports (Rule
     // 10.13).
-    let units = units::load(&parse.tree.imports, loader);
-    let checked = Checked::new(&parse.tree, false, &units, &mut errors);
-    let program = &checked.view(&parse.tree);
+    let units = units::load(&module.imports, loader);
+    let checked = Checked::new(&module, false, &units, &mut errors);
+    let program = &checked.view(&module);
     let errors = &mut errors;
     closures::check(program, errors);
     let guarded = units.guarded_of(&checked.table);
