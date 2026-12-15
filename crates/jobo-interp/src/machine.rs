@@ -231,6 +231,20 @@ impl<'p> Machine<'p, '_> {
         Ok(())
     }
 
+    /// Checks that shared state variable `var` exists and holds `n`
+    /// words, before the runtime is asked for it: the runtime trusts
+    /// its caller.
+    fn check_state(&self, var: u32, n: usize) -> R {
+        let words = match self.code.state(var) {
+            Some((t, _)) => self.words(t)?,
+            None => return self.fail(Fault::Bytecode),
+        };
+        if words != n {
+            return self.fail(Fault::Bytecode);
+        }
+        Ok(())
+    }
+
     /// One more level of nesting, and one more step.
     pub(crate) fn enter(&mut self) -> R {
         if self.depth >= self.max_depth {
@@ -253,9 +267,17 @@ impl<'p> Machine<'p, '_> {
         for (i, t) in types.enumerate() {
             let n = self.words(t)?;
             if i as u32 == slot {
-                return Ok((off, n));
+                // The slot's last word must have a place, even on a
+                // 32-bit target.
+                return match off
+                    .checked_add(n)
+                    .and_then(|e| e.checked_add(self.stack.len()))
+                {
+                    Some(_) => Ok((off, n)),
+                    None => self.fail(Fault::Bytecode),
+                };
             }
-            off += n;
+            off = off.saturating_add(n);
         }
         self.fail(Fault::Slot)
     }
@@ -270,7 +292,7 @@ impl<'p> Machine<'p, '_> {
                 None => return self.fail(Fault::Storage),
             },
             Locals::Stack(base) => {
-                if base + off + n > at {
+                if base.saturating_add(off).saturating_add(n) > at {
                     return self.fail(Fault::Bytecode);
                 }
                 self.stack.copy_within(base + off..base + off + n, at);
@@ -282,7 +304,7 @@ impl<'p> Machine<'p, '_> {
     /// Sets local `slot` to the `n` words at `from` on the stack.
     pub(crate) fn store_local(&mut self, slot: u32, from: usize, n: usize) -> R {
         let (off, len) = self.place(slot)?;
-        if len != n || from + n > self.stack.len() {
+        if len != n || from.saturating_add(n) > self.stack.len() {
             return self.fail(Fault::Bytecode);
         }
         match self.locals {
@@ -291,7 +313,7 @@ impl<'p> Machine<'p, '_> {
                 None => return self.fail(Fault::Storage),
             },
             Locals::Stack(base) => {
-                if base + off + n > self.stack.len() {
+                if base.saturating_add(off).saturating_add(n) > self.stack.len() {
                     return self.fail(Fault::Storage);
                 }
                 self.stack.copy_within(from..from + n, base + off);
@@ -317,8 +339,7 @@ impl<'p> Machine<'p, '_> {
 
     /// `r`, which must be a `Bool`.
     pub(crate) fn cond(&mut self, r: u32) -> R<bool> {
-        self.eval(r)?;
-        Ok(self.pop1()? != 0)
+        Ok(self.eval1(r)? != 0)
     }
 
     /// Calls function `func`, whose arguments are on the stack from
@@ -365,9 +386,27 @@ impl<'p> Machine<'p, '_> {
     /// Pushes the value of expression `r`.
     pub(crate) fn eval(&mut self, r: u32) -> R {
         self.enter()?;
+        let base = self.sp;
         let done = self.eval_node(r);
         self.depth -= 1;
-        done
+        done?;
+        // Every expression leaves exactly its type's words: what a caller
+        // takes off the stack is always its operand's.
+        let n = self.words(self.type_of(r)?)?;
+        if base.checked_add(n) != Some(self.sp) {
+            return self.fail(Fault::Bytecode);
+        }
+        Ok(())
+    }
+
+    /// Evaluates `r`, which must be one word, and takes that word.
+    pub(crate) fn eval1(&mut self, r: u32) -> R<u32> {
+        let base = self.sp;
+        self.eval(r)?;
+        if self.sp != base + 1 {
+            return self.fail(Fault::Bytecode);
+        }
+        self.pop1()
     }
 
     fn eval_node(&mut self, r: u32) -> R {
@@ -385,8 +424,7 @@ impl<'p> Machine<'p, '_> {
                 self.invoke(func, base)
             }
             Expr::CallValue { callee, args } => {
-                self.eval(callee)?;
-                let func = self.pop1()?;
+                let func = self.eval1(callee)?;
                 for a in args {
                     self.eval(a)?;
                 }
@@ -400,15 +438,19 @@ impl<'p> Machine<'p, '_> {
                 let Ty::Record { fields, .. } = self.ty(xt)? else {
                     return self.fail(Fault::Operand);
                 };
-                let mut off = 0;
+                let mut off = 0usize;
                 for (j, f) in fields.enumerate() {
                     let n = self.words(f)?;
                     if j as u32 == i {
+                        let end = off.checked_add(n).and_then(|e| e.checked_add(base));
+                        if end.is_none_or(|e| e > self.sp) {
+                            return self.fail(Fault::Bytecode);
+                        }
                         self.stack.copy_within(base + off..base + off + n, base);
                         self.sp = base + n;
                         return Ok(());
                     }
-                    off += n;
+                    off = off.saturating_add(n);
                 }
                 self.fail(Fault::Operand)
             }
@@ -429,8 +471,7 @@ impl<'p> Machine<'p, '_> {
                 let n = self.words(ty)?;
                 let at = self.alloc(n)?;
                 for x in elements {
-                    self.eval(x)?;
-                    let i = self.pop1()? as usize;
+                    let i = self.eval1(x)? as usize;
                     match self.stack.get_mut(at + i / 32) {
                         Some(w) if i / 32 < n => *w |= 1 << (i % 32),
                         _ => return self.fail(Fault::Operand),
@@ -489,10 +530,8 @@ impl<'p> Machine<'p, '_> {
                 end,
                 body,
             } => {
-                self.eval(start)?;
-                self.eval(end)?;
-                let to = self.pop1()? as i32;
-                let from = self.pop1()? as i32;
+                let from = self.eval1(start)? as i32;
+                let to = self.eval1(end)? as i32;
                 for i in from..to {
                     self.push(i as u32)?;
                     self.store_local(var, base, 1)?;
@@ -547,6 +586,10 @@ impl<'p> Machine<'p, '_> {
             Expr::State(var) | Expr::BaseValue(var) => {
                 let is_base = matches!(e, Expr::BaseValue(_));
                 let n = self.words(ty)?;
+                if self.act.is_none() && self.view.is_none() {
+                    return self.fail(Fault::NoState);
+                }
+                self.check_state(var, n)?;
                 let at = self.alloc(n)?;
                 let out = &mut self.stack[at..at + n];
                 match (&self.act, self.view) {
@@ -598,6 +641,15 @@ impl<'p> Machine<'p, '_> {
         let base = self.sp;
         self.eval(x)?;
         let n = self.sp - base;
+        let ok = match op {
+            0 => matches!(self.ty(xt)?, Ty::Int) && n == 1,
+            1 => matches!(self.ty(xt)?, Ty::Bool) && n == 1,
+            2 => matches!(self.ty(xt)?, Ty::Set(_)),
+            _ => matches!(self.ty(xt)?, Ty::Key) && n == 1,
+        };
+        if !ok {
+            return self.fail(Fault::Operand);
+        }
         let v = match op {
             // `Neg`, on an `Int`.
             0 => arith::neg(self.stack[base] as i32) as u32,
@@ -612,15 +664,6 @@ impl<'p> Machine<'p, '_> {
             3 => self.stack[base],
             _ => return self.fail(Fault::Bytecode),
         };
-        let ok = match op {
-            0 => matches!(self.ty(xt)?, Ty::Int),
-            1 => matches!(self.ty(xt)?, Ty::Bool),
-            2 => matches!(self.ty(xt)?, Ty::Set(_)),
-            _ => matches!(self.ty(xt)?, Ty::Key),
-        };
-        if !ok || n == 0 {
-            return self.fail(Fault::Operand);
-        }
         self.sp = base;
         self.push(v)
     }
@@ -829,6 +872,10 @@ impl<'p> Machine<'p, '_> {
                     return self.fail(Fault::Bytecode);
                 };
                 self.eval(e)?;
+                if self.act.is_none() {
+                    return self.fail(Fault::NoReaction);
+                }
+                self.check_state(s.a, self.sp - base)?;
                 let v = &self.stack[base..self.sp];
                 let Some(act) = self.act.as_deref_mut() else {
                     self.fault.record(Fault::NoReaction);

@@ -350,6 +350,10 @@ impl Behaviors for Interp<'_, '_> {
                 if m.load(&[source as u32]).is_err() || m.invoke(keymap, 0).is_err() {
                     return Ending::Finish;
                 }
+                if m.sp != bw {
+                    m.fault.record(Fault::NotBehavior);
+                    return Ending::Finish;
+                }
             }
             Start::Successor => {
                 if self.slots[a].kind != SlotKind::Successor || bw > self.stack.len() {
@@ -368,12 +372,16 @@ impl Behaviors for Interp<'_, '_> {
         let frame = &mut self.frames[a * fw..(a + 1) * fw];
         match v.kind {
             StructureKind::Hold => {
-                let Some(item) = output_item(&self.stack[1..3]) else {
+                let (Some(words), Some(place)) = (self.stack.get(1..3), frame.get_mut(..2)) else {
+                    self.fault.record(Fault::Bytecode);
+                    return Ending::Finish;
+                };
+                let Some(item) = output_item(words) else {
                     self.fault.record(Fault::NotItem);
                     return Ending::Finish;
                 };
                 r.claim(item);
-                frame[..2].copy_from_slice(&self.stack[1..3]);
+                place.copy_from_slice(words);
                 self.slots[a] = ActSlot {
                     kind: SlotKind::Hold,
                     behavior: 0,
