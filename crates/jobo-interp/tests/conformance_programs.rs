@@ -5,7 +5,9 @@
 
 mod common;
 
+use jobo_bytecode::Bytecode;
 use jobo_interp::run_scenario;
+use jobo_ir::{from_bytecode, to_bytecode};
 use jobo_sema::{Modules, check};
 
 #[test]
@@ -43,6 +45,26 @@ fn accepted_programs_run_without_a_fault() {
                     jobo_ir::Place::Binding(i) => format!("binding {i}"),
                 };
                 failed.push(format!("{}: {name}: {:?}", file.display(), e.problem));
+                continue;
+            }
+            // Every lowered program reads back unchanged from its
+            // bytecode (plan 2b), as does each test blocks' program.
+            let round_trips = |p: &jobo_ir::Program| {
+                let bytes = to_bytecode(p);
+                Bytecode::new(&bytes)
+                    .ok()
+                    .and_then(|c| from_bytecode(&c))
+                    .as_ref()
+                    == Some(p)
+            };
+            if !round_trips(&ir) {
+                failed.push(format!("{}: bytecode", file.display()));
+                continue;
+            }
+            if let Some(tests) = &a.tests
+                && !round_trips(&tests.program)
+            {
+                failed.push(format!("{}: test blocks' bytecode", file.display()));
                 continue;
             }
             let mut lines = String::new();

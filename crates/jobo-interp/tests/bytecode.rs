@@ -23,3 +23,40 @@ fn a_tap_hold_round_trips() {
     let bytes = to_bytecode(&ir);
     assert_eq!(from_bytecode(&Bytecode::new(&bytes).unwrap()), Some(ir));
 }
+
+/// Every word past the header changed in turn, the checksum made to
+/// match again: reading never panics, whatever it gives.
+#[test]
+fn garbled_bytecode_does_not_panic() {
+    let mut changed = 0;
+    for path in [
+        "ch05/tv-5-01.jobo",
+        "ch07/tv-7-64.jobo",
+        "ch08/tv-8-19.jobo",
+    ] {
+        let bytes = to_bytecode(&lowered(path));
+        let words: Vec<u32> = bytes
+            .chunks(4)
+            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect();
+        for i in jobo_bytecode::HEADER as usize..words.len() {
+            for value in [
+                (i as u32).wrapping_mul(2_654_435_761),
+                0,
+                1,
+                i as u32 - 1,
+                jobo_bytecode::NONE,
+            ] {
+                let mut w = words.clone();
+                w[i] = value;
+                jobo_bytecode::seal(&mut w);
+                let b: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+                if let Ok(code) = Bytecode::new(&b) {
+                    let _ = from_bytecode(&code);
+                    changed += 1;
+                }
+            }
+        }
+    }
+    assert!(changed > 100, "only {changed} bytecodes opened");
+}
