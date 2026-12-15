@@ -23,6 +23,10 @@ pub fn test_file(file: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
         eprintln!("{}", report.summary);
         return Ok(ExitCode::from(1));
     }
+    // An accepted module's warnings, as `jobo check` shows them.
+    for line in &report(file, &bytes, &analysis).lines {
+        eprintln!("{line}");
+    }
     let src = String::from_utf8_lossy(&bytes);
     let (mut passed, mut failed) = (0, 0);
     if let Some(tests) = &analysis.tests {

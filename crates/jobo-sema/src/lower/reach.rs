@@ -288,10 +288,9 @@ fn hidden_spans(p: &Program) -> Vec<Span> {
     p.module
         .items
         .iter()
-        .filter_map(|i| match i {
-            jobo_syntax::ast::TopItem::Decl(d) if crate::test_blocks::hidden(d).is_some() => {
-                Some(d.span)
-            }
+        .enumerate()
+        .filter_map(|(i, item)| match item {
+            jobo_syntax::ast::TopItem::Decl(d) if p.hidden(i as u32).is_some() => Some(d.span),
             _ => None,
         })
         .collect()

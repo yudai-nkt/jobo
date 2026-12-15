@@ -32,6 +32,8 @@ pub use diag::{
 };
 pub use features::Feature;
 pub use jobo_diag::Severity;
+use std::collections::HashMap;
+
 use jobo_syntax::{Parse, Span, ast};
 pub use scenario::scenario;
 
@@ -156,7 +158,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     // The imported modules first, each after those it imports (Rule
     // 10.13).
     let units = units::load(&module.imports, loader);
-    let checked = Checked::new(&module, false, &units, &mut errors);
+    let checked = Checked::new(&module, false, blocks.hidden.clone(), &units, &mut errors);
     let program = &checked.view(&module);
     let errors = &mut errors;
     closures::check(program, errors);
@@ -203,6 +205,8 @@ pub(crate) struct Checked {
     pub info: types::TypeInfo,
     pub types: types::Types,
     pub typed: infer::Typed,
+    /// The test blocks' hidden declarations, by item index.
+    pub hidden: HashMap<u32, test_blocks::Hidden>,
 }
 
 impl Checked {
@@ -211,6 +215,7 @@ impl Checked {
     pub(crate) fn new(
         module: &ast::Module,
         imported: bool,
+        hidden: HashMap<u32, test_blocks::Hidden>,
         units: &units::Units,
         errors: &mut Vec<Diagnostic>,
     ) -> Checked {
@@ -236,6 +241,7 @@ impl Checked {
             info,
             types,
             typed,
+            hidden,
         }
     }
 
@@ -249,6 +255,7 @@ impl Checked {
             info: &self.info,
             types: &self.types,
             typed: &self.typed,
+            hidden_items: &self.hidden,
         }
     }
 }
@@ -262,6 +269,6 @@ fn with_program(
     passes: &mut dyn FnMut(&program::Program, &mut Vec<Diagnostic>),
 ) {
     let units = units::load(&module.imports, loader);
-    let checked = Checked::new(module, false, &units, errors);
+    let checked = Checked::new(module, false, HashMap::new(), &units, errors);
     passes(&checked.view(module), errors);
 }

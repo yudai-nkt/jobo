@@ -51,7 +51,9 @@ impl<'p> Interp<'p> {
     }
 
     /// Forgets every activation, for a new run after `reset` (Rule 6.9).
-    /// A fault found earlier is kept.
+    /// A fault found earlier is kept. Defensive today: a new activation's
+    /// start replaces any frame of its number, and a successor is taken
+    /// in the reaction that made it, so nothing of the old run is read.
     pub fn restart(&mut self) {
         self.frames.clear();
         self.successors.clear();

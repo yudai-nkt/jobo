@@ -5,15 +5,12 @@
 mod common;
 use common::check;
 
-const PRE: &str = "import intrinsic.mcu;\n\
-board Bd { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; }; }\n\
-hardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\n\
-keymap keys { K0 => A; K1 => B; }\n\
-main = Firmware { hardware: Pad, keymap: keys };\n";
-
 /// A complete program: keys K0 and K1, and `body`.
 fn program(body: &str) -> String {
-    format!("{PRE}{body}")
+    let pre = common::keyboard(2);
+    format!(
+        "{pre}keymap keys {{ K0 => A; K1 => B; }}\nmain = Firmware {{ hardware: Pad, keymap: keys }};\n{body}"
+    )
 }
 
 /// The (code, text at the span) of every diagnostic of `src`.

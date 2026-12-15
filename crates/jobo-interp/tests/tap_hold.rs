@@ -21,16 +21,9 @@ const IMPORTS: &str = "import std.tap_hold.{tap_or_hold, by_term, hold_on_other_
 
 /// A keyboard of keys K0–K3 with `imports`, `rest` and `keymap`.
 fn program(imports: &str, rest: &str, keymap: &str) -> String {
+    let pre = common::keyboard(4);
     format!(
-        "import intrinsic.mcu;\n\
-         {imports}\
-         board Bd {{ mcu: mcu.Virtual; pins {{ D0 = P0; D1 = P1; D2 = P2; D3 = P3; }}; }}\n\
-         hardware Pad {{\n\
-           board: Bd;\n\
-           keys {{ K0 = direct(D0, active: Low); K1 = direct(D1, active: Low); K2 = direct(D2, active: Low); K3 = direct(D3, active: Low); }};\n\
-           debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
-           host: usb();\n\
-         }}\n\
+        "{imports}{pre}\
          main = Firmware {{ hardware: Pad, keymap: keys }};\n\
          {rest}\n\
          keymap keys {{ {keymap} K1 => B; _ => C; }}\n"

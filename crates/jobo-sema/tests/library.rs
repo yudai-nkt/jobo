@@ -2,11 +2,9 @@
 //! (plan 6).
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
-use jobo_sema::{Modules, check};
+mod common;
 
-const PRE: &str = "import intrinsic.mcu;\n\
-board Bd { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; }; }\n\
-hardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\n";
+use jobo_sema::{Modules, check};
 
 const MAIN: &str = "main = Firmware { hardware: Pad, keymap: keys };\n";
 
@@ -26,7 +24,8 @@ fn accepted(
     body: &str,
     modules: &[(&str, &str)],
 ) -> (jobo_ir::Program, jobo_ir::Symbols) {
-    let src = format!("{imports}{PRE}{body}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("{imports}{pre}{body}{MAIN}");
     let a = check(&src, &Modules(modules));
     assert!(a.is_accepted(), "{:?}", a.lines(&src));
     (a.ir.expect("an IR"), a.symbols.expect("symbols"))
@@ -95,7 +94,8 @@ const BROKEN: (&str, &str) = (
 #[test]
 fn a_gap_in_the_library_is_reported_at_the_use() {
     let body = "keymap keys { K0 => m.f(); K1 => A; }\n";
-    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("import std.m;\n{pre}{body}{MAIN}");
     let a = check(&src, &Modules(&[BROKEN]));
     assert!(!a.is_accepted());
     let lines = a.lines(&src);
@@ -134,7 +134,8 @@ fn a_library_warning_is_no_error() {
 fn a_library_constant_with_an_error_is_reported_at_the_use() {
     // Final review, Important 3.
     let body = "keymap keys { K0 => m.Bad; K1 => A; }\n";
-    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("import std.m;\n{pre}{body}{MAIN}");
     let a = check(
         &src,
         &Modules(&[("std.m", "export const Bad: HostKey = 1;\n")]),
@@ -190,7 +191,8 @@ fn an_imported_behaviors_guard_is_checked_at_the_use() {
         "export behavior gate(test p: (HostKey) -> Bool) involves await, p { match await { release(self) if p(A) => (); release(self) => (); }; }\n",
     );
     let body = "state flag: Bool = false;\nfn wr(k: HostKey) -> Bool involves writes { flag := true; true; }\nkeymap keys { K0 => gate(test: wr); K1 => A; }\n";
-    let src = format!("import std.g.{{gate}};\n{PRE}{body}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("import std.g.{{gate}};\n{pre}{body}{MAIN}");
     assert_eq!(codes(&src, &[g]), ["effect_not_allowed_here"]);
 }
 
@@ -204,7 +206,8 @@ fn a_failing_library_declaration_is_left_out_at_its_use() {
          export behavior b() involves await, claim { if k(self) { claim A; }; match await { release(self) => (); }; }\n",
     );
     let body = "keymap keys { K0 => m.b(); K1 => A; }\n";
-    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("import std.m;\n{pre}{body}{MAIN}");
     assert_eq!(codes(&src, &[m]), ["left_out"]);
 }
 
@@ -219,7 +222,8 @@ fn guards_pass_through_two_libraries() {
         "import std.b.{g};\nexport behavior f(test p: (HostKey) -> Bool) involves p { become g(test: p); }\n",
     );
     let body = "state flag: Bool = false;\nfn wr(k: HostKey) -> Bool involves writes { flag := true; true; }\nkeymap keys { K0 => f(test: wr); K1 => A; }\n";
-    let src = format!("import std.a.{{f}};\n{PRE}{body}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("import std.a.{{f}};\n{pre}{body}{MAIN}");
     assert_eq!(codes(&src, &[a, b]), ["effect_not_allowed_here"]);
 }
 
@@ -255,7 +259,8 @@ fn a_library_grid_fails_where_it_is_used() {
          export behavior b() involves claim { match self { Key(j) => if k(j) == 1 { claim A; }; _ => (); }; }\n",
     );
     let body = "keymap keys { K0 => m.b(); K1 => A; }\n";
-    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("import std.m;\n{pre}{body}{MAIN}");
     assert_eq!(codes(&src, &[m]), ["left_out"]);
 }
 
@@ -272,7 +277,8 @@ const V: (&str, &str) = (
 );
 
 fn program_codes(imports: &str, body: &str) -> Vec<&'static str> {
-    let src = format!("{imports}{PRE}{body}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("{imports}{pre}{body}{MAIN}");
     codes(&src, &[V])
 }
 
@@ -363,7 +369,8 @@ fn an_imported_function_with_compile_time_parameters_is_not_a_value() {
         "export fn scale(const n: Int, x: Int) -> Int { x * n; }\n",
     );
     let body = "const F: (Int, Int) -> Int = scale;\nkeymap keys { K0 => A; K1 => B; }\n";
-    let src = format!("import std.m.{{scale}};\n{PRE}{body}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("import std.m.{{scale}};\n{pre}{body}{MAIN}");
     assert_eq!(codes(&src, &[m]), ["compile_time_function_value"]);
 }
 
@@ -399,7 +406,8 @@ fn a_library_signature_through_a_module() {
 
 /// `body` with module `m` and the standard keymap, as codes.
 fn codes_with(imports: &str, body: &str, m: (&str, &str)) -> Vec<&'static str> {
-    let src = format!("{imports}{PRE}{body}{KEYS}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("{imports}{pre}{body}{KEYS}{MAIN}");
     codes(&src, &[m])
 }
 
@@ -466,7 +474,8 @@ fn a_library_problem_is_reported_at_the_call() {
     );
     let imports = "import std.p.{bad};\n";
     let body = "const I = bad();\n";
-    let src = format!("{imports}{PRE}{body}{KEYS}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("{imports}{pre}{body}{KEYS}{MAIN}");
     let lines = check(&src, &Modules(&[p])).lines(&src);
     let codes: Vec<&str> = lines.iter().map(|l| l.code).collect();
     assert_eq!(codes, ["intent_conflict"]);
@@ -488,7 +497,8 @@ fn a_broken_library_constant_fails_every_use() {
          export fn b(x: Int) -> Int { F(x) + 1; }\n",
     );
     let body = "keymap keys { K0 => if m.a(1) == 1 { A; } else { B; }; K1 => if m.b(1) == 1 { A; } else { B; }; }\n";
-    let src = format!("import std.m;\n{PRE}{body}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("import std.m;\n{pre}{body}{MAIN}");
     assert_eq!(codes(&src, &[m]), ["left_out", "left_out"]);
 }
 
@@ -500,7 +510,8 @@ fn a_problem_in_a_library_anonymous_function_is_reported_at_the_call() {
     let body = "const G: () -> KeyIntent = MK;\n\
                 const I: Bool = G() == intent(B, add: #{LCtrl}, suppress: #{LAlt});\n";
     let imports = "import std.p.{MK};\n";
-    let src = format!("{imports}{PRE}{body}{KEYS}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("{imports}{pre}{body}{KEYS}{MAIN}");
     let target = src.find("intent(B").unwrap();
     let core = "export const MK: () -> KeyIntent = fn() -> KeyIntent { intent(A, add: #{LShift}, suppress: #{LShift}); };\n";
     let at = core.find("intent(A").unwrap();
@@ -512,4 +523,40 @@ fn a_problem_in_a_library_anonymous_function_is_reported_at_the_call() {
     assert_eq!(codes, ["intent_conflict"], "{lines:?}");
     let call = src.find("G() ==").unwrap() as u32;
     assert_eq!(lines[0].span.start, call, "{lines:?}");
+}
+
+#[test]
+fn an_imported_type_is_named_with_its_module() {
+    // #71's deferred minor: an entry type named like a library type gave
+    // "expected `Verdict`, found `Verdict`".
+    let pre = common::keyboard(2);
+    let src = format!(
+        "import std.m;\n{pre}type Verdict = Yes | No;\n\
+         const R: Verdict = m.first_decided(m.Verdict.Tapped, m.Verdict.Held);\n\
+         keymap keys {{ K0 => A; K1 => B; }}\n{MAIN}"
+    );
+    let lines = check(&src, &Modules(&[V])).lines(&src);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0].code, "type_mismatch");
+    assert!(
+        lines[0].message.contains("`std.m.Verdict`"),
+        "{}",
+        lines[0].message
+    );
+}
+
+#[test]
+fn a_match_on_a_library_result_is_compile_time() {
+    // #72's test gap: a library function's result, matched, is a
+    // compile-time value (Rule 7.10), here as a divisor.
+    let pre = common::keyboard(2);
+    let src = format!(
+        "import std.m.{{Verdict, first_decided}};\n{pre}\
+         const R = match first_decided(Undecided, Held) {{ Held => 2; _ => 0; }};\n\
+         fn g(x: Int) -> Int {{ x / R; }}\n\
+         keymap keys {{ K0 => A; K1 => B; }}\n{MAIN}"
+    );
+    assert_eq!(codes(&src, &[V]), Vec::<&str>::new());
+    let zero = src.replace("Held => 2", "Held => 0");
+    assert_eq!(codes(&zero, &[V]), ["division_by_zero"]);
 }

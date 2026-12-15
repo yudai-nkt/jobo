@@ -591,7 +591,15 @@ fn desc_inner(out: &mut String, src: &str, t: &TypeDesc) {
             }
         }
         TypeDesc::Named { name } => slice(src, *name),
-        TypeDesc::Imported { name } => name,
+        TypeDesc::Imported { module, name } => {
+            // Qualified by its module, so that it is never confused with
+            // the entry module's type of the same name.
+            if !module.is_empty() {
+                out.push_str(module);
+                out.push('.');
+            }
+            name
+        }
         TypeDesc::Set(inner) | TypeDesc::Option(inner) => {
             out.push_str(if matches!(t, TypeDesc::Set(_)) {
                 "Set<"

@@ -2,6 +2,8 @@
 //! as `std/` holds them (plan 3d).
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
+mod common;
+
 use jobo_sema::{Modules, check};
 
 const STD: [(&str, &str); 2] = [
@@ -9,19 +11,16 @@ const STD: [(&str, &str); 2] = [
     ("std.behaviors", include_str!("../../../std/behaviors.jobo")),
 ];
 
-const PRE: &str = "import intrinsic.mcu;\n\
-import std.tap_hold.{tap_or_hold, by_term, permissive, chordal, first_decided, Observation, Verdict, Hand};\n\
-import std.behaviors.{linger, noop};\n\
-board Bd { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; D4 = P4; }; }\n\
-hardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); K2 = direct(D4, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\n";
+const IMPORTS: &str = "import std.tap_hold.{tap_or_hold, by_term, permissive, chordal, first_decided, Observation, Verdict, Hand};\nimport std.behaviors.{linger, noop};\n";
 
 const MAIN: &str = "main = Firmware { hardware: Pad, keymap: keys };\n";
 
 /// The codes of the program made of `body`, and the line of each.
 fn found(body: &str) -> Vec<(usize, &'static str)> {
-    let src = format!("{PRE}{body}{MAIN}");
+    let pre = common::keyboard(3);
+    let src = format!("{IMPORTS}{pre}{body}{MAIN}");
     let a = check(&src, &Modules(&STD));
-    let first = PRE.lines().count() + 1;
+    let first = (IMPORTS.to_string() + &common::keyboard(3)).lines().count() + 1;
     a.lines(&src)
         .into_iter()
         .map(|l| {

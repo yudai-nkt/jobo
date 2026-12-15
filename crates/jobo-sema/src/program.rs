@@ -4,9 +4,12 @@
 use jobo_syntax::Span;
 use jobo_syntax::ast::{Decl, Module, Name, TopItem};
 
+use std::collections::HashMap;
+
 use crate::features::Gate;
 use crate::infer::{DeclTy, Typed};
 use crate::names::{DeclId, Entity, LocalId, ModuleTable, Resolutions, TypeId};
+use crate::test_blocks::Hidden;
 use crate::types::{Ty, TyId, TypeInfo, Types};
 
 #[derive(Clone, Copy)]
@@ -18,9 +21,18 @@ pub(crate) struct Program<'a> {
     pub info: &'a TypeInfo,
     pub types: &'a Types,
     pub typed: &'a Typed,
+    /// The test blocks' hidden declarations, by item index; empty for an
+    /// imported module.
+    pub hidden_items: &'a HashMap<u32, Hidden>,
 }
 
 impl Program<'_> {
+    /// What top-level item `i` stands for, if it is a test block's hidden
+    /// declaration.
+    pub(crate) fn hidden(&self, i: u32) -> Option<Hidden> {
+        self.hidden_items.get(&i).copied()
+    }
+
     /// Top-level item `i` as a declaration, if it is one that the gate
     /// lets the passes check.
     pub(crate) fn checked(&self, i: usize) -> Option<&Decl> {

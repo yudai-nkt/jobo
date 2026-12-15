@@ -1,7 +1,9 @@
 # Jobo Compiler — Design of the First Implementation
 
 Date: 2026-12-08
-Status: Draft for owner review
+Status: approved; updated 2026-12-15 to describe the compiler as built
+through milestone 3 (§12). Where a decision was later superseded, the
+text says so and keeps the original.
 
 This document designs the first implementation of Jobo: a compiler and a
 runtime, and the conformance suite that checks them against the
@@ -43,7 +45,21 @@ review (§7).
 - A conformance suite that states every test vector completely and stays
   in step with the specification automatically.
 
-### Non-goals (for milestone 1)
+Milestones 1 (step 1), 2 (layers and tap-hold, steps 2–3) and 3, plans
+1–2 (test blocks and host-layout constants) are done (§12). The device
+work comes next.
+
+### Non-goals (for milestone 1; history)
+
+Most of these were milestone 1's only. Still true as of milestone 3: no
+device back end, no input boundary or delivery components, no LSP,
+formatter or package manager, and no simulation below the layer
+boundary. Steps 2 and 3, test blocks and the host-layout constants are
+implemented. Not yet: milestone 3's warnings and warning control
+(plans 3a and 3b: Rules 6.6, 7.21–7.25, 8.10, 8.11; the warnings
+`constant_saturation`, `unreachable`, `defer_without_timeout` and
+`on_board_part` exist already), residents, output mappings and several
+user modules.
 
 - Running on a keyboard. The device back end, its artifact format and
   the Embassy integration come after milestone 1.
@@ -148,13 +164,26 @@ cannot handle is an error (Rule 7.26), so a program that is accepted
 always runs; a problem inside a library declaration is reported where
 the program uses it (Rule 9.1).
 
+*As built (milestone 2, plan 3d, and #69/#70):* each imported module is
+a **unit**, checked once, in Rule 10.13's module order, before the
+modules that import it. A module **mirrors** each imported type it
+reaches, so a type reached two ways is one type, and the lowering
+numbers types program-wide. Compile-time evaluation runs a call in the
+callee's own module, translating values at the module boundary.
+
+*As built (milestone 3, plan 1):* test blocks are rewritten, before
+naming, into **hidden declarations** (an assertion into a function
+returning `Bool`, a keymap written in place into a keymap declaration),
+so every check applies to them. They are lowered apart from the
+program, into `Analysis::tests`, so a test is never part of a firmware.
+
 ### 4.5 Test vectors as data
 
 | Considered | Why not chosen |
 |---|---|
 | Run the Markdown vectors directly | 139 vectors state their setup in prose against chapter defaults, 17 elide code with `…`, and the 209 static vectors give their verdict's reason in words. A runner would have to interpret prose. |
 | Make the Markdown machine-readable | Every vector would carry a complete program and rigid expectations, against ch. 2's rule that a setup shows only what matters. |
-| Write the suite as Jobo test blocks (Rule 6.12) | The runner of test blocks would be checked with test blocks; test blocks are also a later item of `order.md`. |
+| Write the suite as Jobo test blocks (Rule 6.12) | The runner of test blocks would be checked with test blocks; test blocks are also a later item of `order.md`. (Test blocks are implemented since milestone 3; the reason about checking the runner with itself stands. #77 discusses the case files' format.) |
 | **A separate conformance suite with a drift check** (chosen by the owner) | — |
 
 ## 5. Architecture
@@ -166,15 +195,16 @@ call; names may change):
 
 | Crate | Role | `no_std` |
 |---|---|---|
+| `jobo-diag` | The diagnostic envelope shared by the phases (span, severity, code) and text helpers; each phase keeps its own diagnostic kinds (structured diagnostics design, 2026-12-09) | no |
 | `jobo-syntax` | Lexer and hand-written recursive-descent parser for ch. 11's grammar; syntax tree with source spans; diagnostics for syntax errors | no |
-| `jobo-sema` | Name resolution (Rules 7.17, 10.5), types and coercions (ch. 7), effects (ch. 6), the static checks of step 1, compile-time evaluation (Rule 7.10) | no |
-| `jobo-ir` | The lowered program: hardware summary (keys, encoders, indicators, halves), keymap, indicator bindings, behaviors as state machines, and the bounds the runtime is sized from | no |
+| `jobo-sema` | Name resolution (Rules 7.17, 10.5), types and coercions (ch. 7), effects (ch. 6), the static checks, compile-time evaluation (Rule 7.10), test blocks, and the lowering to the IR (§12) | no |
+| `jobo-ir` | The lowered program: hardware summary (keys, encoders, indicators, halves), keymap, indicator bindings, behaviors as state machines, and the bounds the runtime is sized from (not yet: Rule 7.27 comes with the device work); scenarios and tests | no |
 | `jobo-runtime` | The semantics of chapters 3–5 at the layer boundary (§5.2) | **yes** |
 | `jobo-boundary` (after milestone 1) | The input side of the layer-boundary contract: processing order under the delivery bound, re-stamping late events (Rule 4.13) | **yes** |
 | `jobo-delivery` (after milestone 1) | Committed report changes to delivered ones: host connection and suspension, report capacity, output backlog (Rules 4.20–4.23) | **yes** |
-| `jobo-interp` | Implements the runtime's behavior interface by interpreting IR | no (may become `no_std` if the device back end is an interpreter) |
+| `jobo-interp` | Implements the runtime's behavior interface by interpreting IR; the scenario driver for `jobo run` and the conformance runner, and the test runner | no (may become `no_std` if the device back end is an interpreter) |
 | `jobo-conformance` | Loads the suite, runs cases, and the drift check (§6) | no |
-| `jobo-cli` | `jobo check <file>` (verdict and diagnostics), `jobo run <file> --inputs <timeline>`, `jobo conformance` | no |
+| `jobo-cli` | `jobo check <file>` (verdict and diagnostics), `jobo run <file> <inputs\|->` (scenario lines in, outputs out), `jobo test <file>` (test blocks), `jobo conformance <drift\|list-vectors\|run>` | no |
 
 ### 5.2 Runtime
 
@@ -222,6 +252,15 @@ Rust shape is the builder's:
 The runtime decides everything about order; the behavior side never sees
 other activations. Its storage is fixed-size, from the IR's bounds.
 
+*As built:* the interpreter's scenario driver stands for the hardware
+around the runtime on the development machine. It feeds a scenario's
+lines in timestamp order. After `reset` it either starts a new run, as a
+keyboard does, with keys held through it ignored until released (Rules
+6.9, 4.16; `jobo run` and the conformance runner), or stops, as a test
+block's scenario does (Rule 6.12). The runtime's storage is sized
+generously there; sizing it from Rule 7.27's bounds comes with the
+device work.
+
 ### 5.3 Inputs and outputs: three components in a row
 
 The layer-boundary contract of ch. 4 and the semantics of chapters 3–5
@@ -244,8 +283,8 @@ committed report changes, indicator changes, and
 bootloader and reset events, each with its timestamp. It never sees
 arrival times or the host connection, and has one output.
 
-Milestone 1 builds the runtime only. The input boundary and delivery
-come later (§2): the device needs them, and keeping them out of the
+Milestone 1 builds the runtime only, and so do milestones 2 and 3. The
+input boundary and delivery come with the device work (§2): the device needs them, and keeping them out of the
 Embassy glue keeps them testable on the host. When delivery is built,
 the specification needs an input event for the host choosing the boot
 protocol (Rule 4.22 refers to that choice, but ch. 2's notation has no
@@ -295,6 +334,12 @@ number (`conformance/ch05/tv-5-06.toml`). Each file holds:
   block line (Rule 11.21), so that the parser of that syntax is shared;
 - for a test-block vector, whether the test passes.
 
+*As built:* a case also lists `needs`, the rules its program relies on
+beyond the Follows-from line, and may say `waits_for` a component not
+built yet (the input boundary, delivery), which skips it with that
+reason. A test-block case's program holds exactly one test block. The
+suite's README is the reference for the files' form; #77 discusses
+moving them out of TOML.
 Claude writes the files from the specification, expanding defaults by
 hand; the owner reviews them as part of the pull requests that add them.
 Rows that a vector states only in words (time ranges such as `0–50`,
@@ -304,7 +349,7 @@ ch. 4's extra columns) are written out as the events they stand for.
 
 `conformance/implemented.toml` lists the rules implemented so far,
 mirroring `order.md`. A case runs when every rule on its `follows_from`
-line is implemented. A case whose program the compiler rejects because
+line, and every rule in its `needs`, is implemented. A case whose program the compiler rejects because
 it uses a feature not yet implemented (Rule 7.26) is reported as
 **skipped**, not failed. The runner prints passed, failed and skipped
 counts per chapter.
@@ -424,3 +469,34 @@ its own pull request; the code does not work around the specification.
 - How diagnostics are rendered and which spans they carry.
 - The TOML schema's exact keys, within §6.1.
 - The order of pull requests, within the slicing of §7.
+
+## 12. The compiler as built (2026-12-15)
+
+**Milestones.**
+- Milestone 1 (step 1), PRs up to #51.
+- Milestone 2, steps 2 and 3:
+  - output-item taps (#53);
+  - layers (#54, #55);
+  - `become` (#60), deferring and replay (#65), function values (#66);
+  - the library's tap-hold across modules (#71, #72);
+  - the remaining cases and a reset's new run (#73–#75).
+- Milestone 3 stopped after its plans 1 and 2: test blocks (#76) and the host-layout constants `us` and `jis` (#79). Its warnings (plans 3a and 3b) come after the device work.
+- Conformance: 261 passed, 0 failed, 19 skipped.
+
+**Where each check lives.** `jobo_sema::check` runs, in order:
+
+1. `test_blocks::rewrite`: test blocks to hidden declarations;
+2. `units::load`: imported modules, each checked once;
+3. naming (`names`), declared types (`types`) and inference (`infer`), which also apply the gate of left-out features (`features`, Rule 7.26);
+4. `closures`: captures, and `self` outside a behavior;
+5. `effects`: Rules 6.1–6.5;
+6. `eval`: compile-time evaluation, Rule 7.10;
+7. `hardware` and `assembly`: ch. 4, `main` and the program;
+8. `patterns`: exhaustiveness, keymaps;
+9. `control`: loops, claims across iterations, Rule 5.17;
+10. `defer`: Rule 5.13;
+11. `activation`: Rule 5.14;
+12. `lower`: the program's IR, without test blocks;
+13. `lower_tests`: the tests' IR.
+
+The lowering runs only on a module without errors, and so does the second.
