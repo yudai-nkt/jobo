@@ -502,6 +502,9 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
                 " is released while not pressed; presses and releases of one input source alternate, starting with a press (Rules 3.4, 6.12)"
             });
         }
+        DiagKind::SelfOutsideBehavior => {
+            out.push_str("`self` is the input source of a behavior's activation, so it can be written only in a behavior (Rule 7.19)");
+        }
         DiagKind::ShadowingImport { module } => {
             quoted(out, own);
             out.push_str(" shadows a built-in constant in its own module, so it is used qualified (`");

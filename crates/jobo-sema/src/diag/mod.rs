@@ -112,6 +112,7 @@ pub enum Code {
     SameTimeOrder,
     InputAlternation,
     ShadowingImport,
+    SelfOutsideBehavior,
 }
 
 impl Code {
@@ -218,6 +219,7 @@ impl Code {
             Code::SameTimeOrder => "same_time_order",
             Code::InputAlternation => "input_alternation",
             Code::ShadowingImport => "shadowing_import",
+            Code::SelfOutsideBehavior => "self_outside_behavior",
         }
     }
 }
@@ -333,6 +335,7 @@ impl DiagKind {
             DiagKind::SameTimeOrder => Code::SameTimeOrder,
             DiagKind::InputAlternation { .. } => Code::InputAlternation,
             DiagKind::ShadowingImport { .. } => Code::ShadowingImport,
+            DiagKind::SelfOutsideBehavior => Code::SelfOutsideBehavior,
             DiagKind::DuplicatePart { .. } | DiagKind::SecondMain { .. } => Code::DuplicateName,
         }
     }
@@ -671,6 +674,8 @@ pub enum DiagKind {
     /// shadows a built-in constant (Rule 7.17): the name; `module` is the
     /// last name of the import's path.
     ShadowingImport { module: Span },
+    /// `self` outside a behavior's body (ch. 11, Rule 7.19).
+    SelfOutsideBehavior,
 }
 
 /// What a name declared twice in a hardware declaration names.
