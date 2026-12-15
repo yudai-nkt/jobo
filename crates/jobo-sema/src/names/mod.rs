@@ -453,6 +453,16 @@ fn import(
                             continue;
                         }
                     };
+                    // A declaration that shadows a built-in constant in
+                    // its own module is used qualified elsewhere (Rule
+                    // 7.17): the built-in stays in scope here.
+                    if crate::builtins::constant(&n.text).is_some() {
+                        out.push(Diagnostic::new(
+                            n.span,
+                            DiagKind::ShadowingImport { module: last.span },
+                        ));
+                        continue;
+                    }
                     if let Some(&(_, first)) = table.names.get(&n.text) {
                         out.push(Diagnostic::new(n.span, DiagKind::DuplicateName { first }));
                         continue;

@@ -259,12 +259,14 @@ fn a_library_grid_fails_where_it_is_used() {
     assert_eq!(codes(&src, &[m]), ["left_out"]);
 }
 
+// The library's names avoid built-in constants' (`V`, `W`, `D` are host
+// keys), which could not be imported by name (Rule 7.17).
 const V: (&str, &str) = (
     "std.m",
-    "export type V = Vx | Vy;\n\
-     export type W = Wz;\n\
-     export fn f(v: V) -> Bool { v == Vx; }\n\
-     export const D: V = Vy;\n\
+    "export type Vt = Vx | Vy;\n\
+     export type Wt = Wz;\n\
+     export fn f(v: Vt) -> Bool { v == Vx; }\n\
+     export const Dv: Vt = Vy;\n\
      export type Verdict = Tapped | Held | Undecided;\n\
      export fn first_decided(a: Verdict, b: Verdict) -> Verdict { if a == Undecided { b; } else { a; }; }\n",
 );
@@ -280,7 +282,7 @@ const KEYS: &str = "keymap keys { K0 => A; K1 => B; }\n";
 fn an_imported_type_and_its_variants() {
     let body = format!("const R = f(Vy);\n{KEYS}");
     assert_eq!(
-        program_codes("import std.m.{V, f};\n", &body),
+        program_codes("import std.m.{Vt, f};\n", &body),
         Vec::<&str>::new()
     );
 }
@@ -306,7 +308,7 @@ fn a_variant_needs_its_type_in_scope() {
 
 #[test]
 fn a_variant_through_a_module() {
-    let body = format!("const R = m.f(m.V.Vy);\n{KEYS}");
+    let body = format!("const R = m.f(m.Vt.Vy);\n{KEYS}");
     assert_eq!(program_codes("import std.m;\n", &body), Vec::<&str>::new());
 }
 
@@ -314,25 +316,25 @@ fn a_variant_through_a_module() {
 fn an_imported_type_mismatch() {
     let body = format!("const R = f(Wz);\n{KEYS}");
     assert_eq!(
-        program_codes("import std.m.{W, f};\n", &body),
+        program_codes("import std.m.{Wt, f};\n", &body),
         ["type_mismatch"]
     );
 }
 
 #[test]
 fn an_imported_enum_must_be_covered() {
-    let body = format!("fn n(v: V) -> Int {{ match v {{ Vx => 1; }}; }}\n{KEYS}");
+    let body = format!("fn n(v: Vt) -> Int {{ match v {{ Vx => 1; }}; }}\n{KEYS}");
     assert_eq!(
-        program_codes("import std.m.{V};\n", &body),
+        program_codes("import std.m.{Vt};\n", &body),
         ["not_exhaustive"]
     );
 }
 
 #[test]
 fn an_imported_constant_of_a_library_type() {
-    let body = format!("const R = f(D);\n{KEYS}");
+    let body = format!("const R = f(Dv);\n{KEYS}");
     assert_eq!(
-        program_codes("import std.m.{f, D};\n", &body),
+        program_codes("import std.m.{f, Dv};\n", &body),
         Vec::<&str>::new()
     );
 }
@@ -341,15 +343,15 @@ fn an_imported_constant_of_a_library_type() {
 fn an_imported_constant_is_a_compile_time_value() {
     // Its value is the one its module computed: a divisor of 2, not 0.
     let body =
-        format!("fn g(x: Int) -> Int {{ x / (if D == Vy {{ 2; }} else {{ 0; }}); }}\n{KEYS}");
+        format!("fn g(x: Int) -> Int {{ x / (if Dv == Vy {{ 2; }} else {{ 0; }}); }}\n{KEYS}");
     assert_eq!(
-        program_codes("import std.m.{V, D};\n", &body),
+        program_codes("import std.m.{Vt, Dv};\n", &body),
         Vec::<&str>::new()
     );
     let body =
-        format!("fn g(x: Int) -> Int {{ x / (if D == Vx {{ 2; }} else {{ 0; }}); }}\n{KEYS}");
+        format!("fn g(x: Int) -> Int {{ x / (if Dv == Vx {{ 2; }} else {{ 0; }}); }}\n{KEYS}");
     assert_eq!(
-        program_codes("import std.m.{V, D};\n", &body),
+        program_codes("import std.m.{Vt, Dv};\n", &body),
         ["division_by_zero"]
     );
 }
@@ -369,7 +371,7 @@ fn an_imported_function_with_compile_time_parameters_is_not_a_value() {
 fn a_type_through_a_module_in_a_signature() {
     // Final review of plan 3d, Important 1: `m.T` names the export `T`
     // (Rule 10.5), in a written type too.
-    let body = format!("fn g(v: m.V) -> Bool {{ m.f(v); }}\n{KEYS}");
+    let body = format!("fn g(v: m.Vt) -> Bool {{ m.f(v); }}\n{KEYS}");
     assert_eq!(program_codes("import std.m;\n", &body), Vec::<&str>::new());
 }
 
