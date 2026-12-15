@@ -106,3 +106,22 @@ keymap keys {\n\
   E0.ccw => VolumeDown;\n\
 }\n\
 main = Firmware { hardware: Pad, keymap: keys };\n";
+
+/// The start of a test program: `import intrinsic.mcu;`, a board, and a
+/// keyboard `Pad` of `keys` direct keys `K0`, `K1`, …, key `Kn` on pin
+/// `Dn`. Further imports go before it. Test files that assert the line
+/// numbers of diagnostics keep their own preludes, so that their
+/// expected lines stay put.
+pub fn keyboard(keys: usize) -> String {
+    let mut pins = String::new();
+    let mut wired = String::new();
+    for i in 0..keys {
+        pins.push_str(&format!("D{i} = P{i}; "));
+        wired.push_str(&format!("K{i} = direct(D{i}, active: Low); "));
+    }
+    format!(
+        "import intrinsic.mcu;\n\
+         board Bd {{ mcu: mcu.Virtual; pins {{ {pins}}}; }}\n\
+         hardware Pad {{ board: Bd; keys {{ {wired}}}; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }}\n"
+    )
+}

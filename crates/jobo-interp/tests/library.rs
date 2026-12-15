@@ -1,18 +1,17 @@
 //! Running the declarations of imported modules (plan 6).
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
+mod common;
+
 use jobo_interp::{compare, run_scenario};
 use jobo_sema::{Modules, check};
-
-const PRE: &str = "import intrinsic.mcu;\n\
-board Bd { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; }; }\n\
-hardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\n";
 
 const MAIN: &str = "main = Firmware { hardware: Pad, keymap: keys };\n";
 
 /// Runs `lines` on the program and asserts its outputs are as expected.
 fn runs(imports: &str, keymap: &str, modules: &[(&str, &str)], lines: &str) {
-    let src = format!("{imports}{PRE}{keymap}{MAIN}");
+    let pre = common::keyboard(2);
+    let src = format!("{imports}{pre}{keymap}{MAIN}");
     let a = check(&src, &Modules(modules));
     assert!(a.is_accepted(), "{:?}", a.lines(&src));
     let (ir, symbols) = (a.ir.expect("an IR"), a.symbols.expect("symbols"));
