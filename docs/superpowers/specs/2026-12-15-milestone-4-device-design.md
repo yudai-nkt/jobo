@@ -26,9 +26,23 @@ Two wishes of the owner shape the design beyond "it runs":
   anti-goals): what the conformance suite checks on the development
   machine is the code that runs on the device.
 
-Success on 2026-12-28: the owner's keymap, written in Jobo, built with
-`jobo build`, flashed by copying a UF2 file, types on the assembled
-keyboard.
+Success on 2026-12-28: a keymap for the owner's device, written in
+Jobo, built with `jobo build`, flashed by copying a UF2 file, types on
+the assembled device.
+
+**The device** is Nape, a trackball device on a XIAO nRF52840 (its
+current ZMK configuration is public). What Jobo uses of it:
+- six direct-pin keys, active low: three on the front at `D10`, `D9`,
+  `D8`, three on the back at `D1`, `D2`, `D3`;
+- the XIAO's on-board RGB LED, usable as indicators;
+- no encoder. The trackball (`D0`, `D4`, `D5`, `D6`) is not declared
+  and stays unused; so do Bluetooth and the battery.
+
+Its ZMK keymap outputs mouse buttons, which are pointer output and not
+in the specification. **Decided with the owner:** the MVP keymap uses
+key intents and consumer controls only (shortcuts, media keys), with
+layers, tap-hold and a two-key combo as needed; mouse buttons come
+after the MVP, with pointer output.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -117,13 +131,23 @@ keyboard.
 ### 4.3 Responsibilities (decided with the owner)
 
 ```
-                ┌──────── the same code on host and device (no_std, no allocator) ────────┐
-inputs ──▶ input boundary ──▶ runtime  ⇄  interp ──▶ delivery ──▶ outputs
-           (Rules 4.12–4.16)   (ch. 3–5)    (image)    (Rules 4.20–4.23)
-                └─────────────────────────────────────────────────────────────────────────┘
-device: pin scanning, debounce, USB HID, waiting for time (firmware crate, Embassy)
-host:   scenario lines in, outputs compared or printed (scenario crate, std)
+device:
+  pins ─▶ input boundary ─▶ ┌ runtime ⇄ interp ┐ ─▶ delivery ─▶ USB HID
+  USB  ─▶ (Rules 4.12–4.16) │ (ch. 3–5) (image) │    (Rules 4.20–4.23)
+                            └──────────────────-┘ ─▶ indicator pins
+host scenarios (`jobo run`, `jobo test`, conformance):
+  scenario lines ─────────▶ ┌ runtime ⇄ interp ┐ ─▶ committed outputs,
+                            └──────────────────-┘    compared or printed
 ```
+
+The boxed part is the same code on host and device and on the same
+path in both. The input boundary and delivery are `no_std` code shared
+with the host too, but host scenarios start and end at the layer
+boundary (§5.8), so on the host they run under unit tests (and, after
+the MVP, the ch. 4 cases that wait for them). Indicator changes go to
+the pins without delivery (Rule 4.25). On the device, the firmware
+crate (Embassy) does pin scanning, USB and waiting for time; on the
+host, a scenario crate (std) reads lines and compares outputs.
 
 - **runtime** is unchanged in role: the order of reactions, claims,
   deferring, semantic time; it knows no IR. The `Behaviors` trait stays
@@ -134,8 +158,11 @@ host:   scenario lines in, outputs compared or printed (scenario crate, std)
   caller gives, the program read from an encoded **image**.
 - **The scenario driver and the test-block runner** leave `jobo-interp`
   for a host-only crate (std).
-- Host and device differ only at the two ends and in how time is
-  waited for and storage is provided.
+- On the device, Embassy's `async` drives the outside: sleeping until
+  the next scan, timer or USB event. The order of reactions inside is
+  the runtime's, in the synchronous model of ch. 5 (Rule 5.1): a
+  reaction is an instant that no other input interrupts. Activations are
+  not Embassy tasks (compiler design §4.2).
 
 The names follow the usual vocabulary of language implementations:
 lowering, IR, the image is bytecode, interp is a bytecode interpreter,
@@ -223,12 +250,7 @@ delivery need:
 - deferred events: *N* plus the longest chain of `become tap` within
   one reaction (§6.2);
 - the output backlog: the largest burst of report changes (Rules 4.23,
-  7.23). *Claude's call:* a burst is taken as the report changes one
-  step can commit: for each activation the largest number of claim
-  changes one reaction can make (following `become` chains, bounded by
-  §6.1, and bounded loops), summed over the activations that can react
-  in one step. Timer-paced loops are paced, not bursts; overflow is
-  defined behavior (Rule 4.23);
+  7.23), defined as the report changes one timestamp can commit (§6.6);
 - items waiting to enter a report (Rule 4.22): bounded by the program's
   output items;
 - input events waiting in the input boundary: bounded by the keys and
@@ -289,7 +311,10 @@ At start-up it:
    on a mismatch it does not start a run and blinks an on-board LED
    (the board's own, not a program's indicator);
 2. configures the pins the image names (`embassy-nrf` can take a pin by
-   number at run time);
+   number at run time). *Claude's call:* a direct-pin key that is
+   active low gets the internal pull-up, active high the pull-down,
+   since Jobo has no pull setting and the common wiring (a switch to
+   ground) needs it;
 3. carves the arena into the slices of §5.3;
 4. starts USB HID (keyboard with boot protocol support, consumer
    control) and the run.
@@ -329,7 +354,43 @@ not hard-code addresses. In this milestone the CLI finds the prebuilt
 firmware under `firmware/target/…` or by a `--firmware` option; shipping
 it inside release builds of `jobo` comes later (§2).
 
-### 5.7 The board declaration
+### 5.7 Which commands accept what (Claude's call)
+
+- `jobo check`, `jobo run` and `jobo test` give the language's verdict
+  and run any accepted program, whatever its board: the interpreter does
+  not depend on the MCU, since scanning is not simulated. The owner's
+  real XIAO program and its test blocks run on the host before flashing.
+- `jobo build` additionally rejects what the device back end cannot do
+  (§2: matrices, halves, power settings, boot keys) and boards without
+  prebuilt firmware, as it rejects a program too large for the arena.
+  These are limits of one back end, reported by the command that uses
+  it, and they keep Rule 7.27's "no verdict depends on the board" true
+  for `jobo check`. The documentation lists them, as Rule 7.26 asks.
+
+### 5.8 What the host scenarios exercise (Claude's call)
+
+Scenario lines and the specification's vectors stand at the layer
+boundary: their events are already debounced, timestamped and in
+order. The scenario driver therefore keeps feeding the runtime
+directly, and compares committed outputs, as today; the 261 passing
+cases are unchanged by the input boundary and delivery. The anti-goal
+of §2 is about executing the program: the host and the device run the
+same image through the same interpreter. The two new components are
+tested by unit tests now, and by the ch. 4 cases marked `waits_for`
+after the MVP, with an input form that carries arrival times and
+connection state (designed then).
+
+### 5.9 USB identity (Claude's call)
+
+For the MVP the firmware uses a pid.codes test VID/PID (0x1209, a
+test PID), the manufacturer string "Jobo" and the product string
+"Jobo keyboard". Test PIDs are for development only, so an issue is
+opened to request a pid.codes PID for Jobo before anyone else uses the
+firmware. Since hosts cache descriptors by VID/PID, bring-up (§8)
+tests the boot-protocol descriptor on a host that has not seen the
+device before, or clears its cache.
+
+### 5.10 The board declaration
 
 The `nRF52840` MCU description is added to `intrinsic.mcu`: its pins
 `P0_00`–`P0_31` and `P1_00`–`P1_15`, the pins it reserves, and its scan
@@ -403,6 +464,32 @@ events. The device implements `reset` as a hardware reset of the MCU
 (§5.5), as other keyboard firmware does. #83 is closed with this
 explanation.
 
+### 6.6 The burst that sizes the output backlog (Rules 4.23, 7.23)
+
+Rule 4.23's Consequences promise that a program accepted without a
+`sustained_overproduction` finding never fills the backlog. Rule 7.23
+analyzes only timer-paced loops, so input can still outrun the delivery
+rate *R*: no finite queue survives input that produces faster than *R*
+for long enough. Human typing alone stays far below *R* (about 35 report
+changes per second for a fast typist against about 1000 for USB), but
+behaviors multiply output (a macro typing 50 characters per press), and
+a minimum interval (Rule 4.20) lowers *R*.
+
+**Decided with the owner:**
+- Rule 7.23 defines a **burst** as the report changes the program can
+  commit at one timestamp: every input event of one scan, the replay of
+  deferred events, the timers of that timestamp, `become` chains (bounded
+  by §6.1) and bounded loops. The compiler computes its largest value,
+  which sizes the backlog.
+- Rule 4.23's Consequences say what is true: one timestamp's burst never
+  fills the backlog; input that keeps producing faster than *R* can, and
+  then Rule 4.23's resynchronization applies (no key is left stuck).
+
+Rejected: analyzing the input rate from the number of keys and their
+debounce to keep the old promise. Sustained input faster than *R* fills
+any finite queue, so the promise cannot be kept, and the analysis would
+cost days.
+
 ## 7. Testing
 
 - Unit tests next to the code for the reader and encoder (round trip of
@@ -421,7 +508,8 @@ explanation.
 
 ## 8. Bring-up
 
-On the bare XIAO, before assembly:
+On the bare XIAO, before assembly (then on Nape, with a keymap for its
+six keys):
 - read `INFO_UF2.TXT`; confirm the application address, the family ID
   and how to enter the bootloader;
 - flash a UF2 built by `jobo build` from a program with one key on a
@@ -438,7 +526,7 @@ Today is 2026-12-15; the keyboard is assembled on 2026-12-28.
 
 | # | Work | Days |
 |---|---|---|
-| 1 | Specification: §6.1–6.5 | 1 |
+| 1 | Specification: §6.1–6.6 | 1 |
 | 2 | Typed IR, layouts, fixed-size values, image encoder and reader, `no_std` interpreter; scenario driver moved out | 3 |
 | 3 | Memory bounds (§5.3), including the `become` check and the burst | 1 |
 | 4 | Input boundary | 1 |
