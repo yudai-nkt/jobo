@@ -83,7 +83,7 @@ fn visit(
     }
     visiting.pop();
     let mut errors = Vec::new();
-    let checked = Checked::new(&module.tree, true, units, &mut errors);
+    let checked = Checked::new(&module.tree, true, HashMap::new(), units, &mut errors);
     let (lists, consts) = {
         let view = checked.view(&module.tree);
         closures::check(&view, &mut errors);

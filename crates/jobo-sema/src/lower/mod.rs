@@ -18,7 +18,7 @@ use crate::features::Feature;
 use crate::hardware;
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
-use crate::test_blocks::{self, KeymapRef, TestBlocks};
+use crate::test_blocks::{KeymapRef, TestBlocks};
 use crate::units::{UnitId, Units};
 use reach::{Callable, Index};
 
@@ -205,10 +205,10 @@ struct Numbering<'a> {
     anon_sites: HashMap<(UnitId, u32), Vec<Span>>,
 }
 
-/// Whether the entry module's declaration `d` is lowered: a test block's
-/// hidden one only with the tests.
-fn shown(d: &Decl, tests: bool) -> bool {
-    tests || test_blocks::hidden(d).is_none()
+/// Whether the entry module's item `i` is lowered: a test block's
+/// hidden declaration only with the tests.
+fn shown(p: &Program, i: usize, tests: bool) -> bool {
+    tests || p.hidden(i as u32).is_none()
 }
 
 /// The first stage: numbers for the entry module's callables and states,
@@ -223,7 +223,7 @@ fn number<'a>(
     let mut index = Index::default();
     let entry = |item| Callable { unit: None, item };
     for i in 0..p.module.items.len() {
-        let Some(d) = p.checked(i).filter(|d| shown(d, tests)) else {
+        let Some(d) = p.checked(i).filter(|_| shown(p, i, tests)) else {
             continue;
         };
         match d.kind {
@@ -266,7 +266,7 @@ fn number<'a>(
     // reached, in the order reached.
     let mut anons: Vec<&jobo_syntax::ast::Expr> = Vec::new();
     for i in 0..p.module.items.len() {
-        let Some(d) = p.checked(i).filter(|d| shown(d, tests)) else {
+        let Some(d) = p.checked(i).filter(|_| shown(p, i, tests)) else {
             continue;
         };
         anonymous_in(d, &mut anons);
@@ -357,7 +357,7 @@ fn lower_callables(
     let (p, units, keys) = (cx.p, cx.units, cx.keys);
     let mut ok = true;
     for i in 0..p.module.items.len() {
-        let Some(d) = p.checked(i).filter(|d| shown(d, tests)) else {
+        let Some(d) = p.checked(i).filter(|_| shown(p, i, tests)) else {
             continue;
         };
         if let Err(spans) = callable(cx, i as u32, d, None, program, symbols) {

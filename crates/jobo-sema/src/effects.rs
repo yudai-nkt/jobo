@@ -13,7 +13,7 @@ use crate::diag::{DiagKind, Diagnostic, Effect, EffectKind, Place};
 use crate::graph;
 use crate::names::{DeclId, Entity, LocalId};
 use crate::program::Program;
-use crate::test_blocks::{self, Hidden};
+use crate::test_blocks::Hidden;
 use crate::types::Ty;
 use crate::walk::{self, Node};
 
@@ -240,7 +240,7 @@ fn run<'p>(p: &'p Program<'p>, imported: ImportedGuarded<'p>, out: &mut Vec<Diag
                 );
                 // An assertion is pure, whatever its list would be
                 // inferred as (Rule 6.5).
-                if test_blocks::hidden(d) == Some(Hidden::Assertion) {
+                if p.hidden(i) == Some(Hidden::Assertion) {
                     fx.pure(d, Place::Assertion, false, out);
                 }
             }

@@ -26,7 +26,7 @@ use crate::effects::{Effects, Lists, arguments};
 use crate::graph;
 use crate::names::{DeclId, Entity, KeysetId, LocalId, ModuleTable, Origin, TypeId, mirror_origin};
 use crate::program::Program;
-use crate::test_blocks::{self, Hidden};
+use crate::test_blocks::Hidden;
 use crate::units::{UnitId, Units};
 use crate::walk::{self, Node};
 
@@ -277,7 +277,7 @@ pub(crate) fn check<'p>(
                 if params.is_empty()
                     && matches!(d.kind, DeclKind::Fn { .. })
                     && !cyclic[i as usize]
-                    && test_blocks::hidden(d).is_none()
+                    && p.hidden(i).is_none()
                 {
                     let none = HashMap::new();
                     let mut m = pass.machine(HashMap::new(), &none);
@@ -290,7 +290,7 @@ pub(crate) fn check<'p>(
             }
             _ => {}
         }
-        pass.in_test = test_blocks::hidden(d) == Some(Hidden::Assertion);
+        pass.in_test = p.hidden(i) == Some(Hidden::Assertion);
         pass.body(i, d);
         pass.in_test = false;
     }

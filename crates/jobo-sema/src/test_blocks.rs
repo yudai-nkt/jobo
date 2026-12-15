@@ -5,7 +5,10 @@
 //!
 //! A hidden declaration's name is `test#…`, which the lexer cannot
 //! produce: no name in the source refers to one, and none clashes with
-//! one. They are appended after the module's own items.
+//! one. They are appended after the module's own items, and the passes
+//! find them through the table the rewrite returns (`Program::hidden`).
+
+use std::collections::HashMap;
 
 use jobo_syntax::Span;
 use jobo_syntax::ast::{
@@ -25,22 +28,6 @@ const KEYMAP: &str = "#keymap";
 pub(crate) enum Hidden {
     Assertion,
     Keymap,
-}
-
-/// The hidden role of `d`, if it is a hidden declaration.
-pub(crate) fn hidden(d: &Decl) -> Option<Hidden> {
-    let name = match &d.kind {
-        DeclKind::Fn { name, .. } | DeclKind::Keymap { name, .. } => name,
-        _ => return None,
-    };
-    if !name.text.starts_with(PREFIX) {
-        return None;
-    }
-    Some(if name.text.ends_with(KEYMAP) {
-        Hidden::Keymap
-    } else {
-        Hidden::Assertion
-    })
 }
 
 /// A scenario's keymap.
@@ -78,6 +65,8 @@ pub(crate) struct Scenario {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct TestBlocks {
     pub blocks: Vec<Test>,
+    /// The hidden declarations, by item index, with what each stands for.
+    pub hidden: HashMap<u32, Hidden>,
 }
 
 /// Rewrites the test blocks of `module`, the module being checked.
@@ -137,6 +126,7 @@ pub(crate) fn rewrite(mut module: Module, out: &mut Vec<Diagnostic>) -> (Module,
             for (n, e) in asserts.into_iter().enumerate() {
                 let at = first + hidden_items.len() as u32;
                 hidden_items.push(assertion(b, n, e));
+                blocks.hidden.insert(at, Hidden::Assertion);
                 block.assertions.push((at, e.span));
             }
             blocks.blocks.push(block);
@@ -160,6 +150,7 @@ pub(crate) fn rewrite(mut module: Module, out: &mut Vec<Diagnostic>) -> (Module,
                 TestItem::KeymapBody(body) => {
                     let at = first + hidden_items.len() as u32;
                     hidden_items.push(keymap(b, body.clone(), t.span));
+                    blocks.hidden.insert(at, Hidden::Keymap);
                     s.keymap = Some(KeymapRef::Hidden(at));
                 }
                 TestItem::DeferralCapacity(c) => match u32::try_from(*c) {
