@@ -524,3 +524,39 @@ fn a_problem_in_a_library_anonymous_function_is_reported_at_the_call() {
     let call = src.find("G() ==").unwrap() as u32;
     assert_eq!(lines[0].span.start, call, "{lines:?}");
 }
+
+#[test]
+fn an_imported_type_is_named_with_its_module() {
+    // #71's deferred minor: an entry type named like a library type gave
+    // "expected `Verdict`, found `Verdict`".
+    let pre = common::keyboard(2);
+    let src = format!(
+        "import std.m;\n{pre}type Verdict = Yes | No;\n\
+         const R: Verdict = m.first_decided(m.Verdict.Tapped, m.Verdict.Held);\n\
+         keymap keys {{ K0 => A; K1 => B; }}\n{MAIN}"
+    );
+    let lines = check(&src, &Modules(&[V])).lines(&src);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0].code, "type_mismatch");
+    assert!(
+        lines[0].message.contains("`std.m.Verdict`"),
+        "{}",
+        lines[0].message
+    );
+}
+
+#[test]
+fn a_match_on_a_library_result_is_compile_time() {
+    // #72's test gap: a library function's result, matched, is a
+    // compile-time value (Rule 7.10), here as a divisor.
+    let pre = common::keyboard(2);
+    let src = format!(
+        "import std.m.{{Verdict, first_decided}};\n{pre}\
+         const R = match first_decided(Undecided, Held) {{ Held => 2; _ => 0; }};\n\
+         fn g(x: Int) -> Int {{ x / R; }}\n\
+         keymap keys {{ K0 => A; K1 => B; }}\n{MAIN}"
+    );
+    assert_eq!(codes(&src, &[V]), Vec::<&str>::new());
+    let zero = src.replace("Held => 2", "Held => 0");
+    assert_eq!(codes(&zero, &[V]), ["division_by_zero"]);
+}

@@ -320,6 +320,17 @@ fn number<'a>(
         library_anons.push((v, e));
     }
     // Type numbers: the entry module's own types, then each unit's.
+    // `type_number` relies on a module's own types coming before its
+    // mirrors, as declarations come before imports in the table.
+    let ordered = |table: &crate::names::ModuleTable| {
+        table
+            .types
+            .iter()
+            .skip_while(|t| t.origin.is_none())
+            .all(|t| t.origin.is_some())
+    };
+    debug_assert!(ordered(p.table));
+    debug_assert!(units.list.iter().all(|u| ordered(&u.checked.table)));
     let own = |table: &crate::names::ModuleTable| {
         table.types.iter().filter(|t| t.origin.is_none()).count() as u32
     };

@@ -374,6 +374,11 @@ impl<'a> Ctx<'a> {
                         name: decl_name_span(self.module, d),
                     },
                     None => TypeDesc::Imported {
+                        module: u
+                            .origin
+                            .and_then(|o| self.units.list.get(o.unit.0 as usize))
+                            .map(|unit| unit.path.join("."))
+                            .unwrap_or_default(),
                         name: u.name.clone(),
                     },
                 }

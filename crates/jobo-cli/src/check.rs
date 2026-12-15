@@ -174,9 +174,7 @@ impl Checker for FrontEndChecker {
         }
     }
 
-    /// TV 11.1: each block is read as a fragment (`parse_fragment`); any
-    /// block that no reading accepts fails the case, with a note naming
-    /// it and its first diagnostic.
+    /// Runs the program's one test block (Rule 6.12).
     fn run_test_block(&self, program: &str) -> TestBlockOutcome {
         let analysis = jobo_sema::check(program, &self.0);
         if !analysis.is_accepted() {
@@ -252,6 +250,9 @@ impl Checker for FrontEndChecker {
         }
     }
 
+    /// TV 11.1: each block is read as a fragment (`parse_fragment`); any
+    /// block that no reading accepts fails the case, with a note naming
+    /// it and its first diagnostic.
     fn check_examples(&self, blocks: &[ExampleBlock]) -> CheckOutcome {
         let mut notes = Vec::new();
         for b in blocks {

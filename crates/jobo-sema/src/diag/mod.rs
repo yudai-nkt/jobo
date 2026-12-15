@@ -847,8 +847,10 @@ pub enum TypeDesc {
     Named {
         name: Span,
     },
-    /// A type declared in an imported module, by its name there.
+    /// A type declared in an imported module, by its name there, and
+    /// the module's path (`std.m`), empty if unknown.
     Imported {
+        module: String,
         name: String,
     },
     Set(Box<TypeDesc>),

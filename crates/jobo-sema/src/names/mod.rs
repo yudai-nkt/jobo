@@ -436,6 +436,7 @@ fn import(
                 table.aliases.insert(last.text.clone(), m);
             }
             Some(names) => {
+                let mut shadowed: Vec<&str> = Vec::new();
                 for n in names {
                     let entity = match table.qualified(Entity::Module(m), &n.text) {
                         Some(Entity::LeftOut) => {
@@ -455,12 +456,18 @@ fn import(
                     };
                     // A declaration that shadows a built-in constant in
                     // its own module is used qualified elsewhere (Rule
-                    // 7.17): the built-in stays in scope here.
+                    // 7.17): the built-in stays in scope here. Reported
+                    // once per name, and not on top of an error already
+                    // reported for it.
                     if crate::builtins::constant(&n.text).is_some() {
-                        out.push(Diagnostic::new(
-                            n.span,
-                            DiagKind::ShadowingImport { module: last.span },
-                        ));
+                        if !matches!(entity, Entity::Error) && !shadowed.contains(&n.text.as_str())
+                        {
+                            out.push(Diagnostic::new(
+                                n.span,
+                                DiagKind::ShadowingImport { module: last.span },
+                            ));
+                        }
+                        shadowed.push(n.text.as_str());
                         continue;
                     }
                     if let Some(&(_, first)) = table.names.get(&n.text) {

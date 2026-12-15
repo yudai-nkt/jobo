@@ -342,3 +342,16 @@ fn test_reports_a_failure() {
     assert!(stdout.contains("test bad_one ... FAILED"), "{stdout}");
     assert!(stdout.ends_with("1 passed, 1 failed\n"), "{stdout}");
 }
+
+#[test]
+fn test_prints_warnings() {
+    // #76's deferred minor: an accepted module's warnings are shown.
+    let src = "const BIG = Int.MAX + 1;\n\
+        fn one() -> Int { 1; }\n\
+        test ok_one { assert one() == 1; }\n";
+    let file = temp_file("test_warn.jobo", src.as_bytes());
+    let out = jobo(&["test", file.to_str().unwrap()]);
+    assert!(out.status.success(), "{out:?}");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("warning[constant_saturation]"), "{stderr}");
+}

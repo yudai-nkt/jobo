@@ -252,3 +252,27 @@ fn self_only_in_a_behavior() {
         [("not_compile_time", "self".to_string())]
     );
 }
+
+#[test]
+fn a_shadowing_import_is_reported_once() {
+    // #79's deferred minor: a name listed twice was reported twice.
+    let src = "import std.us.{Comma, Comma};\n";
+    assert_eq!(at_text(src), [("shadowing_import", "Comma".to_string())]);
+    assert_eq!(check(src).lines(src)[0].span.start, 15);
+}
+
+#[test]
+fn every_built_in_table_is_shadowed() {
+    // #79's deferred minor: a modifier, a consumer control and a host LED
+    // name, as well as host keys.
+    let m = (
+        "std.m",
+        "export const LShift: Int = 1;\nexport const Mute: Int = 2;\nexport const Num: Int = 3;\n",
+    );
+    for name in ["LShift", "Mute", "Num"] {
+        let src = format!("import std.m.{{{name}}};\n");
+        let lines = jobo_sema::check(&src, &jobo_sema::Modules(&[m])).lines(&src);
+        let got: Vec<&str> = lines.iter().map(|l| l.code).collect();
+        assert_eq!(got, ["shadowing_import"], "{name}");
+    }
+}

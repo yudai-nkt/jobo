@@ -164,9 +164,15 @@ fn a_reset_by_a_timer_comes_before_a_later_batch() {
     let got = run_scenario(&ir, &s).expect("well-formed IR");
     assert_eq!(got.len(), 3, "{got:?}");
     assert_eq!(got[0], (100 * MS, Output::Reset));
-    assert!(
-        matches!(got[1], (t, Output::Keyboard(r)) if t == 150 * MS && r != KeyboardReport::default()),
-        "{got:?}"
+    let b = jobo_ir::builtin_constants::index(jobo_ir::builtin_constants::HOST_KEYS, "B")
+        .expect("B is a host key") as u8;
+    assert_eq!(got[1].0, 150 * MS);
+    assert_eq!(
+        jobo_interp::observed(&got[1].1),
+        jobo_ir::Expected::Kb {
+            mods: 0,
+            keys: vec![b]
+        }
     );
     assert_eq!(
         got[2],
