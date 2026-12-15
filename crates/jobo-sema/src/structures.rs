@@ -201,7 +201,7 @@ impl Flow<'_> {
             }
             ir::Pattern::Some(q) | ir::Pattern::SourceOfKey(q) => self.bind(owner, q, nodes),
             ir::Pattern::Wild
-            | ir::Pattern::Value(_)
+            | ir::Pattern::Value(..)
             | ir::Pattern::None
             | ir::Pattern::SourceKey(_) => {}
         }

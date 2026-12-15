@@ -510,7 +510,7 @@ impl Env<'_> {
                 self.set(*i, v.clone());
                 true
             }
-            (Pattern::Value(x), _) => normal(x) == normal(v),
+            (Pattern::Value(_, x), _) => normal(x) == normal(v),
             (Pattern::Variant(t, i, ps), Value::Variant(u, j, vs)) => {
                 t == u && i == j && ps.iter().zip(vs).all(|(p, x)| self.matches(p, x))
             }

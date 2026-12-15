@@ -22,7 +22,8 @@ pub use callable::{BehaviorConst, Callable, ConstArgs};
 pub use crc::crc32;
 pub use expr::{Arms, Expr, Stmt, Stmts};
 pub use format::{
-    Bytecode, BytecodeError, HEADER, Info, MAGIC, NONE, SECTIONS, Section, VERSION, seal,
+    Bytecode, BytecodeError, HEADER, Info, MAGIC, MAX_DEPTH, MAX_TYPE_NODES, NONE, SECTIONS,
+    Section, VERSION, seal,
 };
 pub use pattern::Pattern;
 pub use types::{Ty, Variants};

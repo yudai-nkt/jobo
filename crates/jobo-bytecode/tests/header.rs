@@ -120,3 +120,49 @@ fn a_section_past_the_end_is_rejected() {
         Some(BytecodeError::Section)
     );
 }
+
+/// Words of a bytecode whose Types section is `types` and Constants
+/// section is `consts`; every other section empty.
+fn with(types: Vec<u32>, consts: Vec<u32>) -> Vec<u8> {
+    let mut w = vec![MAGIC, VERSION, 0, 0, 0, 0, SECTIONS, 0];
+    let mut at = HEADER + 2 * SECTIONS;
+    let mut body = Vec::new();
+    for s in 0..SECTIONS {
+        let words = match s {
+            0 => vec![0, 0, 0, 0, 16, 0, 0],
+            1 => types.clone(),
+            2 => consts.clone(),
+            9 => vec![],
+            _ => vec![0],
+        };
+        w.extend([at, words.len() as u32]);
+        at += words.len() as u32;
+        body.extend(words);
+    }
+    w.extend(body);
+    seal(&mut w);
+    bytes(&w)
+}
+
+#[test]
+fn a_type_must_name_earlier_types() {
+    // Type 0 is Int, type 1 an option of itself, type 2 a record whose
+    // field is type 3, type 3 a set of type 0.
+    let b = with(vec![4, 5, 6, 8, 12, 2, 18, 1, 16, 7, 1, 3, 17, 0], vec![]);
+    let code = Bytecode::new(&b).unwrap();
+    assert!(matches!(code.ty(0), Some(jobo_bytecode::Ty::Int)));
+    assert!(code.ty(1).is_none());
+    assert!(code.ty(2).is_none());
+    assert!(matches!(code.ty(3), Some(jobo_bytecode::Ty::Set(0))));
+}
+
+#[test]
+fn a_constant_part_must_come_before() {
+    let b = with(vec![0], vec![7, 0, 1, 2]);
+    let code = Bytecode::new(&b).unwrap();
+    // The constant at 2 is [1, 2]: its part at 1 is 2, itself.
+    assert_eq!(code.const_part(2, 0), Some(1));
+    assert_eq!(code.const_part(2, 1), None);
+    assert_eq!(code.const_part(3, 0), Some(2));
+    assert_eq!(code.const_part(3, 1), None);
+}

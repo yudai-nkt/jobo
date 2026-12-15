@@ -40,6 +40,15 @@
 
 ## The format
 
+> **Changed during execution.** The reference is now `docs/implementation/bytecode-format.md`. It differs from the draft below in these points:
+> - refs are relative to the section they point into;
+> - structural constants name their parts by ref;
+> - a declared behavior's arguments carry their types;
+> - wait outcomes are a fixed 3 words;
+> - children come before parents;
+> - value patterns carry their type;
+> - two limits were added, `MAX_DEPTH` and `MAX_TYPE_NODES`.
+
 All words are little-endian `u32`. A *ref* is a word offset from the start of the bytecode. `NONE = 0xFFFF_FFFF`.
 
 **Header** (words 0–7, then the section table):

@@ -3,9 +3,12 @@
 //! back into a [`Program`] is for tests and tools, and checks on the way
 //! everything the reader leaves to its caller.
 
+use std::cell::{Cell, RefCell};
+
 use jobo_bytecode::{
-    BehaviorConst, BehaviorView, Bytecode, Callable, Expr as E, HEADER, MAGIC, NONE, Outcome as O,
-    Pattern as P, SECTIONS, Subject as S, Term as T, Ty, VERSION, Words, seal,
+    BehaviorConst, BehaviorView, Bytecode, Callable, Expr as E, HEADER, MAGIC, MAX_DEPTH,
+    MAX_TYPE_NODES, NONE, Outcome as O, Pattern as P, SECTIONS, Section, Subject as S, Term as T,
+    Ty, VERSION, Words, seal,
 };
 
 use crate::Program;
@@ -69,10 +72,6 @@ struct Writer<'p> {
 }
 
 impl Writer<'_> {
-    fn find(&self, f: &dyn Fn(&Type) -> bool) -> Option<TypeId> {
-        self.p.types.list().iter().position(f).map(|i| i as TypeId)
-    }
-
     /// Writes `v`, a value of `t`, and gives its ref. Its parts come
     /// first, so every ref points back.
     fn constant(&mut self, v: &Value, t: TypeId) -> u32 {
@@ -205,7 +204,7 @@ impl Writer<'_> {
                 let h = self.expr(head);
                 let mut w = vec![11, e.ty, h, arms.len() as u32];
                 for arm in arms {
-                    let pat = self.pattern(&arm.pattern, Some(head.ty));
+                    let pat = self.pattern(&arm.pattern);
                     let guard = self.opt_expr(arm.guard.as_ref());
                     let body = self.expr(&arm.body);
                     w.extend([pat, guard, body]);
@@ -259,67 +258,34 @@ impl Writer<'_> {
         r
     }
 
-    /// Writes `pat`, matched against values of `ty` (needed for the
-    /// constants of value patterns), and gives its ref.
-    fn pattern(&mut self, pat: &Pattern, ty: Option<TypeId>) -> u32 {
-        let types = &self.p.types;
-        let fields = |ty: Option<TypeId>, v: Option<u32>| -> Vec<TypeId> {
-            match (ty.map(|t| types.get(t)), v) {
-                (Some(Type::Record { fields, .. }), None) => fields.clone(),
-                (Some(Type::Enum { variants, .. }), Some(v)) => {
-                    variants.get(v as usize).cloned().unwrap_or_default()
-                }
-                _ => Vec::new(),
-            }
+    /// Writes `pat` after its subpatterns, and gives its ref.
+    fn pattern(&mut self, pat: &Pattern) -> u32 {
+        let mut list = |w: &mut Vec<u32>, subs: &[Pattern]| {
+            let subs: Vec<u32> = subs.iter().map(|s| self.pattern(s)).collect();
+            w.push(subs.len() as u32);
+            w.extend(subs);
         };
         let w: Vec<u32> = match pat {
             Pattern::Wild => vec![0],
             Pattern::Bind(s) => vec![1, *s],
-            Pattern::Value(v) => match ty {
-                Some(t) => vec![2, t, self.constant(v, t)],
-                None => vec![2, NONE, NONE],
-            },
+            Pattern::Value(t, v) => vec![2, *t, self.constant(v, *t)],
             Pattern::Variant(id, v, subs) => {
-                let ty = self.find(&|t| matches!(t, Type::Enum { id: i, .. } if i == id));
-                let fs = fields(ty, Some(*v));
-                let subs: Vec<u32> = subs
-                    .iter()
-                    .enumerate()
-                    .map(|(i, s)| self.pattern(s, fs.get(i).copied()))
-                    .collect();
-                let mut w = vec![3, *id, *v, subs.len() as u32];
-                w.extend(subs);
+                let mut w = vec![3, *id, *v];
+                list(&mut w, subs);
                 w
             }
             Pattern::Record(id, subs) => {
-                let ty = self.find(&|t| matches!(t, Type::Record { id: i, .. } if i == id));
-                let fs = fields(ty, None);
-                let subs: Vec<u32> = subs
-                    .iter()
-                    .enumerate()
-                    .map(|(i, s)| self.pattern(s, fs.get(i).copied()))
-                    .collect();
-                let mut w = vec![4, *id, subs.len() as u32];
-                w.extend(subs);
+                let mut w = vec![4, *id];
+                list(&mut w, subs);
                 w
             }
-            Pattern::Some(sub) => {
-                let inner = match ty.map(|t| types.get(t)) {
-                    Some(Type::Option(x)) => Some(*x),
-                    _ => None,
-                };
-                vec![5, self.pattern(sub, inner)]
-            }
+            Pattern::Some(sub) => vec![5, self.pattern(sub)],
             Pattern::None => vec![6],
             Pattern::SourceKey(k) => vec![7, *k as u32],
-            Pattern::SourceOfKey(sub) => {
-                let key = self.find(&|t| *t == Type::Key);
-                vec![8, self.pattern(sub, key)]
-            }
+            Pattern::SourceOfKey(sub) => vec![8, self.pattern(sub)],
             Pattern::Or(subs) => {
-                let subs: Vec<u32> = subs.iter().map(|s| self.pattern(s, ty)).collect();
-                let mut w = vec![9, subs.len() as u32];
-                w.extend(subs);
+                let mut w = vec![9];
+                list(&mut w, subs);
                 w
             }
         };
@@ -337,7 +303,6 @@ impl Writer<'_> {
 
     /// A wait's outcome, 3 words.
     fn outcome(&mut self, o: &Outcome) -> [u32; 3] {
-        let source = self.find(&|t| *t == Type::Source);
         let mut subject = |kind: u32, s: &Subject| {
             let (tag, pat) = match s {
                 Subject::SelfSource => (0, None),
@@ -345,7 +310,7 @@ impl Writer<'_> {
                 Subject::Source(p) => (2, Some(p)),
                 Subject::Deferred(p) => (3, p.as_ref()),
             };
-            [kind, tag, pat.map_or(NONE, |p| self.pattern(p, source))]
+            [kind, tag, pat.map_or(NONE, |p| self.pattern(p))]
         };
         match o {
             Outcome::Press(s) => subject(0, s),
@@ -365,7 +330,7 @@ impl Writer<'_> {
                 let h = self.expr(head);
                 let mut w = vec![2, h, arms.len() as u32];
                 for (pat, guard, block) in arms {
-                    let pat = self.pattern(pat, Some(head.ty));
+                    let pat = self.pattern(pat);
                     w.extend([pat, self.opt_expr(guard.as_ref()), *block]);
                 }
                 w
@@ -525,14 +490,38 @@ pub fn to_bytecode(p: &Program) -> Vec<u8> {
 }
 
 /// Reads a program back, checking what the reader leaves to its caller:
-/// type ids within the table, numbers within their enums, and parts of
-/// a structural constant before it.
+/// type ids within the table, numbers within their enums, the nesting
+/// depth (`MAX_DEPTH`), and that no node is a child twice, which the
+/// writer never does and which would make the tree grow exponentially.
 struct Reader<'a, 'p> {
     code: &'p Bytecode<'a>,
     p: Program,
+    depth: Cell<u32>,
+    /// The nodes already read, of Constants, Exprs and Patterns.
+    seen: [RefCell<Vec<bool>>; 3],
 }
 
 impl Reader<'_, '_> {
+    /// Enters node `r` of pool `i`: the first time, and not too deep.
+    fn enter(&self, i: usize, r: u32) -> Option<()> {
+        let mut seen = self.seen[i].borrow_mut();
+        let slot = seen.get_mut(r as usize)?;
+        if *slot || self.depth.get() >= MAX_DEPTH {
+            return None;
+        }
+        *slot = true;
+        self.depth.set(self.depth.get() + 1);
+        Some(())
+    }
+
+    /// Reads node `r` of pool `i` with `read`, inside the checks.
+    fn within<T>(&self, i: usize, r: u32, read: &dyn Fn() -> Option<T>) -> Option<T> {
+        self.enter(i, r)?;
+        let out = read();
+        self.depth.set(self.depth.get() - 1);
+        out
+    }
+
     fn ty(&self, t: u32) -> Option<TypeId> {
         ((t as usize) < self.p.types.len()).then_some(t)
     }
@@ -543,16 +532,19 @@ impl Reader<'_, '_> {
 
     fn constant(&self, r: u32, t: TypeId) -> Option<Value> {
         let p = &self.p;
-        let code = self.code;
         if !holds_behavior(&p.types, t) {
-            let w: Vec<u32> = code.constant(r, p.words(t))?.collect();
+            // Flat words; a constant of no words may share its ref.
+            let w: Vec<u32> = self.code.constant(r, p.words(t))?.collect();
             return p.decode(&w, t);
         }
-        // A part's ref, which must point back.
-        let part = |at: u32| -> Option<u32> {
-            let x = code.constant(r.checked_add(at)?, 1)?.get(0)?;
-            (x < r).then_some(x)
-        };
+        self.within(0, r, &|| self.structural(r, t))
+    }
+
+    /// A constant whose type holds a behavior.
+    fn structural(&self, r: u32, t: TypeId) -> Option<Value> {
+        let p = &self.p;
+        let code = self.code;
+        let part = |at: u32| code.const_part(r, at);
         Some(match p.types.get(t) {
             Type::Behavior => Value::Behavior(match code.behavior_const(r)? {
                 BehaviorConst::Hold(w) => {
@@ -626,6 +618,10 @@ impl Reader<'_, '_> {
     }
 
     fn expr(&self, r: u32) -> Option<Expr> {
+        self.within(1, r, &|| self.expr_at(r))
+    }
+
+    fn expr_at(&self, r: u32) -> Option<Expr> {
         let (ty, e) = self.code.expr(r)?;
         let ty = self.ty(ty)?;
         let x = |r| self.expr(r).map(Box::new);
@@ -701,10 +697,17 @@ impl Reader<'_, '_> {
     }
 
     fn pattern(&self, r: u32) -> Option<Pattern> {
+        self.within(2, r, &|| self.pattern_at(r))
+    }
+
+    fn pattern_at(&self, r: u32) -> Option<Pattern> {
         Some(match self.code.pattern(r)? {
             P::Wild => Pattern::Wild,
             P::Bind(s) => Pattern::Bind(s),
-            P::Value { ty, constant } => Pattern::Value(self.constant(constant, self.ty(ty)?)?),
+            P::Value { ty, constant } => {
+                let ty = self.ty(ty)?;
+                Pattern::Value(ty, self.constant(constant, ty)?)
+            }
             P::Variant { id, variant, subs } => Pattern::Variant(id, variant, self.patterns(subs)?),
             P::Record { id, subs } => Pattern::Record(id, self.patterns(subs)?),
             P::Some(s) => Pattern::Some(Box::new(self.pattern(s)?)),
@@ -857,12 +860,26 @@ fn read_type(code: &Bytecode<'_>, t: u32) -> Option<Type> {
 pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
     let info = code.info()?;
     let mut types = Types::default();
+    // Each type's nodes, written out as a tree.
+    let mut nodes: Vec<u32> = Vec::new();
     for t in 0..code.types_len() {
-        if types.intern(read_type(code, t)?) != t {
-            // The same type twice.
+        let ty = read_type(code, t)?;
+        let parts: Vec<TypeId> = match &ty {
+            Type::Enum { variants, .. } => variants.iter().flatten().copied().collect(),
+            Type::Record { fields, .. } => fields.clone(),
+            Type::Set(c) | Type::Option(c) => vec![*c],
+            _ => Vec::new(),
+        };
+        let n = parts
+            .iter()
+            .fold(1u32, |n, c| n.saturating_add(nodes[*c as usize]));
+        if n > MAX_TYPE_NODES || types.intern(ty) != t {
+            // Too large, or the same type twice.
             return None;
         }
+        nodes.push(n);
     }
+    let pool = |s: Section| RefCell::new(vec![false; code.section(s).1 as usize]);
     let mut r = Reader {
         code,
         p: Program {
@@ -876,6 +893,12 @@ pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
             types,
             ..Program::default()
         },
+        depth: Cell::new(0),
+        seen: [
+            pool(Section::Constants),
+            pool(Section::Exprs),
+            pool(Section::Patterns),
+        ],
     };
     let functions = (0..code.functions_len())
         .map(|i| r.function(code.function(i)?))

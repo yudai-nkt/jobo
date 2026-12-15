@@ -13,6 +13,14 @@ pub const SECTIONS: u32 = 10;
 pub const NONE: u32 = u32::MAX;
 /// The words before the section table.
 pub const HEADER: u32 = 8;
+/// The deepest nesting of expressions, patterns and constants a program
+/// may have, counting every node on the way down. A reader that walks
+/// the trees stops there, so its stack is bounded.
+pub const MAX_DEPTH: u32 = 256;
+/// The most nodes a type may have, written out as a tree. A larger type
+/// (one that names a type twice at every level, say) could not be
+/// walked in reasonable time.
+pub const MAX_TYPE_NODES: u32 = 4096;
 
 /// The sections, in the table's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

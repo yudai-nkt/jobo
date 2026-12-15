@@ -60,3 +60,24 @@ fn garbled_bytecode_does_not_panic() {
     }
     assert!(changed > 100, "only {changed} bytecodes opened");
 }
+
+/// `Key(K1)` on a source, in a program with no other `PhysicalKey`
+/// value: the value pattern carries its own type (final review).
+#[test]
+fn a_key_pattern_on_a_source_round_trips() {
+    let src = common::program(
+        "keymap keys { K0 => b(r: A); _ => A; }",
+        "behavior b(r: Behavior) involves await, r {\n\
+           match await deferring {\n\
+             press(other Key(K1)) => become r;\n\
+             after(30ms) | full   => become r;\n\
+           };\n\
+         }",
+    );
+    let a = check(&src, &Modules(common::STD));
+    assert!(a.is_accepted(), "{:?}", a.semantic);
+    let ir = a.ir.unwrap();
+    assert_eq!(jobo_ir::validate(&ir), Ok(()));
+    let bytes = to_bytecode(&ir);
+    assert_eq!(from_bytecode(&Bytecode::new(&bytes).unwrap()), Some(ir));
+}

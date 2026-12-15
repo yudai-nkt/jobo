@@ -17,10 +17,21 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
   into Patterns, a constant field into Constants.
 - `NONE = 0xFFFF_FFFF` stands for an absent ref or value.
 - Inside the Constants, Exprs and Patterns pools, every ref points to an
-  earlier node: children are written before their parents. A reader can
-  therefore never loop, and rejects bytecode that breaks the rule.
-- Every type's component types have smaller type ids than the type
-  itself.
+  earlier node: children are written before their parents. Every type's
+  component types have smaller type ids than the type itself.
+  `jobo-bytecode`'s reader enforces both: `Bytecode::expr`,
+  `Bytecode::pattern`, `Bytecode::behavior_const`, `Bytecode::const_part`
+  and `Bytecode::ty` give `None` for a node or type that breaks them, so
+  a walk over the trees always ends.
+- Limits a reader that walks the trees enforces itself
+  (`jobo_ir::from_bytecode` does; so will the device's interpreter):
+  - nesting is at most `MAX_DEPTH = 256` nodes deep, counting
+    expressions, patterns and structural constants on the way down;
+  - a type has at most `MAX_TYPE_NODES = 4096` nodes when written out
+    as a tree.
+- The writer never makes a node the child of two parents.
+  `from_bytecode` rejects bytecode that does, since such a tree would
+  grow exponentially when read back.
 
 ## Header
 
@@ -142,7 +153,7 @@ A pool of pattern nodes.
 |---|---|---|
 | 0 | wildcard | none |
 | 1 | binding | `slot` |
-| 2 | value | `type, constant` |
+| 2 | value | `type, constant`: the matched value's type, and the value |
 | 3 | variant | `id, variant, n, subpatterns…` |
 | 4 | record | `id, n, subpatterns…` |
 | 5 | some | `subpattern` |

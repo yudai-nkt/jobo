@@ -106,6 +106,14 @@ impl<'a> Bytecode<'a> {
         self.words(Section::Constants, r, len)
     }
 
+    /// Part `at` of the structural constant at `r` (a record's field, an
+    /// option's or a variant's payload): a ref, which must come before
+    /// `r`.
+    pub fn const_part(&self, r: u32, at: u32) -> Option<u32> {
+        let x = self.at(Section::Constants, r.checked_add(at)?)?;
+        (x < r).then_some(x)
+    }
+
     /// The constant of type `Behavior` at `r`.
     pub fn behavior_const(&self, r: u32) -> Option<BehaviorConst<'a>> {
         let w = self.rest(Section::Constants, r)?;

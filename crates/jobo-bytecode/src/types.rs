@@ -89,8 +89,27 @@ impl<'a> Bytecode<'a> {
         self.table_len(Section::Types)
     }
 
-    /// The type with id `t`.
+    /// The type with id `t`. Its component types come before it: a type
+    /// that names itself or a later type is ill-formed.
     pub fn ty(&self, t: u32) -> Option<Ty<'a>> {
+        let ty = self.ty_unchecked(t)?;
+        let before = |w: Words<'_>| w.into_iter().all(|c| c < t);
+        let ok = match ty {
+            Ty::Enum { variants, .. } => {
+                let mut n = 0;
+                variants.into_iter().all(|v| {
+                    n += 1;
+                    before(v)
+                }) && n == variants.len()
+            }
+            Ty::Record { fields, .. } => before(fields),
+            Ty::Set(c) | Ty::Option(c) => c < t,
+            _ => true,
+        };
+        ok.then_some(ty)
+    }
+
+    fn ty_unchecked(&self, t: u32) -> Option<Ty<'a>> {
         let w = self.rest(Section::Types, self.entry(Section::Types, t)?)?;
         Some(match w.get(0)? {
             0 => Ty::Unit,

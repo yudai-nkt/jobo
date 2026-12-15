@@ -136,7 +136,8 @@ pub enum Pattern {
     Wild,
     /// Binds the value to a slot.
     Bind(u32),
-    Value(Value),
+    /// A value of the given type: the matched value's type.
+    Value(TypeId, Value),
     Variant(u32, u32, Vec<Pattern>),
     Record(u32, Vec<Pattern>),
     Some(Box<Pattern>),

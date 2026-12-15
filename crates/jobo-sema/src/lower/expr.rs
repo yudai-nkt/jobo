@@ -831,11 +831,15 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 }
                 MatchItemKind::Grid(g) => {
                     let source = matches!(head, Some(Ty::InputSource(_)));
+                    let key_ty = match head {
+                        Some(h) => self.n.t(h),
+                        None => self.n.it(ir::Type::Unit),
+                    };
                     for (key, cell) in self.grid(g) {
                         let pattern = if source {
                             ir::Pattern::SourceKey(key)
                         } else {
-                            ir::Pattern::Value(ir::Value::Key(key))
+                            ir::Pattern::Value(key_ty, ir::Value::Key(key))
                         };
                         let body = self.at(cell, want);
                         arms.push(ir::Arm {
@@ -1428,15 +1432,20 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
 
     fn pattern_here(&mut self, pat: &Pattern, head: Option<&Ty>) -> ir::Pattern {
         let p = self.p();
+        // A value pattern's type is the matched value's.
+        let vt = match head {
+            Some(h) => self.n.t(h),
+            None => self.n.it(ir::Type::Unit),
+        };
         match &pat.kind {
             PatternKind::Wildcard => ir::Pattern::Wild,
             PatternKind::Bind(name) => ir::Pattern::Bind(self.slot_of(name)),
             PatternKind::Int(n) => {
-                ir::Pattern::Value(ir::Value::Int(i32::try_from(*n).unwrap_or(i32::MAX)))
+                ir::Pattern::Value(vt, ir::Value::Int(i32::try_from(*n).unwrap_or(i32::MAX)))
             }
-            PatternKind::Duration(d) => ir::Pattern::Value(ir::Value::Duration(*d)),
-            PatternKind::Bool(b) => ir::Pattern::Value(ir::Value::Bool(*b)),
-            PatternKind::Unit => ir::Pattern::Value(ir::Value::Unit),
+            PatternKind::Duration(d) => ir::Pattern::Value(vt, ir::Value::Duration(*d)),
+            PatternKind::Bool(b) => ir::Pattern::Value(vt, ir::Value::Bool(*b)),
+            PatternKind::Unit => ir::Pattern::Value(vt, ir::Value::Unit),
             PatternKind::Or(ps) => {
                 ir::Pattern::Or(ps.iter().map(|q| self.pattern(q, head)).collect())
             }
@@ -1480,11 +1489,14 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                     }
                     Entity::Key(_, i) => match head {
                         Some(Ty::InputSource(_)) => ir::Pattern::SourceKey(i as u16),
-                        _ => ir::Pattern::Value(ir::Value::Key(i as u16)),
+                        _ => ir::Pattern::Value(vt, ir::Value::Key(i as u16)),
                     },
                     Entity::Encoder(_, e) => {
                         let at = |ccw: u16| {
-                            ir::Pattern::Value(ir::Value::Source(self.n.keys + 2 * e as u16 + ccw))
+                            ir::Pattern::Value(
+                                vt,
+                                ir::Value::Source(self.n.keys + 2 * e as u16 + ccw),
+                            )
                         };
                         match path.last().map(|n| n.text.as_str()) {
                             Some("cw") => at(0),
@@ -1492,10 +1504,10 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                             _ => ir::Pattern::Or(vec![at(0), at(1)]),
                         }
                     }
-                    Entity::Constant(c) => ir::Pattern::Value(constant(c)),
+                    Entity::Constant(c) => ir::Pattern::Value(vt, constant(c)),
                     Entity::Const(d) => {
                         match self.n.consts.get(&d.0).and_then(|v| value(v, self.n)) {
-                            Some(v) => ir::Pattern::Value(v),
+                            Some(v) => ir::Pattern::Value(vt, v),
                             None => {
                                 self.gap();
                                 ir::Pattern::Wild
@@ -1503,7 +1515,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         }
                     }
                     Entity::Imported(m, i) => match self.imported_const(m, i) {
-                        Some((v, _)) => ir::Pattern::Value(v),
+                        Some((v, _)) => ir::Pattern::Value(vt, v),
                         None => {
                             self.gap();
                             ir::Pattern::Wild

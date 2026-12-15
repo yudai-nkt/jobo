@@ -166,7 +166,7 @@ fn every_expression_round_trips() {
                 b(x()),
                 vec![
                     Arm {
-                        pattern: Pattern::Value(Value::Int(1)),
+                        pattern: Pattern::Value(int, Value::Int(1)),
                         guard: Some(yes()),
                         body: one(),
                     },
@@ -293,7 +293,7 @@ fn every_pattern_round_trips() {
             1,
             1,
             vec![
-                Pattern::Record(0, vec![Pattern::Value(Value::Int(4)), Pattern::None]),
+                Pattern::Record(0, vec![Pattern::Value(int, Value::Int(4)), Pattern::None]),
                 Pattern::Bind(1),
             ],
         )),
@@ -306,21 +306,22 @@ fn every_pattern_round_trips() {
                     vec![
                         Pattern::Wild,
                         Pattern::Some(Box::new(Pattern::Or(vec![
-                            Pattern::Value(Value::Int(1)),
-                            Pattern::Value(Value::Int(2)),
+                            Pattern::Value(int, Value::Int(1)),
+                            Pattern::Value(int, Value::Int(2)),
                         ]))),
                     ],
                 ),
                 Pattern::Wild,
             ],
         )),
-        arm(Pattern::Value(Value::Variant(1, 0, vec![]))),
+        arm(Pattern::Value(shape, Value::Variant(1, 0, vec![]))),
     ];
     let on_source = vec![
         arm(Pattern::SourceKey(1)),
-        arm(Pattern::SourceOfKey(Box::new(Pattern::Value(Value::Key(
-            0,
-        ))))),
+        arm(Pattern::SourceOfKey(Box::new(Pattern::Value(
+            key,
+            Value::Key(0),
+        )))),
         arm(Pattern::SourceOfKey(Box::new(Pattern::Bind(1)))),
         arm(Pattern::Wild),
     ];
@@ -439,7 +440,7 @@ fn every_term_round_trips() {
     let dur = t.intern(Type::Duration);
     let beh = t.intern(Type::Behavior);
     let source = t.intern(Type::Source);
-    t.intern(Type::Key);
+    let key = t.intern(Type::Key);
     let output = t.intern(Type::Output);
     let yes = || e(bool_, ExprKind::Const(Value::Bool(true)));
     let out = || {
@@ -475,7 +476,7 @@ fn every_term_round_trips() {
                 vec![
                     (Pattern::SourceKey(0), Some(yes()), 2),
                     (
-                        Pattern::SourceOfKey(Box::new(Pattern::Value(Value::Key(1)))),
+                        Pattern::SourceOfKey(Box::new(Pattern::Value(key, Value::Key(1)))),
                         None,
                         3,
                     ),
@@ -608,4 +609,108 @@ fn declared_behavior_constants_round_trip() {
             .push(function(beh, vec![], 0, e(beh, ExprKind::Const(v))));
     }
     round_trips(&p);
+}
+
+/// A bytecode assembled from its sections' words, as `to_bytecode` lays
+/// them out: Info, Types, Constants, Exprs, Patterns, Functions,
+/// Bindings, Behaviors, States.
+fn assemble(sections: [Vec<u32>; 9]) -> Vec<u8> {
+    let mut w = vec![
+        jobo_bytecode::MAGIC,
+        jobo_bytecode::VERSION,
+        0,
+        0,
+        0,
+        0,
+        jobo_bytecode::SECTIONS,
+        0,
+    ];
+    let mut at = jobo_bytecode::HEADER + 2 * jobo_bytecode::SECTIONS;
+    for s in &sections {
+        w.extend([at, s.len() as u32]);
+        at += s.len() as u32;
+    }
+    w.extend([0, 0]);
+    w.extend(sections.into_iter().flatten());
+    jobo_bytecode::seal(&mut w);
+    w.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
+/// One function, of no parameters, returning `Int` (type 0) with the
+/// body at `body` in `exprs`; the constant pool holds an `Int` at 0.
+fn one_function(types: Vec<u32>, exprs: Vec<u32>, body: u32) -> Vec<u8> {
+    assemble([
+        vec![2, 0, 0, 0, 16, 0, 0],
+        types,
+        vec![5],
+        exprs,
+        vec![],
+        vec![1, 2, 0, 0, 0, body],
+        vec![0],
+        vec![0],
+        vec![0],
+    ])
+}
+
+#[test]
+fn a_crafted_bytecode_reads_back() {
+    // The helpers make what `to_bytecode` makes.
+    let bytes = one_function(vec![1, 2, 2], vec![0, 0, 0], 0);
+    let p = from_bytecode(&Bytecode::new(&bytes).unwrap()).unwrap();
+    assert_eq!(p.functions[0].body.kind, ExprKind::Const(Value::Int(5)));
+}
+
+#[test]
+fn nesting_deeper_than_the_limit_is_rejected() {
+    // `return return … 5`, far deeper than any program.
+    let mut exprs = vec![0, 0, 0];
+    for i in 0..5000 {
+        exprs.extend([19, 0, 3 * i]);
+    }
+    let bytes = one_function(vec![1, 2, 2], exprs, 3 * 5000);
+    assert_eq!(from_bytecode(&Bytecode::new(&bytes).unwrap()), None);
+    // At the limit, it reads.
+    let depth = jobo_bytecode::MAX_DEPTH - 1;
+    let mut exprs = vec![0, 0, 0];
+    for i in 0..depth {
+        exprs.extend([19, 0, 3 * i]);
+    }
+    let bytes = one_function(vec![1, 2, 2], exprs, 3 * depth);
+    assert!(from_bytecode(&Bytecode::new(&bytes).unwrap()).is_some());
+}
+
+#[test]
+fn a_child_shared_by_two_parents_is_rejected() {
+    // Node i adds node i - 1 to itself: 40 levels would expand to 2^40
+    // nodes.
+    let mut fixed = vec![0, 0, 0];
+    for i in 0..40u32 {
+        let child = if i == 0 { 0 } else { 3 + 5 * (i - 1) };
+        fixed.extend([5, 0, 11, child, child]);
+    }
+    let body = 3 + 5 * 39;
+    let bytes = one_function(vec![1, 2, 2], fixed, body);
+    assert_eq!(from_bytecode(&Bytecode::new(&bytes).unwrap()), None);
+}
+
+#[test]
+fn a_type_too_large_to_hold_is_rejected() {
+    // Type i is a record of two fields of type i - 1: 40 levels.
+    let n = 41u32;
+    let mut types = vec![n];
+    let mut at = 1 + n;
+    let mut body = Vec::new();
+    for i in 0..n {
+        types.push(at);
+        let w: Vec<u32> = if i == 0 {
+            vec![2]
+        } else {
+            vec![16, i, 2, i - 1, i - 1]
+        };
+        at += w.len() as u32;
+        body.extend(w);
+    }
+    types.extend(body);
+    let bytes = one_function(types, vec![0, 0, 0], 0);
+    assert_eq!(from_bytecode(&Bytecode::new(&bytes).unwrap()), None);
 }
