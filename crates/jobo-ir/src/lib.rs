@@ -6,6 +6,7 @@
 
 pub mod arith;
 pub mod builtin_constants;
+mod bytecode;
 mod cfg;
 mod expr;
 mod scenario;
@@ -14,6 +15,7 @@ mod types;
 mod validate;
 mod value;
 
+pub use bytecode::{from_bytecode, to_bytecode};
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 pub use expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
 pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
@@ -23,7 +25,7 @@ pub use validate::{Invalid, Place, Problem, validate};
 pub use value::{BehaviorValue, OutputItem, Value};
 
 /// A lowered entry module.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Program {
     pub functions: Vec<Function>,
     pub behaviors: Vec<Behavior>,

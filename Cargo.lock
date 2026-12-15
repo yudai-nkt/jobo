@@ -25,6 +25,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "jobo-bytecode"
+version = "0.1.0"
+
+[[package]]
 name = "jobo-cli"
 version = "0.1.0"
 dependencies = [
@@ -51,6 +55,7 @@ version = "0.1.0"
 name = "jobo-interp"
 version = "0.1.0"
 dependencies = [
+ "jobo-bytecode",
  "jobo-ir",
  "jobo-runtime",
  "jobo-sema",
@@ -59,6 +64,9 @@ dependencies = [
 [[package]]
 name = "jobo-ir"
 version = "0.1.0"
+dependencies = [
+ "jobo-bytecode",
+]
 
 [[package]]
 name = "jobo-runtime"

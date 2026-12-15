@@ -1,7 +1,7 @@
 # Milestone 4 — Running Jobo on a Keyboard
 
 Date: 2026-12-15
-Status: draft, for the owner's review
+Status: approved (PR #93); updated 2026-12-15: the program's "image" is now called its **bytecode**, so that "image" means only a firmware image
 
 This document designs milestone 4: the device back end, and everything
 a program accepted by the compiler needs to run on a real keyboard. It
@@ -78,7 +78,7 @@ after the MVP, with pointer output.
   conformance coverage of the input boundary's and delivery's vectors.
   Both components get unit tests in this milestone.
 - Packaging releases with the prebuilt firmware inside the `jobo`
-  executable. In this milestone `jobo build` finds the prebuilt image
+  executable. In this milestone `jobo build` finds the prebuilt firmware
   in the repository's build output (§5.6).
 
 ### Anti-goals
@@ -86,11 +86,11 @@ after the MVP, with pointer output.
 - **A second implementation of behavior execution** (generated Rust next
   to the host interpreter). It would let host and device drift.
 - **A path on the host that the device does not take.** The host runs
-  the same encoded image through the same interpreter (§5.2); no host
+  the same encoded bytecode through the same interpreter (§5.2); no host
   shortcut executes `jobo_ir::Program` directly.
 - **Allocation on the device**, or memory whose size is found at run
   time.
-- **Firmware that runs a program it was not built for.** The image
+- **Firmware that runs a program it was not built for.** The bytecode
   carries what it was built for and the firmware checks it (§5.5).
 
 ## 3. Constraints
@@ -125,7 +125,7 @@ after the MVP, with pointer output.
 
 | Considered | Trade-off | Decision |
 |---|---|---|
-| **Prebuilt firmware per MCU and bootloader, plus the program's image** | `jobo build` needs no Rust toolchain; the firmware reads pin assignments and storage sizes from the image at start-up. Needs a binary image format and a reserved flash region. | **Chosen by the owner** |
+| **Prebuilt firmware per MCU and bootloader, plus the program's bytecode** | `jobo build` needs no Rust toolchain; the firmware reads pin assignments and storage sizes from the bytecode at start-up. Needs a binary format for it and a reserved flash region. | **Chosen by the owner** |
 | Build the firmware with `cargo` per program, the IR as Rust constants | Simplest; pin setup as plain Rust. Needs Rust on every user's machine. | Rejected: the owner's wish |
 
 ### 4.3 Responsibilities (decided with the owner)
@@ -133,7 +133,7 @@ after the MVP, with pointer output.
 ```
 device:
   pins ─▶ input boundary ─▶ ┌ runtime ⇄ interp ┐ ─▶ delivery ─▶ USB HID
-  USB  ─▶ (Rules 4.12–4.16) │ (ch. 3–5) (image) │    (Rules 4.20–4.23)
+  USB  ─▶ (Rules 4.12–4.16) │ (ch. 3–5) (bytecode) │    (Rules 4.20–4.23)
                             └──────────────────-┘ ─▶ indicator pins
 host scenarios (`jobo run`, `jobo test`, conformance):
   scenario lines ─────────▶ ┌ runtime ⇄ interp ┐ ─▶ committed outputs,
@@ -155,7 +155,7 @@ host, a scenario crate (std) reads lines and compares outputs.
   stays the target of later model checking.
 - **interp** keeps its role (the behavior side) and becomes `no_std`
   without an allocator: values of fixed size, frames in storage the
-  caller gives, the program read from an encoded **image**.
+  caller gives, the program read from encoded **bytecode**.
 - **The scenario driver and the test-block runner** leave `jobo-interp`
   for a host-only crate (std).
 - On the device, Embassy's `async` drives the outside: sleeping until
@@ -165,7 +165,7 @@ host, a scenario crate (std) reads lines and compares outputs.
   not Embassy tasks (compiler design §4.2).
 
 The names follow the usual vocabulary of language implementations:
-lowering, IR, the image is bytecode, interp is a bytecode interpreter,
+lowering, IR, bytecode, interp is a bytecode interpreter,
 runtime is a runtime system. Separating the runtime (event order) from
 the code that runs reactions is usual for synchronous languages (Céu).
 
@@ -208,7 +208,7 @@ the interpreter stores values in fixed-size slots according to it.
   known at compile time, so the largest one is known.
 - `Value` in `jobo-ir` stays as the compiler's representation, for
   compile-time evaluation and the lowering; the interpreter's
-  representation is separate and lives in the interpreter or the image
+  representation is separate and lives in the interpreter or the bytecode
   reader.
 
 The IR gains the type information the layouts need: each local slot,
@@ -216,14 +216,14 @@ parameter, state variable, expression result, and the payloads of
 constructors carry a layout index. Exactly which IR nodes carry it is
 the builder's.
 
-### 5.2 The image
+### 5.2 The bytecode
 
 `jobo_ir::Program` stays the compiler's in-memory form. A new
-**encoder** (std, in the compiler's crates) turns a program into an
-image: a byte sequence. A new **reader** (`no_std`, no allocator) gives
+**encoder** (std, in the compiler's crates) turns a program into
+bytecode: a byte sequence. A new **reader** (`no_std`, no allocator) gives
 the interpreter read-only access to it without copying.
 
-The image holds:
+The bytecode holds:
 - a header: format version, a checksum, the MCU and bootloader it was
   built for, and the storage sizes of §5.3;
 - the hardware summary: each key's pin and active level, debounce
@@ -233,14 +233,14 @@ The image holds:
   expressions), the keymap, the indicator bindings, initial state.
 
 On the host, `jobo run`, `jobo test` and the conformance runner encode
-the program and run the image, so every passing case also checks the
+the program and run the bytecode, so every passing case also checks the
 encoder and the reader. *Claude's call:* the format is the
 implementation's own, little-endian, with indices instead of pointers;
 no serialization library is used, to keep the compiler crates small.
 
 ### 5.3 Memory bounds (Rule 7.27)
 
-The compiler computes, and writes into the image header, the size of
+The compiler computes, and writes into the bytecode header, the size of
 each piece of storage the runtime, interpreter, input boundary and
 delivery need:
 - activations: one per input source plus residents (Rule 5.14); each
@@ -306,11 +306,11 @@ outside the main workspace, so that `cargo test` on the compiler does
 not build Embassy; `cargo-deny` and CI cover it too.
 
 At start-up it:
-1. finds the image in its flash region, checks the format version, the
-   checksum and that the image was built for this MCU and bootloader;
+1. finds the bytecode in its flash region, checks the format version, the
+   checksum and that the bytecode was built for this MCU and bootloader;
    on a mismatch it does not start a run and blinks an on-board LED
    (the board's own, not a program's indicator);
-2. configures the pins the image names (`embassy-nrf` can take a pin by
+2. configures the pins the bytecode names (`embassy-nrf` can take a pin by
    number at run time). *Claude's call:* a direct-pin key that is
    active low gets the internal pull-up, active high the pull-down,
    since Jobo has no pull setting and the common wiring (a switch to
@@ -343,13 +343,13 @@ board setting is needed for clocks (§6.4).
 2. rejects features the device back end leaves out (§2), and boards
    whose MCU and bootloader pair has no prebuilt firmware;
 3. computes the bounds and checks them against the firmware's arena;
-4. encodes the image;
+4. encodes the bytecode;
 5. writes a UF2 file with the prebuilt firmware's blocks and the
-   image's blocks at the image region's address, with the nRF52840
+   bytecode's blocks at the bytecode region's address, with the nRF52840
    family ID, so a UF2 bootloader of another chip family refuses it.
 
 *Claude's call:* the prebuilt firmware carries a small descriptor the
-CLI reads (MCU, bootloader, image region, arena size), so the CLI does
+CLI reads (MCU, bootloader, bytecode region, arena size), so the CLI does
 not hard-code addresses. In this milestone the CLI finds the prebuilt
 firmware under `firmware/target/…` or by a `--firmware` option; shipping
 it inside release builds of `jobo` comes later (§2).
@@ -375,7 +375,7 @@ order. The scenario driver therefore keeps feeding the runtime
 directly, and compares committed outputs, as today; the 261 passing
 cases are unchanged by the input boundary and delivery. The anti-goal
 of §2 is about executing the program: the host and the device run the
-same image through the same interpreter. The two new components are
+same bytecode through the same interpreter. The two new components are
 tested by unit tests now, and by the ch. 4 cases marked `waits_for`
 after the MVP, with an input form that carries arrival times and
 connection state (designed then).
@@ -496,11 +496,11 @@ cost days.
   every IR construct), layouts, the bounds, the input boundary
   (debounce modes, encoder decoding, *L* and re-stamping, Rule 4.16)
   and delivery (capacity, backlog overflow, connect, suspend, protocol).
-- The conformance suite, now running encoded images with storage sized
+- The conformance suite, now running encoded bytecode with storage sized
   from the bounds, keeps its 261 passing cases. Cases that wait for the
   boundary or delivery stay skipped until after the MVP (owner's
   decision), except those the unit tests make cheap to enable.
-- CI builds `jobo-interp`, the image reader and the two new crates for
+- CI builds `jobo-interp`, the bytecode reader and the two new crates for
   `wasm32-unknown-unknown` and `thumbv7em-none-eabihf`, and builds the
   firmware workspace.
 - On the device: the step-1 timeline of `order.md` by hand, and the
@@ -527,7 +527,7 @@ Today is 2026-12-15; the keyboard is assembled on 2026-12-28.
 | # | Work | Days |
 |---|---|---|
 | 1 | Specification: §6.1–6.6 | 1 |
-| 2 | Typed IR, layouts, fixed-size values, image encoder and reader, `no_std` interpreter; scenario driver moved out | 3 |
+| 2 | Typed IR, layouts, fixed-size values, bytecode encoder and reader, `no_std` interpreter; scenario driver moved out | 3 |
 | 3 | Memory bounds (§5.3), including the `become` check and the burst | 1 |
 | 4 | Input boundary | 1 |
 | 5 | Delivery | 1–2 |
@@ -542,12 +542,12 @@ six-key limit applied always is *not* an acceptable cut: Rule 7.26).
 ## 10. Left to the builder
 
 - Which IR nodes carry layouts; the exact layout algorithm.
-- The image's byte format, within §5.2.
-- Crate names and the split of the image reader (own crate or inside
+- The bytecode's byte format, within §5.2.
+- Crate names and the split of the bytecode reader (own crate or inside
   `jobo-interp`).
 - The input boundary's and delivery's Rust shapes and how the firmware
   waits for the next event.
-- Where in flash the image region sits, and the arena's size, within
+- Where in flash the bytecode region sits, and the arena's size, within
   the bootloader's layout.
 - The order of pull requests within §9.
 

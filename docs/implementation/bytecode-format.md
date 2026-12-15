@@ -1,0 +1,211 @@
+# The bytecode format
+
+A lowered program (`jobo_ir::Program`) is written as *bytecode*: a
+sequence of little-endian 32-bit words that the device reads where it
+lies in flash, without an allocator. `jobo_ir::to_bytecode` writes it,
+`jobo_bytecode::Bytecode` reads it, and `jobo_ir::from_bytecode` turns it
+back into a `Program` for tests and tools.
+
+The bytecode holds only what a run needs: no names, scenarios or tests.
+
+## Words and references
+
+- Every field is one little-endian `u32` word.
+- A *reference* (ref) inside a section is a word offset from the start of
+  the section it points into. Which section that is follows from the
+  field: an expression's children are refs into Exprs, a pattern field
+  into Patterns, a constant field into Constants.
+- `NONE = 0xFFFF_FFFF` stands for an absent ref or value.
+- Inside the Constants, Exprs and Patterns pools, every ref points to an
+  earlier node: children are written before their parents. Every type's
+  component types have smaller type ids than the type itself.
+  `jobo-bytecode`'s reader enforces both: `Bytecode::expr`,
+  `Bytecode::pattern`, `Bytecode::behavior_const`, `Bytecode::const_part`
+  and `Bytecode::ty` give `None` for a node or type that breaks them, so
+  a walk over the trees always ends.
+- Limits a reader that walks the trees enforces itself
+  (`jobo_ir::from_bytecode` does; so will the device's interpreter):
+  - nesting is at most `MAX_DEPTH = 256` nodes deep, counting
+    expressions, patterns and structural constants on the way down;
+  - a type has at most `MAX_TYPE_NODES = 4096` nodes when written out
+    as a tree.
+- The writer never makes a node the child of two parents.
+  `from_bytecode` rejects bytecode that does, since such a tree would
+  grow exponentially when read back.
+
+## Header
+
+| word | content |
+|---|---|
+| 0 | `MAGIC = 0x4F42_4F4A` (the bytes `J O B O`) |
+| 1 | `VERSION = 1` |
+| 2 | the length of the bytecode in words |
+| 3 | CRC-32 (IEEE 802.3, as zlib's) of the bytes of words 4 to the end |
+| 4 | target MCU (0: none) |
+| 5 | target bootloader (0: none) |
+| 6 | the number of sections, `SECTIONS = 10` |
+| 7 | reserved, 0 |
+| 8 … 27 | per section, in the order below: its first word and its length in words |
+
+Opening a bytecode checks, in order: at least 8 words; the magic; the
+version; that the bytes are exactly as long as word 2 says; the checksum;
+that word 6 is 10; and that every section lies inside the bytecode.
+
+The checksum guards against accidental damage: a write cut short, a
+flipped bit. It does not guard against tampering.
+
+## Sections
+
+### 1. Info
+
+Seven words: `keys, encoders, indicators, halves, deferral_capacity,
+behavior_data, keymap`. The first four fit 16 bits; `keymap` is a
+function index.
+
+### 2. Types
+
+A count *n*, *n* refs, then each type as `[tag, …]`. A type id is an
+index into this table.
+
+| tag | type | words after the tag |
+|---|---|---|
+| 0–14 | `Unit, Bool, Int, Duration, HostKey, Modifier, Consumer, HostLed, Intent, Output, Source, Key, Half, Behavior, Function` | none |
+| 15 | enumeration | `id, nvariants`, then per variant: `nfields, field types…` |
+| 16 | record | `id, nfields, field types…` |
+| 17 | set | `element type` |
+| 18 | option | `inner type` |
+
+### 3. Constants
+
+A pool of words. A Const node, a value pattern or a state names a
+constant by its ref and its type.
+
+- **A constant whose type holds no `Behavior`** is the value's words in
+  the layout of milestone 4 design §5.1 (`Program::encode`), as many as
+  the type takes.
+- **A constant whose type holds a `Behavior`** is written by structure,
+  its parts by ref:
+  - a behavior: `[0, output item (2 words)]` (held output item),
+    `[1]` (bootloader), `[2]` (reset), or
+    `[3, behavior, n, then per argument: type, ref]` (a declared
+    behavior and its arguments);
+  - a record: `[ref per field]`;
+  - an option: `[0]` for none, `[1, ref]` for some;
+  - an enumeration: `[variant, ref per field of that variant]`.
+
+### 4. Exprs
+
+A pool of expression nodes, each `[tag, type, …]`.
+
+| tag | node | words after the type |
+|---|---|---|
+| 0 | `Const` | `constant` |
+| 1 | `Local` | `slot` |
+| 2 | `Call` | `function, n, args…` |
+| 3 | `CallValue` | `callee, n, args…` |
+| 4 | `Unary` | `op, x` |
+| 5 | `Binary` | `op, l, r` |
+| 6 | `Field` | `x, field index` |
+| 7 | `Record` | `id, n, fields…` |
+| 8 | `Variant` | `id, variant, n, fields…` |
+| 9 | `Set` | `n, elements…` |
+| 10 | `If` | `cond, then, else` |
+| 11 | `Match` | `head, n`, then per arm: `pattern, guard or NONE, body` |
+| 12 | `Block` | `n`, the statements (3 words each), `tail or NONE` |
+| 13 | `While` | `cond, body` |
+| 14 | `For` | `slot, start, end, body` |
+| 15 | `Coerce` | `kind, x` |
+| 16 | `Host` | the LED's index, or `0x100` for suspended |
+| 17 | `Behavior` | `behavior, site, n, args…` |
+| 18 | `Intent` | `key, add, suppress` |
+| 19 | `Return` | `x` |
+| 20 | `SelfSource` | none |
+| 21 | `State` | `variable` |
+| 22 | `BaseValue` | `variable` |
+
+Operators, in order from 0:
+- unary `Neg, Not, Size, SourceOfKey`;
+- binary `Or, And, Eq, Ne, Lt, Le, Gt, Ge, In, Union, Inter, Add, Sub,
+  Mul, Div, Rem`;
+- coercions `IntentOf, OutputOf, BehaviorOf, SomeOf`.
+
+**Statements** are not a section. They stand inline in `Block` nodes and
+in behavior blocks, always 3 words `[tag, a, expr]`:
+
+| tag | statement | a |
+|---|---|---|
+| 0 | `Let` | slot |
+| 1 | `Assign` | slot |
+| 2 | `Claim` | 0 |
+| 3 | `End` | 0 |
+| 4 | `Tap` | 0 |
+| 5 | `Take` | 0, and the expr is `NONE` |
+| 6 | `Write` | state variable |
+| 7 | `Scoped` | state variable |
+| 8 | `ScopedAdd` | state variable |
+| 9 | `Eval` | 0 |
+
+### 5. Patterns
+
+A pool of pattern nodes.
+
+| tag | pattern | words after the tag |
+|---|---|---|
+| 0 | wildcard | none |
+| 1 | binding | `slot` |
+| 2 | value | `type, constant`: the matched value's type, and the value |
+| 3 | variant | `id, variant, n, subpatterns…` |
+| 4 | record | `id, n, subpatterns…` |
+| 5 | some | `subpattern` |
+| 6 | none | none |
+| 7 | a given key's source | `key` |
+| 8 | a key's source | `subpattern` (of the key) |
+| 9 | alternatives | `n, subpatterns…` |
+
+### 6. Functions and 7. Bindings
+
+A count, refs, then each function: `[params, locals, result type, body,
+local types…]`, with `locals` local types. A binding (an indicator's) has
+the same form.
+
+### 8. Behaviors
+
+A count, refs, then each behavior: `[params, locals, entry block,
+nblocks, local types…, block refs…]`. A block is
+`[nstmts, statements…, terminator]`. Blocks are numbered by their place
+in the list, and the terminator names blocks by that number.
+
+| tag | terminator | words after the tag |
+|---|---|---|
+| 0 | `Goto` | `block` |
+| 1 | `If` | `cond, then block, else block` |
+| 2 | `Match` | `head, n`, then per arm: `pattern, guard or NONE, block` |
+| 3 | `Wait` | `deferring (0 or 1), n`, then per arm: `outcome (3 words), guard or NONE, block`, then the timeout: `duration, guard or NONE, block`, or `NONE, NONE, NONE` without one |
+| 4 | `Finish` | none |
+| 5 | `Become` | `tap (0 or 1), target` |
+| 6 | `Bootloader` | none |
+| 7 | `Reset` | none |
+
+An outcome is always 3 words, `[kind, a, b]`:
+
+| kind | outcome | a | b |
+|---|---|---|---|
+| 0 | press | subject | pattern or `NONE` |
+| 1 | release | subject | pattern or `NONE` |
+| 2 | host LED | the LED's index | 0 off, 1 on, 2 either |
+| 3 | suspend | 0 | 0 |
+| 4 | resume | 0 | 0 |
+| 5 | full | 0 | 0 |
+
+Subjects: 0 its own source (`self`, pattern `NONE`), 1 another source
+(`other`, pattern optional), 2 a source the pattern matches, 3 a deferred
+source (pattern optional).
+
+### 9. States
+
+A count, then per state variable `[type, constant]`: its type and its
+initial value.
+
+### 10. Reserved
+
+`(0, 0)`. A later version puts the storage sizes of Rule 7.27 here.

@@ -196,3 +196,38 @@ fn a_tail_of_another_type_than_the_result_is_invalid() {
     });
     assert!(validate(&p).is_err());
 }
+
+#[test]
+fn a_value_pattern_of_another_type_is_invalid() {
+    use jobo_ir::{Arm, Pattern};
+    let p = with_function(|p| {
+        let int = p.types.intern(Type::Int);
+        let source = p.types.intern(Type::Source);
+        p.types.intern(Type::Key);
+        Function {
+            params: 1,
+            locals: 1,
+            local_types: vec![source],
+            result: int,
+            body: Expr {
+                ty: int,
+                kind: ExprKind::Match(
+                    Box::new(Expr {
+                        ty: source,
+                        kind: ExprKind::Local(0),
+                    }),
+                    vec![Arm {
+                        // `Key(1)` where a `PhysicalKey` is wanted.
+                        pattern: Pattern::SourceOfKey(Box::new(Pattern::Value(int, Value::Int(1)))),
+                        guard: None,
+                        body: Expr {
+                            ty: int,
+                            kind: ExprKind::Const(Value::Int(0)),
+                        },
+                    }],
+                ),
+            },
+        }
+    });
+    assert!(validate(&p).is_err());
+}

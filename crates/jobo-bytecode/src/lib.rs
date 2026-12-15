@@ -1,0 +1,30 @@
+//! Jobo's bytecode: a lowered program as little-endian 32-bit words, and
+//! a reader over it that needs neither `std` nor an allocator, so the
+//! device runs the program where it lies in flash. The format is
+//! `docs/implementation/bytecode-format.md`; the writer is `jobo-ir`'s
+//! `to_bytecode`.
+//!
+//! Every read is checked against the bounds and gives `None` on anything
+//! outside or ill-formed: no input makes the reader panic.
+#![no_std]
+
+mod behavior;
+mod callable;
+mod crc;
+mod expr;
+mod format;
+mod pattern;
+mod types;
+mod words;
+
+pub use behavior::{BehaviorView, BlockView, Outcome, Subject, Term, WaitArms};
+pub use callable::{BehaviorConst, Callable, ConstArgs};
+pub use crc::crc32;
+pub use expr::{Arms, Expr, Stmt, Stmts};
+pub use format::{
+    Bytecode, BytecodeError, HEADER, Info, MAGIC, MAX_DEPTH, MAX_TYPE_NODES, NONE, SECTIONS,
+    Section, VERSION, seal,
+};
+pub use pattern::Pattern;
+pub use types::{Ty, Variants};
+pub use words::Words;

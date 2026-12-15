@@ -408,7 +408,10 @@ impl<'p> Check<'p> {
     fn pattern(&self, pat: &Pattern, t: TypeId) -> Result<(), Invalid> {
         match (pat, self.p.types.get(t)) {
             (Pattern::Bind(i), _) => self.local(*i, t),
-            (Pattern::Value(v), _) => self.constant(v, t),
+            (Pattern::Value(vt, v), _) => {
+                self.ensure(*vt == t, Problem::Constant)?;
+                self.constant(v, t)
+            }
             (Pattern::Variant(_, i, ps), Type::Enum { variants, .. }) => {
                 let fields = variants.get(*i as usize).map(|v| &v[..]).unwrap_or(&[]);
                 for (q, f) in ps.iter().zip(fields) {
@@ -424,9 +427,21 @@ impl<'p> Check<'p> {
             }
             (Pattern::Some(q), Type::Option(x)) => self.pattern(q, *x),
             (Pattern::Or(ps), _) => ps.iter().try_for_each(|q| self.pattern(q, t)),
-            (Pattern::Variant(..) | Pattern::Record(..) | Pattern::Some(_), _) => {
-                self.fail(Problem::Constant)
+            // `Key(p)`: `p` is matched against the source's physical key.
+            (Pattern::SourceOfKey(q), Type::Source) => {
+                match self.p.types.list().iter().position(|x| *x == Type::Key) {
+                    Some(key) => self.pattern(q, key as TypeId),
+                    None if matches!(**q, Pattern::Wild) => Ok(()),
+                    None => self.fail(Problem::Constant),
+                }
             }
+            (
+                Pattern::Variant(..)
+                | Pattern::Record(..)
+                | Pattern::Some(_)
+                | Pattern::SourceOfKey(_),
+                _,
+            ) => self.fail(Problem::Constant),
             _ => Ok(()),
         }
     }
