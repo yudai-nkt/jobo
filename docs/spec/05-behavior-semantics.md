@@ -687,6 +687,13 @@ A behavior must satisfy these restrictions, checked statically:
   per element of a set, Rule 7.16);
 - a behavior does not call itself or another behavior except by `become`
   or `become tap` (Rule 5.10), which end it;
+- following `become` and `become tap` from a behavior's start, along
+  the paths of its code that pass no `await`, never leads back to a
+  behavior already passed. Every such path counts, whichever branch of
+  an `if` or `match` it takes. A target given as a behavior value is
+  followed through the arguments of each use, whose structure is known
+  at compile time (Rule 7.10), so this check, like Rule 5.13's, is made
+  on the whole program;
 - `become`, with or without `tap`, ends the activation's code, like
   `return` in other languages: no statement may follow it in the same
   block. A statement after the `if`, `match` or loop that contains one
@@ -703,13 +710,17 @@ A behavior must satisfy these restrictions, checked statically:
   compile-time value, or the same local variable not assigned in
   between.
 
-*Reading:* a behavior never spins without waiting, never grows a call
+*Reading:* a behavior never spins without waiting, never hands over
+from behavior to behavior without waiting, never grows a call
 stack, never piles up claims, and never needs unbounded memory. Each one compiles to a state
 machine whose states are the places it can wait.
 
 *Consequences:* every behavior lowers to a finite-state machine
 (Principle 1.11), so the memory of a program is known at compile time
-and every reaction ends. Together with Rules 5.13 and 5.14, every step of
+and every reaction ends, including one that hands over by `become`:
+the number of hand-overs within one reaction, and so the number of
+releases that `become tap` makes up (Rule 5.10), is bounded at compile
+time (TVs 5.41–5.43). Together with Rules 5.13 and 5.14, every step of
 a run does a bounded amount of work.
 
 ### Rule 5.18: Runs and the queue
@@ -1562,6 +1573,50 @@ activations. At 10 `end A` ends the more recent of the two claims; the
 other keeps `A` reported until the activation finishes at 20. Follows
 from: Rules 3.13, 3.14, 3.15, 3.16, 5.12.
 
+### TV 5.41 — A cycle of `become` without a wait *(static)*
+
+```
+state hurry: Bool = true;
+behavior ping() {
+  if hurry {
+    become pong();
+  } else {
+    match await { release(self) => (); };
+  };
+}
+behavior pong() { become ping(); }
+keymap keys { K0 => ping(); }
+```
+
+Expected: **error** — `ping` can become `pong` without passing an
+`await`, and `pong` becomes `ping`. The other branch of the `if` waits,
+but `hurry` is read at run time, so the path through the first branch
+counts. Follows from: Rules 5.17, 7.20.
+
+### TV 5.42 — A cycle through a behavior argument *(static)*
+
+```
+behavior hand_to(next: Behavior) { become next; }
+behavior again() { become hand_to(next: again()); }
+keymap keys { K0 => again(); }
+```
+
+Expected: **error** — `again` becomes `hand_to`, whose argument `next`
+is `again`, so the hand-overs go round without a wait. Follows from:
+Rules 5.17, 7.10.
+
+### TV 5.43 — A cycle that waits *(static)*
+
+```
+behavior tick() { match await { release(self) => become tock(); }; }
+behavior tock() { become tick(); }
+keymap keys { K0 => tick(); }
+```
+
+Expected: **accepted** — `tock` becomes `tick` at once, but `tick`
+waits before it becomes `tock`, so every way round passes an `await`.
+Follows from: Rule 5.17.
+
 ## Decisions and Claude's calls
 
 Decided with the owner:
@@ -1733,6 +1788,15 @@ Decided with the owner:
   the meaning of the one at the start), and moving the item form into
   the library as `claim x; end x;` (it lengthens the most common
   statement for the same gain).
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-15, #59), a cycle of `become` and `become tap` that passes no
+  `await` is an error (Rule 5.17; TVs 5.41–5.43). Without it a reaction
+  could hand over forever, which Rule 7.16's promise that every reaction
+  ends did not cover, and the storage for events waiting for their
+  replay had no bound (#61, Rule 7.27). Rejected: a run-time limit on
+  hand-overs, which would make an accepted program fail at run time.
+  *Claude's call:* the check follows behavior values through their
+  arguments, which Rule 7.10 makes exact.
 
 ## Open questions left
 

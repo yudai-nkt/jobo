@@ -784,6 +784,7 @@ scopes is not promised.
 | a closure | error | one anonymous function | 7.13 |
 | a loop without `await` and without a compile-time bound; recursion | error | one body; the call graph | 7.16, 5.17 |
 | a loop without a compile-time bound that can carry a claim into its next iteration | error | one behavior and the functions it calls | 5.17 |
+| a cycle of `become` or `become tap` that passes no `await` | error | the program | 5.17 |
 | division by a value not compile-time evaluable, or by zero | error | one operation, per use | 7.8 |
 | a recursive type; a compile-time type in shared state | error | type declarations | 7.2, 7.18 |
 | shadowing of a local name, a duplicate name or keymap entry, an ambiguous variant; an import by name of a declaration that shadows a built-in constant | error | one module | 7.17 |
@@ -1046,7 +1047,10 @@ The memory a program needs is bounded at compile time:
   activations the program declares (Rules 5.14, 3.10), and scoped
   writes at most one per variable per activation (Rule 6.7);
 - deferred events and the output backlog have capacities fixed at
-  compile time (Rules 5.13, 4.23), and items waiting to enter a report
+  compile time (Rules 5.13, 4.23); events let through and waiting for
+  their replay (Rule 5.7) are bounded by the deferral capacity and by
+  the `become tap` hand-overs one reaction can make, which Rule 5.17
+  bounds; and items waiting to enter a report
   are bounded by the finite set of output items (Rule 4.22).
 
 Input events waiting to be processed and data in transit between
@@ -2229,6 +2233,12 @@ compile-time evaluable. Follows from: Rules 7.8, 7.10.
   7.6, 7.7). Functors are not needed: every module is already written
   against the program's keyset as an abstract type, which the entry
   module fixes once (Rule 10.8), and a program has one keyset.
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-15, #59, #61), Rule 7.20 gains the row for a cycle of
+  `become` without a wait (Rule 5.17), and Rule 7.27 bounds the events
+  waiting for their replay, which that rule makes possible. *Claude's
+  call:* the exact number of slots stays the implementation's, as Rule
+  7.27 leaves the memory of a program to it.
 
 ## Open questions left
 
