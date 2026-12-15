@@ -44,8 +44,8 @@ Jobo itself is licensed under MIT OR Apache-2.0 (`LICENSE-MIT`,
 ## Code size and the browser
 
 The compiler may later run in a browser, built for `wasm32`. Code in the
-compiler's crates (`jobo-diag`, `jobo-syntax`, `jobo-sema`, `jobo-ir`
-and `jobo-interp`) is written so that this stays possible and
+compiler's crates (`jobo-diag`, `jobo-syntax`, `jobo-sema`, `jobo-ir`,
+`jobo-interp` and `jobo-scenario`) is written so that this stays possible and
 the build stays small. The tooling crates (`jobo-conformance`,
 `jobo-cli`) are exempt.
 
@@ -71,13 +71,15 @@ the build stays small. The tooling crates (`jobo-conformance`,
   one (the parser's big-stack thread), keep a `cfg(target_family =
   "wasm")` path without it.
 
-CI builds `jobo-diag`, `jobo-syntax`, `jobo-sema`, `jobo-ir` and
-`jobo-interp` for
+CI builds `jobo-diag`, `jobo-syntax`, `jobo-sema`, `jobo-ir`,
+`jobo-interp` and `jobo-scenario` for
 `wasm32-unknown-unknown`;
 add each new compiler crate to that step when it is created.
 
-The runtime (`jobo-runtime`) is linked into every firmware. It is
-`#![no_std]` without an allocator: the caller passes its storage as
-slices, sized from the program's bounds (Rule 7.27). It follows the
-rules above as well, and CI builds it for `wasm32-unknown-unknown` and
-for `thumbv7em-none-eabihf`.
+The runtime (`jobo-runtime`), the interpreter (`jobo-interp`) and the
+bytecode reader (`jobo-bytecode`) are linked into every firmware. They
+are `#![no_std]` without an allocator: the caller passes their storage
+as slices, sized from the program's bounds (Rule 7.27). The interpreter
+and the reader never panic, whatever the bytecode holds. They follow
+the rules above as well, and CI builds them for
+`wasm32-unknown-unknown` and for `thumbv7em-none-eabihf`.

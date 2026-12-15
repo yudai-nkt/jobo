@@ -3,20 +3,31 @@
 
 mod common;
 
-use jobo_interp::{Fault, call, run_scenario};
 use jobo_ir::{
     BinOp, Expr, Function, Program, Scenario, ScenarioInput, ScenarioLine, Stmt, UnOp, Value,
 };
+use jobo_scenario::{Fault, call, run_scenario};
 
-/// An expression whose type the interpreter does not read.
+/// The types of the programs below, by id.
+const INT: u32 = 0;
+const BOOL: u32 = 1;
+const HOST_KEY: u32 = 2;
+const MODS: u32 = 3;
+
+/// An expression of type `ty`.
+fn e(ty: u32, kind: jobo_ir::ExprKind) -> jobo_ir::Expr {
+    jobo_ir::Expr { ty, kind }
+}
+
+/// An `Int` expression.
 fn x(kind: jobo_ir::ExprKind) -> jobo_ir::Expr {
-    jobo_ir::Expr { ty: 0, kind }
+    e(INT, kind)
 }
 
 fn function(body: Expr) -> Function {
     Function {
-        local_types: vec![0; 16],
-        result: 0,
+        local_types: vec![],
+        result: INT,
         params: 0,
         locals: 0,
         body,
@@ -24,9 +35,16 @@ fn function(body: Expr) -> Function {
 }
 
 fn program(functions: Vec<Function>) -> Program {
+    let mut types = jobo_ir::Types::default();
+    types.intern(jobo_ir::Type::Int);
+    types.intern(jobo_ir::Type::Bool);
+    types.intern(jobo_ir::Type::HostKey);
+    let modifier = types.intern(jobo_ir::Type::Modifier);
+    types.intern(jobo_ir::Type::Set(modifier));
     Program {
         functions,
         keys: 1,
+        types,
         ..Program::default()
     }
 }
@@ -35,13 +53,13 @@ fn program(functions: Vec<Function>) -> Program {
 fn an_operand_of_the_wrong_kind_is_a_fault() {
     let p = program(vec![function(x(jobo_ir::ExprKind::Unary(
         UnOp::Neg,
-        Box::new(x(jobo_ir::ExprKind::Const(Value::Bool(true)))),
+        Box::new(e(BOOL, jobo_ir::ExprKind::Const(Value::Bool(true)))),
     )))]);
     assert_eq!(call(&p, 0, Vec::new()), Err(Fault::Operand));
     let p = program(vec![function(x(jobo_ir::ExprKind::Binary(
         BinOp::Add,
         Box::new(x(jobo_ir::ExprKind::Const(Value::Int(1)))),
-        Box::new(x(jobo_ir::ExprKind::Const(Value::Bool(true)))),
+        Box::new(e(BOOL, jobo_ir::ExprKind::Const(Value::Bool(true)))),
     )))]);
     assert_eq!(call(&p, 0, Vec::new()), Err(Fault::Operand));
 }
@@ -69,8 +87,8 @@ fn a_keymap_that_gives_no_behavior_is_a_fault() {
     let p = Program {
         keymap: 0,
         ..program(vec![Function {
-            local_types: vec![0; 16],
-            result: 0,
+            local_types: vec![INT],
+            result: INT,
             params: 1,
             locals: 1,
             body: x(jobo_ir::ExprKind::Const(Value::Int(1))),
@@ -105,7 +123,10 @@ fn a_claim_outside_a_reaction_is_a_fault() {
     // A keymap or an indicator's binding runs outside any reaction; the
     // effect checks never let an accepted program claim there.
     let p = program(vec![function(x(jobo_ir::ExprKind::Block(
-        vec![Stmt::Claim(x(jobo_ir::ExprKind::Const(Value::HostKey(0))))],
+        vec![Stmt::Claim(e(
+            HOST_KEY,
+            jobo_ir::ExprKind::Const(Value::HostKey(0)),
+        ))],
         None,
     )))]);
     assert_eq!(call(&p, 0, Vec::new()), Err(Fault::NoReaction));
@@ -116,7 +137,7 @@ fn a_scoped_add_without_a_reaction_is_a_fault() {
     let p = program(vec![function(x(jobo_ir::ExprKind::Block(
         vec![Stmt::ScopedAdd(
             0,
-            x(jobo_ir::ExprKind::Const(Value::Set(Vec::new()))),
+            e(MODS, jobo_ir::ExprKind::Const(Value::Set(Vec::new()))),
         )],
         None,
     )))]);

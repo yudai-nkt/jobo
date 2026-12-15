@@ -1,0 +1,22 @@
+[package]
+name = "jobo-scenario"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+jobo-bytecode.workspace = true
+jobo-interp.workspace = true
+jobo-ir.workspace = true
+jobo-runtime.workspace = true
+
+[dev-dependencies]
+jobo-interp.workspace = true
+jobo-runtime.workspace = true
+jobo-bytecode.workspace = true
+jobo-sema = { path = "../jobo-sema" }
+
+[lints]
+workspace = true

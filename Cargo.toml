@@ -17,6 +17,8 @@ jobo-diag = { path = "crates/jobo-diag" }
 jobo-syntax = { path = "crates/jobo-syntax" }
 jobo-ir = { path = "crates/jobo-ir" }
 jobo-interp = { path = "crates/jobo-interp" }
+jobo-scenario = { path = "crates/jobo-scenario" }
+jobo-runtime = { path = "crates/jobo-runtime" }
 jobo-bytecode = { path = "crates/jobo-bytecode" }
 
 [workspace.lints.clippy]

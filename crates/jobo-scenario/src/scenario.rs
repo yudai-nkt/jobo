@@ -3,25 +3,20 @@
 
 use std::collections::BTreeSet;
 
-use jobo_ir::{Expected, Program, Scenario, ScenarioInput, Value};
-use jobo_runtime::{
-    ActivationSlot, ClaimSlot, Dir, Encoder, HostEvent, HostLed, Input, Key, Output, Runtime,
-    ScopedSlot, State,
-};
+use jobo_bytecode::Bytecode;
+use jobo_ir::{Expected, Program, Scenario, ScenarioInput, to_bytecode};
+use jobo_runtime::{Dir, Encoder, HostEvent, HostLed, Input, Key, Output, Runtime};
 
-use crate::fault::Fault;
-use crate::run::Interp;
+use jobo_interp::{Fault, Interp};
 
-/// The slots a scenario runs with. Milestone 1 runs on the development
-/// machine, so these are generous rather than the program's bounds.
-const ACTIVATIONS: usize = 64;
-const CLAIMS: usize = 256;
+use crate::buffers::Buffers;
 
 /// Runs `s` on `program`, simulating the keyboard: timestamp 0 first,
 /// then the lines; lines with one timestamp are one batch; a line
 /// without input lets the timers up to its time expire. It stops after
-/// the last line, or at `bootloader`. It fails if the IR turned out
-/// ill-formed.
+/// the last line, or at `bootloader`. The program is encoded and its
+/// bytecode run, as on a keyboard. It fails if the bytecode turned out
+/// ill-formed or the storage too small.
 ///
 /// After `reset`, a new run starts at the reset's step time (Rule 6.9),
 /// and a key held through it produces no input event until it has been
@@ -47,22 +42,18 @@ pub fn run_with(
     s: &Scenario,
     after_reset: AfterReset,
 ) -> Result<Vec<(u64, Output)>, Fault> {
-    let mut interp = Interp::new(program);
-    let mut acts = vec![ActivationSlot::default(); ACTIVATIONS];
-    let mut claims = vec![ClaimSlot::default(); CLAIMS];
-    let mut deferred =
-        vec![jobo_runtime::DeferredSlot::default(); 2 * program.deferral_capacity as usize];
-    // At most one scoped write (Rule 7.27) and one scoped add (Rule 8.8)
-    // per variable per activation.
-    let mut base = program.states.clone();
-    let mut scoped = vec![ScopedSlot::default(); ACTIVATIONS * program.states.len() * 2];
-    let mut rt = Runtime::new(
-        program.indicators,
-        &mut acts,
-        &mut claims,
-        &mut deferred,
-        State::new(&program.states, &mut base, &mut scoped, Value::union_with),
-    );
+    run_bytecode(&to_bytecode(program), s, after_reset)
+}
+
+/// Runs `s` on the program `bytes` hold, as [`run_with`] does.
+pub fn run_bytecode(
+    bytes: &[u8],
+    s: &Scenario,
+    after_reset: AfterReset,
+) -> Result<Vec<(u64, Output)>, Fault> {
+    let code = Bytecode::new(bytes).map_err(|_| Fault::Bytecode)?;
+    let mut buffers = Buffers::new(&code)?;
+    let (mut rt, mut interp) = buffers.run(code)?;
     let mut got = Vec::new();
     // The switches: the keys whose last line is a press, and those held
     // since the start of the current run (Rule 4.16).
@@ -155,9 +146,9 @@ fn ended(got: &[(u64, Output)], end: Output) -> bool {
 }
 
 /// Starts a new run at `t`, its timestamp 0 (Rules 5.18, 6.9).
-fn new_run<'p>(
-    rt: &mut Runtime<'_, Interp<'p>>,
-    interp: &mut Interp<'p>,
+fn new_run<'p, 's>(
+    rt: &mut Runtime<'_, Interp<'p, 's>>,
+    interp: &mut Interp<'p, 's>,
     t: u64,
     got: &mut Vec<(u64, Output)>,
 ) {

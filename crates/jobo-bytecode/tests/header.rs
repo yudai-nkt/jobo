@@ -132,7 +132,7 @@ fn with(types: Vec<u32>, consts: Vec<u32>) -> Vec<u8> {
             0 => vec![0, 0, 0, 0, 16, 0, 0],
             1 => types.clone(),
             2 => consts.clone(),
-            9 => vec![],
+            10 => vec![],
             _ => vec![0],
         };
         w.extend([at, words.len() as u32]);

@@ -11,9 +11,15 @@ use jobo_ir::{
 };
 use jobo_runtime::{Input, Key, KeyboardReport, Output};
 
-/// An expression whose type the interpreter does not read.
-fn x(kind: jobo_ir::ExprKind) -> jobo_ir::Expr {
-    jobo_ir::Expr { ty: 0, kind }
+/// The types of the program below, by id.
+const LAYER: u32 = 0;
+const LAYERS: u32 = 1;
+const BEH: u32 = 2;
+const SOURCE: u32 = 3;
+const BOOL: u32 = 4;
+
+fn e(ty: u32, kind: jobo_ir::ExprKind) -> jobo_ir::Expr {
+    jobo_ir::Expr { ty, kind }
 }
 
 const A: u8 = 4;
@@ -25,13 +31,14 @@ fn nav() -> Value {
 }
 
 fn hold(key: u8) -> Expr {
-    x(jobo_ir::ExprKind::Const(Value::Behavior(
-        BehaviorValue::Hold(OutputItem::Intent {
+    e(
+        BEH,
+        jobo_ir::ExprKind::Const(Value::Behavior(BehaviorValue::Hold(OutputItem::Intent {
             key: Some(key),
             add: 0,
             suppress: 0,
-        }),
-    )))
+        }))),
+    )
 }
 
 fn kb(keys: &[u8]) -> Output {
@@ -47,7 +54,7 @@ fn momentary() -> Behavior {
     let first = Block {
         stmts: vec![Stmt::ScopedAdd(
             0,
-            x(jobo_ir::ExprKind::Const(Value::Set(vec![nav()]))),
+            e(LAYERS, jobo_ir::ExprKind::Const(Value::Set(vec![nav()]))),
         )],
         term: Term::Wait {
             outcomes: vec![WaitArm {
@@ -64,7 +71,7 @@ fn momentary() -> Behavior {
         term: Term::Finish,
     };
     Behavior {
-        local_types: vec![0; 16],
+        local_types: vec![],
         params: 0,
         locals: 0,
         blocks: vec![first, end],
@@ -78,44 +85,80 @@ fn program() -> Program {
     let held = |k| Arm {
         pattern: Pattern::SourceKey(k),
         guard: None,
-        body: x(jobo_ir::ExprKind::Behavior {
-            site: 0,
-            id: 0,
-            args: Vec::new(),
-        }),
+        body: e(
+            BEH,
+            jobo_ir::ExprKind::Behavior {
+                site: 0,
+                id: 0,
+                args: Vec::new(),
+            },
+        ),
     };
     let keymap = Function {
-        local_types: vec![0; 16],
-        result: 0,
+        local_types: vec![SOURCE],
+        result: BEH,
         params: 1,
         locals: 1,
-        body: x(jobo_ir::ExprKind::Match(
-            Box::new(x(jobo_ir::ExprKind::Local(0))),
-            vec![
-                held(0),
-                held(1),
-                Arm {
-                    pattern: Pattern::Wild,
-                    guard: None,
-                    body: x(jobo_ir::ExprKind::If(
-                        Box::new(x(jobo_ir::ExprKind::Binary(
-                            BinOp::In,
-                            Box::new(x(jobo_ir::ExprKind::Const(nav()))),
-                            Box::new(x(jobo_ir::ExprKind::State(0))),
-                        ))),
-                        Box::new(hold(B)),
-                        Box::new(hold(A)),
-                    )),
-                },
-            ],
-        )),
+        body: e(
+            BEH,
+            jobo_ir::ExprKind::Match(
+                Box::new(e(SOURCE, jobo_ir::ExprKind::Local(0))),
+                vec![
+                    held(0),
+                    held(1),
+                    Arm {
+                        pattern: Pattern::Wild,
+                        guard: None,
+                        body: e(
+                            BEH,
+                            jobo_ir::ExprKind::If(
+                                Box::new(e(
+                                    BOOL,
+                                    jobo_ir::ExprKind::Binary(
+                                        BinOp::In,
+                                        Box::new(e(LAYER, jobo_ir::ExprKind::Const(nav()))),
+                                        Box::new(e(LAYERS, jobo_ir::ExprKind::State(0))),
+                                    ),
+                                )),
+                                Box::new(hold(B)),
+                                Box::new(hold(A)),
+                            ),
+                        ),
+                    },
+                ],
+            ),
+        ),
     };
+    // The state's type: a set of the layers (type 0, whose one variant
+    // is `Nav`).
+    let mut types = jobo_ir::Types::default();
+    let layer = types.intern(jobo_ir::Type::Enum {
+        id: 0,
+        variants: vec![vec![]],
+    });
+    let layers = types.intern(jobo_ir::Type::Set(layer));
+    types.intern(jobo_ir::Type::Behavior);
+    types.intern(jobo_ir::Type::Source);
+    types.intern(jobo_ir::Type::Bool);
+    // `momentary()`, with no arguments, is one more structure.
+    let mut structures = jobo_ir::Structure::base();
+    structures.push(jobo_ir::Structure {
+        shape: jobo_ir::Shape::Decl {
+            id: 0,
+            children: vec![],
+        },
+        data: 0,
+    });
     Program {
         functions: vec![keymap],
         behaviors: vec![momentary()],
         keymap: 0,
         keys: 3,
         states: vec![Value::Set(Vec::new())],
+        state_types: vec![layers],
+        types,
+        structures,
+        behavior_data: 2,
         ..Program::default()
     }
 }

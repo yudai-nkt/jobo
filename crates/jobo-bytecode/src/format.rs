@@ -6,9 +6,9 @@ use crate::words::Words;
 
 /// The bytes `J O B O`, read as a little-endian word.
 pub const MAGIC: u32 = 0x4F42_4F4A;
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 /// How many entries the section table has.
-pub const SECTIONS: u32 = 10;
+pub const SECTIONS: u32 = 11;
 /// An absent reference.
 pub const NONE: u32 = u32::MAX;
 /// The words before the section table.
@@ -21,6 +21,17 @@ pub const MAX_DEPTH: u32 = 256;
 /// (one that names a type twice at every level, say) could not be
 /// walked in reasonable time.
 pub const MAX_TYPE_NODES: u32 = 4096;
+/// The most behavior structures a program may have. The compiler stops
+/// listing them there; a program that reaches it is rejected (plan 3).
+pub const MAX_STRUCTURES: u32 = 4096;
+
+/// How many values each built-in enumerable type has (Rule 7.3), for
+/// the layout of its sets. `jobo-ir`'s tables of names have as many
+/// entries.
+pub const HOST_KEYS: u32 = 207;
+pub const MODIFIERS: u32 = 8;
+pub const CONSUMER_CONTROLS: u32 = 23;
+pub const HOST_LEDS: u32 = 5;
 
 /// The sections, in the table's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,6 +45,8 @@ pub enum Section {
     Bindings,
     Behaviors,
     States,
+    /// Every shape a behavior value can have.
+    Structures,
     /// For the storage sizes of a later version.
     Reserved,
 }

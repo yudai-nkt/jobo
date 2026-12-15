@@ -4,9 +4,9 @@
 use std::io::Read;
 use std::process::ExitCode;
 
-use jobo_interp::{compare, observed, run_scenario};
 use jobo_ir::builtin_constants::{CONSUMER_CONTROLS, HOST_KEYS, MODIFIERS};
 use jobo_ir::{Expected, Symbols};
+use jobo_scenario::{compare, observed, run_scenario};
 
 use crate::check::{StdDir, report};
 
@@ -120,9 +120,9 @@ pub fn expected(symbols: &Symbols, e: &Expected) -> String {
     }
 }
 
-/// What an interpreter fault says about the IR.
-pub fn fault(f: jobo_interp::Fault) -> &'static str {
-    use jobo_interp::Fault::*;
+/// What an interpreter fault says about the program.
+pub fn fault(f: jobo_scenario::Fault) -> &'static str {
+    use jobo_scenario::Fault::*;
     match f {
         Operand => "a value of the wrong kind",
         Slot => "a local slot outside its frame",
@@ -131,5 +131,9 @@ pub fn fault(f: jobo_interp::Fault) -> &'static str {
         NotItem => "a claim or tap of something that is no output item",
         NoReaction => "a claim, tap, take or write outside a behavior's reaction",
         NoState => "shared state read where no state is given",
+        Storage => "the interpreter's storage is too small",
+        Depth => "calls nested deeper than the interpreter's limit",
+        Steps => "more steps than the interpreter's limit",
+        Bytecode => "ill-formed bytecode",
     }
 }

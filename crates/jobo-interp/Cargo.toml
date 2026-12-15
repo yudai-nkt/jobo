@@ -7,12 +7,8 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-jobo-ir = { path = "../jobo-ir" }
-jobo-runtime = { path = "../jobo-runtime" }
-
-[dev-dependencies]
 jobo-bytecode.workspace = true
-jobo-sema = { path = "../jobo-sema" }
+jobo-runtime = { path = "../jobo-runtime" }
 
 [lints]
 workspace = true

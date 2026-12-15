@@ -4,8 +4,8 @@
 mod common;
 
 use common::{compile, func, program};
-use jobo_interp::call;
 use jobo_ir::Value;
+use jobo_scenario::call;
 
 /// An expression whose type the interpreter does not read.
 fn x(kind: jobo_ir::ExprKind) -> jobo_ir::Expr {
@@ -164,33 +164,33 @@ fn a_typed_constant_has_its_type() {
 #[test]
 fn behavior_arguments_by_label() {
     // Important 6: the keymap gives the behavior with its arguments in
-    // parameter order, each a behavior by Rule 3.7.
-    use jobo_ir::{BehaviorValue, OutputItem};
+    // parameter order, each a behavior by Rule 3.7. A quick tap of K0
+    // gives `tap`, a long hold `hold`: the labels decide, not the order
+    // written.
+    use common::run::{Row, run};
+    use jobo_runtime::{Input, Key};
     let src = "behavior toh(tap t: Behavior, hold h: Behavior, term d: Duration) involves await, t, h {\n\
-      match await { release(self) => (); after(d) => (); };\n\
+      match await { release(self) => become tap t; after(d) => become h; };\n\
     }";
-    let ir = compile(&program(
-        "keymap keys { K0 => toh(hold: LShift, tap: A, term: 200ms); _ => B; }",
-        src,
-    ));
-    let hold = |item| Value::Behavior(BehaviorValue::Hold(item));
-    let a = OutputItem::Intent {
-        key: Some(0),
-        add: 0,
-        suppress: 0,
+    let outputs = |entry: &str| {
+        let ir = compile(&program(
+            &format!("keymap keys {{ K0 => {entry}; _ => B; }}"),
+            src,
+        ));
+        run(
+            &ir,
+            &[
+                Row::At(0, vec![Input::Press(Key(0))]),
+                Row::At(10_000, vec![Input::Release(Key(0))]),
+                Row::At(1_000_000, vec![Input::Press(Key(0))]),
+                Row::At(1_500_000, vec![Input::Release(Key(0))]),
+            ],
+        )
     };
-    let lshift = OutputItem::Intent {
-        key: None,
-        add: 1 << 1,
-        suppress: 0,
-    };
-    assert_eq!(
-        call(&ir, ir.keymap, vec![Value::Source(0)]).expect("well-formed IR"),
-        Value::Behavior(BehaviorValue::Decl {
-            id: 0,
-            args: vec![hold(a), hold(lshift), Value::Duration(200_000)]
-        })
-    );
+    let labelled = outputs("toh(hold: LShift, tap: A, term: 200ms)");
+    assert!(!labelled.is_empty());
+    assert_eq!(labelled, outputs("toh(tap: A, hold: LShift, term: 200ms)"));
+    assert_ne!(labelled, outputs("toh(tap: LShift, hold: A, term: 200ms)"));
 }
 
 #[test]
@@ -226,16 +226,24 @@ fn the_intent_constructor() {
 
 /// Function values in the IR (Rule 7.13), without the front end.
 mod ir_level {
-    use jobo_interp::call;
     use jobo_ir::{BinOp, Function, Program, Value};
+    use jobo_scenario::call;
 
     use super::x;
+
+    /// The types below, by id.
+    const INT: u32 = 0;
+    const FUNC: u32 = 1;
+
+    fn e(ty: u32, kind: jobo_ir::ExprKind) -> jobo_ir::Expr {
+        jobo_ir::Expr { ty, kind }
+    }
 
     /// Function 1 doubles its parameter.
     fn double() -> Function {
         Function {
-            local_types: vec![0; 16],
-            result: 0,
+            local_types: vec![INT],
+            result: INT,
             params: 1,
             locals: 1,
             body: x(jobo_ir::ExprKind::Binary(
@@ -247,8 +255,12 @@ mod ir_level {
     }
 
     fn program(functions: Vec<Function>) -> Program {
+        let mut types = jobo_ir::Types::default();
+        types.intern(jobo_ir::Type::Int);
+        types.intern(jobo_ir::Type::Function);
         Program {
             functions,
+            types,
             ..Program::default()
         }
     }
@@ -256,12 +268,12 @@ mod ir_level {
     #[test]
     fn a_call_through_a_value() {
         let main = Function {
-            local_types: vec![0; 16],
-            result: 0,
+            local_types: vec![],
+            result: INT,
             params: 0,
             locals: 0,
             body: x(jobo_ir::ExprKind::CallValue {
-                callee: Box::new(x(jobo_ir::ExprKind::Const(Value::Function(1)))),
+                callee: Box::new(e(FUNC, jobo_ir::ExprKind::Const(Value::Function(1)))),
                 args: vec![x(jobo_ir::ExprKind::Const(Value::Int(21)))],
             }),
         };
@@ -273,24 +285,24 @@ mod ir_level {
     fn a_value_passed_as_an_argument() {
         // Function 2 calls its parameter 0 on its parameter 1.
         let apply = Function {
-            local_types: vec![0; 16],
-            result: 0,
+            local_types: vec![FUNC, INT],
+            result: INT,
             params: 2,
             locals: 2,
             body: x(jobo_ir::ExprKind::CallValue {
-                callee: Box::new(x(jobo_ir::ExprKind::Local(0))),
+                callee: Box::new(e(FUNC, jobo_ir::ExprKind::Local(0))),
                 args: vec![x(jobo_ir::ExprKind::Local(1))],
             }),
         };
         let main = Function {
-            local_types: vec![0; 16],
-            result: 0,
+            local_types: vec![],
+            result: INT,
             params: 0,
             locals: 0,
             body: x(jobo_ir::ExprKind::Call {
                 func: 2,
                 args: vec![
-                    x(jobo_ir::ExprKind::Const(Value::Function(1))),
+                    e(FUNC, jobo_ir::ExprKind::Const(Value::Function(1))),
                     x(jobo_ir::ExprKind::Const(Value::Int(5))),
                 ],
             }),

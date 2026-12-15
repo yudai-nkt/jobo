@@ -33,8 +33,8 @@ name = "jobo-cli"
 version = "0.1.0"
 dependencies = [
  "jobo-conformance",
- "jobo-interp",
  "jobo-ir",
+ "jobo-scenario",
  "jobo-sema",
  "jobo-syntax",
 ]
@@ -56,9 +56,7 @@ name = "jobo-interp"
 version = "0.1.0"
 dependencies = [
  "jobo-bytecode",
- "jobo-ir",
  "jobo-runtime",
- "jobo-sema",
 ]
 
 [[package]]
@@ -73,9 +71,21 @@ name = "jobo-runtime"
 version = "0.1.0"
 
 [[package]]
+name = "jobo-scenario"
+version = "0.1.0"
+dependencies = [
+ "jobo-bytecode",
+ "jobo-interp",
+ "jobo-ir",
+ "jobo-runtime",
+ "jobo-sema",
+]
+
+[[package]]
 name = "jobo-sema"
 version = "0.1.0"
 dependencies = [
+ "jobo-bytecode",
  "jobo-diag",
  "jobo-ir",
  "jobo-syntax",

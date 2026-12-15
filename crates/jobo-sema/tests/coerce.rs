@@ -151,3 +151,23 @@ fn a_consumer_control_takes_no_modifier() {
     // `KeyIntent`, and a consumer control does not coerce to one.
     assert_eq!(found("const X = LShift + Mute;"), [(1, "type_mismatch")]);
 }
+
+#[test]
+fn a_branch_that_returns_takes_the_type_of_the_whole() {
+    // `return` leaves the behavior: the branch it ends has no value, and
+    // the `if` and `match` have the type of their site (the claim's
+    // `Output`), so the lowered program is completely typed.
+    let src = format!(
+        "{}behavior c(x: Bool) involves claim, await {{\n\
+           claim if x {{ return; }} else {{ B; }};\n\
+           claim match x {{ true => {{ return; }}; false => C; }};\n\
+           match await {{ release(self) => (); }};\n\
+         }}\n\
+         keymap keys {{ _ => c(true); }}\n\
+         main = Firmware {{ hardware: Pad, keymap: keys }};\n",
+        common::keyboard(1)
+    );
+    let a = common::check(&src);
+    assert!(a.is_accepted(), "{:?}", a.lines(&src));
+    assert_eq!(jobo_ir::validate(&a.ir.unwrap()), Ok(()));
+}

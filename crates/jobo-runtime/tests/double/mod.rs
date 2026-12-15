@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 
 use jobo_runtime::{
-    ActId, Behaviors, Ending, Event, HostEvent, HostState, Item, Offer, Reaction, Source, State,
-    Time,
+    ActId, Behaviors, Ending, Event, HostEvent, HostState, Item, Offer, Reaction, ScopedSlot,
+    Source, Start, State, Time,
 };
 
 /// One step of a script.
@@ -47,13 +47,59 @@ pub enum Step {
     NoteTime,
 }
 
-/// The union of two of the double's sets, kept as bits.
-pub fn union(a: &mut V, b: &V) {
-    *a |= *b;
+/// The double's state values: each variable is one word, of which the
+/// double uses the low byte.
+pub type V = u8;
+
+/// Storage for `n` one-word shared state variables that start at 0,
+/// with `slots` slots for scoped writes and adds.
+pub struct Vars {
+    offsets: Vec<u32>,
+    initial: Vec<u32>,
+    base: Vec<u32>,
+    scoped: Vec<ScopedSlot>,
+    values: Vec<u32>,
 }
 
-/// The double's state values.
-pub type V = u8;
+impl Vars {
+    pub fn new(n: u32, slots: usize) -> Vars {
+        Vars::of(&vec![1; n as usize], slots)
+    }
+
+    /// Variables of `widths` words each.
+    pub fn of(widths: &[u32], slots: usize) -> Vars {
+        let mut offsets = vec![0];
+        for w in widths {
+            offsets.push(offsets.last().unwrap() + w);
+        }
+        let words = *offsets.last().unwrap() as usize;
+        let widest = widths.iter().copied().max().unwrap_or(0) as usize;
+        Vars {
+            offsets,
+            initial: vec![0; words],
+            base: vec![0; words],
+            scoped: vec![ScopedSlot::default(); slots],
+            values: vec![0; slots * widest],
+        }
+    }
+
+    pub fn state(&mut self) -> State<'_> {
+        State::new(
+            &self.offsets,
+            &self.initial,
+            &mut self.base,
+            &mut self.scoped,
+            &mut self.values,
+        )
+    }
+}
+
+/// What one-word variable `var` reads.
+pub fn read(s: &State<'_>, var: u32) -> V {
+    let mut w = [0];
+    s.read(var, &mut w);
+    w[0] as V
+}
 
 /// A flag a script can set and an indicator binding read.
 pub static FLAG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -93,7 +139,7 @@ pub struct Double {
     pub indicators: Vec<fn(&HostState) -> bool>,
     /// Bindings of the indicators after those of `indicators`, which
     /// read shared state.
-    pub state_bindings: Vec<fn(&State<'_, V>) -> bool>,
+    pub state_bindings: Vec<fn(&State<'_>) -> bool>,
     /// What `NoteState` recorded.
     pub state_notes: Vec<V>,
     /// A variable the keymap records on each call, into `keymap_notes`.
@@ -119,7 +165,7 @@ impl Double {
     }
 
     /// Runs `steps` for `act` until a wait or the end.
-    fn run(&mut self, act: ActId, steps: Vec<Step>, r: &mut Reaction<'_, '_, V>) -> Ending {
+    fn run(&mut self, act: ActId, steps: Vec<Step>, r: &mut Reaction<'_, '_>) -> Ending {
         for s in steps {
             match s {
                 Step::Claim(i) => r.claim(i),
@@ -144,11 +190,11 @@ impl Double {
                 Step::Reset => return Ending::Reset,
                 Step::Note => self.notes.push(r.host()),
                 Step::SetFlag => FLAG.store(true, std::sync::atomic::Ordering::SeqCst),
-                Step::Write(var, v) => r.write(var, v),
-                Step::Scoped(var, v) => r.scoped(var, v),
-                Step::Add(var, v) => r.add(var, v),
-                Step::NoteState(var) => self.state_notes.push(r.read(var)),
-                Step::NoteBase(var) => self.state_notes.push(*r.base(var)),
+                Step::Write(var, v) => r.write(var, &[v as u32]),
+                Step::Scoped(var, v) => r.scoped(var, &[v as u32]),
+                Step::Add(var, v) => r.add(var, &[v as u32]),
+                Step::NoteState(var) => self.state_notes.push(read(r.state(), var)),
+                Step::NoteBase(var) => self.state_notes.push(r.base(var)[0] as V),
                 Step::Become { tap, to } => {
                     self.frames.remove(&act.0);
                     self.successors.insert(act.0, to);
@@ -176,26 +222,28 @@ fn matches(on: On, own: Source, e: &Event) -> bool {
 }
 
 impl Behaviors for Double {
-    type Behavior = Source;
-    type Value = V;
-
-    fn keymap(&mut self, source: Source, _host: &HostState, state: &State<'_, V>) -> Source {
-        self.keymap_calls += 1;
-        if let Some(var) = self.keymap_reads {
-            self.keymap_notes.push(state.read(var));
-        }
-        source
-    }
-
     fn start(
         &mut self,
         act: ActId,
-        b: Source,
+        from: Start,
         first: &Event,
-        r: &mut Reaction<'_, '_, V>,
+        r: &mut Reaction<'_, '_>,
     ) -> Ending {
         let Event::Press(source) = *first else {
             panic!("an activation starts with a press");
+        };
+        let b = match from {
+            Start::Keymap => {
+                self.keymap_calls += 1;
+                if let Some(var) = self.keymap_reads {
+                    self.keymap_notes.push(read(r.state(), var));
+                }
+                source
+            }
+            Start::Successor => self
+                .successors
+                .remove(&act.0)
+                .expect("a successor after `become`"),
         };
         self.starts.push(act.0);
         self.seen.push((act.0, *first));
@@ -210,7 +258,7 @@ impl Behaviors for Double {
         self.run(act, script, r)
     }
 
-    fn offer(&mut self, act: ActId, e: &Event, r: &mut Reaction<'_, '_, V>) -> Offer {
+    fn offer(&mut self, act: ActId, e: &Event, r: &mut Reaction<'_, '_>) -> Offer {
         let frame = self
             .frames
             .get(&act.0)
@@ -233,7 +281,7 @@ impl Behaviors for Double {
         Offer::Reacted { took, ending }
     }
 
-    fn timeout(&mut self, act: ActId, r: &mut Reaction<'_, '_, V>) -> Ending {
+    fn timeout(&mut self, act: ActId, r: &mut Reaction<'_, '_>) -> Ending {
         let frame = self
             .frames
             .get(&act.0)
@@ -247,7 +295,7 @@ impl Behaviors for Double {
         self.run(act, branch, r)
     }
 
-    fn full(&mut self, act: ActId, r: &mut Reaction<'_, '_, V>) -> Ending {
+    fn full(&mut self, act: ActId, r: &mut Reaction<'_, '_>) -> Ending {
         let frame = self
             .frames
             .get(&act.0)
@@ -261,13 +309,7 @@ impl Behaviors for Double {
         self.run(act, branch, r)
     }
 
-    fn successor(&mut self, act: ActId) -> Source {
-        self.successors
-            .remove(&act.0)
-            .expect("a successor after `become`")
-    }
-
-    fn indicator(&mut self, index: u16, host: &HostState, state: &State<'_, V>) -> bool {
+    fn indicator(&mut self, index: u16, host: &HostState, state: &State<'_>) -> bool {
         let i = index as usize;
         match self.indicators.get(i) {
             Some(f) => f(host),

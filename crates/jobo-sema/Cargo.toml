@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 jobo-ir = { path = "../jobo-ir" }
+jobo-bytecode.workspace = true
 jobo-diag.workspace = true
 jobo-syntax.workspace = true
 

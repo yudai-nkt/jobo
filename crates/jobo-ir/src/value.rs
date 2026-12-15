@@ -104,3 +104,44 @@ impl Value {
         }
     }
 }
+
+/// The shape of a behavior value: what is at its root and, for a
+/// declared behavior, the structure at each behavior position of its
+/// arguments (`u32::MAX` where the value has none there). A value is
+/// its structure's number and its data words (milestone 4 design,
+/// §5.1; plan 2c).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Shape {
+    Hold,
+    Bootloader,
+    Reset,
+    Decl { id: u32, children: Vec<u32> },
+}
+
+/// A behavior structure, and how many data words a value of it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Structure {
+    pub shape: Shape,
+    pub data: u32,
+}
+
+impl Structure {
+    /// The structures every program has, numbered 0, 1 and 2: an output
+    /// item held (its two words of data), `bootloader` and `reset`.
+    pub fn base() -> Vec<Structure> {
+        vec![
+            Structure {
+                shape: Shape::Hold,
+                data: 2,
+            },
+            Structure {
+                shape: Shape::Bootloader,
+                data: 0,
+            },
+            Structure {
+                shape: Shape::Reset,
+                data: 0,
+            },
+        ]
+    }
+}

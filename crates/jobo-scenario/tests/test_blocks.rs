@@ -3,7 +3,7 @@
 mod common;
 
 use common::{STD, program};
-use jobo_interp::{TestResult, run_scenario, run_test};
+use jobo_scenario::{TestResult, run_scenario, run_test};
 use jobo_sema::Modules;
 
 /// The tests of `src`, which must be accepted, each run.
@@ -122,7 +122,7 @@ fn a_scenario_stops_at_reset() {
     )
     .expect("lines");
     let got = run_scenario(&ir, &s).expect("well-formed IR");
-    assert_eq!(jobo_interp::compare(&s, &got), None);
+    assert_eq!(jobo_scenario::compare(&s, &got), None);
 }
 
 #[test]

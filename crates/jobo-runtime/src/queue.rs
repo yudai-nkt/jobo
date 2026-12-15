@@ -3,7 +3,7 @@
 
 use core::marker::PhantomData;
 
-use crate::behaviors::{Behaviors, Ending, Event, Offer, Reaction};
+use crate::behaviors::{Behaviors, Ending, Event, Offer, Reaction, Start};
 use crate::claims::{ActId, ClaimSlot, Claims, Output};
 use crate::defer::{Deferred, DeferredSlot};
 use crate::event::{HostEvent, Input, Source, Time};
@@ -55,7 +55,7 @@ pub struct Runtime<'s, B: Behaviors> {
     pub(crate) len: usize,
     pub(crate) claims: Claims<'s>,
     pub(crate) deferred: Deferred<'s>,
-    pub(crate) state: State<'s, B::Value>,
+    pub(crate) state: State<'s>,
     /// `bootloader` or `reset` ended the run (Rule 6.9).
     pub(crate) ended: bool,
     /// The latest timestamp processed.
@@ -76,7 +76,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         activations: &'s mut [ActivationSlot],
         claims: &'s mut [ClaimSlot],
         deferred: &'s mut [DeferredSlot],
-        state: State<'s, B::Value>,
+        state: State<'s>,
     ) -> Self {
         if indicators > 64 {
             panic!("more than 64 indicators: the runtime keeps their values in one word");
@@ -177,7 +177,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         event_time: Time,
         at: Time,
         out: &'r mut dyn FnMut(Time, Output),
-    ) -> Reaction<'r, 's, B::Value> {
+    ) -> Reaction<'r, 's> {
         Reaction {
             claims: &mut self.claims,
             state: &mut self.state,
@@ -282,11 +282,10 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             i = self.first_from(seq + 1);
         }
         if let Event::Press(s) = e {
-            let behavior = b.keymap(s, &self.host, &self.state);
             let i = self.push(s, event_time);
             let id = self.queue[i].id;
             let mut r = self.reaction(id, event_time, at, out);
-            let ending = b.start(id, behavior, &e, &mut r);
+            let ending = b.start(id, Start::Keymap, &e, &mut r);
             self.ended_with(i, ending, Cause::Start, event_time, at, b, out);
         }
     }
@@ -450,7 +449,6 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         // Its deferred events no longer count, before the successor
         // starts and may defer in turn (Rule 5.7).
         let deferred = self.deferred.release_all(slot.id);
-        let behavior = b.successor(slot.id);
         let first_time = if tap {
             self.queue[i].pressed = event_time;
             event_time
@@ -459,7 +457,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
         };
         let first = Event::Press(source);
         let mut r = self.reaction(slot.id, first_time, at, out);
-        let ending = b.start(slot.id, behavior, &first, &mut r);
+        let ending = b.start(slot.id, Start::Successor, &first, &mut r);
         self.ended_with(i, ending, Cause::Start, first_time, at, b, out);
         if tap && !self.ended {
             self.catch_up(event_time, at, b, out);

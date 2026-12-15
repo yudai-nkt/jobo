@@ -9,22 +9,33 @@ use jobo_ir::{
 };
 use jobo_runtime::{Input, Key, KeyboardReport, Output};
 
-/// An expression whose type the interpreter does not read.
+/// The types of the programs below, by id.
+const BOOL: u32 = 0;
+const BEH: u32 = 1;
+const SOURCE: u32 = 2;
+const UNIT: u32 = 3;
+
+fn e(ty: u32, kind: jobo_ir::ExprKind) -> jobo_ir::Expr {
+    jobo_ir::Expr { ty, kind }
+}
+
+/// A `Bool` expression.
 fn x(kind: jobo_ir::ExprKind) -> jobo_ir::Expr {
-    jobo_ir::Expr { ty: 0, kind }
+    e(BOOL, kind)
 }
 
 const A: u8 = 4;
 const B: u8 = 5;
 
 fn hold(key: u8) -> Expr {
-    x(jobo_ir::ExprKind::Const(Value::Behavior(
-        BehaviorValue::Hold(OutputItem::Intent {
+    e(
+        BEH,
+        jobo_ir::ExprKind::Const(Value::Behavior(BehaviorValue::Hold(OutputItem::Intent {
             key: Some(key),
             add: 0,
             suppress: 0,
-        }),
-    )))
+        }))),
+    )
 }
 
 fn kb(keys: &[u8]) -> Output {
@@ -62,7 +73,7 @@ fn behavior(stmts: Vec<Stmt>, wait: bool) -> Behavior {
         term: Term::Finish,
     };
     Behavior {
-        local_types: vec![0; 16],
+        local_types: vec![],
         params: 0,
         locals: 0,
         blocks: vec![first, end],
@@ -75,33 +86,42 @@ fn behavior(stmts: Vec<Stmt>, wait: bool) -> Behavior {
 /// else `A`.
 fn program(b: Behavior, functions: Vec<Function>) -> Program {
     let keymap = Function {
-        local_types: vec![0; 16],
-        result: 0,
+        local_types: vec![SOURCE],
+        result: BEH,
         params: 1,
         locals: 1,
-        body: x(jobo_ir::ExprKind::Match(
-            Box::new(x(jobo_ir::ExprKind::Local(0))),
-            vec![
-                Arm {
-                    pattern: Pattern::SourceKey(0),
-                    guard: None,
-                    body: x(jobo_ir::ExprKind::Behavior {
-                        site: 0,
-                        id: 0,
-                        args: Vec::new(),
-                    }),
-                },
-                Arm {
-                    pattern: Pattern::Wild,
-                    guard: None,
-                    body: x(jobo_ir::ExprKind::If(
-                        Box::new(x(jobo_ir::ExprKind::State(0))),
-                        Box::new(hold(B)),
-                        Box::new(hold(A)),
-                    )),
-                },
-            ],
-        )),
+        body: e(
+            BEH,
+            jobo_ir::ExprKind::Match(
+                Box::new(e(SOURCE, jobo_ir::ExprKind::Local(0))),
+                vec![
+                    Arm {
+                        pattern: Pattern::SourceKey(0),
+                        guard: None,
+                        body: e(
+                            BEH,
+                            jobo_ir::ExprKind::Behavior {
+                                site: 0,
+                                id: 0,
+                                args: Vec::new(),
+                            },
+                        ),
+                    },
+                    Arm {
+                        pattern: Pattern::Wild,
+                        guard: None,
+                        body: e(
+                            BEH,
+                            jobo_ir::ExprKind::If(
+                                Box::new(x(jobo_ir::ExprKind::State(0))),
+                                Box::new(hold(B)),
+                                Box::new(hold(A)),
+                            ),
+                        ),
+                    },
+                ],
+            ),
+        ),
     };
     let mut fs = vec![keymap];
     fs.extend(functions);
@@ -111,6 +131,28 @@ fn program(b: Behavior, functions: Vec<Function>) -> Program {
         keymap: 0,
         keys: 2,
         states: vec![Value::Bool(false)],
+        state_types: vec![BOOL],
+        types: {
+            let mut types = jobo_ir::Types::default();
+            types.intern(jobo_ir::Type::Bool);
+            types.intern(jobo_ir::Type::Behavior);
+            types.intern(jobo_ir::Type::Source);
+            types.intern(jobo_ir::Type::Unit);
+            types
+        },
+        // Behavior 0, with no arguments, is one more structure.
+        structures: {
+            let mut s = jobo_ir::Structure::base();
+            s.push(jobo_ir::Structure {
+                shape: jobo_ir::Shape::Decl {
+                    id: 0,
+                    children: vec![],
+                },
+                data: 0,
+            });
+            s
+        },
+        behavior_data: 2,
         ..Program::default()
     }
 }
@@ -149,8 +191,8 @@ fn a_binding_reads_state() {
     let mut p = program(behavior(vec![Stmt::Write(0, yes())], false), Vec::new());
     p.indicators = 1;
     p.bindings = vec![Function {
-        local_types: vec![0; 16],
-        result: 0,
+        local_types: vec![],
+        result: BOOL,
         params: 0,
         locals: 0,
         body: x(jobo_ir::ExprKind::State(0)),
@@ -162,16 +204,22 @@ fn a_binding_reads_state() {
 #[test]
 fn a_function_called_by_a_behavior_writes() {
     let writes = Function {
-        local_types: vec![0; 16],
-        result: 0,
+        local_types: vec![],
+        result: UNIT,
         params: 0,
         locals: 0,
-        body: x(jobo_ir::ExprKind::Block(vec![Stmt::Write(0, yes())], None)),
+        body: e(
+            UNIT,
+            jobo_ir::ExprKind::Block(vec![Stmt::Write(0, yes())], None),
+        ),
     };
-    let call = x(jobo_ir::ExprKind::Call {
-        func: 1,
-        args: Vec::new(),
-    });
+    let call = e(
+        UNIT,
+        jobo_ir::ExprKind::Call {
+            func: 1,
+            args: Vec::new(),
+        },
+    );
     let p = program(behavior(vec![Stmt::Eval(call)], false), vec![writes]);
     let got = run(&p, &rows(&[(0, P0), (10, R0), (20, P1), (30, R1)]));
     assert_eq!(got, [(20, kb(&[B])), (30, kb(&[]))]);
@@ -182,8 +230,8 @@ fn base_value_ignores_live_scoped_writes() {
     let mut p = program(behavior(vec![Stmt::Scoped(0, yes())], true), Vec::new());
     p.indicators = 2;
     let binding = |body| Function {
-        local_types: vec![0; 16],
-        result: 0,
+        local_types: vec![],
+        result: BOOL,
         params: 0,
         locals: 0,
         body,

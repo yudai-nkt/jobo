@@ -4,7 +4,6 @@
 //! trees, and for each behavior a control-flow graph whose blocks end in
 //! waits, branches or the behavior's end.
 
-pub mod arith;
 pub mod builtin_constants;
 mod bytecode;
 mod cfg;
@@ -18,11 +17,12 @@ mod value;
 pub use bytecode::{from_bytecode, to_bytecode};
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 pub use expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
+pub use jobo_bytecode::arith;
 pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
 pub use test::{Assertion, Test, TestKind, Tests};
 pub use types::{Type, TypeId, Types};
 pub use validate::{Invalid, Place, Problem, validate};
-pub use value::{BehaviorValue, OutputItem, Value};
+pub use value::{BehaviorValue, OutputItem, Shape, Structure, Value};
 
 /// A lowered entry module.
 #[derive(Debug, Clone, PartialEq)]
@@ -53,6 +53,9 @@ pub struct Program {
     /// The most data words a behavior value holds besides its structure
     /// (Rule 7.10; milestone 4 design, §5.1).
     pub behavior_data: u32,
+    /// Every shape a behavior value of the program can have, children
+    /// before their parents; the first three are [`Structure::base`].
+    pub structures: Vec<Structure>,
 }
 
 impl Default for Program {
@@ -71,6 +74,7 @@ impl Default for Program {
             state_types: Vec::new(),
             halves: 0,
             behavior_data: 0,
+            structures: Structure::base(),
         }
     }
 }

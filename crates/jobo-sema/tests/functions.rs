@@ -7,7 +7,7 @@ use jobo_sema::{DiagKind, Feature};
 
 /// The (line, code) of every diagnostic of `src` that the checker
 /// gives: the lowering's `left_out` for what it cannot run yet is left
-/// aside (the tests of `jobo-interp` run these programs).
+/// aside (the tests of `jobo-scenario` run these programs).
 fn found(src: &str) -> Vec<(u32, &'static str)> {
     let index = jobo_syntax::LineIndex::new(src);
     let a = check(src);

@@ -1,6 +1,7 @@
-//! Run-time arithmetic: saturating, as Rules 7.8 and 7.9 say. The
-//! compile-time evaluator of `jobo-sema` has its own, which also
-//! reports saturation.
+//! Run-time arithmetic: saturating, as Rules 7.8 and 7.9 say. It lives
+//! here, beside the format, so that the interpreter and the compiler
+//! (`jobo_ir::arith`) share it. The compile-time evaluator of
+//! `jobo-sema` has its own, which also reports saturation.
 
 /// `Duration.MAX`, in microseconds (Rule 7.9).
 pub const DURATION_MAX: u64 = (1 << 63) - 1;
