@@ -154,6 +154,7 @@ fn lower_with(
     let keys = keyset.map_or(0, |k| k.keys.len() as u16);
     let n = number(p, consts, units, tests);
     let types = std::cell::RefCell::new(ir::Types::default());
+    let sites = std::cell::RefCell::new(Vec::new());
     let cx = expr::Names {
         p,
         consts,
@@ -163,6 +164,7 @@ fn lower_with(
         keys,
         states: &n.states,
         types: &types,
+        sites: &sites,
     };
     let mut program = ir::Program {
         keys,
@@ -182,6 +184,18 @@ fn lower_with(
     let mut ok = lower_callables(&cx, &n, tests, &mut program, &mut symbols, out);
     ok &= keymap_and_bindings(&cx, tests, &mut program, out)?;
     program.types = types.take();
+    // Behavior values are finite (Rule 7.10); a place in a library is
+    // reported at `main`.
+    let main = p.module.items.iter().find_map(|item| match item {
+        TopItem::Decl(d) if matches!(d.kind, DeclKind::Main { .. }) => Some(d.span),
+        _ => None,
+    });
+    ok &= crate::structures::check(
+        &mut program,
+        &sites.borrow(),
+        main.unwrap_or(Span::new(0, 0)),
+        out,
+    );
     let index = n.index;
     ok.then_some((program, symbols, index))
 }
@@ -415,6 +429,7 @@ fn lower_callables(
             keys,
             states: &no_states,
             types: cx.types,
+            sites: cx.sites,
         };
         let path = unit.path.join(".");
         // A library declaration is trusted (Rule 9.1): one that has an
@@ -449,6 +464,7 @@ fn lower_callables(
             keys,
             states: &no_states,
             types: cx.types,
+            sites: cx.sites,
         };
         match expr::anonymous(&ucx, e) {
             Ok(f) => library_functions.push(f),

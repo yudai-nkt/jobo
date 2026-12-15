@@ -86,6 +86,7 @@ fn program(b: Behavior, functions: Vec<Function>) -> Program {
                     pattern: Pattern::SourceKey(0),
                     guard: None,
                     body: x(jobo_ir::ExprKind::Behavior {
+                        site: 0,
                         id: 0,
                         args: Vec::new(),
                     }),

@@ -51,6 +51,7 @@ pub enum Code {
     AfterBecome,
     MissingFull,
     FullCycle,
+    GrowingBehaviorValue,
     DeferWithoutTimeout,
     DeferredPress,
     Closure,
@@ -158,6 +159,7 @@ impl Code {
             Code::AfterBecome => "after_become",
             Code::MissingFull => "missing_full",
             Code::FullCycle => "full_cycle",
+            Code::GrowingBehaviorValue => "growing_behavior_value",
             Code::DeferWithoutTimeout => "defer_without_timeout",
             Code::DeferredPress => "deferred_press",
             Code::Closure => "closure",
@@ -272,6 +274,7 @@ impl DiagKind {
             DiagKind::AfterBecome => Code::AfterBecome,
             DiagKind::MissingFull => Code::MissingFull,
             DiagKind::FullCycle => Code::FullCycle,
+            DiagKind::GrowingBehaviorValue => Code::GrowingBehaviorValue,
             DiagKind::DeferWithoutTimeout => Code::DeferWithoutTimeout,
             DiagKind::DeferredPress => Code::DeferredPress,
             DiagKind::Closure { .. } => Code::Closure,
@@ -482,6 +485,10 @@ pub enum DiagKind {
     /// wait of the same behavior, or following `full` leads back to a
     /// behavior already passed (Rule 5.13). The `full` branch's body.
     FullCycle,
+    /// A place that makes a behavior value which can end up inside a
+    /// value made at the same place, so values grow without bound (Rule
+    /// 7.10): the place.
+    GrowingBehaviorValue,
     /// A warning: a deferring wait without an `after` outcome (Rules
     /// 7.20, 5.8): the wait.
     DeferWithoutTimeout,

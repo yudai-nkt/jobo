@@ -233,7 +233,7 @@ impl<'p> Check<'p> {
                 self.ensure(f.result == e.ty, Problem::Arguments)?;
                 self.args(args, &f.local_types[..f.params as usize])
             }
-            ExprKind::Behavior { id, args } => {
+            ExprKind::Behavior { id, args, .. } => {
                 let Some(b) = self.p.behaviors.get(*id as usize) else {
                     return self.fail(Problem::Arguments);
                 };

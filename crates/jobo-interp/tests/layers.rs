@@ -79,6 +79,7 @@ fn program() -> Program {
         pattern: Pattern::SourceKey(k),
         guard: None,
         body: x(jobo_ir::ExprKind::Behavior {
+            site: 0,
             id: 0,
             args: Vec::new(),
         }),

@@ -243,7 +243,7 @@ impl Env<'_> {
                     self.view,
                 )
             }
-            ExprKind::Behavior { id, args } => {
+            ExprKind::Behavior { id, args, .. } => {
                 if *id as usize >= self.program.behaviors.len() {
                     return Ok(self.fail(Fault::Callable));
                 }

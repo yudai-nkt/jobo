@@ -38,6 +38,9 @@ pub(crate) struct Names<'a, 'p> {
     pub states: &'a HashMap<u32, u32>,
     /// The program's IR types, shared by every module lowered.
     pub types: &'a RefCell<ir::Types>,
+    /// Where each behavior construction is, by its `site` number: the
+    /// module (`None` for the entry module) and the span.
+    pub sites: &'a RefCell<Vec<(Option<UnitId>, Span)>>,
 }
 
 /// An expression of IR type `ty`.
@@ -99,6 +102,13 @@ impl Names<'_, '_> {
     pub(crate) fn t(&self, t: &Ty) -> ir::TypeId {
         self.ir_type(t)
             .unwrap_or_else(|| self.types.borrow_mut().intern(ir::Type::Unit))
+    }
+
+    /// A new site number for a behavior construction at `span`.
+    pub(crate) fn site(&self, span: Span) -> u32 {
+        let mut sites = self.sites.borrow_mut();
+        sites.push((self.unit, span));
+        sites.len() as u32 - 1
     }
 
     /// The interned IR type `t`.
@@ -1155,6 +1165,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             keys: self.n.keys,
             states: self.n.states,
             types: self.n.types,
+            sites: self.n.sites,
         };
         let v = value(unit.consts.get(&i)?, &own)?;
         let declared = match view.decl_ty(DeclId(i)) {
@@ -1211,9 +1222,10 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 let Some(args) = self.arguments(p.decl_ty(d), args) else {
                     return self.give_up();
                 };
+                let site = n.site(e.span);
                 mk(
                     n.it(ir::Type::Behavior),
-                    ir::ExprKind::Behavior { id, args },
+                    ir::ExprKind::Behavior { id, args, site },
                 )
             }
             Entity::Imported(m, i) => {
@@ -1234,9 +1246,10 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                     return self.give_up();
                 };
                 if behavior {
+                    let site = self.n.site(e.span);
                     mk(
                         self.n.it(ir::Type::Behavior),
-                        ir::ExprKind::Behavior { id: n, args },
+                        ir::ExprKind::Behavior { id: n, args, site },
                     )
                 } else {
                     mk(ty, ir::ExprKind::Call { func: n, args })

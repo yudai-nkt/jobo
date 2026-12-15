@@ -99,10 +99,13 @@ pub enum ExprKind {
     },
     Coerce(CoerceKind, Box<Expr>),
     Host(HostRead),
-    /// A declared behavior with its arguments, as a value.
+    /// A declared behavior with its arguments, as a value. `site`
+    /// numbers the place in the source that makes it, for the check of
+    /// Rule 7.10; it means nothing at run time.
     Behavior {
         id: u32,
         args: Vec<Expr>,
+        site: u32,
     },
     /// `intent(key, add: …, suppress: …)` (Rule 3.12): an
     /// `Option<HostKey>` and two sets of modifiers.

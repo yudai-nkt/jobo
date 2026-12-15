@@ -21,6 +21,7 @@ mod names;
 mod patterns;
 mod program;
 mod scenario;
+mod structures;
 mod test_blocks;
 mod types;
 mod units;
