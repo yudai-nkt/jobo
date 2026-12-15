@@ -76,8 +76,10 @@ CI builds `jobo-diag`, `jobo-syntax`, `jobo-sema`, `jobo-ir`,
 `wasm32-unknown-unknown`;
 add each new compiler crate to that step when it is created.
 
-The runtime (`jobo-runtime`) is linked into every firmware. It is
-`#![no_std]` without an allocator: the caller passes its storage as
-slices, sized from the program's bounds (Rule 7.27). It follows the
-rules above as well, and CI builds it for `wasm32-unknown-unknown` and
-for `thumbv7em-none-eabihf`.
+The runtime (`jobo-runtime`), the interpreter (`jobo-interp`) and the
+bytecode reader (`jobo-bytecode`) are linked into every firmware. They
+are `#![no_std]` without an allocator: the caller passes their storage
+as slices, sized from the program's bounds (Rule 7.27). The interpreter
+and the reader never panic, whatever the bytecode holds. They follow
+the rules above as well, and CI builds them for
+`wasm32-unknown-unknown` and for `thumbv7em-none-eabihf`.

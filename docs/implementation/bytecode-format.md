@@ -240,6 +240,29 @@ A held output item's data is the item's two words. The positions of an
 enumeration are those of its variant with the most; a variant with
 fewer has `NONE` for the rest.
 
+### How the interpreter holds values
+
+`jobo-interp` runs the bytecode in storage its caller gives
+(`jobo_interp::Storage`):
+
+- every value is words in its type's layout (`Bytecode::layouts`), with
+  every unused word zero, so equality compares words (Rule 7.12 leaves
+  out behaviors and functions);
+- an expression pushes its value onto a value stack; a called function's
+  locals are on the stack too, its arguments first;
+- each activation has a frame of `Sizes::frame_words` words: its locals
+  while it waits, or, after `become`, the behavior value it became,
+  until the runtime starts it;
+- a construction or a behavior constant is packed into
+  `[structure, data…]` as section 10 describes, looking the structure
+  up by the behavior and the children; starting the value unpacks the
+  data into the parameters.
+
+Anything the interpreter cannot read, or storage that runs out, is a
+`Fault`, never a panic. So are nesting deeper than `max_depth` and more
+steps than `max_steps`, which only damaged bytecode reaches, since Jobo
+has no recursion and bounds every loop (Rule 7.16).
+
 ### 11. Reserved
 
 `(0, 0)`. A later version puts the storage sizes of Rule 7.27 here.
