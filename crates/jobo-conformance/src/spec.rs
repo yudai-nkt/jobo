@@ -298,7 +298,7 @@ mod tests {
     #[test]
     fn reads_every_vector() {
         let v = read_spec(&spec_dir()).unwrap();
-        assert_eq!(v.len(), 375);
+        assert_eq!(v.len(), 377);
         let count = |k| v.iter().filter(|x| x.kind == k).count();
         assert_eq!(
             (
@@ -306,7 +306,7 @@ mod tests {
                 count(Kind::Dynamic),
                 count(Kind::TestBlock)
             ),
-            (217, 146, 12)
+            (219, 146, 12)
         );
     }
 
