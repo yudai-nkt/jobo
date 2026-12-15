@@ -190,10 +190,10 @@ impl Checker for FrontEndChecker {
             );
         }
         let Some(tests) = &analysis.tests else {
-            return TestBlockOutcome::Count(0);
+            return TestBlockOutcome::NotOneBlock(0);
         };
         let [t] = &tests.tests[..] else {
-            return TestBlockOutcome::Count(tests.tests.len());
+            return TestBlockOutcome::NotOneBlock(tests.tests.len());
         };
         match crate::test::outcome(tests, t, program) {
             Ok(()) => TestBlockOutcome::Passed,

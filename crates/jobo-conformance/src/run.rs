@@ -40,17 +40,20 @@ pub enum DynamicOutcome {
     Fault(String),
 }
 
-/// What running a test-block case's program gave: the result of its one
-/// test block.
+/// What running a test-block case gave. A case's program holds one
+/// test block, and the outcome is that block's, unless the program
+/// cannot give one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TestBlockOutcome {
+    /// The test block passed.
     Passed,
-    /// It failed: why, briefly.
+    /// The test block failed: why, briefly.
     Failed(String),
     /// The program was rejected: its diagnostics, briefly.
     Rejected(Vec<String>),
-    /// The program has this many test blocks, not one.
-    Count(usize),
+    /// The program holds no test block, or several, so the case is
+    /// malformed: how many it holds.
+    NotOneBlock(usize),
     /// The checker runs no test blocks (the trait's default).
     Unsupported,
 }
@@ -268,7 +271,7 @@ fn run_test_block(case: &Case, checker: &dyn Checker) -> CaseResult {
                 notes.join("\n    ")
             ));
         }
-        TestBlockOutcome::Count(n) => {
+        TestBlockOutcome::NotOneBlock(n) => {
             return CaseResult::Failed(format!("the program has {n} test blocks; a case has one"));
         }
         TestBlockOutcome::Unsupported => {

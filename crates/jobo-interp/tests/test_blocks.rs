@@ -137,8 +137,6 @@ fn a_field_of_a_field_is_assigned() {
     );
 }
 
-// ---- Final review ----
-
 #[test]
 fn a_state_field_write_changes_the_base_value_only() {
     // Final review, Important: a plain write of a field of state changes
