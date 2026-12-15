@@ -7,6 +7,11 @@ use common::{compile, func, program};
 use jobo_interp::call;
 use jobo_ir::Value;
 
+/// An expression whose type the interpreter does not read.
+fn x(kind: jobo_ir::ExprKind) -> jobo_ir::Expr {
+    jobo_ir::Expr { ty: 0, kind }
+}
+
 const KEYS: &str = "keymap keys { _ => A; }";
 
 fn run(rest: &str, name: &str, args: Vec<Value>) -> Value {
@@ -222,18 +227,22 @@ fn the_intent_constructor() {
 /// Function values in the IR (Rule 7.13), without the front end.
 mod ir_level {
     use jobo_interp::call;
-    use jobo_ir::{BinOp, Expr, Function, Program, Value};
+    use jobo_ir::{BinOp, Function, Program, Value};
+
+    use super::x;
 
     /// Function 1 doubles its parameter.
     fn double() -> Function {
         Function {
+            local_types: vec![0; 16],
+            result: 0,
             params: 1,
             locals: 1,
-            body: Expr::Binary(
+            body: x(jobo_ir::ExprKind::Binary(
                 BinOp::Add,
-                Box::new(Expr::Local(0)),
-                Box::new(Expr::Local(0)),
-            ),
+                Box::new(x(jobo_ir::ExprKind::Local(0))),
+                Box::new(x(jobo_ir::ExprKind::Local(0))),
+            )),
         }
     }
 
@@ -247,12 +256,14 @@ mod ir_level {
     #[test]
     fn a_call_through_a_value() {
         let main = Function {
+            local_types: vec![0; 16],
+            result: 0,
             params: 0,
             locals: 0,
-            body: Expr::CallValue {
-                callee: Box::new(Expr::Const(Value::Function(1))),
-                args: vec![Expr::Const(Value::Int(21))],
-            },
+            body: x(jobo_ir::ExprKind::CallValue {
+                callee: Box::new(x(jobo_ir::ExprKind::Const(Value::Function(1)))),
+                args: vec![x(jobo_ir::ExprKind::Const(Value::Int(21)))],
+            }),
         };
         let p = program(vec![main, double()]);
         assert_eq!(call(&p, 0, Vec::new()), Ok(Value::Int(42)));
@@ -262,20 +273,27 @@ mod ir_level {
     fn a_value_passed_as_an_argument() {
         // Function 2 calls its parameter 0 on its parameter 1.
         let apply = Function {
+            local_types: vec![0; 16],
+            result: 0,
             params: 2,
             locals: 2,
-            body: Expr::CallValue {
-                callee: Box::new(Expr::Local(0)),
-                args: vec![Expr::Local(1)],
-            },
+            body: x(jobo_ir::ExprKind::CallValue {
+                callee: Box::new(x(jobo_ir::ExprKind::Local(0))),
+                args: vec![x(jobo_ir::ExprKind::Local(1))],
+            }),
         };
         let main = Function {
+            local_types: vec![0; 16],
+            result: 0,
             params: 0,
             locals: 0,
-            body: Expr::Call {
+            body: x(jobo_ir::ExprKind::Call {
                 func: 2,
-                args: vec![Expr::Const(Value::Function(1)), Expr::Const(Value::Int(5))],
-            },
+                args: vec![
+                    x(jobo_ir::ExprKind::Const(Value::Function(1))),
+                    x(jobo_ir::ExprKind::Const(Value::Int(5))),
+                ],
+            }),
         };
         let p = program(vec![main, double(), apply]);
         assert_eq!(call(&p, 0, Vec::new()), Ok(Value::Int(10)));

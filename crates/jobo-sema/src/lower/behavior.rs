@@ -49,6 +49,7 @@ pub(crate) fn behavior(
     Ok(ir::Behavior {
         params: params.len() as u32,
         locals: b.lx.next,
+        local_types: b.lx.local_types(),
         blocks,
         entry: 0,
     })

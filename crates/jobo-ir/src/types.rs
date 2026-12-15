@@ -61,6 +61,11 @@ impl Types {
         &self.list[id as usize]
     }
 
+    /// Every type, by id.
+    pub fn list(&self) -> &[Type] {
+        &self.list
+    }
+
     pub fn len(&self) -> usize {
         self.list.len()
     }

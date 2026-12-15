@@ -11,6 +11,11 @@ use jobo_ir::{
 };
 use jobo_runtime::{Input, Key, KeyboardReport, Output};
 
+/// An expression whose type the interpreter does not read.
+fn x(kind: jobo_ir::ExprKind) -> jobo_ir::Expr {
+    jobo_ir::Expr { ty: 0, kind }
+}
+
 const A: u8 = 4;
 const B: u8 = 5;
 
@@ -20,11 +25,13 @@ fn nav() -> Value {
 }
 
 fn hold(key: u8) -> Expr {
-    Expr::Const(Value::Behavior(BehaviorValue::Hold(OutputItem::Intent {
-        key: Some(key),
-        add: 0,
-        suppress: 0,
-    })))
+    x(jobo_ir::ExprKind::Const(Value::Behavior(
+        BehaviorValue::Hold(OutputItem::Intent {
+            key: Some(key),
+            add: 0,
+            suppress: 0,
+        }),
+    )))
 }
 
 fn kb(keys: &[u8]) -> Output {
@@ -38,7 +45,10 @@ fn kb(keys: &[u8]) -> Output {
 /// `scoped layers |= #{Nav}`, then a wait for its own release.
 fn momentary() -> Behavior {
     let first = Block {
-        stmts: vec![Stmt::ScopedAdd(0, Expr::Const(Value::Set(vec![nav()])))],
+        stmts: vec![Stmt::ScopedAdd(
+            0,
+            x(jobo_ir::ExprKind::Const(Value::Set(vec![nav()]))),
+        )],
         term: Term::Wait {
             outcomes: vec![WaitArm {
                 outcome: Outcome::Release(Subject::SelfSource),
@@ -54,6 +64,7 @@ fn momentary() -> Behavior {
         term: Term::Finish,
     };
     Behavior {
+        local_types: vec![0; 16],
         params: 0,
         locals: 0,
         blocks: vec![first, end],
@@ -67,34 +78,36 @@ fn program() -> Program {
     let held = |k| Arm {
         pattern: Pattern::SourceKey(k),
         guard: None,
-        body: Expr::Behavior {
+        body: x(jobo_ir::ExprKind::Behavior {
             id: 0,
             args: Vec::new(),
-        },
+        }),
     };
     let keymap = Function {
+        local_types: vec![0; 16],
+        result: 0,
         params: 1,
         locals: 1,
-        body: Expr::Match(
-            Box::new(Expr::Local(0)),
+        body: x(jobo_ir::ExprKind::Match(
+            Box::new(x(jobo_ir::ExprKind::Local(0))),
             vec![
                 held(0),
                 held(1),
                 Arm {
                     pattern: Pattern::Wild,
                     guard: None,
-                    body: Expr::If(
-                        Box::new(Expr::Binary(
+                    body: x(jobo_ir::ExprKind::If(
+                        Box::new(x(jobo_ir::ExprKind::Binary(
                             BinOp::In,
-                            Box::new(Expr::Const(nav())),
-                            Box::new(Expr::State(0)),
-                        )),
+                            Box::new(x(jobo_ir::ExprKind::Const(nav()))),
+                            Box::new(x(jobo_ir::ExprKind::State(0))),
+                        ))),
                         Box::new(hold(B)),
                         Box::new(hold(A)),
-                    ),
+                    )),
                 },
             ],
-        ),
+        )),
     };
     Program {
         functions: vec![keymap],

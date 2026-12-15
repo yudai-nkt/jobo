@@ -8,6 +8,8 @@ pub struct Behavior {
     /// Parameters are slots `0..params`.
     pub params: u32,
     pub locals: u32,
+    /// Each slot's type, parameters first; as long as `locals`.
+    pub local_types: Vec<crate::types::TypeId>,
     pub blocks: Vec<Block>,
     pub entry: u32,
 }

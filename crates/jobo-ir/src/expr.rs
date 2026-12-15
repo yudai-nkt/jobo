@@ -2,6 +2,7 @@
 //! (Rule 6.5), and a wait ends a statement.
 
 use crate::cfg::Stmt;
+use crate::types::TypeId;
 use crate::value::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,8 +56,15 @@ pub enum HostRead {
     Suspended,
 }
 
+/// An expression with its type.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Expr {
+pub struct Expr {
+    pub ty: TypeId,
+    pub kind: ExprKind,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExprKind {
     Const(Value),
     /// A parameter or local variable, by slot.
     Local(u32),
@@ -143,5 +151,8 @@ pub enum Pattern {
 pub struct Function {
     pub params: u32,
     pub locals: u32,
+    /// Each slot's type, parameters first; as long as `locals`.
+    pub local_types: Vec<TypeId>,
+    pub result: TypeId,
     pub body: Expr,
 }

@@ -2,6 +2,7 @@
 //! become explicit `Coerce` nodes where an expression's type differs from
 //! its site's.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use jobo_ir as ir;
@@ -35,9 +36,76 @@ pub(crate) struct Names<'a, 'p> {
     /// The IR's number of each shared state variable, by item (Rule
     /// 3.6); empty for a unit, whose state is not lowered.
     pub states: &'a HashMap<u32, u32>,
+    /// The program's IR types, shared by every module lowered.
+    pub types: &'a RefCell<ir::Types>,
+}
+
+/// An expression of IR type `ty`.
+pub(crate) fn mk(ty: ir::TypeId, kind: ir::ExprKind) -> ir::Expr {
+    ir::Expr { ty, kind }
 }
 
 impl Names<'_, '_> {
+    /// The IR type of `t`, interned; `None` for a type no run-time value
+    /// has (an error, an unresolved variable, `Firmware`).
+    pub(crate) fn ir_type(&self, t: &Ty) -> Option<ir::TypeId> {
+        let of = |id: crate::types::TyId| self.ir_type(self.p.types.get(id));
+        let t = match t {
+            Ty::Bool => ir::Type::Bool,
+            Ty::Int => ir::Type::Int,
+            Ty::Duration => ir::Type::Duration,
+            Ty::Unit => ir::Type::Unit,
+            Ty::HostKey => ir::Type::HostKey,
+            Ty::Modifier => ir::Type::Modifier,
+            Ty::ConsumerControl => ir::Type::Consumer,
+            Ty::KeyIntent => ir::Type::Intent,
+            Ty::Output => ir::Type::Output,
+            Ty::HostLed => ir::Type::HostLed,
+            Ty::PhysicalKey(_) => ir::Type::Key,
+            Ty::InputSource(_) => ir::Type::Source,
+            Ty::Half(_) => ir::Type::Half,
+            Ty::Behavior => ir::Type::Behavior,
+            Ty::Fn(..) => ir::Type::Function,
+            Ty::Set(x) => ir::Type::Set(of(*x)?),
+            Ty::Option(x) => ir::Type::Option(of(*x)?),
+            Ty::Enum(d) => {
+                let def = &self.p.info.defs[d.0 as usize];
+                let mut variants = Vec::new();
+                for v in &def.variants {
+                    variants.push(v.iter().map(|x| of(*x)).collect::<Option<Vec<_>>>()?);
+                }
+                ir::Type::Enum {
+                    id: self.type_number(*d),
+                    variants,
+                }
+            }
+            Ty::Record(d) => {
+                let def = &self.p.info.defs[d.0 as usize];
+                ir::Type::Record {
+                    id: self.type_number(*d),
+                    fields: def
+                        .fields
+                        .iter()
+                        .map(|(_, x)| of(*x))
+                        .collect::<Option<_>>()?,
+                }
+            }
+            Ty::Firmware | Ty::Var(_) | Ty::Error => return None,
+        };
+        Some(self.types.borrow_mut().intern(t))
+    }
+
+    /// The IR type of `t`, or `()`'s for one no run-time value has.
+    pub(crate) fn t(&self, t: &Ty) -> ir::TypeId {
+        self.ir_type(t)
+            .unwrap_or_else(|| self.types.borrow_mut().intern(ir::Type::Unit))
+    }
+
+    /// The interned IR type `t`.
+    pub(crate) fn it(&self, t: ir::Type) -> ir::TypeId {
+        self.types.borrow_mut().intern(t)
+    }
+
     /// The IR's number of the function (`false`) or behavior (`true`)
     /// declared as item `item` of this module.
     fn number(&self, behavior: bool, item: u32) -> Option<u32> {
@@ -87,6 +155,8 @@ pub(crate) struct Lx<'c, 'a, 'p> {
     pub n: &'c Names<'a, 'p>,
     slots: HashMap<LocalId, u32>,
     pub next: u32,
+    /// Each slot's IR type, where known.
+    slot_types: Vec<Option<ir::TypeId>>,
     /// Where the lowering met something it does not handle (Rule 7.26),
     /// with what to call it.
     pub gaps: Vec<(Span, Feature)>,
@@ -105,7 +175,8 @@ pub(crate) fn function(
     let mut lx = Lx::new(n);
     lx.here = d.span;
     // The names are the symbols' (`lower::lower`).
-    let (_name, body, params) = match &d.kind {
+    let source = n.p.table.program_keyset.map(Ty::InputSource);
+    let (_name, body, params, ret) = match &d.kind {
         DeclKind::Fn {
             name, params, body, ..
         } => {
@@ -117,12 +188,15 @@ pub(crate) fn function(
                 _ => None,
             };
             lx.ret = ret.clone();
-            (name, lx.block(body, ret.as_ref()), params.len() as u32)
+            let body = lx.block(body, ret.as_ref());
+            (name, body, params.len() as u32, ret)
         }
         DeclKind::Base { name, param, body } | DeclKind::Layer { name, param, body } => {
             match param {
                 Some(q) => lx.param(q.name.span),
-                None => lx.next = 1,
+                None => {
+                    lx.fresh(source.as_ref().and_then(|t| n.ir_type(t)));
+                }
             }
             // `Behavior` for a base block, `Option<Behavior>` for a layer
             // block (Rules 8.5, 8.6).
@@ -130,21 +204,26 @@ pub(crate) fn function(
                 Some(DeclTy::Callable { ret, .. }) => n.p.types.get(*ret).clone(),
                 _ => Ty::Behavior,
             };
-            (name, lx.entries(body, &ret), 1)
+            let body = lx.entries(body, &ret);
+            (name, body, 1, Some(ret))
         }
         DeclKind::Keymap { name, form } => match form {
             KeymapForm::Match { param, body } => {
                 match param {
                     Some(q) => lx.param(q.name.span),
-                    None => lx.next = 1,
+                    None => {
+                        lx.fresh(source.as_ref().and_then(|t| n.ir_type(t)));
+                    }
                 }
-                (name, lx.entries(body, &Ty::Behavior), 1)
+                let body = lx.entries(body, &Ty::Behavior);
+                (name, body, 1, Some(Ty::Behavior))
             }
             KeymapForm::Expr { params, value } => {
                 for q in params {
                     lx.param(q.name.span);
                 }
-                (name, lx.at(value, Some(&Ty::Behavior)), params.len() as u32)
+                let body = lx.at(value, Some(&Ty::Behavior));
+                (name, body, params.len() as u32, Some(Ty::Behavior))
             }
         },
         _ => return Err(vec![(d.span, Feature::NotRun)]),
@@ -152,9 +231,12 @@ pub(crate) fn function(
     if !lx.gaps.is_empty() {
         return Err(lx.gaps);
     }
+    let result = ret.map_or(body.ty, |r| n.t(&r));
     Ok(ir::Function {
         params,
         locals: lx.next,
+        local_types: lx.local_types(),
+        result,
         body,
     })
 }
@@ -179,9 +261,12 @@ pub(crate) fn anonymous(n: &Names, e: &Expr) -> Result<ir::Function, Vec<(Span, 
     if !lx.gaps.is_empty() {
         return Err(lx.gaps);
     }
+    let result = ret.map_or(body.ty, |r| n.t(&r));
     Ok(ir::Function {
         params: params.len() as u32,
         locals: lx.next,
+        local_types: lx.local_types(),
+        result,
         body,
     })
 }
@@ -192,6 +277,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             n,
             slots: HashMap::new(),
             next: 0,
+            slot_types: Vec::new(),
             gaps: Vec::new(),
             here: Span::new(0, 0),
             ret: None,
@@ -207,7 +293,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         if let Entity::Local(l) = self.p().entity(span) {
             self.slot(l);
         } else {
-            self.next += 1;
+            self.fresh(None);
         }
     }
 
@@ -215,10 +301,63 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         if let Some(&s) = self.slots.get(&l) {
             return s;
         }
-        let s = self.next;
-        self.next += 1;
+        let ty = self
+            .p()
+            .typed
+            .locals
+            .get(&l)
+            .and_then(|t| self.n.ir_type(self.p().types.get(*t)));
+        let s = self.fresh(ty);
         self.slots.insert(l, s);
         s
+    }
+
+    /// A new slot of IR type `ty`, which no name refers to.
+    pub(crate) fn fresh(&mut self, ty: Option<ir::TypeId>) -> u32 {
+        let s = self.next;
+        self.next += 1;
+        self.slot_types.resize(s as usize, None);
+        self.slot_types.push(ty);
+        s
+    }
+
+    /// Each slot's IR type; `()`'s for one whose type is not known.
+    pub(crate) fn local_types(&self) -> Vec<ir::TypeId> {
+        let unit = self.n.it(ir::Type::Unit);
+        (0..self.next as usize)
+            .map(|i| self.slot_types.get(i).copied().flatten().unwrap_or(unit))
+            .collect()
+    }
+
+    /// The IR type of the slot `s`.
+    fn slot_ty(&self, s: u32) -> ir::TypeId {
+        self.slot_types
+            .get(s as usize)
+            .copied()
+            .flatten()
+            .unwrap_or_else(|| self.n.it(ir::Type::Unit))
+    }
+
+    /// The IR type of shared state variable `n`.
+    fn state_ty(&self, n: u32) -> ir::TypeId {
+        let decl = self
+            .n
+            .states
+            .iter()
+            .find(|(_, v)| **v == n)
+            .map(|(d, _)| DeclId(*d));
+        match decl.and_then(|d| self.p().decl_ty(d)) {
+            Some(DeclTy::Value(t)) => self.n.t(self.p().types.get(*t)),
+            _ => self.n.it(ir::Type::Unit),
+        }
+    }
+
+    /// The IR type of the source expression `e`.
+    fn ty_ir(&self, e: &Expr) -> ir::TypeId {
+        match self.ty(e) {
+            Some(t) => self.n.t(&t),
+            None => self.n.it(ir::Type::Unit),
+        }
     }
 
     /// The IR's number of the state variable `e` names; a gap if it
@@ -258,7 +397,15 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
 
     fn give_up(&mut self) -> ir::Expr {
         self.gap();
-        ir::Expr::Const(ir::Value::Unit)
+        self.unit()
+    }
+
+    /// `()`.
+    pub(crate) fn unit(&self) -> ir::Expr {
+        mk(
+            self.n.it(ir::Type::Unit),
+            ir::ExprKind::Const(ir::Value::Unit),
+        )
     }
 
     fn ty(&self, e: &Expr) -> Option<Ty> {
@@ -285,16 +432,23 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 let t = self.block(then, want);
                 let o = match otherwise {
                     Some(o) => self.at(o, want),
-                    None => ir::Expr::Const(ir::Value::Unit),
+                    None => self.unit(),
                 };
-                ir::Expr::If(Box::new(c), Box::new(t), Box::new(o))
+                mk(
+                    t.ty,
+                    ir::ExprKind::If(Box::new(c), Box::new(t), Box::new(o)),
+                )
             }
             ExprKind::Block(b) => self.block(b, want),
             ExprKind::Match { head, body } => {
                 let head_ty = self.ty(head);
                 let h = self.expr(head);
                 let arms = self.arms(body, head_ty.as_ref(), want);
-                ir::Expr::Match(Box::new(h), arms)
+                let ty = match want {
+                    Some(w) => self.n.t(w),
+                    None => self.ty_ir(e),
+                };
+                mk(ty, ir::ExprKind::Match(Box::new(h), arms))
             }
             ExprKind::Call { callee, args }
                 if matches!(self.p().entity(callee.span), Entity::Vocab(Vocab::Some))
@@ -306,7 +460,11 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 };
                 let inner = self.p().types.get(*t).clone();
                 let x = self.at(&args[0].value, Some(&inner));
-                ir::Expr::Coerce(ir::CoerceKind::SomeOf, Box::new(x))
+                let ty = self.n.it(ir::Type::Option(x.ty));
+                mk(
+                    ty,
+                    ir::ExprKind::Coerce(ir::CoerceKind::SomeOf, Box::new(x)),
+                )
             }
             _ => {
                 let lowered = self.expr(e);
@@ -321,7 +479,15 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     /// Rule 7.7's (and 8.4's) coercions from `from` to `to`.
     pub(crate) fn coerce(&self, e: ir::Expr, from: &Ty, to: &Ty) -> ir::Expr {
         use ir::CoerceKind::*;
-        let wrap = |k, e| ir::Expr::Coerce(k, Box::new(e));
+        let wrap = |k, e: ir::Expr| {
+            let ty = self.n.it(match k {
+                IntentOf => ir::Type::Intent,
+                OutputOf => ir::Type::Output,
+                BehaviorOf => ir::Type::Behavior,
+                SomeOf => ir::Type::Option(e.ty),
+            });
+            mk(ty, ir::ExprKind::Coerce(k, Box::new(e)))
+        };
         if from == to {
             return e;
         }
@@ -361,7 +527,11 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             }
         }
         self.here = outer;
-        ir::Expr::Block(stmts, tail)
+        let ty = match &tail {
+            Some(t) => t.ty,
+            None => self.n.it(ir::Type::Unit),
+        };
+        mk(ty, ir::ExprKind::Block(stmts, tail))
     }
 
     /// A statement of a function body.
@@ -399,10 +569,15 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             Stmt::Expr(e) => ir::Stmt::Eval(self.expr(e)),
             Stmt::Return(Some(e), _) => {
                 let ret = self.ret.clone();
-                ir::Stmt::Eval(ir::Expr::Return(Box::new(self.at(e, ret.as_ref()))))
+                let x = self.at(e, ret.as_ref());
+                ir::Stmt::Eval(mk(
+                    self.n.it(ir::Type::Unit),
+                    ir::ExprKind::Return(Box::new(x)),
+                ))
             }
             Stmt::Return(None, _) => {
-                ir::Stmt::Eval(ir::Expr::Return(Box::new(ir::Expr::Const(ir::Value::Unit))))
+                let x = self.unit();
+                ir::Stmt::Eval(mk(x.ty, ir::ExprKind::Return(Box::new(x))))
             }
             Stmt::Elided(_) => return None,
             // Claims, taps and takes are the reaction's, wherever its code
@@ -436,21 +611,30 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             Entity::State(_) => Some(self.state_of(root)?),
             _ => None,
         };
-        let value = self.next;
-        let old = self.next + 1;
-        self.next += 2;
         let read = match state {
-            Some(n) => ir::Expr::BaseValue(n),
-            None => ir::Expr::Local(self.slot_of(name)),
+            Some(n) => mk(self.state_ty(n), ir::ExprKind::BaseValue(n)),
+            None => {
+                let s = self.slot_of(name);
+                mk(self.slot_ty(s), ir::ExprKind::Local(s))
+            }
         };
-        let new = self.rebuild(ir::Expr::Local(old), &path, ir::Expr::Local(value));
+        let value = self.fresh(Some(v.ty));
+        let old = self.fresh(Some(read.ty));
+        let new = self.rebuild(
+            mk(read.ty, ir::ExprKind::Local(old)),
+            &path,
+            mk(v.ty, ir::ExprKind::Local(value)),
+        );
         let set = match state {
             Some(n) => ir::Stmt::Write(n, new),
             None => ir::Stmt::Assign(self.slot_of(name), new),
         };
-        Some(ir::Stmt::Eval(ir::Expr::Block(
-            vec![ir::Stmt::Let(value, v), ir::Stmt::Let(old, read), set],
-            None,
+        Some(ir::Stmt::Eval(mk(
+            self.n.it(ir::Type::Unit),
+            ir::ExprKind::Block(
+                vec![ir::Stmt::Let(value, v), ir::Stmt::Let(old, read), set],
+                None,
+            ),
         )))
     }
 
@@ -484,18 +668,21 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         let Some(&(t, at)) = path.first() else {
             return v;
         };
-        let n = self.p().info.defs[t.0 as usize].fields.len() as u32;
-        let fields = (0..n)
-            .map(|i| {
-                let field = ir::Expr::Field(Box::new(cur.clone()), i);
-                if i == at {
+        let defs = self.p().info.defs[t.0 as usize].fields.clone();
+        let fields = defs
+            .iter()
+            .enumerate()
+            .map(|(i, (_, fty))| {
+                let ty = self.n.t(self.p().types.get(*fty));
+                let field = mk(ty, ir::ExprKind::Field(Box::new(cur.clone()), i as u32));
+                if i as u32 == at {
                     self.rebuild(field, &path[1..], v.clone())
                 } else {
                     field
                 }
             })
             .collect();
-        ir::Expr::Record(self.n.type_number(t), fields)
+        mk(cur.ty, ir::ExprKind::Record(self.n.type_number(t), fields))
     }
 
     /// A layer chain as Rule 8.7 defines it: from the last entry up,
@@ -510,6 +697,11 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
         over: &Expr,
     ) -> ir::Expr {
         let p = self.p();
+        let set_ty = self.ty_ir(head);
+        let elem_ty = match self.n.types.borrow().get(set_ty) {
+            ir::Type::Set(e) => Some(*e),
+            _ => None,
+        };
         let layer = match self.ty(head) {
             Some(Ty::Set(elem)) => match p.types.get(elem) {
                 Ty::Enum(t) => Some(self.n.type_number(*t)),
@@ -518,44 +710,61 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             _ => None,
         };
         let option = p.types.find(&Ty::Behavior).map(Ty::Option);
-        let (Some(layer), Some(option)) = (layer, option) else {
+        let (Some(layer), Some(option), Some(elem_ty)) = (layer, option, elem_ty) else {
             return self.give_up();
         };
         let Some(set) = self.state_of(head) else {
-            return ir::Expr::Const(ir::Value::Unit);
+            return self.unit();
         };
+        let bool_ = self.n.it(ir::Type::Bool);
+        let behavior = self.n.it(ir::Type::Behavior);
+        let opt_behavior = self.n.it(ir::Type::Option(behavior));
         let mut rest = self.at(over, Some(&Ty::Behavior));
         for (name, value) in entries.iter().rev() {
             let Some(&v) = self.p().typed.layers.get(&name.span) else {
                 return self.give_up();
             };
             let e = self.at(value, Some(&option));
-            let guard = ir::Expr::Binary(
-                ir::BinOp::In,
-                Box::new(ir::Expr::Const(ir::Value::Variant(layer, v, Vec::new()))),
-                Box::new(ir::Expr::State(set)),
+            let guard = mk(
+                bool_,
+                ir::ExprKind::Binary(
+                    ir::BinOp::In,
+                    Box::new(mk(
+                        elem_ty,
+                        ir::ExprKind::Const(ir::Value::Variant(layer, v, Vec::new())),
+                    )),
+                    Box::new(mk(set_ty, ir::ExprKind::State(set))),
+                ),
             );
-            let tried = ir::Expr::If(
-                Box::new(guard),
-                Box::new(e),
-                Box::new(ir::Expr::Const(ir::Value::Option(None))),
+            let tried = mk(
+                opt_behavior,
+                ir::ExprKind::If(
+                    Box::new(guard),
+                    Box::new(e),
+                    Box::new(mk(
+                        opt_behavior,
+                        ir::ExprKind::Const(ir::Value::Option(None)),
+                    )),
+                ),
             );
-            let slot = self.next;
-            self.next += 1;
-            rest = ir::Expr::Match(
-                Box::new(tried),
-                vec![
-                    ir::Arm {
-                        pattern: ir::Pattern::Some(Box::new(ir::Pattern::Bind(slot))),
-                        guard: None,
-                        body: ir::Expr::Local(slot),
-                    },
-                    ir::Arm {
-                        pattern: ir::Pattern::Wild,
-                        guard: None,
-                        body: rest,
-                    },
-                ],
+            let slot = self.fresh(Some(behavior));
+            rest = mk(
+                behavior,
+                ir::ExprKind::Match(
+                    Box::new(tried),
+                    vec![
+                        ir::Arm {
+                            pattern: ir::Pattern::Some(Box::new(ir::Pattern::Bind(slot))),
+                            guard: None,
+                            body: mk(behavior, ir::ExprKind::Local(slot)),
+                        },
+                        ir::Arm {
+                            pattern: ir::Pattern::Wild,
+                            guard: None,
+                            body: rest,
+                        },
+                    ],
+                ),
             );
         }
         rest
@@ -567,7 +776,8 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     fn entries(&mut self, body: &MatchBody, want: &Ty) -> ir::Expr {
         let head_ty = self.p().table.program_keyset.map(Ty::InputSource);
         let arms = self.arms(body, head_ty.as_ref(), Some(want));
-        ir::Expr::Match(Box::new(ir::Expr::Local(0)), arms)
+        let head = mk(self.slot_ty(0), ir::ExprKind::Local(0));
+        mk(self.n.t(want), ir::ExprKind::Match(Box::new(head), arms))
     }
 
     /// A `match`'s arms; grids stand for one arm per cell (Rule 8.3).
@@ -587,7 +797,10 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         Stmt::Expr(e) => self.at(e, want),
                         s => {
                             let st = self.stmt(s);
-                            ir::Expr::Block(st.into_iter().collect(), None)
+                            mk(
+                                self.n.it(ir::Type::Unit),
+                                ir::ExprKind::Block(st.into_iter().collect(), None),
+                            )
                         }
                     };
                     arms.push(ir::Arm {
@@ -686,14 +899,23 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
 
     fn expr_here(&mut self, e: &Expr) -> ir::Expr {
         let p = self.p();
+        let ty = self.ty_ir(e);
+        let n = self.n;
         match &e.kind {
-            ExprKind::Int(n) => {
-                ir::Expr::Const(ir::Value::Int(i32::try_from(*n).unwrap_or(i32::MAX)))
-            }
-            ExprKind::Duration(d) => ir::Expr::Const(ir::Value::Duration(*d)),
-            ExprKind::Bool(b) => ir::Expr::Const(ir::Value::Bool(*b)),
-            ExprKind::Unit => ir::Expr::Const(ir::Value::Unit),
-            ExprKind::SelfValue => ir::Expr::SelfSource,
+            ExprKind::Int(i) => mk(
+                n.it(ir::Type::Int),
+                ir::ExprKind::Const(ir::Value::Int(i32::try_from(*i).unwrap_or(i32::MAX))),
+            ),
+            ExprKind::Duration(d) => mk(
+                n.it(ir::Type::Duration),
+                ir::ExprKind::Const(ir::Value::Duration(*d)),
+            ),
+            ExprKind::Bool(b) => mk(
+                n.it(ir::Type::Bool),
+                ir::ExprKind::Const(ir::Value::Bool(*b)),
+            ),
+            ExprKind::Unit => self.unit(),
+            ExprKind::SelfValue => mk(n.it(ir::Type::Source), ir::ExprKind::SelfSource),
             ExprKind::Name(_) => self.name(e.span),
             ExprKind::Chain {
                 head,
@@ -706,21 +928,28 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 }
                 match p.entity(expr.span) {
                     Entity::Vocab(Vocab::Host) => {
+                        let bool_ = n.it(ir::Type::Bool);
                         match HOST_FIELDS.iter().position(|f| *f == name.text) {
-                            Some(5) => ir::Expr::Host(ir::HostRead::Suspended),
-                            Some(i) => ir::Expr::Host(ir::HostRead::Led(i as u8)),
+                            Some(5) => mk(bool_, ir::ExprKind::Host(ir::HostRead::Suspended)),
+                            Some(i) => mk(bool_, ir::ExprKind::Host(ir::HostRead::Led(i as u8))),
                             None => self.give_up(),
                         }
                     }
                     Entity::Encoder(_, i) => {
                         let ccw = u16::from(name.text == "ccw");
-                        ir::Expr::Const(ir::Value::Source(self.n.keys + 2 * i as u16 + ccw))
+                        mk(
+                            n.it(ir::Type::Source),
+                            ir::ExprKind::Const(ir::Value::Source(n.keys + 2 * i as u16 + ccw)),
+                        )
                     }
                     _ => match self.ty(expr) {
                         Some(Ty::Record(t)) => {
                             let fields = &p.info.defs[t.0 as usize].fields;
                             match fields.iter().position(|(f, _)| *f == name.text) {
-                                Some(i) => ir::Expr::Field(Box::new(self.expr(expr)), i as u32),
+                                Some(i) => {
+                                    let x = self.expr(expr);
+                                    mk(ty, ir::ExprKind::Field(Box::new(x), i as u32))
+                                }
                                 None => self.give_up(),
                             }
                         }
@@ -739,19 +968,23 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 };
                 let l = side(self, lhs);
                 let r = side(self, rhs);
-                ir::Expr::Binary(bin(*op), Box::new(l), Box::new(r))
+                mk(ty, ir::ExprKind::Binary(bin(*op), Box::new(l), Box::new(r)))
             }
             ExprKind::Prefix { op, expr } => {
                 let op = match op {
                     PrefixOp::Neg => ir::UnOp::Neg,
                     PrefixOp::Not => ir::UnOp::Not,
                 };
-                ir::Expr::Unary(op, Box::new(self.expr(expr)))
+                let x = self.expr(expr);
+                mk(ty, ir::ExprKind::Unary(op, Box::new(x)))
             }
             ExprKind::Call { callee, args } => self.call(e, callee, args),
             // A function value (Rule 7.13): its function's number.
             ExprKind::AnonFn { .. } => match self.n.index.anons.get(&(self.n.unit, e.span.start)) {
-                Some(&f) => ir::Expr::Const(ir::Value::Function(f)),
+                Some(&f) => mk(
+                    n.it(ir::Type::Function),
+                    ir::ExprKind::Const(ir::Value::Function(f)),
+                ),
                 None => self.give_up(),
             },
             ExprKind::Set(es) => {
@@ -759,7 +992,8 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                     Some(Ty::Set(t)) => Some(p.types.get(t).clone()),
                     _ => None,
                 };
-                ir::Expr::Set(es.iter().map(|x| self.at(x, elem.as_ref())).collect())
+                let es = es.iter().map(|x| self.at(x, elem.as_ref())).collect();
+                mk(ty, ir::ExprKind::Set(es))
             }
             ExprKind::Record { fields, .. } => {
                 let Some(Ty::Record(t)) = self.ty(e) else {
@@ -776,13 +1010,16 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         None => return self.give_up(),
                     }
                 }
-                ir::Expr::Record(self.n.type_number(t), vals)
+                mk(ty, ir::ExprKind::Record(n.type_number(t), vals))
             }
             ExprKind::Block(_) | ExprKind::If { .. } | ExprKind::Match { .. } => self.at(e, None),
             ExprKind::While { cond, body } => {
                 let c = self.at(cond, Some(&Ty::Bool));
                 let b = self.block(body, None);
-                ir::Expr::While(Box::new(c), Box::new(b))
+                mk(
+                    n.it(ir::Type::Unit),
+                    ir::ExprKind::While(Box::new(c), Box::new(b)),
+                )
             }
             ExprKind::For {
                 var,
@@ -794,12 +1031,15 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 let s = self.expr(start);
                 let t = self.expr(end);
                 let b = self.block(body, None);
-                ir::Expr::For {
-                    var: v,
-                    start: Box::new(s),
-                    end: Box::new(t),
-                    body: Box::new(b),
-                }
+                mk(
+                    n.it(ir::Type::Unit),
+                    ir::ExprKind::For {
+                        var: v,
+                        start: Box::new(s),
+                        end: Box::new(t),
+                        body: Box::new(b),
+                    },
+                )
             }
             _ => self.give_up(),
         }
@@ -808,40 +1048,58 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     /// A name, or a qualified name, as a value.
     fn name(&mut self, span: jobo_syntax::Span) -> ir::Expr {
         let p = self.p();
+        let n = self.n;
+        let here = match p.ty_at(span) {
+            Some(t) => n.t(t),
+            None => n.it(ir::Type::Unit),
+        };
+        // A constant typed as the evaluator gives it, or else as the
+        // name is.
+        let constant = |v: ir::Value| {
+            let ty = value_ty(&v).map_or(here, |t| n.t(&t));
+            mk(ty, ir::ExprKind::Const(v))
+        };
         match p.entity(span) {
-            Entity::Local(l) => ir::Expr::Local(self.slot(l)),
-            Entity::Const(d) => match self.n.consts.get(&d.0).and_then(|v| value(v, self.n)) {
+            Entity::Local(l) => {
+                let s = self.slot(l);
+                mk(self.slot_ty(s), ir::ExprKind::Local(s))
+            }
+            Entity::Const(d) => match n.consts.get(&d.0).and_then(|v| value(v, n)) {
                 Some(v) => {
                     let declared = match p.decl_ty(d) {
                         Some(DeclTy::Value(t)) => Some(p.types.get(*t).clone()),
                         _ => None,
                     };
                     match (value_ty(&v), declared) {
-                        (Some(from), Some(to)) => self.coerce(ir::Expr::Const(v), &from, &to),
-                        _ => ir::Expr::Const(v),
+                        (Some(from), Some(to)) => self.coerce(constant(v), &from, &to),
+                        _ => constant(v),
                     }
                 }
                 None => self.give_up(),
             },
-            Entity::Variant(t, i) => {
-                ir::Expr::Const(ir::Value::Variant(self.n.type_number(t), i, Vec::new()))
-            }
-            Entity::Fn(d) => match self.n.number(false, d.0) {
-                Some(f) => ir::Expr::Const(ir::Value::Function(f)),
+            Entity::Variant(t, i) => constant(ir::Value::Variant(n.type_number(t), i, Vec::new())),
+            Entity::Fn(d) => match n.number(false, d.0) {
+                Some(f) => mk(
+                    n.it(ir::Type::Function),
+                    ir::ExprKind::Const(ir::Value::Function(f)),
+                ),
                 None => self.give_up(),
             },
-            Entity::State(d) => match self.n.states.get(&d.0) {
-                Some(n) => ir::Expr::State(*n),
+            Entity::State(d) => match n.states.get(&d.0) {
+                Some(v) => mk(self.state_ty(*v), ir::ExprKind::State(*v)),
                 None => self.give_up(),
             },
-            Entity::Constant(c) => ir::Expr::Const(constant(c)),
-            Entity::Limit(l) => ir::Expr::Const(match l {
+            Entity::Constant(c) => constant(self::constant(c)),
+            Entity::Limit(l) => constant(match l {
                 Limit::IntMin => ir::Value::Int(i32::MIN),
                 Limit::IntMax => ir::Value::Int(i32::MAX),
                 Limit::DurationMax => ir::Value::Duration(ir::arith::DURATION_MAX),
             }),
-            Entity::Key(_, i) => ir::Expr::Const(ir::Value::Key(i as u16)),
-            Entity::Vocab(Vocab::None) => ir::Expr::Const(ir::Value::Option(None)),
+            Entity::Key(_, i) => mk(
+                n.it(ir::Type::Key),
+                ir::ExprKind::Const(ir::Value::Key(i as u16)),
+            ),
+            Entity::Vocab(Vocab::None) => mk(here, ir::ExprKind::Const(ir::Value::Option(None))),
             // A function name is a value (Rule 7.13).
             Entity::Imported(m, i)
                 if matches!(
@@ -849,25 +1107,28 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                     Some(DeclKind::Fn { .. })
                 ) =>
             {
-                match self.n.imported_function(m, i) {
-                    Some(f) => ir::Expr::Const(ir::Value::Function(f)),
+                match n.imported_function(m, i) {
+                    Some(f) => mk(
+                        n.it(ir::Type::Function),
+                        ir::ExprKind::Const(ir::Value::Function(f)),
+                    ),
                     None => {
                         self.gap_as(Feature::Imported);
-                        ir::Expr::Const(ir::Value::Unit)
+                        self.unit()
                     }
                 }
             }
             Entity::Imported(m, i) => match self.imported_const(m, i) {
                 Some((v, Some(to))) => match value_ty(&v) {
-                    Some(from) => self.coerce(ir::Expr::Const(v), &from, &to),
-                    None => ir::Expr::Const(v),
+                    Some(from) => self.coerce(constant(v), &from, &to),
+                    None => constant(v),
                 },
-                Some((v, None)) => ir::Expr::Const(v),
+                Some((v, None)) => constant(v),
                 // A library constant with an error is reported where it
                 // is used (Rule 9.1).
                 None => {
                     self.gap_as(Feature::Imported);
-                    ir::Expr::Const(ir::Value::Unit)
+                    self.unit()
                 }
             },
             _ => self.give_up(),
@@ -893,6 +1154,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             index: self.n.index,
             keys: self.n.keys,
             states: self.n.states,
+            types: self.n.types,
         };
         let v = value(unit.consts.get(&i)?, &own)?;
         let declared = match view.decl_ty(DeclId(i)) {
@@ -919,6 +1181,8 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
 
     fn call(&mut self, e: &Expr, callee: &Expr, args: &[Arg]) -> ir::Expr {
         let p = self.p();
+        let ty = self.ty_ir(e);
+        let n = self.n;
         let named = match &callee.kind {
             ExprKind::Name(_) => !matches!(
                 p.entity(callee.span),
@@ -938,7 +1202,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 let Some(args) = self.arguments(p.decl_ty(d), args) else {
                     return self.give_up();
                 };
-                ir::Expr::Call { func, args }
+                mk(ty, ir::ExprKind::Call { func, args })
             }
             Entity::Behavior(d) => {
                 let Some(id) = self.n.number(true, d.0) else {
@@ -947,7 +1211,10 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 let Some(args) = self.arguments(p.decl_ty(d), args) else {
                     return self.give_up();
                 };
-                ir::Expr::Behavior { id, args }
+                mk(
+                    n.it(ir::Type::Behavior),
+                    ir::ExprKind::Behavior { id, args },
+                )
             }
             Entity::Imported(m, i) => {
                 let Some(u) = self.n.units.of(p.table, m) else {
@@ -967,9 +1234,12 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                     return self.give_up();
                 };
                 if behavior {
-                    ir::Expr::Behavior { id: n, args }
+                    mk(
+                        self.n.it(ir::Type::Behavior),
+                        ir::ExprKind::Behavior { id: n, args },
+                    )
                 } else {
-                    ir::Expr::Call { func: n, args }
+                    mk(ty, ir::ExprKind::Call { func: n, args })
                 }
             }
             Entity::Variant(t, i) => {
@@ -982,30 +1252,47 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         self.at(&a.value, Some(&want))
                     })
                     .collect();
-                ir::Expr::Variant(self.n.type_number(t), i, vals)
+                mk(ty, ir::ExprKind::Variant(n.type_number(t), i, vals))
             }
             Entity::Vocab(v) => {
                 let first = args.first().map(|a| &a.value);
                 match (v, first) {
                     (Vocab::Some, Some(x)) => {
                         let inner = self.expr(x);
-                        ir::Expr::Coerce(ir::CoerceKind::SomeOf, Box::new(inner))
+                        let ty = n.it(ir::Type::Option(inner.ty));
+                        mk(
+                            ty,
+                            ir::ExprKind::Coerce(ir::CoerceKind::SomeOf, Box::new(inner)),
+                        )
                     }
                     (Vocab::Kb | Vocab::Consumer, Some(x)) => self.at(x, Some(&Ty::Output)),
                     (Vocab::Key, Some(x)) => {
-                        ir::Expr::Unary(ir::UnOp::SourceOfKey, Box::new(self.expr(x)))
+                        let x = self.expr(x);
+                        mk(
+                            n.it(ir::Type::Source),
+                            ir::ExprKind::Unary(ir::UnOp::SourceOfKey, Box::new(x)),
+                        )
                     }
                     (Vocab::BaseValue, Some(x)) => match self.state_of(x) {
-                        Some(n) => ir::Expr::BaseValue(n),
-                        None => ir::Expr::Const(ir::Value::Unit),
+                        Some(v) => mk(self.state_ty(v), ir::ExprKind::BaseValue(v)),
+                        None => self.unit(),
                     },
                     (Vocab::Size, Some(x)) => {
-                        ir::Expr::Unary(ir::UnOp::Size, Box::new(self.expr(x)))
+                        let x = self.expr(x);
+                        mk(
+                            n.it(ir::Type::Int),
+                            ir::ExprKind::Unary(ir::UnOp::Size, Box::new(x)),
+                        )
                     }
                     (Vocab::Intent, _) => {
-                        let mut key = ir::Expr::Const(ir::Value::Option(None));
-                        let mut add = ir::Expr::Const(ir::Value::Set(Vec::new()));
-                        let mut suppress = ir::Expr::Const(ir::Value::Set(Vec::new()));
+                        let host_key = n.it(ir::Type::HostKey);
+                        let modifier = n.it(ir::Type::Modifier);
+                        let key_ty = n.it(ir::Type::Option(host_key));
+                        let mods = n.it(ir::Type::Set(modifier));
+                        let mut key = mk(key_ty, ir::ExprKind::Const(ir::Value::Option(None)));
+                        let mut add = mk(mods, ir::ExprKind::Const(ir::Value::Set(Vec::new())));
+                        let mut suppress =
+                            mk(mods, ir::ExprKind::Const(ir::Value::Set(Vec::new())));
                         for (i, a) in args.iter().enumerate() {
                             match (i, a.label.as_ref().map(|l| l.text.as_str())) {
                                 (0, None) => {
@@ -1013,9 +1300,12 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                                     let lowered = self.expr(&a.value);
                                     key = match ty {
                                         Some(Ty::Option(_)) | None => lowered,
-                                        Some(_) => ir::Expr::Coerce(
-                                            ir::CoerceKind::SomeOf,
-                                            Box::new(lowered),
+                                        Some(_) => mk(
+                                            key_ty,
+                                            ir::ExprKind::Coerce(
+                                                ir::CoerceKind::SomeOf,
+                                                Box::new(lowered),
+                                            ),
                                         ),
                                     };
                                 }
@@ -1024,18 +1314,23 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                                 _ => return self.give_up(),
                             }
                         }
-                        ir::Expr::Intent {
-                            key: Box::new(key),
-                            add: Box::new(add),
-                            suppress: Box::new(suppress),
-                        }
+                        mk(
+                            n.it(ir::Type::Intent),
+                            ir::ExprKind::Intent {
+                                key: Box::new(key),
+                                add: Box::new(add),
+                                suppress: Box::new(suppress),
+                            },
+                        )
                     }
-                    (Vocab::Bootloader, None) => {
-                        ir::Expr::Const(ir::Value::Behavior(ir::BehaviorValue::Bootloader))
-                    }
-                    (Vocab::Reset, None) => {
-                        ir::Expr::Const(ir::Value::Behavior(ir::BehaviorValue::Reset))
-                    }
+                    (Vocab::Bootloader, None) => mk(
+                        n.it(ir::Type::Behavior),
+                        ir::ExprKind::Const(ir::Value::Behavior(ir::BehaviorValue::Bootloader)),
+                    ),
+                    (Vocab::Reset, None) => mk(
+                        n.it(ir::Type::Behavior),
+                        ir::ExprKind::Const(ir::Value::Behavior(ir::BehaviorValue::Reset)),
+                    ),
                     _ => {
                         let _ = e;
                         self.give_up()
@@ -1050,9 +1345,10 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
     /// arguments, each at its parameter's type.
     fn call_value(&mut self, callee: &Expr, args: &[Arg]) -> ir::Expr {
         let p = self.p();
-        let Some(Ty::Fn(params, _)) = self.ty(callee) else {
+        let Some(Ty::Fn(params, ret)) = self.ty(callee) else {
             return self.give_up();
         };
+        let ty = self.n.t(p.types.get(ret));
         if params.len() != args.len() {
             return self.give_up();
         }
@@ -1065,10 +1361,13 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 self.at(&a.value, Some(&want))
             })
             .collect();
-        ir::Expr::CallValue {
-            callee: Box::new(f),
-            args,
-        }
+        mk(
+            ty,
+            ir::ExprKind::CallValue {
+                callee: Box::new(f),
+                args,
+            },
+        )
     }
 
     /// The arguments of a call of a callable whose type is `ty`, in

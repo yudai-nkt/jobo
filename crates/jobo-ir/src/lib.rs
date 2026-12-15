@@ -11,13 +11,15 @@ mod expr;
 mod scenario;
 mod test;
 mod types;
+mod validate;
 mod value;
 
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
-pub use expr::{Arm, BinOp, CoerceKind, Expr, Function, HostRead, Pattern, UnOp};
+pub use expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
 pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
 pub use test::{Assertion, Test, TestKind, Tests};
 pub use types::{Type, TypeId, Types};
+pub use validate::{Invalid, Place, Problem, validate};
 pub use value::{BehaviorValue, OutputItem, Value};
 
 /// A lowered entry module.

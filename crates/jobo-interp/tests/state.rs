@@ -9,15 +9,22 @@ use jobo_ir::{
 };
 use jobo_runtime::{Input, Key, KeyboardReport, Output};
 
+/// An expression whose type the interpreter does not read.
+fn x(kind: jobo_ir::ExprKind) -> jobo_ir::Expr {
+    jobo_ir::Expr { ty: 0, kind }
+}
+
 const A: u8 = 4;
 const B: u8 = 5;
 
 fn hold(key: u8) -> Expr {
-    Expr::Const(Value::Behavior(BehaviorValue::Hold(OutputItem::Intent {
-        key: Some(key),
-        add: 0,
-        suppress: 0,
-    })))
+    x(jobo_ir::ExprKind::Const(Value::Behavior(
+        BehaviorValue::Hold(OutputItem::Intent {
+            key: Some(key),
+            add: 0,
+            suppress: 0,
+        }),
+    )))
 }
 
 fn kb(keys: &[u8]) -> Output {
@@ -29,7 +36,7 @@ fn kb(keys: &[u8]) -> Output {
 }
 
 fn yes() -> Expr {
-    Expr::Const(Value::Bool(true))
+    x(jobo_ir::ExprKind::Const(Value::Bool(true)))
 }
 
 /// A behavior: `stmts`, then, if `wait`, a wait for its own release.
@@ -55,6 +62,7 @@ fn behavior(stmts: Vec<Stmt>, wait: bool) -> Behavior {
         term: Term::Finish,
     };
     Behavior {
+        local_types: vec![0; 16],
         params: 0,
         locals: 0,
         blocks: vec![first, end],
@@ -67,30 +75,32 @@ fn behavior(stmts: Vec<Stmt>, wait: bool) -> Behavior {
 /// else `A`.
 fn program(b: Behavior, functions: Vec<Function>) -> Program {
     let keymap = Function {
+        local_types: vec![0; 16],
+        result: 0,
         params: 1,
         locals: 1,
-        body: Expr::Match(
-            Box::new(Expr::Local(0)),
+        body: x(jobo_ir::ExprKind::Match(
+            Box::new(x(jobo_ir::ExprKind::Local(0))),
             vec![
                 Arm {
                     pattern: Pattern::SourceKey(0),
                     guard: None,
-                    body: Expr::Behavior {
+                    body: x(jobo_ir::ExprKind::Behavior {
                         id: 0,
                         args: Vec::new(),
-                    },
+                    }),
                 },
                 Arm {
                     pattern: Pattern::Wild,
                     guard: None,
-                    body: Expr::If(
-                        Box::new(Expr::State(0)),
+                    body: x(jobo_ir::ExprKind::If(
+                        Box::new(x(jobo_ir::ExprKind::State(0))),
                         Box::new(hold(B)),
                         Box::new(hold(A)),
-                    ),
+                    )),
                 },
             ],
-        ),
+        )),
     };
     let mut fs = vec![keymap];
     fs.extend(functions);
@@ -138,9 +148,11 @@ fn a_binding_reads_state() {
     let mut p = program(behavior(vec![Stmt::Write(0, yes())], false), Vec::new());
     p.indicators = 1;
     p.bindings = vec![Function {
+        local_types: vec![0; 16],
+        result: 0,
         params: 0,
         locals: 0,
-        body: Expr::State(0),
+        body: x(jobo_ir::ExprKind::State(0)),
     }];
     let got = run(&p, &rows(&[(0, P0)]));
     assert_eq!(got, [(0, Output::Indicator { index: 0, on: true })]);
@@ -149,14 +161,16 @@ fn a_binding_reads_state() {
 #[test]
 fn a_function_called_by_a_behavior_writes() {
     let writes = Function {
+        local_types: vec![0; 16],
+        result: 0,
         params: 0,
         locals: 0,
-        body: Expr::Block(vec![Stmt::Write(0, yes())], None),
+        body: x(jobo_ir::ExprKind::Block(vec![Stmt::Write(0, yes())], None)),
     };
-    let call = Expr::Call {
+    let call = x(jobo_ir::ExprKind::Call {
         func: 1,
         args: Vec::new(),
-    };
+    });
     let p = program(behavior(vec![Stmt::Eval(call)], false), vec![writes]);
     let got = run(&p, &rows(&[(0, P0), (10, R0), (20, P1), (30, R1)]));
     assert_eq!(got, [(20, kb(&[B])), (30, kb(&[]))]);
@@ -167,11 +181,16 @@ fn base_value_ignores_live_scoped_writes() {
     let mut p = program(behavior(vec![Stmt::Scoped(0, yes())], true), Vec::new());
     p.indicators = 2;
     let binding = |body| Function {
+        local_types: vec![0; 16],
+        result: 0,
         params: 0,
         locals: 0,
         body,
     };
-    p.bindings = vec![binding(Expr::State(0)), binding(Expr::BaseValue(0))];
+    p.bindings = vec![
+        binding(x(jobo_ir::ExprKind::State(0))),
+        binding(x(jobo_ir::ExprKind::BaseValue(0))),
+    ];
     let got = run(&p, &rows(&[(0, P0)]));
     assert_eq!(got, [(0, Output::Indicator { index: 0, on: true })]);
 }

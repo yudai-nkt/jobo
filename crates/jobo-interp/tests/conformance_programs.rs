@@ -35,6 +35,16 @@ fn accepted_programs_run_without_a_fault() {
             let (Some(ir), Some(symbols)) = (a.ir, a.symbols) else {
                 continue;
             };
+            // Every lowered program is completely typed (plan 2a).
+            if let Err(e) = jobo_ir::validate(&ir) {
+                let name = match e.place {
+                    jobo_ir::Place::Function(i) => symbols.functions[i as usize].clone(),
+                    jobo_ir::Place::Behavior(i) => symbols.behaviors[i as usize].clone(),
+                    jobo_ir::Place::Binding(i) => format!("binding {i}"),
+                };
+                failed.push(format!("{}: {name}: {:?}", file.display(), e.problem));
+                continue;
+            }
             let mut lines = String::new();
             let mut t = 0;
             for k in &symbols.keys {
