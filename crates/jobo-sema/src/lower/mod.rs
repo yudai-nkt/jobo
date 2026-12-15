@@ -153,6 +153,8 @@ fn lower_with(
     let keyset = ks.map(|k| &p.table.keysets[k.0 as usize]);
     let keys = keyset.map_or(0, |k| k.keys.len() as u16);
     let n = number(p, consts, units, tests);
+    let types = std::cell::RefCell::new(ir::Types::default());
+    let sites = std::cell::RefCell::new(Vec::new());
     let cx = expr::Names {
         p,
         consts,
@@ -161,11 +163,14 @@ fn lower_with(
         index: &n.index,
         keys,
         states: &n.states,
+        types: &types,
+        sites: &sites,
     };
     let mut program = ir::Program {
         keys,
         encoders: keyset.map_or(0, |k| k.encoders.len() as u16),
         indicators: keyset.map_or(0, |k| k.indicators.len() as u16),
+        halves: keyset.map_or(0, |k| k.halves.len() as u16),
         deferral_capacity: crate::assembly::deferral_capacity(p, consts)?,
         ..ir::Program::default()
     };
@@ -178,6 +183,19 @@ fn lower_with(
     };
     let mut ok = lower_callables(&cx, &n, tests, &mut program, &mut symbols, out);
     ok &= keymap_and_bindings(&cx, tests, &mut program, out)?;
+    program.types = types.take();
+    // Behavior values are finite (Rule 7.10); a place in a library is
+    // reported at `main`.
+    let main = p.module.items.iter().find_map(|item| match item {
+        TopItem::Decl(d) if matches!(d.kind, DeclKind::Main { .. }) => Some(d.span),
+        _ => None,
+    });
+    ok &= crate::structures::check(
+        &mut program,
+        &sites.borrow(),
+        main.unwrap_or(Span::new(0, 0)),
+        out,
+    );
     let index = n.index;
     ok.then_some((program, symbols, index))
 }
@@ -381,7 +399,12 @@ fn lower_callables(
         if let DeclKind::State { name, .. } = &d.kind {
             match initial(cx, i as u32) {
                 Some(v) => {
+                    let ty = match cx.p.decl_ty(DeclId(i as u32)) {
+                        Some(crate::infer::DeclTy::Value(t)) => cx.t(cx.p.types.get(*t)),
+                        _ => cx.it(ir::Type::Unit),
+                    };
                     program.states.push(v);
+                    program.state_types.push(ty);
                     symbols.states.push(name.text.clone());
                 }
                 None => {
@@ -405,6 +428,8 @@ fn lower_callables(
             index: &n.index,
             keys,
             states: &no_states,
+            types: cx.types,
+            sites: cx.sites,
         };
         let path = unit.path.join(".");
         // A library declaration is trusted (Rule 9.1): one that has an
@@ -438,14 +463,19 @@ fn lower_callables(
             index: &n.index,
             keys,
             states: &no_states,
+            types: cx.types,
+            sites: cx.sites,
         };
         match expr::anonymous(&ucx, e) {
             Ok(f) => library_functions.push(f),
             Err(_) => {
+                let unit = Lx::new(cx).unit();
                 library_functions.push(ir::Function {
                     params: 0,
                     locals: 0,
-                    body: ir::Expr::Const(ir::Value::Unit),
+                    local_types: Vec::new(),
+                    result: unit.ty,
+                    body: unit,
                 });
                 for c in n.anon_users.get(&(u, e.span.start)).into_iter().flatten() {
                     if !failed.contains(c) {
@@ -529,10 +559,13 @@ fn keymap_and_bindings(
         None if tests => 0,
         None => return None,
     };
+    let bool_ = cx.it(ir::Type::Bool);
     let off = ir::Function {
         params: 0,
         locals: 0,
-        body: ir::Expr::Const(ir::Value::Bool(false)),
+        local_types: Vec::new(),
+        result: bool_,
+        body: expr::mk(bool_, ir::ExprKind::Const(ir::Value::Bool(false))),
     };
     program.bindings = vec![off; program.indicators as usize];
     let mut ok = true;
@@ -552,6 +585,8 @@ fn keymap_and_bindings(
             program.bindings[n as usize] = ir::Function {
                 params: 0,
                 locals: lx.next,
+                local_types: lx.local_types(),
+                result: bool_,
                 body: e,
             };
         }
@@ -567,18 +602,19 @@ fn initial(cx: &expr::Names, item: u32) -> Option<ir::Value> {
         _ => return None,
     };
     let lx = Lx::new(cx);
+    let constant = |v| expr::mk(cx.it(ir::Type::Unit), ir::ExprKind::Const(v));
     let e = match expr::value_ty(&v) {
-        Some(from) => lx.coerce(ir::Expr::Const(v), &from, &declared),
-        None => ir::Expr::Const(v),
+        Some(from) => lx.coerce(constant(v), &from, &declared),
+        None => constant(v),
     };
     fold(e)
 }
 
 /// A constant made of coercions of a value, as that value.
 fn fold(e: ir::Expr) -> Option<ir::Value> {
-    match e {
-        ir::Expr::Const(v) => Some(v),
-        ir::Expr::Coerce(k, x) => fold(*x).map(|v| v.coerced(k)),
+    match e.kind {
+        ir::ExprKind::Const(v) => Some(v),
+        ir::ExprKind::Coerce(k, x) => fold(*x).map(|v| v.coerced(k)),
         _ => None,
     }
 }

@@ -466,6 +466,15 @@ behaviors and functions it is made of, or which of several candidates it
 can be when chosen at run time (Rules 6.2, 7.13). Data in it, such as a
 duration argument computed from shared state, need not be.
 
+The structures a run can create are therefore finitely many, and a
+program must keep them so: a place in the program that makes a behavior
+value — a behavior applied to its arguments, an output item used as a
+behavior (Rule 3.7), `bootloader(…)` or `reset()` — must never make one
+that contains a value made at the same place. Values are followed from
+place to place through arguments, function results, local variables,
+record fields and `match`, per declaration and whatever branch is taken. A program in
+which such a place exists is an **error**, reported at that place.
+
 A **compile-time context** is any of these, outside test blocks: the
 right-hand side of a constant; an argument of a compile-time parameter,
 marked or not; and any expression that is compile-time evaluable without
@@ -484,7 +493,14 @@ parameter must be. A `let` names its initializer's value, so giving a
 compile-time value a local name keeps it compile-time; a `var` can be
 assigned, so it never is.
 
-*Consequences:* `(i + 1) % n` is accepted when `n` is a constant, a
+*Consequences:* a behavior that wraps its own parameter in a value it
+then becomes (`become wrap(b: wrap(b: b))`) is rejected, since each
+wrap would make the value one level deeper (TV 7.63); nesting written
+in the program, such as a tap-hold inside a tap-hold, is accepted
+(TV 7.64). Since the check is per declaration, a function that makes a
+behavior value is one place for all its calls: with `fn mk(b: Behavior)
+-> Behavior { hop(tap: b); }`, the entry `mk(b: mk(b: A))` is rejected,
+and the nesting is written where it is used instead. `(i + 1) % n` is accepted when `n` is a constant, a
 compile-time parameter or a `let` of one, and rejected when `n` is a
 counter or any `var` (TVs 7.12, 7.13, 7.62). For the same reason, `let
 n = 8; for i in 0..n { … }` is a bounded loop (Rule 7.16). Compile-time evaluation always ends, since there are no
@@ -785,6 +801,7 @@ scopes is not promised.
 | a loop without `await` and without a compile-time bound; recursion | error | one body; the call graph | 7.16, 5.17 |
 | a loop without a compile-time bound that can carry a claim into its next iteration | error | one behavior and the functions it calls | 5.17 |
 | a cycle of `become` or `become tap` within one reaction | error | the program | 5.17 |
+| a place that makes a behavior value containing one made at the same place | error | the program | 7.10 |
 | division by a value not compile-time evaluable, or by zero | error | one operation, per use | 7.8 |
 | a recursive type; a compile-time type in shared state | error | type declarations | 7.2, 7.18 |
 | shadowing of a local name, a duplicate name or keymap entry, an ambiguous variant; an import by name of a declaration that shadows a built-in constant | error | one module | 7.17 |
@@ -2017,6 +2034,38 @@ accepted: `cols` is a `let` of a literal. The call in `S` is accepted:
 `m` is a `let` of `n * 2`, and the argument of `n` there is
 compile-time evaluable. Follows from: Rules 7.8, 7.10.
 
+### TV 7.63 — A behavior value that grows *(static)*
+
+```
+behavior wrap(b: Behavior) {
+  match await {
+    press(other)  => { take; become wrap(b: wrap(b: b)); };
+    release(self) => become tap b;
+  };
+}
+keymap keys { K0 => wrap(b: A); }
+```
+
+Expected: **error**, at `wrap(b: b)` — its value ends up inside the
+value it makes, one level deeper with each press of another key.
+Follows from: Rules 7.10, 7.20.
+
+### TV 7.64 — Nesting written in the program *(static)*
+
+```
+behavior hold_or(tap t: Behavior, hold h: Behavior) {
+  match await {
+    release(self) => become tap t;
+    after(200ms)  => become h;
+  };
+}
+keymap keys { K0 => hold_or(tap: hold_or(tap: A, hold: B), hold: LCtrl); }
+```
+
+Expected: **accepted** — the inner value is made at another place than
+the outer one, so no value contains one made at its own place. Follows
+from: Rule 7.10.
+
 ## Decisions and Claude's calls
 
 *Decided with the owner:*
@@ -2248,6 +2297,15 @@ compile-time evaluable. Follows from: Rules 7.8, 7.10.
   waiting for their replay, which that rule makes possible. *Claude's
   call:* the exact number of slots stays the implementation's, as Rule
   7.27 leaves the memory of a program to it.
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-15), the finiteness of behavior structures is a rule (Rule
+  7.10; TVs 7.63, 7.64). Rule 7.10 promised that a value's structure is
+  known at compile time, but a behavior that wrapped its own parameter
+  made values one level deeper with each press, which also broke Rule
+  7.27. The check builds a graph of the places that make behavior
+  values, with an edge where one place's value can end up inside
+  another's, and rejects a cycle, as Rule 7.2 rejects a type that
+  contains itself.
 - *Revised for the device work (milestone 4):* decided with the owner
   (2026-12-15), a **burst** is the report changes committed at one
   timestamp, and its largest size sizes the output backlog (Rule 7.23).

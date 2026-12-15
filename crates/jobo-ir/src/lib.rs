@@ -10,12 +10,16 @@ mod cfg;
 mod expr;
 mod scenario;
 mod test;
+mod types;
+mod validate;
 mod value;
 
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
-pub use expr::{Arm, BinOp, CoerceKind, Expr, Function, HostRead, Pattern, UnOp};
+pub use expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
 pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
 pub use test::{Assertion, Test, TestKind, Tests};
+pub use types::{Type, TypeId, Types};
+pub use validate::{Invalid, Place, Problem, validate};
 pub use value::{BehaviorValue, OutputItem, Value};
 
 /// A lowered entry module.
@@ -38,6 +42,15 @@ pub struct Program {
     /// The largest number of events all activations together may defer
     /// (Rule 5.13): `main`'s `deferral_capacity`, or 16 (Rule 9.4).
     pub deferral_capacity: u32,
+    /// Every type the program's values have.
+    pub types: Types,
+    /// Each shared state variable's type, by variable.
+    pub state_types: Vec<TypeId>,
+    /// The halves of a split keyboard; 0 when it is not split.
+    pub halves: u16,
+    /// The most data words a behavior value holds besides its structure
+    /// (Rule 7.10; milestone 4 design, §5.1).
+    pub behavior_data: u32,
 }
 
 impl Default for Program {
@@ -52,6 +65,10 @@ impl Default for Program {
             indicators: 0,
             states: Vec::new(),
             deferral_capacity: 16,
+            types: Types::default(),
+            state_types: Vec::new(),
+            halves: 0,
+            behavior_data: 0,
         }
     }
 }

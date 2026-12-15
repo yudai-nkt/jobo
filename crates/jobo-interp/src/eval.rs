@@ -1,8 +1,8 @@
 //! Evaluating expressions: a walk over the tree. Expressions never wait.
 
 use jobo_ir::{
-    BehaviorValue, BinOp, CoerceKind, Expr, HostRead, OutputItem, Pattern, Program, Stmt, UnOp,
-    Value, arith,
+    BehaviorValue, BinOp, CoerceKind, Expr, ExprKind, HostRead, OutputItem, Pattern, Program, Stmt,
+    UnOp, Value, arith,
 };
 use jobo_runtime::{HostState, Item};
 
@@ -193,11 +193,11 @@ impl Env<'_> {
     }
 
     pub(crate) fn eval(&mut self, e: &Expr) -> Result<Value, Flow> {
-        Ok(match e {
-            Expr::Const(v) => v.clone(),
-            Expr::Local(i) => self.local(*i),
-            Expr::State(var) | Expr::BaseValue(var) => {
-                let base = matches!(e, Expr::BaseValue(_));
+        Ok(match &e.kind {
+            ExprKind::Const(v) => v.clone(),
+            ExprKind::Local(i) => self.local(*i),
+            ExprKind::State(var) | ExprKind::BaseValue(var) => {
+                let base = matches!(e.kind, ExprKind::BaseValue(_));
                 match (&self.act, self.view) {
                     (Some(a), _) if base => a.base(*var),
                     (Some(a), _) => a.read(*var),
@@ -206,11 +206,11 @@ impl Env<'_> {
                     (None, None) => self.fail(Fault::NoState),
                 }
             }
-            Expr::SelfSource => match self.source {
+            ExprKind::SelfSource => match self.source {
                 Some(s) => Value::Source(s),
                 None => self.fail(Fault::Operand),
             },
-            Expr::Call { func, args } => {
+            ExprKind::Call { func, args } => {
                 let mut vals = Vec::with_capacity(args.len());
                 for a in args {
                     vals.push(self.eval(a)?);
@@ -225,7 +225,7 @@ impl Env<'_> {
                     self.view,
                 )
             }
-            Expr::CallValue { callee, args } => {
+            ExprKind::CallValue { callee, args } => {
                 let Value::Function(func) = self.eval(callee)? else {
                     return Ok(self.fail(Fault::Operand));
                 };
@@ -243,7 +243,7 @@ impl Env<'_> {
                     self.view,
                 )
             }
-            Expr::Behavior { id, args } => {
+            ExprKind::Behavior { id, args, .. } => {
                 if *id as usize >= self.program.behaviors.len() {
                     return Ok(self.fail(Fault::Callable));
                 }
@@ -256,7 +256,7 @@ impl Env<'_> {
                     args: vals,
                 })
             }
-            Expr::Unary(op, x) => {
+            ExprKind::Unary(op, x) => {
                 let v = self.eval(x)?;
                 match (op, v) {
                     (UnOp::Neg, Value::Int(n)) => Value::Int(arith::neg(n)),
@@ -266,43 +266,43 @@ impl Env<'_> {
                     _ => self.fail(Fault::Operand),
                 }
             }
-            Expr::Binary(op, l, r) => self.binary(*op, l, r)?,
-            Expr::Field(x, i) => match self.eval(x)? {
+            ExprKind::Binary(op, l, r) => self.binary(*op, l, r)?,
+            ExprKind::Field(x, i) => match self.eval(x)? {
                 Value::Record(_, vs) => match vs.get(*i as usize) {
                     Some(v) => v.clone(),
                     None => self.fail(Fault::Operand),
                 },
                 _ => self.fail(Fault::Operand),
             },
-            Expr::Record(t, es) => {
+            ExprKind::Record(t, es) => {
                 let mut vs = Vec::with_capacity(es.len());
                 for x in es {
                     vs.push(self.eval(x)?);
                 }
                 Value::Record(*t, vs)
             }
-            Expr::Variant(t, i, es) => {
+            ExprKind::Variant(t, i, es) => {
                 let mut vs = Vec::with_capacity(es.len());
                 for x in es {
                     vs.push(self.eval(x)?);
                 }
                 Value::Variant(*t, *i, vs)
             }
-            Expr::Set(es) => {
+            ExprKind::Set(es) => {
                 let mut vs = Vec::with_capacity(es.len());
                 for x in es {
                     vs.push(self.eval(x)?);
                 }
                 set(vs)
             }
-            Expr::If(c, t, o) => {
+            ExprKind::If(c, t, o) => {
                 if self.cond(c)? {
                     self.eval(t)?
                 } else {
                     self.eval(o)?
                 }
             }
-            Expr::Match(head, arms) => {
+            ExprKind::Match(head, arms) => {
                 let v = self.eval(head)?;
                 for arm in arms {
                     if self.matches(&arm.pattern, &v) {
@@ -317,7 +317,7 @@ impl Env<'_> {
                 }
                 Value::Unit
             }
-            Expr::Block(stmts, tail) => {
+            ExprKind::Block(stmts, tail) => {
                 for s in stmts {
                     self.stmt(s)?;
                 }
@@ -326,13 +326,13 @@ impl Env<'_> {
                     None => Value::Unit,
                 }
             }
-            Expr::While(c, body) => {
+            ExprKind::While(c, body) => {
                 while self.cond(c)? {
                     self.eval(body)?;
                 }
                 Value::Unit
             }
-            Expr::For {
+            ExprKind::For {
                 var,
                 start,
                 end,
@@ -347,12 +347,12 @@ impl Env<'_> {
                 }
                 Value::Unit
             }
-            Expr::Coerce(kind, x) => coerce(*kind, self.eval(x)?),
-            Expr::Host(read) => Value::Bool(match read {
+            ExprKind::Coerce(kind, x) => coerce(*kind, self.eval(x)?),
+            ExprKind::Host(read) => Value::Bool(match read {
                 HostRead::Led(l) => self.host.leds & (1 << l) != 0,
                 HostRead::Suspended => self.host.suspended,
             }),
-            Expr::Intent { key, add, suppress } => {
+            ExprKind::Intent { key, add, suppress } => {
                 let key = match self.eval(key)? {
                     Value::Option(Some(k)) => match *k {
                         Value::HostKey(k) => Some(k),
@@ -383,7 +383,7 @@ impl Env<'_> {
                     suppress: suppress & !add,
                 }
             }
-            Expr::Return(x) => return Err(Flow::Return(self.eval(x)?)),
+            ExprKind::Return(x) => return Err(Flow::Return(self.eval(x)?)),
         })
     }
 

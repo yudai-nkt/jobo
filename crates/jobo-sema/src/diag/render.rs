@@ -349,6 +349,9 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::FullCycle => out.push_str(
             "the reaction to `full` can defer again: it must not reach a deferring wait of this behavior, and following `full` from behavior to behavior must not lead back to one already passed (Rule 5.13)",
         ),
+        DiagKind::GrowingBehaviorValue => out.push_str(
+            "this behavior value can end up inside a value made here, so it can grow without bound (Rule 7.10)",
+        ),
         DiagKind::DeferWithoutTimeout => out.push_str(
             "this deferring wait has no `after` outcome: while its key is held, the keys pressed behind it wait (Rules 7.20, 5.8)",
         ),
