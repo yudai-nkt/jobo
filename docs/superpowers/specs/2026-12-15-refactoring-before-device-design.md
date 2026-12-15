@@ -10,7 +10,6 @@ The device work is estimated at 9–10 days, which leaves about three days befor
 
 - The compiler design document describes the compiler as it is: the device work's design will be written into it.
 - The longest functions and files of `jobo-sema` are split where they have clear stages.
-- Adding a diagnostic touches fewer places, before plan 3a adds the warnings.
 - Test programs share their preludes instead of repeating them.
 - The deferred minors worth fixing are fixed.
 
@@ -64,10 +63,9 @@ The order is what to keep if time runs short: the first items help the device wo
    - the evaluating machine (`Machine`);
    - the run-time dependence check (`dep`);
    - the pass that drives them (`Pass`, `check`).
-4. **Adding a diagnostic touches one place less.** `Code` (the enum of codes) and `DiagKind::code` are one mapping today, written twice. This item makes `Code` derived from `DiagKind` by one function, keeping the tag that `eval`'s `reported` set needs, if it still needs one.
-5. **Shared test preludes.** The 17 test files that write their own board and hardware get one helper per crate, in its `tests/common`, with the keys and parts as parameters.
-6. **The hidden declarations of test blocks** are marked in a table that the rewrite builds, not recognized by their `test#` name prefix.
-7. **Deferred minors fixed**:
+4. **Shared test preludes.** The 17 test files that write their own board and hardware get one helper per crate, in its `tests/common`, with the keys and parts as parameters.
+5. **The hidden declarations of test blocks** are marked in a table that the rewrite builds, not recognized by their `test#` name prefix.
+6. **Deferred minors fixed**:
    - an entry type named like a library type gives "expected Verdict, found Verdict": the message names the library type's module (#71);
    - `type_number`'s reliance on a module's own types coming before its mirrors is asserted (#71);
    - `jobo test` prints an accepted module's warnings (#76);
@@ -77,9 +75,12 @@ The order is what to keep if time runs short: the first items help the device wo
 
    The other deferred minors stay. They cannot happen today, or they depend on a decision (what counts as trusted in a library, #72).
 
+## Dropped after review
+
+- **One mapping of diagnostic codes** (was item 4: removing `enum Code` so that `DiagKind::code` returns the string directly). Dropped by the owner (2026-12-15). In `jobo-sema` the enum is matched nowhere, but it keeps each code string written once; the owner prefers to revisit it only when adding diagnostics becomes a real burden.
+
 ## Left to the builder
 
 - Module and function names in the splits.
 - The helper's signature for test preludes.
-- Whether item 4 keeps a separate `Code` type at all.
 - How the IR's sameness is checked in item 2, for example by comparing `Debug` output before and after on every conformance program.
