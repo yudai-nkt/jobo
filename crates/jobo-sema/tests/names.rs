@@ -182,3 +182,43 @@ fn base_value_of_a_local_is_an_error() {
 fn a_state_initializer_is_resolved() {
     assert_eq!(found("state k: Bool = nope;"), [(1, "unknown_name")]);
 }
+
+/// The (code, text at the span) of every diagnostic of `src`.
+fn at_text(src: &str) -> Vec<(&'static str, String)> {
+    check(src)
+        .lines(src)
+        .into_iter()
+        .map(|l| {
+            (
+                l.code,
+                src[l.span.start as usize..l.span.end as usize].to_string(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_shadowing_constant_is_not_imported_by_name() {
+    // TV 7.57 (Rule 7.17): `us.Comma` shadows the built-in `Comma` in its
+    // own module, so it is used qualified elsewhere.
+    assert_eq!(
+        at_text("import std.us.{Comma};\n"),
+        [("shadowing_import", "Comma".to_string())]
+    );
+    // The name is not brought in: `Comma` stays the host key.
+    assert_eq!(
+        at_text("import std.us.{Comma, Plus};\nconst X = Plus;\nconst Y: HostKey = Comma;\n"),
+        [("shadowing_import", "Comma".to_string())]
+    );
+}
+
+#[test]
+fn a_qualified_use_or_another_name_is_fine() {
+    for src in [
+        "import std.us;\nconst X = us.Comma;\n",
+        "import std.us.{Exclamation};\nconst X = Exclamation;\n",
+        "import std.jis.{Colon};\nconst X = Colon;\n",
+    ] {
+        assert_eq!(at_text(src), [], "{src}");
+    }
+}

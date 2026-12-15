@@ -116,6 +116,9 @@ rules = [
   "8.10",
   "9.1",
   "9.2",
+  # Rule 9.3 from milestone 3, plan 2: the `us` and `jis` host-layout
+  # constants.
+  "9.3",
   "9.4",
   # Rules 9.5–9.7 from milestone 2, plan 3d: the library's decision
   # functions, `tap_or_hold` and `linger`, with types across modules.

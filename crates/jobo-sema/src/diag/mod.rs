@@ -111,6 +111,7 @@ pub enum Code {
     NotAKeymap,
     SameTimeOrder,
     InputAlternation,
+    ShadowingImport,
 }
 
 impl Code {
@@ -216,6 +217,7 @@ impl Code {
             Code::NotAKeymap => "not_a_keymap",
             Code::SameTimeOrder => "same_time_order",
             Code::InputAlternation => "input_alternation",
+            Code::ShadowingImport => "shadowing_import",
         }
     }
 }
@@ -330,6 +332,7 @@ impl DiagKind {
             DiagKind::NotAKeymap => Code::NotAKeymap,
             DiagKind::SameTimeOrder => Code::SameTimeOrder,
             DiagKind::InputAlternation { .. } => Code::InputAlternation,
+            DiagKind::ShadowingImport { .. } => Code::ShadowingImport,
             DiagKind::DuplicatePart { .. } | DiagKind::SecondMain { .. } => Code::DuplicateName,
         }
     }
@@ -664,6 +667,10 @@ pub enum DiagKind {
     /// A press of an input source already pressed, or a release of one
     /// not pressed (Rules 3.4, 6.12): the input's source.
     InputAlternation { press: bool },
+    /// A name imported by name (form 2 of Rule 10.3) whose declaration
+    /// shadows a built-in constant (Rule 7.17): the name; `module` is the
+    /// last name of the import's path.
+    ShadowingImport { module: Span },
 }
 
 /// What a name declared twice in a hardware declaration names.

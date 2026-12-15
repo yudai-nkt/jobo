@@ -285,13 +285,15 @@ fn a_library_uses_another_librarys_constant_holding_a_function() {
     let mut modules: Vec<(&str, &str)> = STD.to_vec();
     modules.push((
         "std.b",
-        "fn helper(x: Int) -> Int { x + 1; }\nexport const H: (Int) -> Int = helper;\n",
+        // Not `H`, a host key's name, which could not be imported by
+        // name (Rule 7.17).
+        "fn helper(x: Int) -> Int { x + 1; }\nexport const Inc: (Int) -> Int = helper;\n",
     ));
     modules.push((
         "std.m",
         // Through a constant of its own: calling an imported constant
         // directly is `not_a_value` (plan 3c's deferred minor M3).
-        "import std.b.{H};\nconst L: (Int) -> Int = H;\nexport fn use_h(x: Int) -> Int { L(x); }\n",
+        "import std.b.{Inc};\nconst L: (Int) -> Int = Inc;\nexport fn use_h(x: Int) -> Int { L(x); }\n",
     ));
     let ir = compile(
         &program(

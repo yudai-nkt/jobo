@@ -502,6 +502,14 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
                 " is released while not pressed; presses and releases of one input source alternate, starting with a press (Rules 3.4, 6.12)"
             });
         }
+        DiagKind::ShadowingImport { module } => {
+            quoted(out, own);
+            out.push_str(" shadows a built-in constant in its own module, so it is used qualified (`");
+            out.push_str(slice(src, *module));
+            out.push('.');
+            out.push_str(own);
+            out.push_str("`) and cannot be imported by name (Rule 7.17)");
+        }
         DiagKind::TimeOrder => {
             out.push_str("this line is earlier than the line before it; lines are in timestamp order (Rule 6.12)");
         }
