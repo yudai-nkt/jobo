@@ -111,6 +111,12 @@ fn program(b: Behavior, functions: Vec<Function>) -> Program {
         keymap: 0,
         keys: 2,
         states: vec![Value::Bool(false)],
+        state_types: vec![0],
+        types: {
+            let mut types = jobo_ir::Types::default();
+            types.intern(jobo_ir::Type::Bool);
+            types
+        },
         ..Program::default()
     }
 }

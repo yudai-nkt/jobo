@@ -3,10 +3,10 @@
 
 mod double;
 
-use double::{Double, On, Step, union};
+use double::{Double, On, Step, Vars};
 use jobo_runtime::{
-    ActivationSlot, ClaimSlot, Event, Input, Item, Key, KeyboardReport, Output, Runtime,
-    ScopedSlot, Source, State, Time,
+    ActivationSlot, ClaimSlot, Event, Input, Item, Key, KeyboardReport, Output, Runtime, Source,
+    Time,
 };
 
 const A: u8 = 4;
@@ -39,10 +39,8 @@ fn release(i: u16) -> Input {
 
 /// Runs `rows` over one variable that starts at 0; gives the outputs.
 fn run(d: &mut Double, rows: &[(Time, Vec<Input>)]) -> Vec<(Time, Output)> {
-    let initial = [0u8];
-    let mut base = [0u8];
-    let mut scoped = vec![ScopedSlot::default(); 8];
-    let state = State::new(&initial, &mut base, &mut scoped, union);
+    let mut vars = Vars::new(1, 8);
+    let state = vars.state();
     let mut acts = vec![ActivationSlot::default(); 8];
     let mut claims = [ClaimSlot::default(); 16];
     let mut deferred = vec![jobo_runtime::DeferredSlot::default(); 16];

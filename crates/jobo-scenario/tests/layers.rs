@@ -110,12 +110,22 @@ fn program() -> Program {
             ],
         )),
     };
+    // The state's type: a set of the layers (type 0, whose one variant
+    // is `Nav`).
+    let mut types = jobo_ir::Types::default();
+    let layer = types.intern(jobo_ir::Type::Enum {
+        id: 0,
+        variants: vec![vec![]],
+    });
+    let layers = types.intern(jobo_ir::Type::Set(layer));
     Program {
         functions: vec![keymap],
         behaviors: vec![momentary()],
         keymap: 0,
         keys: 3,
         states: vec![Value::Set(Vec::new())],
+        state_types: vec![layers],
+        types,
         ..Program::default()
     }
 }

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use jobo_ir::{Expected, Program, Scenario, ScenarioInput, Value};
+use jobo_ir::{Expected, Program, Scenario, ScenarioInput};
 use jobo_runtime::{
     ActivationSlot, ClaimSlot, Dir, Encoder, HostEvent, HostLed, Input, Key, Output, Runtime,
     ScopedSlot, State,
@@ -53,14 +53,17 @@ pub fn run_with(
         vec![jobo_runtime::DeferredSlot::default(); 2 * program.deferral_capacity as usize];
     // At most one scoped write (Rule 7.27) and one scoped add (Rule 8.8)
     // per variable per activation.
-    let mut base = program.states.clone();
+    let (offsets, initial) = state_words(program);
+    let widest = offsets.windows(2).map(|w| w[1] - w[0]).max().unwrap_or(0);
+    let mut base = initial.clone();
     let mut scoped = vec![ScopedSlot::default(); ACTIVATIONS * program.states.len() * 2];
+    let mut values = vec![0; scoped.len() * widest as usize];
     let mut rt = Runtime::new(
         program.indicators,
         &mut acts,
         &mut claims,
         &mut deferred,
-        State::new(&program.states, &mut base, &mut scoped, Value::union_with),
+        State::new(&offsets, &initial, &mut base, &mut scoped, &mut values),
     );
     let mut got = Vec::new();
     // The switches: the keys whose last line is a press, and those held
@@ -138,6 +141,18 @@ pub fn run_with(
         Some(f) => Err(f),
         None => Ok(got),
     }
+}
+
+/// Each shared state variable's offset among the words (and the end),
+/// and the initial values as words.
+pub fn state_words(program: &Program) -> (Vec<u32>, Vec<u32>) {
+    let mut offsets = vec![0];
+    let mut initial = Vec::new();
+    for (v, t) in program.states.iter().zip(&program.state_types) {
+        program.encode(v, *t, &mut initial);
+        offsets.push(initial.len() as u32);
+    }
+    (offsets, initial)
 }
 
 /// The step time of a `reset` among `outputs`.

@@ -54,7 +54,7 @@ fn run(
         &mut acts,
         &mut claims,
         &mut deferred,
-        State::new(&[], &mut [], &mut [], |_: &mut u8, _: &u8| {}),
+        State::new(&[0], &[], &mut [], &mut [], &mut []),
     );
     let mut got = Vec::new();
     for (i, (t, batch)) in rows.iter().enumerate() {
@@ -191,7 +191,7 @@ fn bootloader_from_a_timer_outputs_no_indicator_change() {
         &mut acts,
         &mut claims,
         &mut deferred,
-        State::new(&[], &mut [], &mut [], |_: &mut u8, _: &u8| {}),
+        State::new(&[0], &[], &mut [], &mut [], &mut []),
     );
     let mut got = Vec::new();
     rt.process(0, &mut [Input::Press(Key(0))], &mut d, &mut |t, o| {

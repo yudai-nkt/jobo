@@ -17,19 +17,17 @@ pub fn run(ir: &jobo_ir::Program, rows: &[Row]) -> Vec<(Time, Output)> {
     let mut claims = vec![ClaimSlot::default(); 32];
     let mut deferred =
         vec![jobo_runtime::DeferredSlot::default(); 2 * ir.deferral_capacity as usize];
-    let mut base = ir.states.clone();
+    let (offsets, initial) = jobo_scenario::state_words(ir);
+    let widest = offsets.windows(2).map(|w| w[1] - w[0]).max().unwrap_or(0);
+    let mut base = initial.clone();
     let mut scoped = vec![ScopedSlot::default(); 16 * ir.states.len() * 2];
+    let mut values = vec![0; scoped.len() * widest as usize];
     let mut rt = Runtime::new(
         ir.indicators,
         &mut acts,
         &mut claims,
         &mut deferred,
-        State::new(
-            &ir.states,
-            &mut base,
-            &mut scoped,
-            jobo_ir::Value::union_with,
-        ),
+        State::new(&offsets, &initial, &mut base, &mut scoped, &mut values),
     );
     let mut got = Vec::new();
     for row in rows {

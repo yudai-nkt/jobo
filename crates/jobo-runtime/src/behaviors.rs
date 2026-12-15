@@ -51,9 +51,9 @@ pub enum Ending {
 /// What a reaction may do while it runs: change its activation's claims
 /// (Rule 3.13), and read and write shared state (Rules 3.6, 6.7). Each
 /// change takes effect at once, at the step time.
-pub struct Reaction<'r, 's, V> {
+pub struct Reaction<'r, 's> {
     pub(crate) claims: &'r mut Claims<'s>,
-    pub(crate) state: &'r mut State<'s, V>,
+    pub(crate) state: &'r mut State<'s>,
     pub(crate) deferred: &'r Deferred<'s>,
     pub(crate) owner: ActId,
     pub(crate) at: Time,
@@ -62,7 +62,7 @@ pub struct Reaction<'r, 's, V> {
     pub(crate) out: &'r mut dyn FnMut(Time, Output),
 }
 
-impl<V: Clone> Reaction<'_, '_, V> {
+impl Reaction<'_, '_> {
     pub fn claim(&mut self, item: Item) {
         self.claims.begin(self.owner, item, self.at, self.out);
     }
@@ -75,31 +75,36 @@ impl<V: Clone> Reaction<'_, '_, V> {
         self.claims.tap(self.owner, item, self.at, self.out);
     }
 
-    /// What `var` reads now (Rules 6.7, 8.8).
-    pub fn read(&self, var: u32) -> V {
-        self.state.read(var)
+    /// Writes what `var` reads now into `out` (Rules 6.7, 8.8).
+    pub fn read(&self, var: u32, out: &mut [u32]) {
+        self.state.read(var, out)
     }
 
     /// The base value of `var` (Rule 6.7).
-    pub fn base(&self, var: u32) -> &V {
+    pub fn base(&self, var: u32) -> &[u32] {
         self.state.base(var)
     }
 
+    /// Shared state as it is now, to read.
+    pub fn state(&self) -> &State<'_> {
+        self.state
+    }
+
     /// A plain write of `var`.
-    pub fn write(&mut self, var: u32, v: V) {
+    pub fn write(&mut self, var: u32, v: &[u32]) {
         self.state.write(var, v);
     }
 
     /// A scoped write of `var`, owned by this reaction's activation
     /// until it finishes.
-    pub fn scoped(&mut self, var: u32, v: V) {
+    pub fn scoped(&mut self, var: u32, v: &[u32]) {
         self.state.scoped(self.owner, var, v);
     }
 
     /// A scoped add to `var`, owned by this reaction's activation until
     /// it finishes; it replaces the activation's earlier add to `var`
     /// (Rule 8.8).
-    pub fn add(&mut self, var: u32, v: V) {
+    pub fn add(&mut self, var: u32, v: &[u32]) {
         self.state.add(self.owner, var, v);
     }
 
@@ -120,48 +125,37 @@ impl<V: Clone> Reaction<'_, '_, V> {
     }
 }
 
-/// The side that runs behaviors' code: in milestone 1, the IR
-/// interpreter (plan 5); in tests, a double.
+/// Where the behavior an activation starts with comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Start {
+    /// The keymap, applied to the source of the first press (Rule 3.9),
+    /// with the host state and shared state as they are then: the
+    /// language gives them to the keymap (Rules 3.8, 6.5).
+    Keymap,
+    /// What the activation's code became, after a reaction ended in
+    /// [`Ending::Become`] (Rule 5.10): it starts in the activation's
+    /// place.
+    Successor,
+}
+
+/// The side that runs behaviors' code: the interpreter (`jobo-interp`);
+/// in tests, a double. It keeps behavior values itself: the runtime
+/// says only where the behavior to start comes from.
 pub trait Behaviors {
-    /// A behavior, as the keymap gives it; it is moved to `start`.
-    type Behavior;
-
-    /// A value of shared state, which the runtime stores and clones.
-    type Value: Clone;
-
-    /// Applies the keymap to a press of `source` (Rule 3.9), with the
-    /// host state and shared state as they are then: the language gives
-    /// them to the keymap (Rules 3.8, 6.5).
-    fn keymap(
-        &mut self,
-        source: Source,
-        host: &HostState,
-        state: &State<'_, Self::Value>,
-    ) -> Self::Behavior;
-
-    /// Starts `b` as activation `act`; `first` is the press that started
-    /// it, which is its first event.
-    fn start(
-        &mut self,
-        act: ActId,
-        b: Self::Behavior,
-        first: &Event,
-        r: &mut Reaction<'_, '_, Self::Value>,
-    ) -> Ending;
+    /// Starts activation `act` with the behavior `from` gives; `first`
+    /// is the press that started it, which is its first event.
+    fn start(&mut self, act: ActId, from: Start, first: &Event, r: &mut Reaction<'_, '_>)
+    -> Ending;
 
     /// Offers `e` to `act`, which is waiting.
-    fn offer(&mut self, act: ActId, e: &Event, r: &mut Reaction<'_, '_, Self::Value>) -> Offer;
+    fn offer(&mut self, act: ActId, e: &Event, r: &mut Reaction<'_, '_>) -> Offer;
 
     /// Gives `act`, in a deferring wait, the outcome `full` (Rule 5.13).
-    fn full(&mut self, act: ActId, r: &mut Reaction<'_, '_, Self::Value>) -> Ending;
+    fn full(&mut self, act: ActId, r: &mut Reaction<'_, '_>) -> Ending;
 
     /// Ends `act`'s wait by its timeout.
-    fn timeout(&mut self, act: ActId, r: &mut Reaction<'_, '_, Self::Value>) -> Ending;
-
-    /// The behavior that `act`'s code became, after a reaction ended in
-    /// [`Ending::Become`]. The runtime starts it in `act`'s place.
-    fn successor(&mut self, act: ActId) -> Self::Behavior;
+    fn timeout(&mut self, act: ActId, r: &mut Reaction<'_, '_>) -> Ending;
 
     /// Evaluates indicator `index`'s binding (Rule 4.25).
-    fn indicator(&mut self, index: u16, host: &HostState, state: &State<'_, Self::Value>) -> bool;
+    fn indicator(&mut self, index: u16, host: &HostState, state: &State<'_>) -> bool;
 }

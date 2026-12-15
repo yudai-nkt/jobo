@@ -6,10 +6,10 @@ use std::collections::HashMap;
 use jobo_ir::{BehaviorValue, Outcome, OutputItem, Program, Subject, Term, Value};
 use jobo_runtime::{
     ActId, Behaviors, Ending, Event, HostEvent, HostLed, HostState, Item, Offer, Reaction, Source,
-    State,
+    Start, State,
 };
 
-use crate::eval::{Act, Env, View, call_with, item_of};
+use crate::eval::{Act, Env, View, Words, call_with, item_of, state_words};
 use crate::fault::{Fault, First};
 
 /// The interpreter of one program.
@@ -69,7 +69,7 @@ impl<'p> Interp<'p> {
         &mut self,
         act: ActId,
         mut block: u32,
-        r: &mut Reaction<'_, '_, Value>,
+        r: &mut Reaction<'_, '_>,
         took: &mut bool,
     ) -> Ending {
         let program = self.program;
@@ -81,7 +81,11 @@ impl<'p> Interp<'p> {
         };
         let behavior = &program.behaviors[id as usize];
         let host = r.host();
-        let mut acting = Acting { r, took: false };
+        let mut acting = Acting {
+            r,
+            program,
+            took: false,
+        };
         let mut env = Env {
             program,
             locals: &mut frame.locals,
@@ -185,7 +189,8 @@ impl<'p> Interp<'p> {
 
 /// The activation's side of a reaction, as the code sees it.
 struct Acting<'x, 'r, 's> {
-    r: &'x mut Reaction<'r, 's, Value>,
+    r: &'x mut Reaction<'r, 's>,
+    program: &'x Program,
     /// `take` ran (Rule 5.5).
     took: bool,
 }
@@ -208,49 +213,42 @@ impl Act for Acting<'_, '_, '_> {
     }
 
     fn read(&self, var: u32) -> Value {
-        self.r.read(var)
+        Words {
+            program: self.program,
+            state: self.r.state(),
+        }
+        .read(var)
     }
 
     fn base(&self, var: u32) -> Value {
-        self.r.base(var).clone()
+        Words {
+            program: self.program,
+            state: self.r.state(),
+        }
+        .base(var)
     }
 
     fn write(&mut self, var: u32, v: Value) {
-        self.r.write(var, v);
+        self.r.write(var, &state_words(self.program, var, &v));
     }
 
     fn scoped(&mut self, var: u32, v: Value) {
-        self.r.scoped(var, v);
+        self.r.scoped(var, &state_words(self.program, var, &v));
     }
 
     fn add(&mut self, var: u32, v: Value) {
-        self.r.add(var, v);
+        self.r.add(var, &state_words(self.program, var, &v));
     }
 }
 
-/// A wait's guard reads shared state through the reaction it decides
-/// on, and does nothing else (Rule 5.3).
-impl View for Reaction<'_, '_, Value> {
-    fn read(&self, var: u32) -> Value {
-        Reaction::read(self, var)
-    }
-
-    fn base(&self, var: u32) -> Value {
-        Reaction::base(self, var).clone()
-    }
-}
-
-impl Behaviors for Interp<'_> {
-    type Behavior = BehaviorValue;
-    type Value = Value;
-
-    fn keymap(
-        &mut self,
-        source: Source,
-        host: &HostState,
-        state: &State<'_, Value>,
-    ) -> BehaviorValue {
+impl Interp<'_> {
+    /// Applies the keymap to a press of `source`.
+    fn keymap(&mut self, source: Source, host: &HostState, state: &State<'_>) -> BehaviorValue {
         let index = source.index(self.program.keys);
+        let view = Words {
+            program: self.program,
+            state,
+        };
         match call_with(
             self.program,
             self.program.keymap,
@@ -258,7 +256,7 @@ impl Behaviors for Interp<'_> {
             *host,
             &self.fault,
             None,
-            Some(state),
+            Some(&view),
         ) {
             Value::Behavior(b) => b,
             // An accepted program's keymap gives a behavior: anything
@@ -272,16 +270,25 @@ impl Behaviors for Interp<'_> {
             }
         }
     }
+}
 
+impl Behaviors for Interp<'_> {
     fn start(
         &mut self,
         act: ActId,
-        b: BehaviorValue,
+        from: Start,
         first: &Event,
-        r: &mut Reaction<'_, '_, Value>,
+        r: &mut Reaction<'_, '_>,
     ) -> Ending {
         let Event::Press(source) = *first else {
             return Ending::Finish;
+        };
+        let b = match from {
+            Start::Keymap => {
+                let host = r.host();
+                self.keymap(source, &host, r.state())
+            }
+            Start::Successor => self.successor(act),
         };
         let source = source.index(self.program.keys);
         match b {
@@ -330,7 +337,7 @@ impl Behaviors for Interp<'_> {
         }
     }
 
-    fn offer(&mut self, act: ActId, e: &Event, r: &mut Reaction<'_, '_, Value>) -> Offer {
+    fn offer(&mut self, act: ActId, e: &Event, r: &mut Reaction<'_, '_>) -> Offer {
         let program = self.program;
         let keys = program.keys;
         let Some(frame) = self.frames.get_mut(&act.0) else {
@@ -362,6 +369,10 @@ impl Behaviors for Interp<'_> {
         else {
             return Offer::NotWaiting;
         };
+        let words = Words {
+            program,
+            state: r.state(),
+        };
         let mut env = Env {
             program,
             locals: &mut frame.locals,
@@ -369,7 +380,7 @@ impl Behaviors for Interp<'_> {
             source: Some(own),
             fault: &self.fault,
             act: None,
-            view: Some(&*r),
+            view: Some(&words),
         };
         let mut target = None;
         for arm in outcomes {
@@ -420,7 +431,7 @@ impl Behaviors for Interp<'_> {
         }
     }
 
-    fn timeout(&mut self, act: ActId, r: &mut Reaction<'_, '_, Value>) -> Ending {
+    fn timeout(&mut self, act: ActId, r: &mut Reaction<'_, '_>) -> Ending {
         let program = self.program;
         let Some(frame) = self.frames.get(&act.0) else {
             return Ending::Finish;
@@ -447,6 +458,10 @@ impl Behaviors for Interp<'_> {
                 .frames
                 .get_mut(&act.0)
                 .expect("the frame looked up above");
+            let words = Words {
+                program,
+                state: r.state(),
+            };
             let mut env = Env {
                 program,
                 locals: &mut frame.locals,
@@ -454,7 +469,7 @@ impl Behaviors for Interp<'_> {
                 source: Some(frame.source),
                 fault: &self.fault,
                 act: None,
-                view: Some(&*r),
+                view: Some(&words),
             };
             // A false guard: the timeout does not end the wait (Rule 5.3).
             if !matches!(env.cond(g), Ok(true)) {
@@ -475,7 +490,7 @@ impl Behaviors for Interp<'_> {
         self.run(act, block, r, &mut took)
     }
 
-    fn full(&mut self, act: ActId, r: &mut Reaction<'_, '_, Value>) -> Ending {
+    fn full(&mut self, act: ActId, r: &mut Reaction<'_, '_>) -> Ending {
         let program = self.program;
         let Some(frame) = self.frames.get_mut(&act.0) else {
             return Ending::Finish;
@@ -487,6 +502,10 @@ impl Behaviors for Interp<'_> {
                 .map(|b| &b.term)
             {
                 Some(Term::Wait { outcomes, .. }) => {
+                    let words = Words {
+                        program,
+                        state: r.state(),
+                    };
                     let mut env = Env {
                         program,
                         locals: &mut frame.locals,
@@ -494,7 +513,7 @@ impl Behaviors for Interp<'_> {
                         source: Some(frame.source),
                         fault: &self.fault,
                         act: None,
-                        view: Some(&*r),
+                        view: Some(&words),
                     };
                     outcomes
                         .iter()
@@ -520,6 +539,34 @@ impl Behaviors for Interp<'_> {
         self.run(act, block, r, &mut took)
     }
 
+    fn indicator(&mut self, index: u16, host: &HostState, state: &State<'_>) -> bool {
+        let view = Words {
+            program: self.program,
+            state,
+        };
+        let Some(binding) = self.program.bindings.get(index as usize) else {
+            return false;
+        };
+        let mut locals = vec![Value::Unit; binding.locals as usize];
+        let mut env = Env {
+            program: self.program,
+            locals: &mut locals,
+            host: *host,
+            source: None,
+            fault: &self.fault,
+            act: None,
+            view: Some(&view),
+        };
+        matches!(env.cond(&binding.body), Ok(true))
+    }
+}
+
+fn led_index(l: HostLed) -> u8 {
+    l as u8
+}
+
+impl Interp<'_> {
+    /// What `act`'s code became.
     fn successor(&mut self, act: ActId) -> BehaviorValue {
         self.successors.remove(&act.0).unwrap_or_else(|| {
             // The runtime asks only after `Ending::Become`, which `run`
@@ -532,25 +579,4 @@ impl Behaviors for Interp<'_> {
             }
         })
     }
-
-    fn indicator(&mut self, index: u16, host: &HostState, state: &State<'_, Value>) -> bool {
-        let Some(binding) = self.program.bindings.get(index as usize) else {
-            return false;
-        };
-        let mut locals = vec![Value::Unit; binding.locals as usize];
-        let mut env = Env {
-            program: self.program,
-            locals: &mut locals,
-            host: *host,
-            source: None,
-            fault: &self.fault,
-            act: None,
-            view: Some(state),
-        };
-        matches!(env.cond(&binding.body), Ok(true))
-    }
-}
-
-fn led_index(l: HostLed) -> u8 {
-    l as u8
 }

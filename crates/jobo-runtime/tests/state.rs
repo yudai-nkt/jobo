@@ -3,10 +3,10 @@
 
 mod double;
 
-use double::{Double, On, Step, union};
+use double::{Double, On, Step, Vars};
 use jobo_runtime::{
-    ActivationSlot, ClaimSlot, Input, Item, Key, KeyboardReport, Output, Runtime, ScopedSlot,
-    Source, State, Time,
+    ActivationSlot, ClaimSlot, Input, Item, Key, KeyboardReport, Output, Runtime, Source, State,
+    Time,
 };
 
 fn k(n: u16) -> Source {
@@ -35,10 +35,8 @@ enum Row {
 /// Runs `rows` over two variables that start at 0, with `indicators`
 /// indicators; gives the outputs.
 fn run(d: &mut Double, indicators: u16, rows: &[Row]) -> Vec<(Time, Output)> {
-    let initial = [0u8, 0];
-    let mut base = [0u8; 2];
-    let mut scoped = vec![ScopedSlot::default(); 16];
-    let state = State::new(&initial, &mut base, &mut scoped, union);
+    let mut vars = Vars::new(2, 16);
+    let state = vars.state();
     let mut acts = vec![ActivationSlot::default(); 8];
     let mut claims = [ClaimSlot::default(); 16];
     let mut deferred = vec![jobo_runtime::DeferredSlot::default(); 16];
@@ -178,8 +176,8 @@ fn a_rewrite_is_latest_ahead_of_writes_made_before_it() {
     assert_eq!(d.state_notes, [3, 3, 0]);
 }
 
-fn state_on(s: &State<'_, u8>) -> bool {
-    s.read(0) == 1
+fn state_on(s: &State<'_>) -> bool {
+    double::read(s, 0) == 1
 }
 
 #[test]
@@ -377,4 +375,52 @@ fn base_ignores_adds() {
     ]);
     run(&mut d, 0, &[at(0, press(0)), at(10, press(1))]);
     assert_eq!(d.state_notes, [0]);
+}
+
+#[test]
+fn a_two_word_variable_reads_back() {
+    let mut vars = Vars::of(&[1, 2], 4);
+    let s = vars.state();
+    let mut out = [7, 7, 7];
+    s.read(1, &mut out);
+    assert_eq!(out, [0, 0, 7]);
+    assert_eq!(s.base(1), &[0, 0]);
+    assert_eq!(s.len(), 2);
+}
+
+#[test]
+fn adds_unite_as_bits_over_a_write() {
+    // Key 0 makes a scoped write of 0b0011 and holds it; key 1 adds
+    // 0b0100, then 0b1000 in place of it, and finishes at its release.
+    let mut d = Double::new(&[
+        (k(0), vec![Step::Scoped(0, 0b0011), until_release()]),
+        (
+            k(1),
+            vec![Step::Add(0, 0b0100), Step::Add(0, 0b1000), until_release()],
+        ),
+        (k(2), vec![Step::NoteState(0)]),
+    ]);
+    run(
+        &mut d,
+        0,
+        &[
+            at(10, press(0)),
+            at(20, press(1)),
+            at(30, press(2)),
+            at(40, release(1)),
+            at(50, press(2)),
+        ],
+    );
+    assert_eq!(d.state_notes, [0b1011, 0b0011]);
+}
+
+#[test]
+fn the_keymap_is_asked_at_start() {
+    let mut d = Double::new(&[(k(0), vec![until_release()])]);
+    run(
+        &mut d,
+        0,
+        &[at(10, press(0)), at(20, release(0)), at(30, press(0))],
+    );
+    assert_eq!(d.keymap_calls, 2);
 }

@@ -14,7 +14,7 @@ mod queue;
 mod run;
 mod state;
 
-pub use behaviors::{Behaviors, Ending, Event, Offer, Reaction};
+pub use behaviors::{Behaviors, Ending, Event, Offer, Reaction, Start};
 pub use claims::{ActId, ClaimSlot, Claims, ConsumerReport, Item, KeyboardReport, Output};
 pub use defer::DeferredSlot;
 pub use event::{Dir, Encoder, HostEvent, HostLed, Input, Key, Source, Time};

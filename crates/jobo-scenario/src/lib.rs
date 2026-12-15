@@ -8,5 +8,5 @@ mod scenario;
 mod test;
 
 pub use jobo_interp::{Fault, call};
-pub use scenario::{AfterReset, Mismatch, compare, observed, run_scenario, run_with};
+pub use scenario::{AfterReset, Mismatch, compare, observed, run_scenario, run_with, state_words};
 pub use test::{TestResult, run_test};

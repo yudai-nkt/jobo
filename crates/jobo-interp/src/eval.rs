@@ -37,14 +37,33 @@ pub(crate) trait View {
     fn base(&self, var: u32) -> Value;
 }
 
-impl View for jobo_runtime::State<'_, Value> {
+/// Shared state as words, read as values of the program's types.
+pub(crate) struct Words<'a, 'b> {
+    pub program: &'a Program,
+    pub state: &'a jobo_runtime::State<'b>,
+}
+
+impl View for Words<'_, '_> {
     fn read(&self, var: u32) -> Value {
-        jobo_runtime::State::read(self, var)
+        let t = self.program.state_types[var as usize];
+        let mut w = vec![0; self.program.words(t) as usize];
+        self.state.read(var, &mut w);
+        self.program.decode(&w, t).unwrap_or(Value::Unit)
     }
 
     fn base(&self, var: u32) -> Value {
-        jobo_runtime::State::base(self, var).clone()
+        let t = self.program.state_types[var as usize];
+        self.program
+            .decode(self.state.base(var), t)
+            .unwrap_or(Value::Unit)
     }
+}
+
+/// `v`, a value of shared state variable `var`, as words.
+pub(crate) fn state_words(program: &Program, var: u32, v: &Value) -> Vec<u32> {
+    let mut w = Vec::new();
+    program.encode(v, program.state_types[var as usize], &mut w);
+    w
 }
 
 /// Where an expression is evaluated: the program, the frame's locals,
