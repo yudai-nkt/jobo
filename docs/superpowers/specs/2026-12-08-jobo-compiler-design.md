@@ -55,8 +55,11 @@ Most of these were milestone 1's only. Still true as of milestone 3: no
 device back end, no input boundary or delivery components, no LSP,
 formatter or package manager, and no simulation below the layer
 boundary. Steps 2 and 3, test blocks and the host-layout constants are
-implemented; warnings, residents, output mappings and several user
-modules are not.
+implemented. Not yet: milestone 3's warnings and warning control
+(plans 3a and 3b: Rules 6.6, 7.21–7.25, 8.10, 8.11; the warnings
+`constant_saturation`, `unreachable`, `defer_without_timeout` and
+`on_board_part` exist already), residents, output mappings and several
+user modules.
 
 - Running on a keyboard. The device back end, its artifact format and
   the Embassy integration come after milestone 1.
