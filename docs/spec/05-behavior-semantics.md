@@ -687,10 +687,15 @@ A behavior must satisfy these restrictions, checked statically:
   per element of a set, Rule 7.16);
 - a behavior does not call itself or another behavior except by `become`
   or `become tap` (Rule 5.10), which end it;
-- following `become` and `become tap` from a behavior's start, along
-  the paths of its code that pass no `await`, never leads back to a
-  behavior already passed. Every such path counts, whichever branch of
-  an `if` or `match` it takes. A target given as a behavior value is
+- following `become` and `become tap` within one reaction never leads
+  back to the same behavior with arguments of the same structure (Rule
+  7.10). A hand-over is followed along every path of the code from the
+  behavior's start that reaches it, whichever branch of an `if` or
+  `match` it takes, and through the waits on that path, except a path
+  that passes a press the behavior then takes (Rule 5.5): any other
+  event, `full` (Rule 5.13) or an overdue timer (Rule 5.8) can be handed
+  to the next behavior again in the same reaction (Rule 5.10), but a
+  taken press is never handed on. A target given as a behavior value is
   followed through the arguments of each use, whose structure is known
   at compile time (Rule 7.10), so this check, like Rule 5.13's, is made
   on the whole program;
@@ -720,7 +725,7 @@ machine whose states are the places it can wait.
 and every reaction ends, including one that hands over by `become`:
 the number of hand-overs within one reaction, and so the number of
 releases that `become tap` makes up (Rule 5.10), is bounded at compile
-time (TVs 5.41–5.43). Together with Rules 5.13 and 5.14, every step of
+time (TVs 5.41–5.44). Together with Rules 5.13 and 5.14, every step of
 a run does a bounded amount of work.
 
 ### Rule 5.18: Runs and the queue
@@ -1605,7 +1610,7 @@ Expected: **error** — `again` becomes `hand_to`, whose argument `next`
 is `again`, so the hand-overs go round without a wait. Follows from:
 Rules 5.17, 7.10.
 
-### TV 5.43 — A cycle that waits *(static)*
+### TV 5.43 — A cycle through a wait for a release *(static)*
 
 ```
 behavior tick() { match await { release(self) => become tock(); }; }
@@ -1613,9 +1618,28 @@ behavior tock() { become tick(); }
 keymap keys { K0 => tick(); }
 ```
 
-Expected: **accepted** — `tock` becomes `tick` at once, but `tick`
-waits before it becomes `tock`, so every way round passes an `await`.
-Follows from: Rule 5.17.
+Expected: **error** — `tick` waits, but for a release, which it cannot
+take: when `tick` becomes `tock` on K0's release, `tock` is handed K0's
+press and then that release again (Rule 5.10), becomes `tick` at once,
+and `tick` becomes `tock` again on the same release, within one
+reaction. Follows from: Rules 5.5, 5.10, 5.17.
+
+### TV 5.44 — A cycle through a taken press *(static)*
+
+```
+behavior first() {
+  match await {
+    press(other)  => { take; become second(); };
+    release(self) => ();
+  };
+}
+behavior second() { become first(); }
+keymap keys { K0 => first(); }
+```
+
+Expected: **accepted** — the way round passes a press that `first`
+takes, and a taken press is never handed on (Rule 5.10), so `first`
+waits for a new event each time. Follows from: Rules 5.5, 5.10, 5.17.
 
 ## Decisions and Claude's calls
 
@@ -1789,14 +1813,21 @@ Decided with the owner:
   the library as `claim x; end x;` (it lengthens the most common
   statement for the same gain).
 - *Revised for the device work (milestone 4):* decided with the owner
-  (2026-12-15, #59), a cycle of `become` and `become tap` that passes no
-  `await` is an error (Rule 5.17; TVs 5.41–5.43). Without it a reaction
+  (2026-12-15, #59), a cycle of `become` and `become tap` within one
+  reaction is an error (Rule 5.17; TVs 5.41–5.44). Without it a reaction
   could hand over forever, which Rule 7.16's promise that every reaction
   ends did not cover, and the storage for events waiting for their
-  replay had no bound (#61, Rule 7.27). Rejected: a run-time limit on
-  hand-overs, which would make an accepted program fail at run time.
-  *Claude's call:* the check follows behavior values through their
-  arguments, which Rule 7.10 makes exact.
+  replay had no bound (#61, Rule 7.27). A wait does not break such a
+  cycle unless the behavior takes the press it waited for: every other
+  event, `full` and an overdue timer can be handed to the next behavior
+  again in the same reaction (TV 5.43). Rejected: checking only cycles
+  that pass no `await`, which left TV 5.43 running forever; a run-time
+  limit on hand-overs, which would make an accepted program fail at run
+  time. *Claude's calls:* the check follows behavior values through
+  their arguments, which Rule 7.10 makes exact; "the same behavior"
+  means the same declaration with arguments of the same structure, so
+  nesting one library behavior in another (`flow_tap` around
+  `flow_tap`) is no cycle.
 
 ## Open questions left
 

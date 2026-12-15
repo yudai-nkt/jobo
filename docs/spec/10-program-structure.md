@@ -456,7 +456,7 @@ implementation that leaves out any other MCU description rejects
 programs that use it.
 
 A board may name its bootloader with the setting `bootloader:`. Its
-value is a declaration of the module `intrinsic.loader`, which the
+value is a declaration of the module `intrinsic.boot`, which the
 implementation provides for the bootloaders it can build firmware for;
 a program cannot declare one. Every implementation provides the
 module, which may be empty. Whether firmware can be built for a board,
@@ -1554,16 +1554,16 @@ Follows from: Rules 10.7, 10.9.
 
 ```
 import intrinsic.mcu;
-import intrinsic.loader;
+import intrinsic.boot;
 
 board PadBoard {
   mcu: mcu.Virtual;
-  bootloader: loader.Absent;
+  bootloader: boot.Absent;
   pins { D2 = P2; };
 }
 ```
 
-Expected: **error** — the module `intrinsic.loader` declares no
+Expected: **error** — the module `intrinsic.boot` declares no
 `Absent`. The same board without its `bootloader:` setting is accepted.
 
 Follows from: Rules 10.3, 10.10.
@@ -1772,9 +1772,9 @@ Revisions to earlier chapters made with this chapter:
     out; ch. 11's board example names `Virtual`.
 - *Revised for the device work (milestone 4):* decided with the owner
   (2026-12-15, #37), a board may name its bootloader, from the module
-  `intrinsic.loader` that the implementation provides, as it
-  provides MCUs (Rule 10.10; TV 10.34). *Claude's call:* the module is
-  `loader`, not `bootloader`, which is built-in vocabulary that a
+  `intrinsic.boot` that the implementation provides, as it
+  provides MCUs (Rule 10.10; TV 10.34). The module is `boot`, not
+  `bootloader`, which is built-in vocabulary that a
   qualifier must not shadow (Rule 10.14). The bootloader decides where the
   firmware starts in memory, so the same MCU needs different firmware
   with and without one. Clock, external flash and power get no words

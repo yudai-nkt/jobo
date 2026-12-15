@@ -784,7 +784,7 @@ scopes is not promised.
 | a closure | error | one anonymous function | 7.13 |
 | a loop without `await` and without a compile-time bound; recursion | error | one body; the call graph | 7.16, 5.17 |
 | a loop without a compile-time bound that can carry a claim into its next iteration | error | one behavior and the functions it calls | 5.17 |
-| a cycle of `become` or `become tap` that passes no `await` | error | the program | 5.17 |
+| a cycle of `become` or `become tap` within one reaction | error | the program | 5.17 |
 | division by a value not compile-time evaluable, or by zero | error | one operation, per use | 7.8 |
 | a recursive type; a compile-time type in shared state | error | type declarations | 7.2, 7.18 |
 | shadowing of a local name, a duplicate name or keymap entry, an ambiguous variant; an import by name of a declaration that shadows a built-in constant | error | one module | 7.17 |
@@ -2244,7 +2244,7 @@ compile-time evaluable. Follows from: Rules 7.8, 7.10.
   module fixes once (Rule 10.8), and a program has one keyset.
 - *Revised for the device work (milestone 4):* decided with the owner
   (2026-12-15, #59, #61), Rule 7.20 gains the row for a cycle of
-  `become` without a wait (Rule 5.17), and Rule 7.27 bounds the events
+  `become` within one reaction (Rule 5.17), and Rule 7.27 bounds the events
   waiting for their replay, which that rule makes possible. *Claude's
   call:* the exact number of slots stays the implementation's, as Rule
   7.27 leaves the memory of a program to it.
