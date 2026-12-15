@@ -19,7 +19,7 @@ use crate::hardware;
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
 use crate::test_blocks::{self, KeymapRef, TestBlocks};
-use crate::units::Units;
+use crate::units::{UnitId, Units};
 use reach::{Callable, Index};
 
 pub(crate) use expr::Lx;
@@ -134,7 +134,9 @@ pub(crate) fn lower_tests(
 }
 
 /// The lowering of [`lower`], with the test blocks' hidden declarations
-/// if `tests`; also the callables' numbers.
+/// if `tests`; also the callables' numbers. Its stages: numbering
+/// ([`number`]), lowering the callables ([`lower_callables`]), and the
+/// keymap and bindings ([`keymap_and_bindings`]).
 fn lower_with(
     p: &Program,
     consts: &HashMap<u32, Value>,
@@ -150,16 +152,78 @@ fn lower_with(
     }
     let keyset = ks.map(|k| &p.table.keysets[k.0 as usize]);
     let keys = keyset.map_or(0, |k| k.keys.len() as u16);
-    // Whether declaration `d` is lowered: a test block's hidden one only
-    // with the tests.
-    let shown = |d: &Decl| tests || test_blocks::hidden(d).is_none();
-    // The numbers of callables: the entry module's functions (with base
-    // blocks and keymaps) and behaviors in declaration order, then the
-    // library's in the order first reached.
+    let n = number(p, consts, units, tests);
+    let cx = expr::Names {
+        p,
+        consts,
+        unit: None,
+        units,
+        index: &n.index,
+        keys,
+        states: &n.states,
+    };
+    let mut program = ir::Program {
+        keys,
+        encoders: keyset.map_or(0, |k| k.encoders.len() as u16),
+        indicators: keyset.map_or(0, |k| k.indicators.len() as u16),
+        deferral_capacity: crate::assembly::deferral_capacity(p, consts)?,
+        ..ir::Program::default()
+    };
+    let text = |names: &[jobo_syntax::ast::Name]| names.iter().map(|n| n.text.clone()).collect();
+    let mut symbols = ir::Symbols {
+        keys: keyset.map_or(Vec::new(), |k| text(&k.keys)),
+        encoders: keyset.map_or(Vec::new(), |k| text(&k.encoders)),
+        indicators: keyset.map_or(Vec::new(), |k| text(&k.indicators)),
+        ..ir::Symbols::default()
+    };
+    let mut ok = lower_callables(&cx, &n, tests, &mut program, &mut symbols, out);
+    ok &= keymap_and_bindings(&cx, tests, &mut program, out)?;
+    let index = n.index;
+    ok.then_some((program, symbols, index))
+}
+
+/// What [`number`] gives: the numbers of everything the lowering names,
+/// and what the later stages need to report failures.
+struct Numbering<'a> {
+    /// Callables (the entry module's in declaration order, then the
+    /// library's in the order first reached), anonymous functions and
+    /// type bases.
+    index: Index,
+    /// The shared state variables, in declaration order (Rule 3.6).
+    states: HashMap<u32, u32>,
+    /// The library callables the program reaches.
+    reached: Vec<Callable>,
+    /// The entry module's anonymous functions, in source order.
+    anons: Vec<&'a jobo_syntax::ast::Expr>,
+    /// The library's anonymous functions the program reaches, in order.
+    library_anons: Vec<(UnitId, &'a jobo_syntax::ast::Expr)>,
+    /// The callables that reach each library anonymous function: one
+    /// that fails fails them all.
+    anon_users: HashMap<(UnitId, u32), Vec<Callable>>,
+    /// Where the entry module's constants hold each library anonymous
+    /// function: a failure is reported there.
+    anon_sites: HashMap<(UnitId, u32), Vec<Span>>,
+}
+
+/// Whether the entry module's declaration `d` is lowered: a test block's
+/// hidden one only with the tests.
+fn shown(d: &Decl, tests: bool) -> bool {
+    tests || test_blocks::hidden(d).is_none()
+}
+
+/// The first stage: numbers for the entry module's callables and states,
+/// the library callables reached, the anonymous functions (the entry
+/// module's, then the library's), and the type bases.
+fn number<'a>(
+    p: &'a Program,
+    consts: &HashMap<u32, Value>,
+    units: &'a Units,
+    tests: bool,
+) -> Numbering<'a> {
     let mut index = Index::default();
     let entry = |item| Callable { unit: None, item };
     for i in 0..p.module.items.len() {
-        let Some(d) = p.checked(i).filter(|d| shown(d)) else {
+        let Some(d) = p.checked(i).filter(|d| shown(d, tests)) else {
             continue;
         };
         match d.kind {
@@ -177,7 +241,6 @@ fn lower_with(
             _ => {}
         }
     }
-    // The shared state variables, in declaration order (Rule 3.6).
     let mut states = HashMap::new();
     for i in 0..p.module.items.len() {
         if let Some(d) = p.checked(i)
@@ -203,7 +266,7 @@ fn lower_with(
     // reached, in the order reached.
     let mut anons: Vec<&jobo_syntax::ast::Expr> = Vec::new();
     for i in 0..p.module.items.len() {
-        let Some(d) = p.checked(i).filter(|d| shown(d)) else {
+        let Some(d) = p.checked(i).filter(|d| shown(d, tests)) else {
             continue;
         };
         anonymous_in(d, &mut anons);
@@ -212,17 +275,15 @@ fn lower_with(
         let n = (index.funcs.len() + index.anons.len()) as u32;
         index.anons.insert((None, e.span.start), n);
     }
-    let mut library_anons: Vec<(crate::units::UnitId, &jobo_syntax::ast::Expr)> = Vec::new();
-    // The callables that reach each library anonymous function: one that
-    // fails fails them all.
-    let mut anon_users: HashMap<(crate::units::UnitId, u32), Vec<Callable>> = HashMap::new();
+    let mut library_anons: Vec<(UnitId, &jobo_syntax::ast::Expr)> = Vec::new();
+    let mut anon_users: HashMap<(UnitId, u32), Vec<Callable>> = HashMap::new();
     for c in &reached {
         let Some(u) = c.unit else { continue };
         let module = &units.list[u.0 as usize].module;
         let Some(d) = module.decl(c.item) else {
             continue;
         };
-        let mut found: Vec<(crate::units::UnitId, &jobo_syntax::ast::Expr)> = Vec::new();
+        let mut found: Vec<(UnitId, &jobo_syntax::ast::Expr)> = Vec::new();
         let mut written = Vec::new();
         anonymous_in(d, &mut written);
         found.extend(written.into_iter().map(|e| (u, e)));
@@ -245,7 +306,7 @@ fn lower_with(
     }
     // Those the values of the entry module's constants hold, with where
     // the entry module refers to them: a failure is reported there.
-    let mut anon_sites: HashMap<(crate::units::UnitId, u32), Vec<Span>> = HashMap::new();
+    let mut anon_sites: HashMap<(UnitId, u32), Vec<Span>> = HashMap::new();
     for (f, span) in reach::held_in(p, consts, &[None], units) {
         let Some((v, e)) = library_anonymous(f, units) else {
             continue;
@@ -265,40 +326,41 @@ fn lower_with(
     let mut next_type = own(p.table);
     index.type_base.insert(None, 0);
     for (i, unit) in units.list.iter().enumerate() {
-        index
-            .type_base
-            .insert(Some(crate::units::UnitId(i as u32)), next_type);
+        index.type_base.insert(Some(UnitId(i as u32)), next_type);
         next_type += own(&unit.checked.table);
     }
-    let cx = expr::Names {
-        p,
-        consts,
-        unit: None,
-        units,
-        index: &index,
-        keys,
-        states: &states,
-    };
-    let mut program = ir::Program {
-        keys,
-        encoders: keyset.map_or(0, |k| k.encoders.len() as u16),
-        indicators: keyset.map_or(0, |k| k.indicators.len() as u16),
-        deferral_capacity: crate::assembly::deferral_capacity(p, consts)?,
-        ..ir::Program::default()
-    };
-    let text = |names: &[jobo_syntax::ast::Name]| names.iter().map(|n| n.text.clone()).collect();
-    let mut symbols = ir::Symbols {
-        keys: keyset.map_or(Vec::new(), |k| text(&k.keys)),
-        encoders: keyset.map_or(Vec::new(), |k| text(&k.encoders)),
-        indicators: keyset.map_or(Vec::new(), |k| text(&k.indicators)),
-        ..ir::Symbols::default()
-    };
+    Numbering {
+        index,
+        states,
+        reached,
+        anons,
+        library_anons,
+        anon_users,
+        anon_sites,
+    }
+}
+
+/// The second stage: the entry module's callables and states' initial
+/// values, then the library callables reached, then the anonymous
+/// functions. A library callable fails, and is reported where the
+/// program uses it, if it has an error, if it calls one that fails, or
+/// if an anonymous function it reaches fails (Rule 9.1). Whether all
+/// lowered.
+fn lower_callables(
+    cx: &expr::Names,
+    n: &Numbering,
+    tests: bool,
+    program: &mut ir::Program,
+    symbols: &mut ir::Symbols,
+    out: &mut Vec<Diagnostic>,
+) -> bool {
+    let (p, units, keys) = (cx.p, cx.units, cx.keys);
     let mut ok = true;
     for i in 0..p.module.items.len() {
-        let Some(d) = p.checked(i).filter(|d| shown(d)) else {
+        let Some(d) = p.checked(i).filter(|d| shown(d, tests)) else {
             continue;
         };
-        if let Err(spans) = callable(&cx, i as u32, d, None, &mut program, &mut symbols) {
+        if let Err(spans) = callable(cx, i as u32, d, None, program, symbols) {
             not_run(spans, out);
             ok = false;
         }
@@ -306,7 +368,7 @@ fn lower_with(
     for i in 0..p.module.items.len() {
         let Some(d) = p.checked(i) else { continue };
         if let DeclKind::State { name, .. } = &d.kind {
-            match initial(&cx, i as u32) {
+            match initial(cx, i as u32) {
                 Some(v) => {
                     program.states.push(v);
                     symbols.states.push(name.text.clone());
@@ -320,7 +382,7 @@ fn lower_with(
     }
     let no_states = HashMap::new();
     let mut failed: Vec<Callable> = Vec::new();
-    for c in &reached {
+    for c in &n.reached {
         let Some(u) = c.unit else { continue };
         let unit = &units.list[u.0 as usize];
         let view = unit.checked.view(&unit.module.tree);
@@ -329,7 +391,7 @@ fn lower_with(
             consts: &unit.consts,
             unit: Some(u),
             units,
-            index: &index,
+            index: &n.index,
             keys,
             states: &no_states,
         };
@@ -344,8 +406,7 @@ fn lower_with(
                         .iter()
                         .filter_map(|&k| unit.module.decl(k))
                         .any(|k| unit.has_error_in(k.span));
-                callable(&ucx, c.item, d, Some(&path), &mut program, &mut symbols).is_ok()
-                    && !has_error
+                callable(&ucx, c.item, d, Some(&path), program, symbols).is_ok() && !has_error
             }
             None => false,
         };
@@ -355,7 +416,7 @@ fn lower_with(
     }
     // A library anonymous function that fails fails its callable.
     let mut library_functions = Vec::new();
-    for &(u, e) in &library_anons {
+    for &(u, e) in &n.library_anons {
         let unit = &units.list[u.0 as usize];
         let view = unit.checked.view(&unit.module.tree);
         let ucx = expr::Names {
@@ -363,7 +424,7 @@ fn lower_with(
             consts: &unit.consts,
             unit: Some(u),
             units,
-            index: &index,
+            index: &n.index,
             keys,
             states: &no_states,
         };
@@ -375,12 +436,12 @@ fn lower_with(
                     locals: 0,
                     body: ir::Expr::Const(ir::Value::Unit),
                 });
-                for c in anon_users.get(&(u, e.span.start)).into_iter().flatten() {
+                for c in n.anon_users.get(&(u, e.span.start)).into_iter().flatten() {
                     if !failed.contains(c) {
                         failed.push(*c);
                     }
                 }
-                for span in anon_sites.get(&(u, e.span.start)).into_iter().flatten() {
+                for span in n.anon_sites.get(&(u, e.span.start)).into_iter().flatten() {
                     out.push(Diagnostic::new(
                         *span,
                         DiagKind::LeftOut {
@@ -394,7 +455,8 @@ fn lower_with(
     }
     // A library callable that calls a failed one fails too.
     loop {
-        let more: Vec<Callable> = reached
+        let more: Vec<Callable> = n
+            .reached
             .iter()
             .filter(|c| !failed.contains(c))
             .filter(|c| {
@@ -409,8 +471,8 @@ fn lower_with(
         }
         failed.extend(more);
     }
-    for e in anons {
-        match expr::anonymous(&cx, e) {
+    for e in &n.anons {
+        match expr::anonymous(cx, e) {
             Ok(f) => {
                 program.functions.push(f);
                 symbols.functions.push(String::from("<anonymous>"));
@@ -436,9 +498,22 @@ fn lower_with(
             ok = false;
         }
     }
-    // The keymap `main` names, and the bindings by indicator.
+    ok
+}
+
+/// The last stage: the keymap `main` names, and the bindings by
+/// indicator (Rule 4.25). `None` if the program has no keymap to run;
+/// otherwise whether all lowered.
+fn keymap_and_bindings(
+    cx: &expr::Names,
+    tests: bool,
+    program: &mut ir::Program,
+    out: &mut Vec<Diagnostic>,
+) -> Option<bool> {
+    let p = cx.p;
+    let entry = |item| Callable { unit: None, item };
     program.keymap = match main_keymap(p) {
-        Some(d) => index.funcs.get(&entry(d.0)).copied()?,
+        Some(d) => cx.index.funcs.get(&entry(d.0)).copied()?,
         // Without `main`, only assertions run, and no keymap.
         None if tests => 0,
         None => return None,
@@ -449,13 +524,14 @@ fn lower_with(
         body: ir::Expr::Const(ir::Value::Bool(false)),
     };
     program.bindings = vec![off; program.indicators as usize];
+    let mut ok = true;
     for i in 0..p.module.items.len() {
         let Some(d) = p.checked(i) else { continue };
         if let DeclKind::Bind { target, value } = &d.kind
             && let Entity::Indicator(k, n) = p.entity(target.span)
-            && Some(k) == ks
+            && Some(k) == p.table.program_keyset
         {
-            let mut lx = Lx::new(&cx);
+            let mut lx = Lx::new(cx);
             lx.here = value.span;
             let e = lx.at(value, Some(&crate::types::Ty::Bool));
             if !lx.gaps.is_empty() {
@@ -469,7 +545,7 @@ fn lower_with(
             };
         }
     }
-    ok.then_some((program, symbols, index))
+    Some(ok)
 }
 
 /// The initial value of state `item`, at its declared type (Rule 3.6).
