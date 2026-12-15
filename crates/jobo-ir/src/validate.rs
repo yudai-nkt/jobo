@@ -4,7 +4,7 @@
 
 use crate::Program;
 use crate::cfg::{Behavior, Stmt, Term};
-use crate::expr::{BinOp, Expr, ExprKind, Function, Pattern};
+use crate::expr::{BinOp, CoerceKind, Expr, ExprKind, Function, Pattern, UnOp};
 use crate::types::{Type, TypeId};
 
 /// Where an inconsistency is.
@@ -37,8 +37,22 @@ pub enum Problem {
     /// A call or construction whose arguments or result do not match
     /// the callee.
     Arguments,
-    /// A `return` of another type than the function's result.
+    /// A `return`, or a body's value, of another type than the
+    /// function's result.
     Return,
+    /// A coercion whose operand or result is not of the types it joins.
+    Coercion,
+    /// A branch of an `if` or `match` of another type than the whole.
+    Branch,
+    /// A record field, variant value or set element of another type
+    /// than declared.
+    Element,
+    /// A claimed, ended or tapped value that is not an output item, a
+    /// `become` target that is not a behavior, or a condition, guard or
+    /// timeout of the wrong type.
+    Statement,
+    /// An operator applied to operands of the wrong type.
+    Operator,
 }
 
 /// The first inconsistency found.
@@ -87,6 +101,10 @@ impl<'p> Check<'p> {
         };
         c.slots(f.locals)?;
         c.known(f.result)?;
+        // A body that ends in a statement has no value.
+        if !matches!(f.body.kind, ExprKind::Block(_, None)) {
+            c.ensure(f.body.ty == f.result, Problem::Return)?;
+        }
         c.expr(&f.body)
     }
 
@@ -103,7 +121,14 @@ impl<'p> Check<'p> {
                 c.stmt(s)?;
             }
             match &block.term {
-                Term::If(e, _, _) | Term::Become { target: e, .. } => c.expr(e)?,
+                Term::If(e, _, _) => {
+                    c.is(e.ty, &Type::Bool, Problem::Statement)?;
+                    c.expr(e)?
+                }
+                Term::Become { target: e, .. } => {
+                    c.is(e.ty, &Type::Behavior, Problem::Statement)?;
+                    c.expr(e)?
+                }
                 Term::Match(head, arms) => {
                     c.expr(head)?;
                     for (pat, guard, _) in arms {
@@ -118,12 +143,15 @@ impl<'p> Check<'p> {
                 } => {
                     for arm in outcomes {
                         if let Some(g) = &arm.guard {
+                            c.is(g.ty, &Type::Bool, Problem::Statement)?;
                             c.expr(g)?;
                         }
                     }
                     if let Some(t) = timeout {
+                        c.is(t.duration.ty, &Type::Duration, Problem::Statement)?;
                         c.expr(&t.duration)?;
                         if let Some(g) = &t.guard {
+                            c.is(g.ty, &Type::Bool, Problem::Statement)?;
                             c.expr(g)?;
                         }
                     }
@@ -143,6 +171,14 @@ impl<'p> Check<'p> {
 
     fn ensure(&self, ok: bool, problem: Problem) -> Result<(), Invalid> {
         if ok { Ok(()) } else { self.fail(problem) }
+    }
+
+    /// Whether type `t` is `want`.
+    fn is(&self, t: TypeId, want: &Type, problem: Problem) -> Result<(), Invalid> {
+        self.ensure(
+            (t as usize) < self.p.types.len() && self.p.types.get(t) == want,
+            problem,
+        )
     }
 
     fn known(&self, t: TypeId) -> Result<(), Invalid> {
@@ -190,7 +226,7 @@ impl<'p> Check<'p> {
     }
 
     fn args(&self, args: &[Expr], params: &[TypeId]) -> Result<(), Invalid> {
-        self.ensure(args.len() <= params.len(), Problem::Arguments)?;
+        self.ensure(args.len() == params.len(), Problem::Arguments)?;
         for (a, t) in args.iter().zip(params) {
             self.ensure(a.ty == *t, Problem::Arguments)?;
             self.expr(a)?;
@@ -203,6 +239,9 @@ impl<'p> Check<'p> {
             Stmt::Let(i, e) | Stmt::Assign(i, e) => self.local(*i, e.ty)?,
             Stmt::Write(var, e) | Stmt::Scoped(var, e) | Stmt::ScopedAdd(var, e) => {
                 self.state(*var, e.ty)?
+            }
+            Stmt::Claim(e) | Stmt::End(e) | Stmt::Tap(e) => {
+                self.is(e.ty, &Type::Output, Problem::Statement)?
             }
             _ => {}
         }
@@ -234,6 +273,7 @@ impl<'p> Check<'p> {
                 self.args(args, &f.local_types[..f.params as usize])
             }
             ExprKind::Behavior { id, args, .. } => {
+                self.is(e.ty, &Type::Behavior, Problem::Arguments)?;
                 let Some(b) = self.p.behaviors.get(*id as usize) else {
                     return self.fail(Problem::Arguments);
                 };
@@ -255,7 +295,33 @@ impl<'p> Check<'p> {
                 self.expr(l)?;
                 self.expr(r)
             }
-            ExprKind::Unary(_, x) | ExprKind::Coerce(_, x) => self.expr(x),
+            ExprKind::Unary(op, x) => {
+                let (operand_ok, result) = match op {
+                    UnOp::Neg => (self.p.types.get(x.ty) == &Type::Int, Type::Int),
+                    UnOp::Not => (self.p.types.get(x.ty) == &Type::Bool, Type::Bool),
+                    UnOp::Size => (matches!(self.p.types.get(x.ty), Type::Set(_)), Type::Int),
+                    UnOp::SourceOfKey => (self.p.types.get(x.ty) == &Type::Key, Type::Source),
+                };
+                self.ensure(operand_ok, Problem::Operator)?;
+                self.is(e.ty, &result, Problem::Operator)?;
+                self.expr(x)
+            }
+            ExprKind::Coerce(kind, x) => {
+                let from = self.p.types.get(x.ty);
+                let to = self.p.types.get(e.ty);
+                let ok = match kind {
+                    CoerceKind::IntentOf => {
+                        matches!(from, Type::HostKey | Type::Modifier) && *to == Type::Intent
+                    }
+                    CoerceKind::OutputOf => {
+                        matches!(from, Type::Intent | Type::Consumer) && *to == Type::Output
+                    }
+                    CoerceKind::BehaviorOf => *from == Type::Output && *to == Type::Behavior,
+                    CoerceKind::SomeOf => *to == Type::Option(x.ty),
+                };
+                self.ensure(ok, Problem::Coercion)?;
+                self.expr(x)
+            }
             ExprKind::Field(x, i) => {
                 let field = match self.p.types.get(x.ty) {
                     Type::Record { fields, .. } => fields.get(*i as usize).copied(),
@@ -265,9 +331,24 @@ impl<'p> Check<'p> {
                 self.expr(x)
             }
             ExprKind::Record(_, es) | ExprKind::Variant(_, _, es) | ExprKind::Set(es) => {
-                es.iter().try_for_each(|x| self.expr(x))
+                let want: Vec<TypeId> = match (&e.kind, self.p.types.get(e.ty)) {
+                    (ExprKind::Record(..), Type::Record { fields, .. }) => fields.clone(),
+                    (ExprKind::Variant(_, i, _), Type::Enum { variants, .. }) => {
+                        variants.get(*i as usize).cloned().unwrap_or_default()
+                    }
+                    (ExprKind::Set(_), Type::Set(x)) => vec![*x; es.len()],
+                    _ => return self.fail(Problem::Element),
+                };
+                self.ensure(want.len() == es.len(), Problem::Element)?;
+                for (x, t) in es.iter().zip(want) {
+                    self.ensure(x.ty == t, Problem::Element)?;
+                    self.expr(x)?;
+                }
+                Ok(())
             }
             ExprKind::If(c, t, o) => {
+                self.is(c.ty, &Type::Bool, Problem::Statement)?;
+                self.ensure(t.ty == e.ty && o.ty == e.ty, Problem::Branch)?;
                 self.expr(c)?;
                 self.expr(t)?;
                 self.expr(o)
@@ -277,8 +358,10 @@ impl<'p> Check<'p> {
                 for arm in arms {
                     self.pattern(&arm.pattern, head.ty)?;
                     if let Some(g) = &arm.guard {
+                        self.is(g.ty, &Type::Bool, Problem::Statement)?;
                         self.expr(g)?;
                     }
+                    self.ensure(arm.body.ty == e.ty, Problem::Branch)?;
                     self.expr(&arm.body)?;
                 }
                 Ok(())

@@ -471,8 +471,8 @@ program must keep them so: a place in the program that makes a behavior
 value — a behavior applied to its arguments, an output item used as a
 behavior (Rule 3.7), `bootloader(…)` or `reset()` — must never make one
 that contains a value made at the same place. Values are followed from
-place to place through arguments, local variables, record fields and
-`match`, per declaration and whatever branch is taken. A program in
+place to place through arguments, function results, local variables,
+record fields and `match`, per declaration and whatever branch is taken. A program in
 which such a place exists is an **error**, reported at that place.
 
 A **compile-time context** is any of these, outside test blocks: the
@@ -497,7 +497,10 @@ assigned, so it never is.
 then becomes (`become wrap(b: wrap(b: b))`) is rejected, since each
 wrap would make the value one level deeper (TV 7.63); nesting written
 in the program, such as a tap-hold inside a tap-hold, is accepted
-(TV 7.64). `(i + 1) % n` is accepted when `n` is a constant, a
+(TV 7.64). Since the check is per declaration, a function that makes a
+behavior value is one place for all its calls: with `fn mk(b: Behavior)
+-> Behavior { hop(tap: b); }`, the entry `mk(b: mk(b: A))` is rejected,
+and the nesting is written where it is used instead. `(i + 1) % n` is accepted when `n` is a constant, a
 compile-time parameter or a `let` of one, and rejected when `n` is a
 counter or any `var` (TVs 7.12, 7.13, 7.62). For the same reason, `let
 n = 8; for i in 0..n { … }` is a bounded loop (Rule 7.16). Compile-time evaluation always ends, since there are no

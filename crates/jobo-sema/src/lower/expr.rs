@@ -478,7 +478,17 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
             }
             _ => {
                 let lowered = self.expr(e);
-                match (self.ty(e), want) {
+                // `bootloader(…)` and `reset()` have no type (Rule 6.9),
+                // and the analysis records them at their site's: at a
+                // site they stand for a behavior, which a layer block's
+                // `Option<Behavior>` makes `Some` (Rule 8.4).
+                let behavior = self.n.it(ir::Type::Behavior);
+                let from = if lowered.ty == behavior {
+                    Some(Ty::Behavior)
+                } else {
+                    self.ty(e)
+                };
+                match (from, want) {
                     (Some(from), Some(to)) => self.coerce(lowered, &from, to),
                     _ => lowered,
                 }

@@ -82,3 +82,20 @@ fn a_grid_in_a_base_block() {
     let got = run(&compile(&src), &[Row::At(0, vec![Input::Press(Key(2))])]);
     assert_eq!(got, [(0, kb(0, &[C]))]);
 }
+
+/// `bootloader()` in a layer block is `Some` of the behavior that enters
+/// the bootloader (Rules 6.9, 8.4): its key enters it.
+#[test]
+fn bootloader_in_a_layer_block() {
+    let src = program(
+        "layer boot_keys { K0 => bootloader(); _ => None; }\n\
+         behavior nothing() { }\n\
+         fn pick(top: Option<Behavior>, rest: Behavior) -> Behavior {\n\
+           match top { Some(b) => b; None => rest; };\n\
+         }\n\
+         keymap keys(src) = pick(boot_keys(src), nothing());",
+        "",
+    );
+    let got = run(&compile(&src), &[Row::At(0, vec![Input::Press(Key(0))])]);
+    assert_eq!(got, vec![(0, Output::Bootloader)]);
+}

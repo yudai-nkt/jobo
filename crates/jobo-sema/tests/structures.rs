@@ -94,3 +94,33 @@ fn data_words_of_a_tap_hold() {
     // two words of data.
     assert_eq!(a.ir.unwrap().behavior_data, 6);
 }
+
+#[test]
+fn two_behaviors_in_one_argument_add_up() {
+    let src = source(
+        "type Pair = { a: Behavior, b: Behavior };\n\
+         behavior hold_or(tap t: Behavior, hold h: Behavior) { match await { release(self) => become tap t; after(200ms) => become h; }; }\n\
+         behavior two(p: Pair) { match await { release(self) => become tap p.a; after(200ms) => become p.b; }; }\n\
+         keymap keys { K0 => two(p: Pair { a: hold_or(tap: A, hold: B), b: hold_or(tap: LCtrl, hold: C) }); _ => A; }",
+    );
+    let a = check(&src);
+    // Both fields are there at once: four output items, two words each.
+    assert_eq!(a.ir.unwrap().behavior_data, 8);
+}
+
+#[test]
+fn a_call_through_a_value_reaches_only_functions_used_as_values() {
+    let src = source(
+        "behavior hop(tap t: Behavior) { match await { release(self) => become tap t; }; }\n\
+         fn mkh(x: Behavior) -> Behavior { hop(tap: x); }\n\
+         fn same(x: Behavior) -> Behavior { x; }\n\
+         behavior w(b: Behavior) {\n\
+           match await {\n\
+             press(other) => { take; let f = same; become w(b: f(b)); };\n\
+             release(self) => become tap b;\n\
+           };\n\
+         }\n\
+         keymap keys { K0 => w(b: A); K1 => mkh(x: B); }",
+    );
+    assert_eq!(found(&src), []);
+}

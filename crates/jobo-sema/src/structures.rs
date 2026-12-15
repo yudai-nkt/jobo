@@ -4,6 +4,10 @@
 //! that can grow without bound, and is an error; without one, the graph
 //! bounds the data a behavior value holds (milestone 4 design, §5.1).
 //!
+//! A behavior value's data does not include which behavior each of its
+//! nested parts is: the value's structure number names the whole tree
+//! (plan 2c), so `1 + behavior_data` words hold any value.
+//!
 //! The analysis runs on the lowered program, where every construction
 //! is explicit and numbered program-wide. Values flow through slots,
 //! function results, records and patterns, per declaration and whatever
@@ -43,6 +47,9 @@ struct Flow<'p> {
     results: HashMap<u32, Nodes>,
     /// For each site, what each argument can hold, and its type.
     args: HashMap<u32, Vec<(ir::TypeId, Nodes)>>,
+    /// The functions used as values: what a call through a value of
+    /// function type can call (Rule 7.13).
+    values: BTreeSet<u32>,
     changed: bool,
 }
 
@@ -59,6 +66,7 @@ pub(crate) fn check(
         slots: HashMap::new(),
         results: HashMap::new(),
         args: HashMap::new(),
+        values: BTreeSet::new(),
         changed: true,
     };
     while f.changed {
@@ -219,7 +227,10 @@ impl Flow<'_> {
     fn expr(&mut self, owner: Owner, e: &ir::Expr) -> Nodes {
         use ir::ExprKind as K;
         match &e.kind {
-            K::Const(v) => self.constant(v, e.ty),
+            K::Const(v) => {
+                self.note_functions(v);
+                self.constant(v, e.ty)
+            }
             K::Local(i) => self.slots.get(&(owner, *i)).cloned().unwrap_or_default(),
             K::Behavior { id, args, site } => {
                 let got = self.flow_args(owner, Owner::Behavior(*id), args);
@@ -252,12 +263,21 @@ impl Flow<'_> {
             }
             K::CallValue { callee, args } => {
                 self.expr(owner, callee);
-                // Any function of that arity may be the callee.
+                // Any function used as a value, of the call's parameter
+                // and result types, may be the callee.
+                let tys: Vec<ir::TypeId> = args.iter().map(|a| a.ty).collect();
                 let mut r = Nodes::new();
-                for (f, func) in self.p.functions.iter().enumerate() {
-                    if func.params as usize == args.len() {
-                        self.flow_args(owner, Owner::Function(f as u32), args);
-                        if let Some(x) = self.results.get(&(f as u32)) {
+                let candidates: Vec<u32> = self.values.iter().copied().collect();
+                for f in candidates {
+                    let Some(func) = self.p.functions.get(f as usize) else {
+                        continue;
+                    };
+                    if func.params as usize == args.len()
+                        && func.local_types.get(..args.len()) == Some(&tys[..])
+                        && func.result == e.ty
+                    {
+                        self.flow_args(owner, Owner::Function(f), args);
+                        if let Some(x) = self.results.get(&f) {
                             r.extend(x.iter().copied());
                         }
                     }
@@ -330,6 +350,29 @@ impl Flow<'_> {
                 Nodes::new()
             }
             K::State(_) | K::BaseValue(_) | K::Host(_) | K::SelfSource => Nodes::new(),
+        }
+    }
+
+    /// Notes the functions `v` holds as used as values.
+    fn note_functions(&mut self, v: &ir::Value) {
+        match v {
+            ir::Value::Function(f) => {
+                if self.values.insert(*f) {
+                    self.changed = true;
+                }
+            }
+            ir::Value::Record(_, vs) | ir::Value::Variant(_, _, vs) | ir::Value::Set(vs) => {
+                for x in vs {
+                    self.note_functions(x);
+                }
+            }
+            ir::Value::Option(Some(x)) => self.note_functions(x),
+            ir::Value::Behavior(ir::BehaviorValue::Decl { args, .. }) => {
+                for x in args {
+                    self.note_functions(x);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -435,6 +478,8 @@ impl Flow<'_> {
         memo.insert(s, 0);
         let mut w = 0;
         for (ty, nodes) in self.args.get(&s).map(|a| &a[..]).unwrap_or(&[]) {
+            // An argument with several behavior parts (a record of two)
+            // holds one of `nodes` in each part, all at once.
             w += data_words(self.p, *ty);
             let inner = nodes
                 .iter()
@@ -444,10 +489,25 @@ impl Flow<'_> {
                 })
                 .max()
                 .unwrap_or(0);
-            w += inner;
+            w += positions(self.p, *ty) * inner;
         }
         memo.insert(s, w);
         w
+    }
+}
+
+/// How many behaviors a value of `t` holds at once, at most.
+fn positions(p: &ir::Program, t: ir::TypeId) -> u32 {
+    match p.types.get(t) {
+        ir::Type::Behavior => 1,
+        ir::Type::Option(x) => positions(p, *x),
+        ir::Type::Record { fields, .. } => fields.iter().map(|f| positions(p, *f)).sum(),
+        ir::Type::Enum { variants, .. } => variants
+            .iter()
+            .map(|v| v.iter().map(|f| positions(p, *f)).sum::<u32>())
+            .max()
+            .unwrap_or(0),
+        _ => 0,
     }
 }
 
