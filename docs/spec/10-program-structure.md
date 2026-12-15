@@ -455,6 +455,14 @@ of which `P24` and `P25` are reserved for USB. Under Rule 7.26, an
 implementation that leaves out any other MCU description rejects
 programs that use it.
 
+A board may name its bootloader with the setting `bootloader:`. Its
+value is a declaration of the module `intrinsic.boot`, which the
+implementation provides for the bootloaders it can build firmware for;
+a program cannot declare one. Every implementation provides the
+module, which may be empty. Whether firmware can be built for a board,
+with or without a bootloader named, is the implementation's, and
+changes no verdict of the language (Rule 7.27).
+
 A hardware declaration either names the board of each half, or is
 written against a connector (for example, `board: AnyBoardWith(C)`),
 leaving the board of each such half open. `main` names a board for each
@@ -478,6 +486,10 @@ version of an implementation adds changes no other module's names. The
 standard library does not hold MCU descriptions, so an implementation
 depends on no library. The examples and test vectors use `Virtual`, so
 they mean the same in every implementation.
+A board's facts that change the firmware but not the program's meaning,
+such as its bootloader, are words of a closed vocabulary the
+implementation provides: supporting a new bootloader adds a word, not a
+rule (TV 10.34).
 
 ### Rule 10.11: Entry modules and `main`
 
@@ -1538,6 +1550,24 @@ half although its base declares halves (Rule 10.7).
 
 Follows from: Rules 10.7, 10.9.
 
+### TV 10.34 — A bootloader the implementation does not provide *(static)*
+
+```
+import intrinsic.mcu;
+import intrinsic.boot;
+
+board PadBoard {
+  mcu: mcu.Virtual;
+  bootloader: boot.Absent;
+  pins { D2 = P2; };
+}
+```
+
+Expected: **error** — the module `intrinsic.boot` declares no
+`Absent`. The same board without its `bootloader:` setting is accepted.
+
+Follows from: Rules 10.3, 10.10.
+
 Rule 10.16 has no vector: it states that no versioning mechanism exists.
 
 ## Decisions and Claude's calls
@@ -1740,6 +1770,16 @@ Revisions to earlier chapters made with this chapter:
   - Revisions to earlier chapters: ch. 4's Concepts and test-vector
     defaults name `Virtual` and `VirtualBoard`; Rule 7.26 keeps `Virtual` from being left
     out; ch. 11's board example names `Virtual`.
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-15, #37), a board may name its bootloader, from the module
+  `intrinsic.boot` that the implementation provides, as it
+  provides MCUs (Rule 10.10; TV 10.34). The module is `boot`, not
+  `bootloader`, which is built-in vocabulary that a
+  qualifier must not shadow (Rule 10.14). The bootloader decides where the
+  firmware starts in memory, so the same MCU needs different firmware
+  with and without one. Clock, external flash and power get no words
+  yet: firmware for the first boards needs none of them, and a word is
+  added when a board does.
 
 ## Open questions left
 

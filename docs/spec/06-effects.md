@@ -372,7 +372,11 @@ program does: what it already sent reaches the host, nothing more does.
 *Consequences:* a key bound to `bootloader()` replaces reaching for the
 board's reset button (TV 6.32). The host sees the keyboard go away, and
 its operating system releases every key it saw pressed. A reset
-restores every state variable to its initial value (TV 6.33).
+restores every state variable to its initial value (TV 6.33). The new
+run starts as a run does at power-on: host state is false (Rule 4.24)
+and every indicator counts as off (Rule 4.25). On a device, the host
+sees the keyboard reconnect and sends its LED state again, which
+arrives as host events of the new run.
 
 ### Rule 6.10: Entering the bootloader on one half
 
@@ -1316,6 +1320,12 @@ Rules 6.5, 6.12.
     6.3, 6.4), as Rule 7.13 and the library already do; the check of a
     half name in a shared module is an error of the program, like
     `half` (Rules 6.10, 7.4); Rule 6.5's example uses `involves`.
+- *Revised for the device work (milestone 4):* the owner confirmed
+  (2026-12-15, #83) that a new run after `reset` cannot be told from a
+  run started at power-on, except for keys still held (Rule 4.16).
+  Rules 4.24, 4.25 and 6.9 already said so; Rule 6.9's consequences now
+  say it in one place. A device resets its microcontroller, as other
+  keyboard firmware does; that is the implementation's.
 
 ## Open questions left
 

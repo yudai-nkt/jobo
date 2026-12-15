@@ -784,6 +784,7 @@ scopes is not promised.
 | a closure | error | one anonymous function | 7.13 |
 | a loop without `await` and without a compile-time bound; recursion | error | one body; the call graph | 7.16, 5.17 |
 | a loop without a compile-time bound that can carry a claim into its next iteration | error | one behavior and the functions it calls | 5.17 |
+| a cycle of `become` or `become tap` within one reaction | error | the program | 5.17 |
 | division by a value not compile-time evaluable, or by zero | error | one operation, per use | 7.8 |
 | a recursive type; a compile-time type in shared state | error | type declarations | 7.2, 7.18 |
 | shadowing of a local name, a duplicate name or keymap entry, an ambiguous variant; an import by name of a declaration that shadows a built-in constant | error | one module | 7.17 |
@@ -931,9 +932,17 @@ at compile time, let *n* be the largest number of claim changes on one
 iteration (an upper bound on its report changes) and *d* the shortest
 total timeout on one iteration. If *n* > 0 and *d* is zero, or *n* / *d*
 exceeds the delivery rate *R* (Rule 4.23), the loop is reported as a
-**warning** (`sustained_overproduction`). A burst — a
-bounded number of report changes — is never reported; it only sizes the
-output backlog (Rule 4.23).
+**warning** (`sustained_overproduction`).
+
+A **burst** is the report changes the program commits at one
+timestamp: in reaction to every input event and timer of that
+timestamp, including the replay of deferred events, the hand-overs of
+`become` (bounded by Rule 5.17) and loops bounded at compile time. The
+largest burst is bounded at compile time, since the input events of one
+timestamp are: each physical key has at most one (Rule 4.14), each
+encoder the steps one scan can see (Rule 4.15), and the host the host
+events of one message (Rule 4.12). The compiler computes it, and it
+sizes the output backlog (Rule 4.23). A burst is never reported.
 
 *Reading:* a key that keeps sending reports faster than the host link
 can carry them, for as long as it is held, will make the keyboard
@@ -944,7 +953,8 @@ that carries 1000 report changes per second is reported, since each tap
 is two changes (TV 7.34); one that taps every 10 ms, or a macro that
 taps a fixed sequence, is not (TV 7.35). Several loops that together
 exceed *R* are not reported, since that would need the combination of
-behaviors (Principle 1.12). What happens when the backlog fills is
+behaviors (Principle 1.12). A macro that taps a fixed sequence is one
+burst, whatever its length (TV 4.44). What happens when the backlog fills is
 defined by Rule 4.23 whether or not the warning appears.
 
 ### Rule 7.24: Build report
@@ -1046,7 +1056,10 @@ The memory a program needs is bounded at compile time:
   activations the program declares (Rules 5.14, 3.10), and scoped
   writes at most one per variable per activation (Rule 6.7);
 - deferred events and the output backlog have capacities fixed at
-  compile time (Rules 5.13, 4.23), and items waiting to enter a report
+  compile time (Rules 5.13, 4.23); events let through and waiting for
+  their replay (Rule 5.7) are bounded by the deferral capacity and by
+  the `become tap` hand-overs one reaction can make, which Rule 5.17
+  bounds; and items waiting to enter a report
   are bounded by the finite set of output items (Rule 4.22).
 
 Input events waiting to be processed and data in transit between
@@ -2229,6 +2242,22 @@ compile-time evaluable. Follows from: Rules 7.8, 7.10.
   7.6, 7.7). Functors are not needed: every module is already written
   against the program's keyset as an abstract type, which the entry
   module fixes once (Rule 10.8), and a program has one keyset.
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-15, #59, #61), Rule 7.20 gains the row for a cycle of
+  `become` within one reaction (Rule 5.17), and Rule 7.27 bounds the events
+  waiting for their replay, which that rule makes possible. *Claude's
+  call:* the exact number of slots stays the implementation's, as Rule
+  7.27 leaves the memory of a program to it.
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-15), a **burst** is the report changes committed at one
+  timestamp, and its largest size sizes the output backlog (Rule 7.23).
+  "A bounded number of report changes" did not say how far a burst
+  reaches, so the backlog's capacity was not defined. Rule 4.23 now says
+  what the backlog promises: one timestamp's burst never fills it.
+  Rejected: analyzing the rate of input from the keys and their
+  debounce, to promise that no accepted program fills the backlog. Input
+  that keeps a program committing faster than *R* fills any finite
+  queue, so that promise cannot be kept.
 
 ## Open questions left
 

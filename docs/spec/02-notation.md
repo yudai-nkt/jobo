@@ -125,9 +125,11 @@ or other moment of interest, in time order:
   time from the start of the run (1 ms = 1000 µs); fractions such as
   `50.5` are allowed. Rows with the same timestamp are in the order they
   are processed.
-- **input** — the input event of the row: `press K0`, `release K0`, an
-  encoder step `step(E0, cw)` or `step(E0, ccw)`, a host event
-  `led(Caps, on)`, `suspend` or `resume`. `(timer)` marks a row
+- **input** — the input event of the row, or a protocol event:
+  `press K0`, `release K0`, an encoder step `step(E0, cw)` or `step(E0, ccw)`, a host event
+  `led(Caps, on)`, `suspend` or `resume`, or a protocol event
+  `protocol(boot)` or `protocol(report)`, whose effect only ch. 4's
+  *delivered* column shows (Rule 4.22). `(timer)` marks a row
   with no input, where a timer expires; `—` marks a row with no input.
   Other words in parentheses, such as `(deep sleep)` or `release K1
   (made up)`, describe what happens at that moment; the vector's setup
@@ -152,7 +154,8 @@ times (`0–50`). Outputs are written as follows:
 A row's inputs and outputs are written in the syntax of a test block
 line (Rule 11.21), so a table can be copied into a test block row by
 row, except for what a test block cannot state: words in parentheses,
-`at` timestamps, and ranges of times. Some chapters add columns (ch. 4's
+`at` timestamps, ranges of times, and protocol events, which change no
+committed output. Some chapters add columns (ch. 4's
 *physical*, *boundary*, *committed output*, *delivered* and *input (in
 delivered order)*) or notation of their own (ch. 4's `kb{A..F}`) and
 explain them where they are used.
@@ -268,6 +271,7 @@ that the two are different terms.
 | Boot key | [ch. 6, Rule 6.11](06-effects.md#rule-611-entering-the-bootloader-at-power-on) |
 | Build report | [ch. 4](04-hardware-layer.md#concepts), [ch. 7](07-types-and-static-analysis.md#concepts) |
 | Built-in name | [ch. 10, Rule 10.14](10-program-structure.md#rule-1014-the-standard-librarys-modules-and-built-in-names) |
+| Burst | [ch. 7, Rule 7.23](07-types-and-static-analysis.md#rule-723-sustained-report-overproduction) |
 | Cell | [ch. 11](11-concrete-syntax.md#concepts) |
 | Character | [ch. 11](11-concrete-syntax.md#concepts) |
 | Claim | [ch. 3](03-domain-model.md#concepts) |
@@ -401,6 +405,8 @@ that the two are different terms.
 | Program | [ch. 10](10-program-structure.md#concepts) |
 | Program's keyset | [ch. 10](10-program-structure.md#concepts) |
 | Program's types | [ch. 10](10-program-structure.md#concepts) |
+| Protocol | [ch. 4](04-hardware-layer.md#concepts) |
+| Protocol event | [ch. 4, Rule 4.22](04-hardware-layer.md#rule-422-report-capacity) |
 | Pure | [ch. 6](06-effects.md#concepts) |
 | Reaction | [ch. 5](05-behavior-semantics.md#concepts) |
 | Record | [ch. 7](07-types-and-static-analysis.md#concepts) |
@@ -520,6 +526,10 @@ Claude's calls:
     lists all of ch. 4's columns and says which parts of a table a test
     block cannot state; the map of chapters separates ch. 9's library
     from its examples; host LEDs are written `led(Caps, on)` (Rule 7.3).
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-15), tables write the host's choice of protocol as
+  `protocol(boot)` and `protocol(report)` (Rule 4.22). A test block
+  cannot state them, since they change no committed output.
 
 ## Open questions left
 

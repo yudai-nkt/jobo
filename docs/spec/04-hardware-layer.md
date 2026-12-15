@@ -60,8 +60,8 @@ ch. 3.
   names the MCU; maps the pin names printed on the board, and the
   positions of each connector the board implements, to MCU pins; lists
   pins the board itself reserves (e.g. for its flash memory) and the
-  on-board parts wired to pins (e.g. an LED); and gives the facts the
-  firmware needs to run on it (clock, flash memory, power). A board plays
+  on-board parts wired to pins (e.g. an LED); and may name facts the
+  firmware needs to run on it, such as its bootloader (Rule 10.10). A board plays
   the role of an implementation of its connectors. A controller board
   that plugs into a keyboard is a board; so is a keyboard's own circuit
   board when the MCU is soldered onto it.
@@ -128,6 +128,10 @@ ch. 3.
   controls a report it sends can carry (its **report capacity**), and
   options for compatibility with hosts, such as **remote wakeup** (asking
   a suspended host to resume).
+- **Protocol** — the report format the host has chosen for the host
+  connection: the boot protocol, which some computers use before an
+  operating system starts and which carries six host keys, or the
+  report protocol (Rule 4.22).
 - **Delivered report** — a report as received by the host, as opposed to
   a report change committed at the boundary (ch. 3).
 - **Output delivery bound** (*L_out*) and **delivery rate** (*R*) — the
@@ -384,7 +388,8 @@ for longer than the debounce duration; a shorter contact may be
 filtered out.
 
 A host event's timestamp is the physical time at which the host half
-receives it, within *P*.
+receives it, within *P*. Host events the host sends in separate
+messages have different timestamps.
 
 Three kinds of input event are exceptions to these bounds, and their
 timestamps are given by the rules that create them: late events
@@ -641,13 +646,29 @@ delivered consumer report contains; modifiers are not limited. The
 capacity is declared with the host connection (`capacity: 6`, Rule
 11.20) as a positive integer, a capacity of 0 being an error since
 nothing could be delivered; by default it is unlimited (*N-key
-rollover*), and it becomes six host keys while the host
-has chosen the HID boot protocol, which some computers use before an
-operating system starts. When a committed report has more items than the
+rollover*), and it becomes six host keys while the boot protocol is
+chosen (below), which some computers use before an operating system
+starts. When a committed report has more items than the
 capacity, the delivered report contains those that entered the report
 earliest, up to the capacity; an item that was removed and added back
 (Rule 3.16) entered when it was added back. A delivered report that
 would not differ from the previous one is not delivered.
+
+The host chooses between the boot protocol and the report protocol by
+**protocol events**, `protocol(boot)` and `protocol(report)`, whose
+timestamp is the physical time at which the host half receives them,
+within *P*, as for host events (Rule 4.12). They are not input events
+(Rule 3.4): no behavior receives them, and no program can read the
+protocol, since it changes no committed output. A connection starts in
+the report protocol (Rule 4.21). The protocol events of a timestamp
+apply before its input events. When the protocol changes while the host
+is connected and not suspended, delivery starts over as when the output
+backlog overflows (Rule 4.23): the report changes waiting to be
+delivered, those of that timestamp included, are discarded, and the
+current keyboard report and then the current consumer report are
+delivered under the new capacity, once each, where "current" means
+after every input event and timer of that timestamp has been processed.
+Otherwise nothing is delivered.
 
 *Reading:* items over the limit wait; as earlier ones leave, waiting
 items join in the order they entered.
@@ -659,7 +680,9 @@ and Rule 4.23 are the only cases in which a committed report change has
 no counterpart at the host. Held keys are never reported as released by
 the limit, which would happen if the newest items were kept instead.
 The committed output, and so the meaning of the program, does not depend
-on the capacity.
+on the capacity. A computer that starts in the boot protocol before its
+operating system and then switches to the report protocol gets every
+held key once it switches (TV 4.43).
 
 ### Rule 4.23: Output backlog
 
@@ -673,8 +696,12 @@ change is committed, the queued report changes are discarded, and the
 current keyboard report and then the current consumer report are
 delivered as if the host had just connected (Rule 4.21).
 
-*Consequences:* a program accepted without such a finding never fills
-the queue. If one does, intermediate taps may be lost, but the host
+*Consequences:* a burst (Rule 7.23) never fills an empty queue. Report
+changes committed faster than *R* for long enough can fill it, whether
+a timer paces them (TV 4.30) or input does, such as a macro pressed
+again before its taps are delivered; human typing alone stays far below
+the rate of a USB host connection. If the queue fills, intermediate
+taps may be lost, but the host
 always ends up with the correct set of held keys: no key is left stuck,
 which would happen if the newest changes were dropped (a dropped release
 leaves its key held at the host), and the keyboard never stops
@@ -1271,7 +1298,8 @@ is held.)
 
 ### TV 4.29 — Report capacity *(dynamic)*
 
-Setup: the host has chosen the boot protocol (capacity six host keys).
+Setup: the host chose the boot protocol (`protocol(boot)`, Rule 4.22)
+before 0, so the capacity is six host keys.
 Keys `KA`…`KG` output `A`…`G`.
 
 | t (ms) | input | committed output | delivered |
@@ -1488,6 +1516,36 @@ is an error, since two layouts are named `split`. With the second
 layout removed, the unnamed first one is accepted. Follows from: Rule
 4.8.
 
+### TV 4.43 — The host switches protocol *(dynamic)*
+
+Setup: keys `KA`…`KG` output `A`…`G`.
+
+| t (ms) | input | committed output | delivered |
+|-------:|-------|------------------|-----------|
+| 0      | protocol(boot) | — | kb{}, cc{} |
+| 10–60  | press KA … KF (10 ms apart) | kb{A} … kb{A..F} | the same |
+| 70     | press KG   | kb{A..G}       | —                |
+| 80     | protocol(report) | —        | kb{A..G}, cc{}   |
+
+Follows from: Rules 4.21, 4.22, 4.23. (The host is connected from the
+start, in the report protocol, so its switch at 0 is a change, and
+delivery starts over with the current, empty reports. `G` waits while
+the capacity is six host keys, and joins when the host switches back.)
+
+### TV 4.44 — A burst is delivered whole *(dynamic)*
+
+Setup: `behavior word() { tap H; tap E; tap L; tap L; tap O; }`;
+`K0 => word()`. The host connection delivers 1000 reports per second;
+*L_out* = 1 ms.
+
+| t (ms) | input | committed output | delivered |
+|-------:|-------|------------------|-----------|
+| 0      | press K0   | kb{H}, kb{}, kb{E}, kb{}, kb{L}, kb{}, kb{L}, kb{}, kb{O}, kb{} | the same, in order, one per millisecond |
+| 20     | release K0 | —              | —                |
+
+Follows from: Rules 4.20, 4.23, 7.23. (The ten report changes at 0 are
+one burst, so the backlog holds them all, and none is lost.)
+
 ## Decisions and Claude's calls
 
 Decided with the owner:
@@ -1640,6 +1698,31 @@ Decided with the owner:
     and 4.34 use behaviors that ch. 3 and 5 define; the link vectors
     state their link timeout; the flash example handles a second press
     (Rule 5.14).
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-15), the host's choice of protocol is a **protocol event**
+  that delivery alone processes (Rule 4.22; TV 4.43). It replaces the
+  call above that added no event for the boot protocol: Rule 4.22
+  referred to the host's choice, but no vector could show it changing
+  during a run, which hosts do when an operating system takes over.
+  Rejected: a setting for the whole run (cannot show a switch), an
+  argument of a connection event (the choice arrives apart from
+  connecting) and six host keys always (drops the unlimited default).
+  *Claude's call:* a change of protocol delivers the current reports
+  again, since the host reads them in a new format (how, the next
+  bullet says).
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-15), Rule 4.23's consequences state what the backlog
+  promises: one timestamp's burst (Rule 7.23) never fills it, and
+  sustained input faster than *R* can (TV 4.44). *Claude's calls:* a
+  change of protocol starts delivery over as an overflow does, so no
+  report of the old format is delivered after it and the backlog needs
+  no room beyond the largest burst; host events of separate host
+  messages have separate timestamps (Rule 4.12), which bounds the
+  input events of one timestamp.
+- *Revised for the device work (milestone 4):* a board's facts are no
+  longer listed as clock, flash memory and power: a board may name its
+  bootloader (Rule 10.10, #37), and further facts get words when a board
+  needs them.
 
 ## Open questions left
 

@@ -1,0 +1,37 @@
+# Milestone 4 Roadmap
+
+**Spec:** [docs/superpowers/specs/2026-12-15-milestone-4-device-design.md](../specs/2026-12-15-milestone-4-device-design.md)
+(cited as "design §n")
+
+Milestone 4: a program accepted by the compiler runs on the owner's
+device (Nape, on a Seeed XIAO nRF52840), built by `jobo build` into a
+UF2 file without a Rust toolchain on the user's machine. The device is
+assembled on **2026-12-28**.
+
+## Goals and non-goals
+
+As in design §2. In short:
+- **In:** the `no_std` interpreter on an encoded image, memory bounds
+  (Rule 7.27), the input boundary and delivery, the prebuilt firmware,
+  `jobo build`, and the specification changes of design §6.
+- **Out:** matrices, split keyboards, power settings, boot keys, BLE,
+  RP2040, the build report, milestone 3's warnings (except the burst),
+  mouse buttons. After the MVP: kani (#91), the boundary's and
+  delivery's conformance coverage, measuring the interpreter (#94).
+- **As before:** a plan is written once the one before it is merged;
+  specification edits are committed before the code that uses them.
+
+## Plans
+
+| Plan | Delivers | Design | Days |
+|---|---|---|---|
+| 1. Specification changes | `become` cycles (#59), deferred storage (#61), protocol events (Rule 4.22), the `bootloader` setting (#37), the burst (Rules 4.23, 7.23), reset (#83); `order.md` | §6 | 1 |
+| 2. The image and the `no_std` interpreter | Typed IR with layouts, fixed-size values, the image encoder and reader, `jobo-interp` without `std` or an allocator, the scenario driver and test runner moved to a host crate; all conformance cases run encoded images | §4.3, §5.1, §5.2, §5.8 | 3 |
+| 3. Memory bounds | The `become`-cycle check, the burst, every storage size of §5.3 in the image header; host runs sized from them | §5.3, §6.1, §6.2, §6.6 | 1 |
+| 4. Input boundary | Debounce, encoder decoding, *L* and re-stamping, keys held at the start of a run | §5.4 | 1 |
+| 5. Delivery | Capacity and protocol, backlog, connect and suspend, remote wakeup, `bootloader`/`reset` timing | §5.4, §6.3 | 1–2 |
+| 6. Firmware and `jobo build` | The `nRF52840` MCU description and pin names, the XIAO board declaration, the Embassy firmware workspace, `jobo build` and UF2 | §5.5–§5.10, §6.4 | 2–3 |
+| 7. Bring-up | The checklist of design §8 on the bare board, then on Nape | §8 | 1 |
+
+If late, cut in design §9's order. Encoders and indicators on the
+device come last within plan 6.
