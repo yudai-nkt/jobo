@@ -231,3 +231,52 @@ fn a_value_pattern_of_another_type_is_invalid() {
     });
     assert!(validate(&p).is_err());
 }
+
+#[test]
+fn a_structure_naming_a_later_one_is_invalid() {
+    use jobo_ir::{Place, Problem, Shape, Structure};
+    let mut p = Program::default();
+    p.structures.push(Structure {
+        shape: Shape::Decl {
+            id: 0,
+            children: vec![4],
+        },
+        data: 0,
+    });
+    p.structures.push(Structure {
+        shape: Shape::Bootloader,
+        data: 0,
+    });
+    assert_eq!(
+        validate(&p).map_err(|e| (e.place, e.problem)),
+        Err((Place::Structure(3), Problem::Structure))
+    );
+}
+
+#[test]
+fn a_structure_with_more_data_than_the_bound_is_invalid() {
+    use jobo_ir::{Place, Problem, Shape, Structure};
+    let mut p = Program::default();
+    p.behaviors.push(jobo_ir::Behavior {
+        params: 0,
+        locals: 0,
+        local_types: vec![],
+        blocks: vec![jobo_ir::Block {
+            stmts: vec![],
+            term: jobo_ir::Term::Finish,
+        }],
+        entry: 0,
+    });
+    p.behavior_data = 1;
+    p.structures.push(Structure {
+        shape: Shape::Decl {
+            id: 0,
+            children: vec![],
+        },
+        data: 2,
+    });
+    assert_eq!(
+        validate(&p).map_err(|e| (e.place, e.problem)),
+        Err((Place::Structure(3), Problem::Structure))
+    );
+}

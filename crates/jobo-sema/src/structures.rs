@@ -5,8 +5,10 @@
 //! bounds the data a behavior value holds (milestone 4 design, §5.1).
 //!
 //! A behavior value's data does not include which behavior each of its
-//! nested parts is: the value's structure number names the whole tree
-//! (plan 2c), so `1 + behavior_data` words hold any value.
+//! nested parts is: the value's structure number names the whole tree.
+//! The analysis lists every structure the program can make (plan 2c),
+//! and `behavior_data` is the most data any of them holds, so
+//! `1 + behavior_data` words hold any value.
 //!
 //! The analysis runs on the lowered program, where every construction
 //! is explicit and numbered program-wide. Values flow through slots,
@@ -15,6 +17,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use jobo_bytecode::{MAX_STRUCTURES, NONE};
 use jobo_ir as ir;
 use jobo_syntax::Span;
 
@@ -27,7 +30,7 @@ enum Node {
     /// A value made at a construction site.
     Site(u32),
     /// A value with no parts that flow (an output item used as a
-    /// behavior, `bootloader`, `reset`, a constant), by its data words.
+    /// behavior, `bootloader`, `reset`, a constant), by its structure.
     Leaf(u32),
 }
 
@@ -51,6 +54,11 @@ struct Flow<'p> {
     /// function type can call (Rule 7.13).
     values: BTreeSet<u32>,
     changed: bool,
+    /// The behavior each site makes.
+    ids: HashMap<u32, u32>,
+    /// The structures listed so far, and each shape's number.
+    table: Vec<ir::Structure>,
+    index: HashMap<ir::Shape, u32>,
 }
 
 /// Reports a place whose values can grow, and otherwise sets
@@ -68,7 +76,13 @@ pub(crate) fn check(
         args: HashMap::new(),
         values: BTreeSet::new(),
         changed: true,
+        ids: HashMap::new(),
+        table: Vec::new(),
+        index: HashMap::new(),
     };
+    for s in ir::Structure::base() {
+        f.intern(s.shape, s.data);
+    }
     while f.changed {
         f.changed = false;
         f.pass();
@@ -84,7 +98,9 @@ pub(crate) fn check(
         out.push(Diagnostic::new(span, DiagKind::GrowingBehaviorValue));
         return false;
     }
-    let data = f.data();
+    f.list();
+    let data = f.table.iter().map(|s| s.data).max().unwrap_or(0);
+    program.structures = f.table;
     program.behavior_data = data;
     true
 }
@@ -233,6 +249,7 @@ impl Flow<'_> {
             }
             K::Local(i) => self.slots.get(&(owner, *i)).cloned().unwrap_or_default(),
             K::Behavior { id, args, site } => {
+                self.ids.insert(*site, *id);
                 let got = self.flow_args(owner, Owner::Behavior(*id), args);
                 let entry = self.args.entry(*site).or_default();
                 if entry.len() < got.len() {
@@ -250,7 +267,7 @@ impl Flow<'_> {
             }
             K::Coerce(ir::CoerceKind::BehaviorOf, x) => {
                 self.expr(owner, x);
-                Nodes::from([Node::Leaf(self.p.words(x.ty))])
+                Nodes::from([Node::Leaf(HOLD)])
             }
             K::Coerce(_, x) | K::Field(x, _) => self.expr(owner, x),
             K::Unary(_, x) => {
@@ -376,61 +393,121 @@ impl Flow<'_> {
         }
     }
 
-    /// A constant of type `t`: a leaf, whose nested behaviors flow into
-    /// their declarations' parameters.
+    /// A constant of type `t`: a leaf for each behavior in it, whose
+    /// nested behaviors' arguments flow into their declarations'
+    /// parameters.
     fn constant(&mut self, v: &ir::Value, t: ir::TypeId) -> Nodes {
-        if !has_behavior(self.p, t) {
-            return Nodes::new();
+        let mut out = Nodes::new();
+        if has_behavior(self.p, t) {
+            self.leaves(v, t, &mut out);
         }
-        match self.constant_data(v, t) {
-            Some(w) => Nodes::from([Node::Leaf(w)]),
-            None => Nodes::new(),
+        out
+    }
+
+    /// The behaviors of `v`, of type `t`, outside other behaviors.
+    fn leaves(&mut self, v: &ir::Value, t: ir::TypeId, out: &mut Nodes) {
+        let p = self.p;
+        match (v, p.types.get(t)) {
+            (ir::Value::Behavior(b), _) => {
+                if let Some(s) = self.value_structure(b) {
+                    out.insert(Node::Leaf(s));
+                }
+            }
+            (ir::Value::Option(Some(x)), ir::Type::Option(inner)) => self.leaves(x, *inner, out),
+            (ir::Value::Record(_, vs), ir::Type::Record { fields, .. }) => {
+                for (x, f) in vs.iter().zip(fields) {
+                    self.leaves(x, *f, out);
+                }
+            }
+            (ir::Value::Variant(_, i, vs), ir::Type::Enum { variants, .. }) => {
+                if let Some(fields) = variants.get(*i as usize) {
+                    for (x, f) in vs.iter().zip(fields) {
+                        self.leaves(x, *f, out);
+                    }
+                }
+            }
+            _ => {}
         }
     }
 
-    /// The data words of constant `v` of type `t`, flowing the
-    /// arguments of the behaviors in it into their parameters.
-    fn constant_data(&mut self, v: &ir::Value, t: ir::TypeId) -> Option<u32> {
+    /// The structure of a constant behavior value, listed with the
+    /// structures nested in it.
+    fn value_structure(&mut self, b: &ir::BehaviorValue) -> Option<u32> {
         let p = self.p;
-        Some(match (v, p.types.get(t)) {
-            (ir::Value::Behavior(b), _) => match b {
-                ir::BehaviorValue::Hold(_) => {
-                    let output = p.types.list().iter().position(|x| *x == ir::Type::Output);
-                    output.map_or(2, |o| p.words(o as u32))
+        Some(match b {
+            ir::BehaviorValue::Hold(_) => HOLD,
+            ir::BehaviorValue::Bootloader => 1,
+            ir::BehaviorValue::Reset => 2,
+            ir::BehaviorValue::Decl { id, args } => {
+                let params = &p.behaviors.get(*id as usize)?.local_types;
+                let mut children = Vec::new();
+                let mut data = 0u32;
+                for (j, (a, pt)) in args.iter().zip(params).enumerate() {
+                    let nodes = self.constant(a, *pt);
+                    self.add_slot(Owner::Behavior(*id), j as u32, &nodes);
+                    self.children(a, *pt, &mut children)?;
+                    data = data.saturating_add(data_words(p, *pt));
                 }
-                ir::BehaviorValue::Bootloader | ir::BehaviorValue::Reset => 0,
-                ir::BehaviorValue::Decl { id, args } => {
-                    let params = p.behaviors.get(*id as usize)?.local_types.clone();
-                    let mut w = 0;
-                    for (j, (a, pt)) in args.iter().zip(params).enumerate() {
-                        w += self.constant_data(a, pt)?;
-                        let nodes = self.constant(a, pt);
-                        self.add_slot(Owner::Behavior(*id), j as u32, &nodes);
-                    }
-                    w
+                for &c in &children {
+                    data = data.saturating_add(self.data_of(c));
                 }
-            },
+                self.intern(ir::Shape::Decl { id: *id, children }, data)?
+            }
+        })
+    }
+
+    /// Appends the structure at each behavior position of `v`, of type
+    /// `t`: `NONE` where it has none.
+    fn children(&mut self, v: &ir::Value, t: ir::TypeId, out: &mut Vec<u32>) -> Option<()> {
+        let p = self.p;
+        match (v, p.types.get(t)) {
+            (ir::Value::Behavior(b), _) => {
+                let s = self.value_structure(b)?;
+                out.push(s);
+            }
             (ir::Value::Option(Some(x)), ir::Type::Option(inner)) => {
-                self.constant_data(x, *inner)?
+                self.children(x, *inner, out)?;
+            }
+            (ir::Value::Option(None), ir::Type::Option(inner)) => {
+                out.extend(std::iter::repeat_n(NONE, positions(p, *inner) as usize));
             }
             (ir::Value::Record(_, vs), ir::Type::Record { fields, .. }) => {
-                let fields = fields.clone();
-                let mut w = 0;
                 for (x, f) in vs.iter().zip(fields) {
-                    w += self.constant_data(x, f)?;
+                    self.children(x, *f, out)?;
                 }
-                w
             }
             (ir::Value::Variant(_, i, vs), ir::Type::Enum { variants, .. }) => {
-                let fields = variants.get(*i as usize)?.clone();
-                let mut w = 0;
+                let fields = variants.get(*i as usize)?;
+                let before = out.len();
                 for (x, f) in vs.iter().zip(fields) {
-                    w += self.constant_data(x, f)?;
+                    self.children(x, *f, out)?;
                 }
-                w
+                let n = positions(p, t) as usize - (out.len() - before);
+                out.extend(std::iter::repeat_n(NONE, n));
             }
-            _ => data_words(p, t),
-        })
+            _ => {}
+        }
+        Some(())
+    }
+
+    /// The data words of structure `s`; none for an absent one.
+    fn data_of(&self, s: u32) -> u32 {
+        self.table.get(s as usize).map_or(0, |x| x.data)
+    }
+
+    /// The number of `shape`, listing it if it is new; `None` once
+    /// `MAX_STRUCTURES` are listed.
+    fn intern(&mut self, shape: ir::Shape, data: u32) -> Option<u32> {
+        if let Some(&s) = self.index.get(&shape) {
+            return Some(s);
+        }
+        if self.table.len() >= MAX_STRUCTURES as usize {
+            return None;
+        }
+        let s = self.table.len() as u32;
+        self.index.insert(shape.clone(), s);
+        self.table.push(ir::Structure { shape, data });
+        Some(s)
     }
 
     /// X → S for every site S whose arguments can hold a value made at
@@ -449,50 +526,122 @@ impl Flow<'_> {
         edges
     }
 
-    /// The most data words a behavior value holds: over every site, its
-    /// arguments' data and the largest data of what each argument holds,
-    /// and every leaf. The graph has no cycle here.
-    fn data(&self) -> u32 {
-        let mut memo: HashMap<u32, u32> = HashMap::new();
-        let mut most = 0;
+    /// Lists the structures every site can make. The graph has no
+    /// cycle here, so each site's arguments are listed before it.
+    fn list(&mut self) {
+        let mut memo: HashMap<u32, Vec<u32>> = HashMap::new();
         let mut sites: Vec<u32> = self.args.keys().copied().collect();
         sites.sort_unstable();
         for s in sites {
-            most = most.max(self.site_data(s, &mut memo));
+            self.site_structures(s, &mut memo);
         }
-        for nodes in self.slots.values().chain(self.results.values()) {
-            for n in nodes {
-                if let Node::Leaf(w) = n {
-                    most = most.max(*w);
-                }
-            }
-        }
-        most
     }
 
-    fn site_data(&self, s: u32, memo: &mut HashMap<u32, u32>) -> u32 {
-        if let Some(&w) = memo.get(&s) {
-            return w;
+    /// The structures site `s` can make: every combination of what its
+    /// arguments' behavior positions can hold.
+    fn site_structures(&mut self, s: u32, memo: &mut HashMap<u32, Vec<u32>>) -> Vec<u32> {
+        if let Some(v) = memo.get(&s) {
+            return v.clone();
         }
         // Breaks a cycle that `check` already reported, so this ends.
-        memo.insert(s, 0);
-        let mut w = 0;
-        for (ty, nodes) in self.args.get(&s).map(|a| &a[..]).unwrap_or(&[]) {
-            // An argument with several behavior parts (a record of two)
-            // holds one of `nodes` in each part, all at once.
-            w += data_words(self.p, *ty);
-            let inner = nodes
-                .iter()
-                .map(|n| match n {
-                    Node::Site(x) => self.site_data(*x, memo),
-                    Node::Leaf(d) => *d,
-                })
-                .max()
-                .unwrap_or(0);
-            w += positions(self.p, *ty) * inner;
+        memo.insert(s, Vec::new());
+        let p = self.p;
+        let Some(&id) = self.ids.get(&s) else {
+            return Vec::new();
+        };
+        let Some(params) = p.behaviors.get(id as usize).map(|b| &b.local_types) else {
+            return Vec::new();
+        };
+        let args = self.args.get(&s).cloned().unwrap_or_default();
+        // Each combination so far: its children and its data.
+        let mut combos: Vec<(Vec<u32>, u32)> = vec![(Vec::new(), 0)];
+        for ((_, nodes), pt) in args.iter().zip(params) {
+            let mut options = BTreeSet::new();
+            for n in nodes {
+                match n {
+                    Node::Site(x) => options.extend(self.site_structures(*x, memo)),
+                    Node::Leaf(l) => {
+                        options.insert(*l);
+                    }
+                }
+            }
+            let options: Vec<u32> = options.into_iter().collect();
+            let seqs = sequences(p, *pt, &options);
+            let skeleton = data_words(p, *pt);
+            let mut next = Vec::new();
+            'all: for (children, data) in &combos {
+                for seq in &seqs {
+                    if next.len() > MAX_STRUCTURES as usize {
+                        break 'all;
+                    }
+                    let mut c = children.clone();
+                    c.extend(seq);
+                    let d = seq.iter().fold(data.saturating_add(skeleton), |d, x| {
+                        d.saturating_add(self.data_of(*x))
+                    });
+                    next.push((c, d));
+                }
+            }
+            combos = next;
         }
-        memo.insert(s, w);
-        w
+        let mut made = Vec::new();
+        for (children, data) in combos {
+            match self.intern(ir::Shape::Decl { id, children }, data) {
+                Some(x) => made.push(x),
+                None => break,
+            }
+        }
+        memo.insert(s, made.clone());
+        made
+    }
+}
+
+/// The structure of an output item held as a behavior (Rule 3.7).
+const HOLD: u32 = 0;
+
+/// Every sequence of structures the behavior positions of a value of
+/// `t` can hold, each position holding one of `options`; at most
+/// `MAX_STRUCTURES` and one of them.
+fn sequences(p: &ir::Program, t: ir::TypeId, options: &[u32]) -> Vec<Vec<u32>> {
+    let product = |parts: &[ir::TypeId]| -> Vec<Vec<u32>> {
+        let mut all = vec![Vec::new()];
+        for f in parts {
+            let seqs = sequences(p, *f, options);
+            let mut next = Vec::new();
+            for a in &all {
+                for s in &seqs {
+                    if next.len() > MAX_STRUCTURES as usize {
+                        return next;
+                    }
+                    let mut x = a.clone();
+                    x.extend(s);
+                    next.push(x);
+                }
+            }
+            all = next;
+        }
+        all
+    };
+    match p.types.get(t) {
+        ir::Type::Behavior => options.iter().map(|&s| vec![s]).collect(),
+        ir::Type::Option(x) => {
+            let mut all = vec![vec![NONE; positions(p, *x) as usize]];
+            all.extend(sequences(p, *x, options));
+            all
+        }
+        ir::Type::Record { fields, .. } => product(fields),
+        ir::Type::Enum { variants, .. } => {
+            let n = positions(p, t) as usize;
+            let mut all = Vec::new();
+            for v in variants {
+                for mut s in product(v) {
+                    s.resize(n, NONE);
+                    all.push(s);
+                }
+            }
+            all
+        }
+        _ => vec![Vec::new()],
     }
 }
 

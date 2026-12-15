@@ -7,15 +7,15 @@ use std::cell::{Cell, RefCell};
 
 use jobo_bytecode::{
     BehaviorConst, BehaviorView, Bytecode, Callable, Expr as E, HEADER, MAGIC, MAX_DEPTH,
-    MAX_TYPE_NODES, NONE, Outcome as O, Pattern as P, SECTIONS, Section, Subject as S, Term as T,
-    Ty, VERSION, Words, seal,
+    MAX_TYPE_NODES, NONE, Outcome as O, Pattern as P, SECTIONS, Section, StructureKind,
+    Subject as S, Term as T, Ty, VERSION, Words, seal,
 };
 
 use crate::Program;
 use crate::cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 use crate::expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
 use crate::types::{Type, TypeId, Types, output_words, words_output};
-use crate::value::{BehaviorValue, Value};
+use crate::value::{BehaviorValue, Shape, Structure, Value};
 
 const UNOPS: [UnOp; 4] = [UnOp::Neg, UnOp::Not, UnOp::Size, UnOp::SourceOfKey];
 const BINOPS: [BinOp; 16] = [
@@ -427,6 +427,20 @@ fn type_words(t: &Type) -> Vec<u32> {
     }
 }
 
+/// A structure: `[kind, id, data, n, children…]`, the kinds as in
+/// behavior constants.
+fn structure_words(s: &Structure) -> Vec<u32> {
+    let (kind, id, children): (u32, u32, &[u32]) = match &s.shape {
+        Shape::Hold => (0, 0, &[]),
+        Shape::Bootloader => (1, 0, &[]),
+        Shape::Reset => (2, 0, &[]),
+        Shape::Decl { id, children } => (3, *id, children),
+    };
+    let mut w = vec![kind, id, s.data, children.len() as u32];
+    w.extend(children);
+    w
+}
+
 /// `p` as bytecode.
 pub fn to_bytecode(p: &Program) -> Vec<u8> {
     let mut wr = Writer {
@@ -465,6 +479,7 @@ pub fn to_bytecode(p: &Program) -> Vec<u8> {
         p.behavior_data,
         p.keymap,
     ];
+    let structures = table(p.structures.iter().map(structure_words).collect());
     let sections = [
         info,
         types,
@@ -475,6 +490,7 @@ pub fn to_bytecode(p: &Program) -> Vec<u8> {
         bindings,
         behaviors,
         states,
+        structures,
     ];
     let mut w = vec![MAGIC, VERSION, 0, 0, 0, 0, SECTIONS, 0];
     let mut at = HEADER + 2 * SECTIONS;
@@ -922,5 +938,23 @@ pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
     r.p.behaviors = behaviors;
     r.p.states = states;
     r.p.state_types = state_types;
+    r.p.structures = (0..code.structures_len())
+        .map(|s| {
+            let v = code.structure(s)?;
+            let shape = match v.kind {
+                StructureKind::Hold => Shape::Hold,
+                StructureKind::Bootloader => Shape::Bootloader,
+                StructureKind::Reset => Shape::Reset,
+                StructureKind::Decl(id) => Shape::Decl {
+                    id,
+                    children: v.children.collect(),
+                },
+            };
+            Some(Structure {
+                shape,
+                data: v.data,
+            })
+        })
+        .collect::<Option<_>>()?;
     Some(r.p)
 }

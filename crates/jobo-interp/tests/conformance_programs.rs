@@ -43,6 +43,7 @@ fn accepted_programs_run_without_a_fault() {
                     jobo_ir::Place::Function(i) => symbols.functions[i as usize].clone(),
                     jobo_ir::Place::Behavior(i) => symbols.behaviors[i as usize].clone(),
                     jobo_ir::Place::Binding(i) => format!("binding {i}"),
+                    jobo_ir::Place::Structure(i) => format!("structure {i}"),
                 };
                 failed.push(format!("{}: {name}: {:?}", file.display(), e.problem));
                 continue;
@@ -57,6 +58,16 @@ fn accepted_programs_run_without_a_fault() {
                     .as_ref()
                     == Some(p)
             };
+            // The format crate lays out every type as the IR does.
+            let bytes = to_bytecode(&ir);
+            let code = Bytecode::new(&bytes).unwrap();
+            let mut layouts = vec![jobo_bytecode::Layout::default(); ir.types.len()];
+            if code.layouts(&mut layouts).is_none()
+                || (0..ir.types.len()).any(|t| layouts[t].words != ir.words(t as u32))
+            {
+                failed.push(format!("{}: layouts", file.display()));
+                continue;
+            }
             if !round_trips(&ir) {
                 failed.push(format!("{}: bytecode", file.display()));
                 continue;
@@ -89,4 +100,16 @@ fn accepted_programs_run_without_a_fault() {
     }
     assert!(ran > 30, "only {ran} programs ran");
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+#[test]
+fn builtin_cardinalities_agree() {
+    use jobo_ir::builtin_constants as b;
+    assert_eq!(jobo_bytecode::HOST_KEYS as usize, b::HOST_KEYS.len());
+    assert_eq!(jobo_bytecode::MODIFIERS as usize, b::MODIFIERS.len());
+    assert_eq!(
+        jobo_bytecode::CONSUMER_CONTROLS as usize,
+        b::CONSUMER_CONTROLS.len()
+    );
+    assert_eq!(jobo_bytecode::HOST_LEDS as usize, b::HOST_LEDS.len());
 }

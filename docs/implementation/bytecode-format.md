@@ -28,7 +28,9 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
   - nesting is at most `MAX_DEPTH = 256` nodes deep, counting
     expressions, patterns and structural constants on the way down;
   - a type has at most `MAX_TYPE_NODES = 4096` nodes when written out
-    as a tree.
+    as a tree;
+  - a program has at most `MAX_STRUCTURES = 4096` behavior structures
+    (section 10); the compiler stops listing them there.
 - The writer never makes a node the child of two parents.
   `from_bytecode` rejects bytecode that does, since such a tree would
   grow exponentially when read back.
@@ -38,18 +40,18 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
 | word | content |
 |---|---|
 | 0 | `MAGIC = 0x4F42_4F4A` (the bytes `J O B O`) |
-| 1 | `VERSION = 1` |
+| 1 | `VERSION = 2` |
 | 2 | the length of the bytecode in words |
 | 3 | CRC-32 (IEEE 802.3, as zlib's) of the bytes of words 4 to the end |
 | 4 | target MCU (0: none) |
 | 5 | target bootloader (0: none) |
-| 6 | the number of sections, `SECTIONS = 10` |
+| 6 | the number of sections, `SECTIONS = 11` |
 | 7 | reserved, 0 |
-| 8 … 27 | per section, in the order below: its first word and its length in words |
+| 8 … 29 | per section, in the order below: its first word and its length in words |
 
 Opening a bytecode checks, in order: at least 8 words; the magic; the
 version; that the bytes are exactly as long as word 2 says; the checksum;
-that word 6 is 10; and that every section lies inside the bytecode.
+that word 6 is 11; and that every section lies inside the bytecode.
 
 The checksum guards against accidental damage: a write cut short, a
 flipped bit. It does not guard against tampering.
@@ -206,6 +208,38 @@ source (pattern optional).
 A count, then per state variable `[type, constant]`: its type and its
 initial value.
 
-### 10. Reserved
+### 10. Structures
+
+Every *structure* a behavior value of the program can have: what is at
+its root and, for a declared behavior, the structure nested at each
+behavior position of its arguments. The compiler lists them all (Rule
+7.10 makes them finitely many). A count, refs, then each structure:
+`[kind, id, data, n, children…]`.
+
+- `kind` as in behavior constants: 0 an output item held, 1
+  `bootloader`, 2 `reset`, 3 a declared behavior, numbered `id` (0
+  otherwise).
+- `data`: the data words a value of the structure holds.
+- `children`: one per behavior position of the arguments, in order,
+  each an earlier structure, or `NONE` where the value has no behavior
+  (an option that is `None`, a variant without one there).
+- Structures 0, 1 and 2 are always `[0, 0, 2, 0]`, `[1, 0, 0, 0]` and
+  `[2, 0, 0, 0]`.
+
+**A behavior value** takes `1 + behavior_data` words (Info): its
+structure, then its data, then zeros. The data of a declared behavior
+is, argument by argument in the declaration's parameter types:
+
+- the argument's *skeleton*: its layout with each nested `Behavior`
+  taking no words (an option's tag, a variant's tag and its largest
+  payload's skeleton, a record's fields');
+- then the data of each behavior nested in the argument, in position
+  order, each as long as its structure's `data`.
+
+A held output item's data is the item's two words. The positions of an
+enumeration are those of its variant with the most; a variant with
+fewer has `NONE` for the rest.
+
+### 11. Reserved
 
 `(0, 0)`. A later version puts the storage sizes of Rule 7.27 here.

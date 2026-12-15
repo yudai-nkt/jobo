@@ -613,8 +613,10 @@ fn declared_behavior_constants_round_trip() {
 
 /// A bytecode assembled from its sections' words, as `to_bytecode` lays
 /// them out: Info, Types, Constants, Exprs, Patterns, Functions,
-/// Bindings, Behaviors, States.
+/// Bindings, Behaviors, States; then the base structures.
 fn assemble(sections: [Vec<u32>; 9]) -> Vec<u8> {
+    let mut sections = sections.to_vec();
+    sections.push(vec![3, 4, 8, 12, 0, 0, 2, 0, 1, 0, 0, 0, 2, 0, 0, 0]);
     let mut w = vec![
         jobo_bytecode::MAGIC,
         jobo_bytecode::VERSION,
@@ -713,4 +715,42 @@ fn a_type_too_large_to_hold_is_rejected() {
     types.extend(body);
     let bytes = one_function(types, vec![0, 0, 0], 0);
     assert_eq!(from_bytecode(&Bytecode::new(&bytes).unwrap()), None);
+}
+
+#[test]
+fn structures_round_trip() {
+    use jobo_ir::{Shape, Structure};
+    let mut p = minimal();
+    p.behavior_data = 4;
+    p.structures.push(Structure {
+        shape: Shape::Decl {
+            id: 0,
+            children: vec![0, u32::MAX],
+        },
+        data: 2,
+    });
+    p.structures.push(Structure {
+        shape: Shape::Decl {
+            id: 1,
+            children: vec![3],
+        },
+        data: 4,
+    });
+    round_trips(&p);
+}
+
+#[test]
+fn a_structure_naming_itself_does_not_read_back() {
+    use jobo_ir::{Shape, Structure};
+    let mut p = minimal();
+    p.structures.push(Structure {
+        shape: Shape::Decl {
+            id: 0,
+            children: vec![3],
+        },
+        data: 0,
+    });
+    let bytes = to_bytecode(&p);
+    let code = Bytecode::new(&bytes).unwrap();
+    assert_eq!(from_bytecode(&code), None);
 }

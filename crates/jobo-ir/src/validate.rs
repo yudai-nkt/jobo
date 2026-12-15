@@ -6,6 +6,7 @@ use crate::Program;
 use crate::cfg::{Behavior, Stmt, Term};
 use crate::expr::{BinOp, CoerceKind, Expr, ExprKind, Function, Pattern, UnOp};
 use crate::types::{Type, TypeId};
+use crate::value::{Shape, Structure};
 
 /// Where an inconsistency is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,6 +14,8 @@ pub enum Place {
     Function(u32),
     Behavior(u32),
     Binding(u32),
+    /// A behavior structure, by number.
+    Structure(u32),
 }
 
 /// What is inconsistent.
@@ -53,6 +56,10 @@ pub enum Problem {
     Statement,
     /// An operator applied to operands of the wrong type.
     Operator,
+    /// A structure that is not one of the base three where those
+    /// belong, names a later structure or an unknown behavior, or holds
+    /// more data than `behavior_data`.
+    Structure,
 }
 
 /// The first inconsistency found.
@@ -80,6 +87,37 @@ pub fn validate(p: &Program) -> Result<(), Invalid> {
                 problem: Problem::UnknownType,
             });
         }
+    }
+    structures(p)
+}
+
+/// The structures start with the base three; every other one is a
+/// declared behavior's, names only earlier structures, and fits
+/// `behavior_data`.
+fn structures(p: &Program) -> Result<(), Invalid> {
+    let base = Structure::base();
+    for (i, s) in p.structures.iter().enumerate() {
+        let ok = match (base.get(i), &s.shape) {
+            (Some(b), _) => b == s,
+            (None, Shape::Decl { id, children }) => {
+                (*id as usize) < p.behaviors.len()
+                    && children.iter().all(|&c| c == u32::MAX || (c as usize) < i)
+                    && s.data <= p.behavior_data
+            }
+            (None, _) => false,
+        };
+        if !ok {
+            return Err(Invalid {
+                place: Place::Structure(i as u32),
+                problem: Problem::Structure,
+            });
+        }
+    }
+    if p.structures.len() < base.len() {
+        return Err(Invalid {
+            place: Place::Structure(p.structures.len() as u32),
+            problem: Problem::Structure,
+        });
     }
     Ok(())
 }

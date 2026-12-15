@@ -13,7 +13,9 @@ mod callable;
 mod crc;
 mod expr;
 mod format;
+mod layout;
 mod pattern;
+mod structure;
 mod types;
 mod words;
 
@@ -22,9 +24,11 @@ pub use callable::{BehaviorConst, Callable, ConstArgs};
 pub use crc::crc32;
 pub use expr::{Arms, Expr, Stmt, Stmts};
 pub use format::{
-    Bytecode, BytecodeError, HEADER, Info, MAGIC, MAX_DEPTH, MAX_TYPE_NODES, NONE, SECTIONS,
-    Section, VERSION, seal,
+    Bytecode, BytecodeError, CONSUMER_CONTROLS, HEADER, HOST_KEYS, HOST_LEDS, Info, MAGIC,
+    MAX_DEPTH, MAX_STRUCTURES, MAX_TYPE_NODES, MODIFIERS, NONE, SECTIONS, Section, VERSION, seal,
 };
+pub use layout::Layout;
 pub use pattern::Pattern;
+pub use structure::{StructureKind, StructureView};
 pub use types::{Ty, Variants};
 pub use words::Words;

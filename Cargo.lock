@@ -76,6 +76,7 @@ version = "0.1.0"
 name = "jobo-sema"
 version = "0.1.0"
 dependencies = [
+ "jobo-bytecode",
  "jobo-diag",
  "jobo-ir",
  "jobo-syntax",
