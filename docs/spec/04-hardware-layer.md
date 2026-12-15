@@ -388,7 +388,8 @@ for longer than the debounce duration; a shorter contact may be
 filtered out.
 
 A host event's timestamp is the physical time at which the host half
-receives it, within *P*.
+receives it, within *P*. Host events the host sends in separate
+messages have different timestamps.
 
 Three kinds of input event are exceptions to these bounds, and their
 timestamps are given by the rules that create them: late events
@@ -661,9 +662,13 @@ within *P*, as for host events (Rule 4.12). They are not input events
 protocol, since it changes no committed output. A connection starts in
 the report protocol (Rule 4.21). The protocol events of a timestamp
 apply before its input events. When the protocol changes while the host
-is connected and not suspended, the current keyboard report and then
-the current consumer report are delivered under the new capacity, once
-each, as on connection (Rule 4.21); otherwise nothing is delivered.
+is connected and not suspended, delivery starts over as when the output
+backlog overflows (Rule 4.23): the report changes waiting to be
+delivered, those of that timestamp included, are discarded, and the
+current keyboard report and then the current consumer report are
+delivered under the new capacity, once each, where "current" means
+after every input event and timer of that timestamp has been processed.
+Otherwise nothing is delivered.
 
 *Reading:* items over the limit wait; as earlier ones leave, waiting
 items join in the order they entered.
@@ -691,7 +696,7 @@ change is committed, the queued report changes are discarded, and the
 current keyboard report and then the current consumer report are
 delivered as if the host had just connected (Rule 4.21).
 
-*Consequences:* one timestamp's burst never fills the queue. Report
+*Consequences:* a burst (Rule 7.23) never fills an empty queue. Report
 changes committed faster than *R* for long enough can fill it, whether
 a timer paces them (TV 4.30) or input does, such as a macro pressed
 again before its taps are delivered; human typing alone stays far below
@@ -1293,7 +1298,8 @@ is held.)
 
 ### TV 4.29 — Report capacity *(dynamic)*
 
-Setup: the host has chosen the boot protocol (capacity six host keys).
+Setup: the host chose the boot protocol (`protocol(boot)`, Rule 4.22)
+before 0, so the capacity is six host keys.
 Keys `KA`…`KG` output `A`…`G`.
 
 | t (ms) | input | committed output | delivered |
@@ -1516,14 +1522,15 @@ Setup: keys `KA`…`KG` output `A`…`G`.
 
 | t (ms) | input | committed output | delivered |
 |-------:|-------|------------------|-----------|
-| 0      | protocol(boot) | — | — |
-| 0–50   | press KA … KF (10 ms apart) | kb{A} … kb{A..F} | the same |
-| 60     | press KG   | kb{A..G}       | —                |
-| 70     | protocol(report) | —        | kb{A..G}, cc{}   |
+| 0      | protocol(boot) | — | kb{}, cc{} |
+| 10–60  | press KA … KF (10 ms apart) | kb{A} … kb{A..F} | the same |
+| 70     | press KG   | kb{A..G}       | —                |
+| 80     | protocol(report) | —        | kb{A..G}, cc{}   |
 
-Follows from: Rules 4.21, 4.22. (`G` waits while the capacity is six
-host keys, and joins when the host switches; the protocol event at 0
-applies before the press of that timestamp.)
+Follows from: Rules 4.21, 4.22, 4.23. (The host is connected from the
+start, in the report protocol, so its switch at 0 is a change, and
+delivery starts over with the current, empty reports. `G` waits while
+the capacity is six host keys, and joins when the host switches back.)
 
 ### TV 4.44 — A burst is delivered whole *(dynamic)*
 
@@ -1701,12 +1708,17 @@ Decided with the owner:
   argument of a connection event (the choice arrives apart from
   connecting) and six host keys always (drops the unlimited default).
   *Claude's call:* a change of protocol delivers the current reports
-  again, as a connection does, since the host reads them in a new
-  format.
+  again, since the host reads them in a new format (how, the next
+  bullet says).
 - *Revised for the device work (milestone 4):* decided with the owner
   (2026-12-15), Rule 4.23's consequences state what the backlog
   promises: one timestamp's burst (Rule 7.23) never fills it, and
-  sustained input faster than *R* can (TV 4.44).
+  sustained input faster than *R* can (TV 4.44). *Claude's calls:* a
+  change of protocol starts delivery over as an overflow does, so no
+  report of the old format is delivered after it and the backlog needs
+  no room beyond the largest burst; host events of separate host
+  messages have separate timestamps (Rule 4.12), which bounds the
+  input events of one timestamp.
 - *Revised for the device work (milestone 4):* a board's facts are no
   longer listed as clock, flash memory and power: a board may name its
   bootloader (Rule 10.10, #37), and further facts get words when a board

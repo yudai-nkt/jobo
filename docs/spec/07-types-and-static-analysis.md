@@ -938,8 +938,11 @@ A **burst** is the report changes the program commits at one
 timestamp: in reaction to every input event and timer of that
 timestamp, including the replay of deferred events, the hand-overs of
 `become` (bounded by Rule 5.17) and loops bounded at compile time. The
-largest burst is bounded at compile time; the compiler computes it, and
-it sizes the output backlog (Rule 4.23). A burst is never reported.
+largest burst is bounded at compile time, since the input events of one
+timestamp are: each physical key has at most one (Rule 4.14), each
+encoder the steps one scan can see (Rule 4.15), and the host the host
+events of one message (Rule 4.12). The compiler computes it, and it
+sizes the output backlog (Rule 4.23). A burst is never reported.
 
 *Reading:* a key that keeps sending reports faster than the host link
 can carry them, for as long as it is held, will make the keyboard

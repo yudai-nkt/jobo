@@ -125,8 +125,8 @@ or other moment of interest, in time order:
   time from the start of the run (1 ms = 1000 µs); fractions such as
   `50.5` are allowed. Rows with the same timestamp are in the order they
   are processed.
-- **input** — the input event of the row: `press K0`, `release K0`, an
-  encoder step `step(E0, cw)` or `step(E0, ccw)`, a host event
+- **input** — the input event of the row, or a protocol event:
+  `press K0`, `release K0`, an encoder step `step(E0, cw)` or `step(E0, ccw)`, a host event
   `led(Caps, on)`, `suspend` or `resume`, or a protocol event
   `protocol(boot)` or `protocol(report)`, whose effect only ch. 4's
   *delivered* column shows (Rule 4.22). `(timer)` marks a row
