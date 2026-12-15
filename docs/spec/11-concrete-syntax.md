@@ -812,7 +812,7 @@ chapters 4 and 10; their spellings are:
 | link timeout | `link_timeout: 500ms;` inside `halves` | 4.19 |
 | delivery bound | `latency: 20ms;` | 4.13 |
 | boot keys | `boot_keys: #{K0};`, at most one key per half | 6.11 |
-| a board's MCU, printed names, connector positions and reserved pins | `mcu: mcu.Virtual;`, `pins { D2 = P2; };`, `FootprintX { p0 = D2; };`, `reserved: [P10, P11];` | 4.2, 10.10 |
+| a board's MCU, printed names, connector positions, reserved pins and bootloader | `mcu: mcu.Virtual;`, `pins { D2 = P2; };`, `FootprintX { p0 = D2; };`, `reserved: [P10, P11];`, `bootloader: bootloader.X;` | 4.2, 10.10 |
 | a board's on-board parts | `parts { Led = P21; };`, each part named and wired to a pin | 4.3 |
 | a connector's positions | `positions { p0: Io; vcc: Power; gnd: Ground; };` | 4.2 |
 

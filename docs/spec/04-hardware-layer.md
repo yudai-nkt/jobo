@@ -60,8 +60,8 @@ ch. 3.
   names the MCU; maps the pin names printed on the board, and the
   positions of each connector the board implements, to MCU pins; lists
   pins the board itself reserves (e.g. for its flash memory) and the
-  on-board parts wired to pins (e.g. an LED); and gives the facts the
-  firmware needs to run on it (clock, flash memory, power). A board plays
+  on-board parts wired to pins (e.g. an LED); and may name facts the
+  firmware needs to run on it, such as its bootloader (Rule 10.10). A board plays
   the role of an implementation of its connectors. A controller board
   that plugs into a keyboard is a board; so is a keyboard's own circuit
   board when the MCU is soldered onto it.
@@ -1707,6 +1707,10 @@ Decided with the owner:
   (2026-12-15), Rule 4.23's consequences state what the backlog
   promises: one timestamp's burst (Rule 7.23) never fills it, and
   sustained input faster than *R* can (TV 4.44).
+- *Revised for the device work (milestone 4):* a board's facts are no
+  longer listed as clock, flash memory and power: a board may name its
+  bootloader (Rule 10.10, #37), and further facts get words when a board
+  needs them.
 
 ## Open questions left
 
