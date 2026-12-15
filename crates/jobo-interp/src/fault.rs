@@ -2,7 +2,7 @@
 //! it is recorded and reported, never answered with a made-up value. A
 //! panic would stop a browser page (CLAUDE.md), so it is data.
 
-use std::cell::Cell;
+use core::cell::Cell;
 
 /// What was wrong with the IR.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +25,18 @@ pub enum Fault {
     /// Shared state read where none is given: a function called with
     /// neither a reaction nor a view of the state.
     NoState,
+    /// The storage the caller gave is too small: the value stack, or a
+    /// frame.
+    Storage,
+    /// Calls or expressions nested deeper than the caller's limit,
+    /// which only damaged bytecode reaches (Jobo has no recursion, Rule
+    /// 7.16).
+    Depth,
+    /// More steps than the caller's limit, which only damaged bytecode
+    /// reaches (every loop is bounded, Rule 7.16).
+    Steps,
+    /// The bytecode is ill-formed where it was read.
+    Bytecode,
 }
 
 /// The first fault of a run.

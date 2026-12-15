@@ -3,7 +3,9 @@
 use jobo_ir::{Test, TestKind, Tests, Value};
 
 use crate::scenario::{AfterReset, Mismatch, compare, run_with};
-use jobo_interp::{Fault, call};
+use jobo_interp::Fault;
+
+use crate::call::call;
 
 /// What running a test gave.
 #[derive(Debug, Clone, PartialEq, Eq)]

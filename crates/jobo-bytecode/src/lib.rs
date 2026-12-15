@@ -8,6 +8,7 @@
 //! outside or ill-formed: no input makes the reader panic.
 #![no_std]
 
+pub mod arith;
 mod behavior;
 mod callable;
 mod crc;

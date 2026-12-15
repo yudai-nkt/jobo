@@ -120,7 +120,7 @@ pub fn expected(symbols: &Symbols, e: &Expected) -> String {
     }
 }
 
-/// What an interpreter fault says about the IR.
+/// What an interpreter fault says about the program.
 pub fn fault(f: jobo_scenario::Fault) -> &'static str {
     use jobo_scenario::Fault::*;
     match f {
@@ -131,5 +131,9 @@ pub fn fault(f: jobo_scenario::Fault) -> &'static str {
         NotItem => "a claim or tap of something that is no output item",
         NoReaction => "a claim, tap, take or write outside a behavior's reaction",
         NoState => "shared state read where no state is given",
+        Storage => "the interpreter's storage is too small",
+        Depth => "calls nested deeper than the interpreter's limit",
+        Steps => "more steps than the interpreter's limit",
+        Bytecode => "ill-formed bytecode",
     }
 }

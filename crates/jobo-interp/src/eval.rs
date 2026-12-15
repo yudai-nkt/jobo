@@ -80,24 +80,6 @@ pub(crate) struct Env<'a> {
     pub view: Option<&'a dyn View>,
 }
 
-/// Calls function `func` of `program` with `args`.
-pub fn call(program: &Program, func: u32, args: Vec<Value>) -> Result<Value, Fault> {
-    let first = First::default();
-    let v = call_with(
-        program,
-        func,
-        args,
-        HostState::default(),
-        &first,
-        None,
-        None,
-    );
-    match first.get() {
-        Some(f) => Err(f),
-        None => Ok(v),
-    }
-}
-
 pub(crate) fn call_with(
     program: &Program,
     func: u32,

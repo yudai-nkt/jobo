@@ -4,9 +4,11 @@
 //! expected (milestone 4 design, §4.3, §5.8). None of this runs on a
 //! keyboard, so it stays out of `jobo-interp`.
 
+mod call;
 mod scenario;
 mod test;
 
-pub use jobo_interp::{Fault, call};
+pub use call::call;
+pub use jobo_interp::Fault;
 pub use scenario::{AfterReset, Mismatch, compare, observed, run_scenario, run_with, state_words};
 pub use test::{TestResult, run_test};

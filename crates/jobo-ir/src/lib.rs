@@ -4,7 +4,6 @@
 //! trees, and for each behavior a control-flow graph whose blocks end in
 //! waits, branches or the behavior's end.
 
-pub mod arith;
 pub mod builtin_constants;
 mod bytecode;
 mod cfg;
@@ -18,6 +17,7 @@ mod value;
 pub use bytecode::{from_bytecode, to_bytecode};
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 pub use expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
+pub use jobo_bytecode::arith;
 pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
 pub use test::{Assertion, Test, TestKind, Tests};
 pub use types::{Type, TypeId, Types};
