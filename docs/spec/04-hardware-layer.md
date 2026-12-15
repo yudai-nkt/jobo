@@ -691,8 +691,12 @@ change is committed, the queued report changes are discarded, and the
 current keyboard report and then the current consumer report are
 delivered as if the host had just connected (Rule 4.21).
 
-*Consequences:* a program accepted without such a finding never fills
-the queue. If one does, intermediate taps may be lost, but the host
+*Consequences:* one timestamp's burst never fills the queue. Report
+changes committed faster than *R* for long enough can fill it, whether
+a timer paces them (TV 4.30) or input does, such as a macro pressed
+again before its taps are delivered; human typing alone stays far below
+the rate of a USB host connection. If the queue fills, intermediate
+taps may be lost, but the host
 always ends up with the correct set of held keys: no key is left stuck,
 which would happen if the newest changes were dropped (a dropped release
 leaves its key held at the host), and the keyboard never stops
@@ -1521,6 +1525,20 @@ Follows from: Rules 4.21, 4.22. (`G` waits while the capacity is six
 host keys, and joins when the host switches; the protocol event at 0
 applies before the press of that timestamp.)
 
+### TV 4.44 — A burst is delivered whole *(dynamic)*
+
+Setup: `behavior word() { tap H; tap E; tap L; tap L; tap O; }`;
+`K0 => word()`. The host connection delivers 1000 reports per second;
+*L_out* = 1 ms.
+
+| t (ms) | input | committed output | delivered |
+|-------:|-------|------------------|-----------|
+| 0      | press K0   | kb{H}, kb{}, kb{E}, kb{}, kb{L}, kb{}, kb{L}, kb{}, kb{O}, kb{} | the same, in order, one per millisecond |
+| 20     | release K0 | —              | —                |
+
+Follows from: Rules 4.20, 4.23, 7.23. (The ten report changes at 0 are
+one burst, so the backlog holds them all, and none is lost.)
+
 ## Decisions and Claude's calls
 
 Decided with the owner:
@@ -1685,6 +1703,10 @@ Decided with the owner:
   *Claude's call:* a change of protocol delivers the current reports
   again, as a connection does, since the host reads them in a new
   format.
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-15), Rule 4.23's consequences state what the backlog
+  promises: one timestamp's burst (Rule 7.23) never fills it, and
+  sustained input faster than *R* can (TV 4.44).
 
 ## Open questions left
 

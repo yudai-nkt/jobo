@@ -271,6 +271,7 @@ that the two are different terms.
 | Boot key | [ch. 6, Rule 6.11](06-effects.md#rule-611-entering-the-bootloader-at-power-on) |
 | Build report | [ch. 4](04-hardware-layer.md#concepts), [ch. 7](07-types-and-static-analysis.md#concepts) |
 | Built-in name | [ch. 10, Rule 10.14](10-program-structure.md#rule-1014-the-standard-librarys-modules-and-built-in-names) |
+| Burst | [ch. 7, Rule 7.23](07-types-and-static-analysis.md#rule-723-sustained-report-overproduction) |
 | Cell | [ch. 11](11-concrete-syntax.md#concepts) |
 | Character | [ch. 11](11-concrete-syntax.md#concepts) |
 | Claim | [ch. 3](03-domain-model.md#concepts) |

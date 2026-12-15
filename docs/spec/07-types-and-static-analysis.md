@@ -932,9 +932,14 @@ at compile time, let *n* be the largest number of claim changes on one
 iteration (an upper bound on its report changes) and *d* the shortest
 total timeout on one iteration. If *n* > 0 and *d* is zero, or *n* / *d*
 exceeds the delivery rate *R* (Rule 4.23), the loop is reported as a
-**warning** (`sustained_overproduction`). A burst — a
-bounded number of report changes — is never reported; it only sizes the
-output backlog (Rule 4.23).
+**warning** (`sustained_overproduction`).
+
+A **burst** is the report changes the program commits at one
+timestamp: in reaction to every input event and timer of that
+timestamp, including the replay of deferred events, the hand-overs of
+`become` (bounded by Rule 5.17) and loops bounded at compile time. The
+largest burst is bounded at compile time; the compiler computes it, and
+it sizes the output backlog (Rule 4.23). A burst is never reported.
 
 *Reading:* a key that keeps sending reports faster than the host link
 can carry them, for as long as it is held, will make the keyboard
@@ -945,7 +950,8 @@ that carries 1000 report changes per second is reported, since each tap
 is two changes (TV 7.34); one that taps every 10 ms, or a macro that
 taps a fixed sequence, is not (TV 7.35). Several loops that together
 exceed *R* are not reported, since that would need the combination of
-behaviors (Principle 1.12). What happens when the backlog fills is
+behaviors (Principle 1.12). A macro that taps a fixed sequence is one
+burst, whatever its length (TV 4.44). What happens when the backlog fills is
 defined by Rule 4.23 whether or not the warning appears.
 
 ### Rule 7.24: Build report
@@ -2239,6 +2245,16 @@ compile-time evaluable. Follows from: Rules 7.8, 7.10.
   waiting for their replay, which that rule makes possible. *Claude's
   call:* the exact number of slots stays the implementation's, as Rule
   7.27 leaves the memory of a program to it.
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-15), a **burst** is the report changes committed at one
+  timestamp, and its largest size sizes the output backlog (Rule 7.23).
+  "A bounded number of report changes" did not say how far a burst
+  reaches, so the backlog's capacity was not defined. Rule 4.23 now says
+  what the backlog promises: one timestamp's burst never fills it.
+  Rejected: analyzing the rate of input from the keys and their
+  debounce, to promise that no accepted program fills the backlog. Input
+  that keeps a program committing faster than *R* fills any finite
+  queue, so that promise cannot be kept.
 
 ## Open questions left
 
