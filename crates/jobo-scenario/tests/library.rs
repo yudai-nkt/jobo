@@ -3,7 +3,7 @@
 
 mod common;
 
-use jobo_interp::{compare, run_scenario};
+use jobo_scenario::{compare, run_scenario};
 use jobo_sema::{Modules, check};
 
 const MAIN: &str = "main = Firmware { hardware: Pad, keymap: keys };\n";

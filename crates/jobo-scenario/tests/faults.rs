@@ -3,10 +3,10 @@
 
 mod common;
 
-use jobo_interp::{Fault, call, run_scenario};
 use jobo_ir::{
     BinOp, Expr, Function, Program, Scenario, ScenarioInput, ScenarioLine, Stmt, UnOp, Value,
 };
+use jobo_scenario::{Fault, call, run_scenario};
 
 /// An expression whose type the interpreter does not read.
 fn x(kind: jobo_ir::ExprKind) -> jobo_ir::Expr {

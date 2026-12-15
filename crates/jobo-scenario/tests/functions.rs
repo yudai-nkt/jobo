@@ -4,8 +4,8 @@
 mod common;
 
 use common::{compile, func, program};
-use jobo_interp::call;
 use jobo_ir::Value;
+use jobo_scenario::call;
 
 /// An expression whose type the interpreter does not read.
 fn x(kind: jobo_ir::ExprKind) -> jobo_ir::Expr {
@@ -226,8 +226,8 @@ fn the_intent_constructor() {
 
 /// Function values in the IR (Rule 7.13), without the front end.
 mod ir_level {
-    use jobo_interp::call;
     use jobo_ir::{BinOp, Function, Program, Value};
+    use jobo_scenario::call;
 
     use super::x;
 

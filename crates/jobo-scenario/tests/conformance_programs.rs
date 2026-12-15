@@ -6,8 +6,8 @@
 mod common;
 
 use jobo_bytecode::Bytecode;
-use jobo_interp::run_scenario;
 use jobo_ir::{from_bytecode, to_bytecode};
+use jobo_scenario::run_scenario;
 use jobo_sema::{Modules, check};
 
 #[test]

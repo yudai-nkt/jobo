@@ -3,8 +3,8 @@
 mod common;
 
 use common::{ORDER_MD, compile, compile_with_symbols, program};
-use jobo_interp::{compare, run_scenario};
 use jobo_runtime::{KeyboardReport, Output};
+use jobo_scenario::{compare, run_scenario};
 
 fn scenario(src: &str, lines: &str) -> (jobo_ir::Program, jobo_ir::Scenario) {
     let (ir, symbols) = compile_with_symbols(src);
@@ -168,7 +168,7 @@ fn a_reset_by_a_timer_comes_before_a_later_batch() {
         .expect("B is a host key") as u8;
     assert_eq!(got[1].0, 150 * MS);
     assert_eq!(
-        jobo_interp::observed(&got[1].1),
+        jobo_scenario::observed(&got[1].1),
         jobo_ir::Expected::Kb {
             mods: 0,
             keys: vec![b]

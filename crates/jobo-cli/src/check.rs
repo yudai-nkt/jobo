@@ -225,11 +225,11 @@ impl Checker for FrontEndChecker {
                 return DynamicOutcome::BadScenario(messages.join("; "));
             }
         };
-        let got = match jobo_interp::run_scenario(&ir, &s) {
+        let got = match jobo_scenario::run_scenario(&ir, &s) {
             Ok(got) => got,
             Err(f) => return DynamicOutcome::Fault(crate::run::fault(f).into()),
         };
-        match jobo_interp::compare(&s, &got) {
+        match jobo_scenario::compare(&s, &got) {
             None => DynamicOutcome::Passed,
             Some(m) => {
                 let show = |x: &Option<(u64, jobo_ir::Expected)>| match x {

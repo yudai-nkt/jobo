@@ -9,7 +9,7 @@
 mod common;
 
 use common::STD;
-use jobo_interp::{TestResult, run_test};
+use jobo_scenario::{TestResult, run_test};
 use jobo_sema::Modules;
 
 /// A case: a name, the function's parameters and result type, its body,

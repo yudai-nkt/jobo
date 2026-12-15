@@ -2,8 +2,8 @@
 
 use std::process::ExitCode;
 
-use jobo_interp::{TestResult, run_test};
 use jobo_ir::{Test, Tests};
+use jobo_scenario::{TestResult, run_test};
 use jobo_syntax::LineIndex;
 
 use crate::check::{StdDir, report};

@@ -4,9 +4,9 @@
 use std::io::Read;
 use std::process::ExitCode;
 
-use jobo_interp::{compare, observed, run_scenario};
 use jobo_ir::builtin_constants::{CONSUMER_CONTROLS, HOST_KEYS, MODIFIERS};
 use jobo_ir::{Expected, Symbols};
+use jobo_scenario::{compare, observed, run_scenario};
 
 use crate::check::{StdDir, report};
 
@@ -121,8 +121,8 @@ pub fn expected(symbols: &Symbols, e: &Expected) -> String {
 }
 
 /// What an interpreter fault says about the IR.
-pub fn fault(f: jobo_interp::Fault) -> &'static str {
-    use jobo_interp::Fault::*;
+pub fn fault(f: jobo_scenario::Fault) -> &'static str {
+    use jobo_scenario::Fault::*;
     match f {
         Operand => "a value of the wrong kind",
         Slot => "a local slot outside its frame",

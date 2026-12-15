@@ -9,8 +9,7 @@ use jobo_runtime::{
     ScopedSlot, State,
 };
 
-use crate::fault::Fault;
-use crate::run::Interp;
+use jobo_interp::{Fault, Interp};
 
 /// The slots a scenario runs with. Milestone 1 runs on the development
 /// machine, so these are generous rather than the program's bounds.
