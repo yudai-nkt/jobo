@@ -8,6 +8,7 @@
 //! outside or ill-formed: no input makes the reader panic.
 #![no_std]
 
+mod behavior;
 mod callable;
 mod crc;
 mod expr;
@@ -16,6 +17,7 @@ mod pattern;
 mod types;
 mod words;
 
+pub use behavior::{BehaviorView, BlockView, Outcome, Subject, Term, WaitArms};
 pub use callable::{BehaviorConst, Callable, ConstArgs};
 pub use crc::crc32;
 pub use expr::{Arms, Expr, Stmt, Stmts};

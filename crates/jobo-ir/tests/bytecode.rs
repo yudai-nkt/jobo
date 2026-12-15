@@ -3,8 +3,9 @@
 
 use jobo_bytecode::Bytecode;
 use jobo_ir::{
-    Arm, BehaviorValue, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, OutputItem, Pattern,
-    Program, Stmt, Type, TypeId, UnOp, Value, from_bytecode, to_bytecode,
+    Arm, Behavior, BehaviorValue, BinOp, Block, CoerceKind, Expr, ExprKind, Function, HostRead,
+    Outcome, OutputItem, Pattern, Program, Stmt, Subject, Term, Timeout, Type, TypeId, UnOp, Value,
+    WaitArm, from_bytecode, to_bytecode,
 };
 
 fn e(ty: TypeId, kind: ExprKind) -> Expr {
@@ -412,5 +413,199 @@ fn states_and_bindings_round_trip() {
             ),
         ),
     ));
+    round_trips(&p);
+}
+
+/// A behavior `hop(tap t: Behavior, n: Int)` that does nothing.
+fn hop(beh: TypeId, int: TypeId) -> Behavior {
+    Behavior {
+        params: 2,
+        locals: 2,
+        local_types: vec![beh, int],
+        blocks: vec![Block {
+            stmts: vec![],
+            term: Term::Finish,
+        }],
+        entry: 0,
+    }
+}
+
+#[test]
+fn every_term_round_trips() {
+    let mut p = minimal();
+    let t = &mut p.types;
+    let int = t.intern(Type::Int);
+    let bool_ = t.intern(Type::Bool);
+    let dur = t.intern(Type::Duration);
+    let beh = t.intern(Type::Behavior);
+    let source = t.intern(Type::Source);
+    t.intern(Type::Key);
+    let output = t.intern(Type::Output);
+    let yes = || e(bool_, ExprKind::Const(Value::Bool(true)));
+    let out = || {
+        e(
+            output,
+            ExprKind::Const(Value::Output(OutputItem::Consumer(2))),
+        )
+    };
+    let arm = |outcome, guard, block| WaitArm {
+        outcome,
+        guard,
+        block,
+    };
+    let goto = |b| Block {
+        stmts: vec![],
+        term: Term::Goto(b),
+    };
+    let blocks = vec![
+        Block {
+            stmts: vec![
+                Stmt::Claim(out()),
+                Stmt::End(out()),
+                Stmt::Tap(out()),
+                Stmt::Take,
+                Stmt::Let(2, e(int, ExprKind::Const(Value::Int(3)))),
+            ],
+            term: Term::If(yes(), 1, 2),
+        },
+        Block {
+            stmts: vec![],
+            term: Term::Match(
+                e(source, ExprKind::SelfSource),
+                vec![
+                    (Pattern::SourceKey(0), Some(yes()), 2),
+                    (
+                        Pattern::SourceOfKey(Box::new(Pattern::Value(Value::Key(1)))),
+                        None,
+                        3,
+                    ),
+                    (Pattern::Bind(3), None, 4),
+                ],
+            ),
+        },
+        Block {
+            stmts: vec![],
+            term: Term::Wait {
+                outcomes: vec![
+                    arm(Outcome::Press(Subject::SelfSource), None, 3),
+                    arm(Outcome::Release(Subject::Other(None)), Some(yes()), 4),
+                    arm(
+                        Outcome::Press(Subject::Other(Some(Pattern::Bind(3)))),
+                        None,
+                        5,
+                    ),
+                    arm(
+                        Outcome::Press(Subject::Source(Pattern::SourceKey(1))),
+                        None,
+                        6,
+                    ),
+                    arm(Outcome::Release(Subject::Deferred(None)), None, 7),
+                    arm(
+                        Outcome::Release(Subject::Deferred(Some(Pattern::Wild))),
+                        None,
+                        7,
+                    ),
+                    arm(Outcome::Led(1, Some(true)), None, 3),
+                    arm(Outcome::Led(2, Some(false)), None, 3),
+                    arm(Outcome::Led(0, None), None, 3),
+                    arm(Outcome::Suspend, None, 4),
+                    arm(Outcome::Resume, None, 4),
+                    arm(Outcome::Full, None, 4),
+                ],
+                timeout: Some(Timeout {
+                    duration: e(dur, ExprKind::Const(Value::Duration(200_000))),
+                    guard: Some(yes()),
+                    block: 5,
+                }),
+                deferring: true,
+            },
+        },
+        Block {
+            stmts: vec![],
+            term: Term::Wait {
+                outcomes: vec![arm(Outcome::Press(Subject::SelfSource), None, 4)],
+                timeout: None,
+                deferring: false,
+            },
+        },
+        Block {
+            stmts: vec![],
+            term: Term::Become {
+                tap: true,
+                target: e(beh, ExprKind::Local(0)),
+            },
+        },
+        Block {
+            stmts: vec![],
+            term: Term::Become {
+                tap: false,
+                target: e(beh, ExprKind::Const(bootloader())),
+            },
+        },
+        Block {
+            stmts: vec![],
+            term: Term::Bootloader,
+        },
+        Block {
+            stmts: vec![],
+            term: Term::Reset,
+        },
+        goto(8),
+        Block {
+            stmts: vec![],
+            term: Term::Finish,
+        },
+    ];
+    p.behaviors.push(Behavior {
+        params: 2,
+        locals: 4,
+        local_types: vec![beh, int, int, source],
+        blocks,
+        entry: 0,
+    });
+    round_trips(&p);
+}
+
+#[test]
+fn declared_behavior_constants_round_trip() {
+    let mut p = minimal();
+    let int = p.types.intern(Type::Int);
+    let beh = p.types.intern(Type::Behavior);
+    let holder = p.types.intern(Type::Record {
+        id: 0,
+        fields: vec![beh],
+    });
+    p.behaviors.push(hop(beh, int));
+    p.behaviors.push(Behavior {
+        params: 1,
+        locals: 1,
+        local_types: vec![holder],
+        blocks: vec![Block {
+            stmts: vec![],
+            term: Term::Finish,
+        }],
+        entry: 0,
+    });
+    let hold = Value::Behavior(BehaviorValue::Hold(OutputItem::Intent {
+        key: None,
+        add: 1,
+        suppress: 4,
+    }));
+    let inner = Value::Behavior(BehaviorValue::Decl {
+        id: 0,
+        args: vec![hold, Value::Int(-1)],
+    });
+    let outer = Value::Behavior(BehaviorValue::Decl {
+        id: 0,
+        args: vec![inner.clone(), Value::Int(200)],
+    });
+    let boxed = Value::Behavior(BehaviorValue::Decl {
+        id: 1,
+        args: vec![Value::Record(0, vec![inner])],
+    });
+    for v in [outer, boxed] {
+        p.functions
+            .push(function(beh, vec![], 0, e(beh, ExprKind::Const(v))));
+    }
     round_trips(&p);
 }

@@ -4,12 +4,12 @@
 //! everything the reader leaves to its caller.
 
 use jobo_bytecode::{
-    BehaviorConst, Bytecode, Callable, Expr as E, HEADER, MAGIC, NONE, Pattern as P, SECTIONS, Ty,
-    VERSION, Words, seal,
+    BehaviorConst, BehaviorView, Bytecode, Callable, Expr as E, HEADER, MAGIC, NONE, Outcome as O,
+    Pattern as P, SECTIONS, Subject as S, Term as T, Ty, VERSION, Words, seal,
 };
 
 use crate::Program;
-use crate::cfg::Stmt;
+use crate::cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 use crate::expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
 use crate::types::{Type, TypeId, Types, output_words, words_output};
 use crate::value::{BehaviorValue, Value};
@@ -334,6 +334,84 @@ impl Writer<'_> {
         w.extend(&f.local_types);
         w
     }
+
+    /// A wait's outcome, 3 words.
+    fn outcome(&mut self, o: &Outcome) -> [u32; 3] {
+        let source = self.find(&|t| *t == Type::Source);
+        let mut subject = |kind: u32, s: &Subject| {
+            let (tag, pat) = match s {
+                Subject::SelfSource => (0, None),
+                Subject::Other(p) => (1, p.as_ref()),
+                Subject::Source(p) => (2, Some(p)),
+                Subject::Deferred(p) => (3, p.as_ref()),
+            };
+            [kind, tag, pat.map_or(NONE, |p| self.pattern(p, source))]
+        };
+        match o {
+            Outcome::Press(s) => subject(0, s),
+            Outcome::Release(s) => subject(1, s),
+            Outcome::Led(i, on) => [2, *i as u32, on.map_or(2, |b| b as u32)],
+            Outcome::Suspend => [3, 0, 0],
+            Outcome::Resume => [4, 0, 0],
+            Outcome::Full => [5, 0, 0],
+        }
+    }
+
+    fn term(&mut self, t: &Term) -> Vec<u32> {
+        match t {
+            Term::Goto(b) => vec![0, *b],
+            Term::If(c, a, b) => vec![1, self.expr(c), *a, *b],
+            Term::Match(head, arms) => {
+                let h = self.expr(head);
+                let mut w = vec![2, h, arms.len() as u32];
+                for (pat, guard, block) in arms {
+                    let pat = self.pattern(pat, Some(head.ty));
+                    w.extend([pat, self.opt_expr(guard.as_ref()), *block]);
+                }
+                w
+            }
+            Term::Wait {
+                outcomes,
+                timeout,
+                deferring,
+            } => {
+                let mut w = vec![3, *deferring as u32, outcomes.len() as u32];
+                for arm in outcomes {
+                    w.extend(self.outcome(&arm.outcome));
+                    w.extend([self.opt_expr(arm.guard.as_ref()), arm.block]);
+                }
+                match timeout {
+                    Some(t) => {
+                        let d = self.expr(&t.duration);
+                        w.extend([d, self.opt_expr(t.guard.as_ref()), t.block]);
+                    }
+                    None => w.extend([NONE, NONE, NONE]),
+                }
+                w
+            }
+            Term::Finish => vec![4],
+            Term::Become { tap, target } => vec![5, *tap as u32, self.expr(target)],
+            Term::Bootloader => vec![6],
+            Term::Reset => vec![7],
+        }
+    }
+
+    /// A behavior's words, with its block refs relative to its own start.
+    fn behavior(&mut self, b: &Behavior) -> Vec<u32> {
+        let mut w = vec![b.params, b.locals, b.entry, b.blocks.len() as u32];
+        w.extend(&b.local_types);
+        let refs = w.len();
+        w.resize(refs + b.blocks.len(), 0);
+        for (j, block) in b.blocks.iter().enumerate() {
+            w[refs + j] = w.len() as u32;
+            w.push(block.stmts.len() as u32);
+            let stmts = self.stmts(&block.stmts);
+            w.extend(stmts);
+            let term = self.term(&block.term);
+            w.extend(term);
+        }
+        w
+    }
 }
 
 /// A count, a ref per entry, then the entries.
@@ -394,7 +472,19 @@ pub fn to_bytecode(p: &Program) -> Vec<u8> {
     };
     let functions = table(p.functions.iter().map(|f| wr.callable(f)).collect());
     let bindings = table(p.bindings.iter().map(|f| wr.callable(f)).collect());
-    let behaviors = table(Vec::new());
+    let behaviors = {
+        let entries: Vec<Vec<u32>> = p.behaviors.iter().map(|b| wr.behavior(b)).collect();
+        let mut w = table(entries);
+        // Block refs are relative to the section, like every ref.
+        for (i, b) in p.behaviors.iter().enumerate() {
+            let at = w[1 + i];
+            let refs = at as usize + 4 + b.local_types.len();
+            for r in &mut w[refs..refs + b.blocks.len()] {
+                *r += at;
+            }
+        }
+        w
+    };
     let mut states = vec![p.states.len() as u32];
     for (v, t) in p.states.iter().zip(&p.state_types) {
         let c = wr.constant(v, *t);
@@ -634,6 +724,95 @@ impl Reader<'_, '_> {
             body: self.expr(f.body)?,
         })
     }
+
+    fn opt_pattern(&self, r: Option<u32>) -> Option<Option<Pattern>> {
+        match r {
+            Some(r) => Some(Some(self.pattern(r)?)),
+            None => Some(None),
+        }
+    }
+
+    fn outcome(&self, o: O) -> Option<Outcome> {
+        let subject = |s| {
+            Some(match s {
+                S::SelfSource => Subject::SelfSource,
+                S::Other(p) => Subject::Other(self.opt_pattern(p)?),
+                S::Source(p) => Subject::Source(self.pattern(p)?),
+                S::Deferred(p) => Subject::Deferred(self.opt_pattern(p)?),
+            })
+        };
+        Some(match o {
+            O::Press(s) => Outcome::Press(subject(s)?),
+            O::Release(s) => Outcome::Release(subject(s)?),
+            O::Led(i, on) => Outcome::Led(i, on),
+            O::Suspend => Outcome::Suspend,
+            O::Resume => Outcome::Resume,
+            O::Full => Outcome::Full,
+        })
+    }
+
+    fn behavior(&self, b: BehaviorView<'_>) -> Option<Behavior> {
+        let n = b.blocks_len();
+        let block = |j: u32| (j < n).then_some(j);
+        let blocks = (0..n)
+            .map(|j| {
+                let v = b.block(j)?;
+                let term = match v.term {
+                    T::Goto(j) => Term::Goto(block(j)?),
+                    T::If(c, t, o) => Term::If(self.expr(c)?, block(t)?, block(o)?),
+                    T::Match(head, arms) => Term::Match(
+                        self.expr(head)?,
+                        arms.map(|(p, g, j)| {
+                            Some((self.pattern(p)?, self.opt_expr(g)?, block(j)?))
+                        })
+                        .collect::<Option<_>>()?,
+                    ),
+                    T::Wait {
+                        deferring,
+                        outcomes,
+                        timeout,
+                    } => Term::Wait {
+                        outcomes: outcomes
+                            .map(|(o, g, j)| {
+                                Some(WaitArm {
+                                    outcome: self.outcome(o)?,
+                                    guard: self.opt_expr(g)?,
+                                    block: block(j)?,
+                                })
+                            })
+                            .collect::<Option<_>>()?,
+                        timeout: match timeout {
+                            Some((d, g, j)) => Some(Timeout {
+                                duration: self.expr(d)?,
+                                guard: self.opt_expr(g)?,
+                                block: block(j)?,
+                            }),
+                            None => None,
+                        },
+                        deferring,
+                    },
+                    T::Finish => Term::Finish,
+                    T::Become { tap, target } => Term::Become {
+                        tap,
+                        target: self.expr(target)?,
+                    },
+                    T::Bootloader => Term::Bootloader,
+                    T::Reset => Term::Reset,
+                };
+                Some(Block {
+                    stmts: self.stmts(v.stmts)?,
+                    term,
+                })
+            })
+            .collect::<Option<_>>()?;
+        Some(Behavior {
+            params: b.params,
+            locals: b.locals,
+            local_types: self.types(b.local_types)?,
+            blocks,
+            entry: block(b.entry)?,
+        })
+    }
 }
 
 /// The type with id `t`, whose component types must come before it.
@@ -714,6 +893,10 @@ pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
     }
     r.p.functions = functions;
     r.p.bindings = bindings;
+    let behaviors = (0..code.behaviors_len())
+        .map(|i| r.behavior(code.behavior(i)?))
+        .collect::<Option<_>>()?;
+    r.p.behaviors = behaviors;
     r.p.states = states;
     r.p.state_types = state_types;
     Some(r.p)

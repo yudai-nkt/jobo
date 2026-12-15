@@ -55,6 +55,7 @@ version = "0.1.0"
 name = "jobo-interp"
 version = "0.1.0"
 dependencies = [
+ "jobo-bytecode",
  "jobo-ir",
  "jobo-runtime",
  "jobo-sema",
