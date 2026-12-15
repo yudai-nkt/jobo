@@ -397,6 +397,25 @@ impl<'a, 'p> Machine<'a, 'p> {
         })
     }
 
+    /// `old`, a record, with the field at the end of `path` replaced by
+    /// `v`.
+    fn replace(&self, old: Value, path: &[&str], v: Value) -> Eval {
+        let Some((first, rest)) = path.split_first() else {
+            return Ok(v);
+        };
+        let Value::Record(t, mut fields) = old else {
+            return Err(Stop::NotConstant);
+        };
+        let at = self.cx().p.info.defs[t.0 as usize]
+            .fields
+            .iter()
+            .position(|(f, _)| f == first)
+            .ok_or(Stop::NotConstant)?;
+        let inner = std::mem::replace(&mut fields[at], Value::Unit);
+        fields[at] = self.replace(inner, rest, v)?;
+        Ok(Value::Record(t, fields))
+    }
+
     pub(super) fn block(&mut self, b: &Block) -> Eval {
         let mut last = Value::Unit;
         for item in &b.items {
@@ -412,12 +431,20 @@ impl<'a, 'p> Machine<'a, 'p> {
                     op: AssignOp::Set,
                     value,
                 } => {
-                    let ExprKind::Name(name) = &place.kind else {
-                        return Err(Stop::NotConstant);
-                    };
+                    // The value first, then the variable, read once; a
+                    // field's assignment gives the variable a copy with
+                    // the field replaced (Rule 7.5), as at run time.
                     let v = self.expr(value)?;
+                    let mut path = Vec::new();
+                    let name = field_path(place, &mut path).ok_or(Stop::NotConstant)?;
                     let l = self.cx().p.local(name).ok_or(Stop::NotConstant)?;
-                    self.env.insert(l, v);
+                    let new = if path.is_empty() {
+                        v
+                    } else {
+                        let old = self.env.get(&l).cloned().ok_or(Stop::NotConstant)?;
+                        self.replace(old, &path, v)?
+                    };
+                    self.env.insert(l, new);
                 }
                 Stmt::Expr(e) => last = self.expr(e)?,
                 Stmt::Return(e, _) => {
@@ -552,5 +579,19 @@ pub(super) fn constant(c: Constant) -> Value {
         Constant::Modifier(m) => Value::Modifier(m),
         Constant::Consumer(c) => Value::Consumer(c),
         Constant::HostLed(l) => Value::HostLed(l),
+    }
+}
+
+/// The variable at the root of the place `place`, with the names of the
+/// fields from it to `place`, in that order.
+fn field_path<'e>(place: &'e Expr, path: &mut Vec<&'e str>) -> Option<&'e Name> {
+    match &place.kind {
+        ExprKind::Name(name) => Some(name),
+        ExprKind::Field { expr, name } => {
+            let root = field_path(expr, path)?;
+            path.push(name.text.as_str());
+            Some(root)
+        }
+        _ => None,
     }
 }
