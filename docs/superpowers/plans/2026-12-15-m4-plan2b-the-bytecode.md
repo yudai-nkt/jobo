@@ -36,6 +36,7 @@
 - **Checksum:** CRC-32 (IEEE 802.3, the zlib one), over every word after the checksum word.
   - Small and well known: `crc32(b"123456789") == 0xCBF4_3926`.
   - Written bit by bit, without a table, to keep the device code small.
+  - Alternatives weighed: none (a cut-short write goes unnoticed), Adler-32 or Fletcher (weak on short data), CRC-16 (1 in 65 536 misses, many variants), CRC-32C (as good, but less common in tools; Cortex-M4 has no instruction for it either), SHA-256 (guards against tampering, which is not the aim; much larger code). CRC-32 catches accidental damage and is in every language's standard tools.
 
 ## The format
 
