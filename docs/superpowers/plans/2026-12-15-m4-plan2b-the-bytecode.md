@@ -1,27 +1,27 @@
-# Milestone 4, Plan 2b: The Image — Implementation Plan
+# Milestone 4, Plan 2b: The Bytecode — Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** a lowered program can be written as an image, a sequence of bytes that a `no_std` reader without an allocator gives back unchanged, so the device can run the program from flash.
+**Goal:** a lowered program can be written as bytecode, a sequence of bytes that a `no_std` reader without an allocator gives back unchanged, so the device can run the program from flash.
 
 **Architecture:**
-- **A new crate, `jobo-image`** (`no_std`, no allocator, no dependencies). It holds the format, its constants and a zero-copy reader, `Image`, over a byte slice. The device and plan 2c's interpreter depend on it alone.
+- **A new crate, `jobo-bytecode`** (`no_std`, no allocator, no dependencies). It holds the format, its constants and a zero-copy reader, `Bytecode`, over a byte slice. The device and plan 2c's interpreter depend on it alone.
 - **The encoder and its inverse live in `jobo-ir`.**
-  - `to_image(&Program) -> Vec<u8>` writes the image.
-  - `from_image(&Image) -> Option<Program>` rebuilds the program from it. It exists for the tests and for tools.
-  - The round trip `from_image(to_image(p)) == p` is the main test, run on every accepted conformance program.
-- **The format is words.** The image is a sequence of little-endian `u32` words. References are word offsets into its sections, and `NONE` (`u32::MAX`) stands for an absent reference. The reader checks every read against the bounds and returns `None` instead of panicking.
+  - `to_bytecode(&Program) -> Vec<u8>` writes the bytecode.
+  - `from_bytecode(&Bytecode) -> Option<Program>` rebuilds the program from it. It exists for the tests and for tools.
+  - The round trip `from_bytecode(to_bytecode(p)) == p` is the main test, run on every accepted conformance program.
+- **The format is words.** The bytecode is a sequence of little-endian `u32` words. References are word offsets into its sections, and `NONE` (`u32::MAX`) stands for an absent reference. The reader checks every read against the bounds and returns `None` instead of panicking.
 
-**Tech Stack:** Rust; `jobo-image` (new), `jobo-ir`, `jobo-interp` (tests only).
+**Tech Stack:** Rust; `jobo-bytecode` (new), `jobo-ir`, `jobo-interp` (tests only).
 
 **Spec:** [docs/superpowers/specs/2026-12-15-milestone-4-device-design.md](../specs/2026-12-15-milestone-4-device-design.md), §5.2 (cited as "design §n"); the IR as plan 2a left it.
 
 ## Decisions made while planning (for the owner's review)
 
 - **Crate split, Claude's call (design §10 left it to the builder).**
-  - `jobo-image` depends on nothing.
-  - `jobo-ir` depends on `jobo-image` for the format's constants.
-  - The interpreter will depend on `jobo-image` only, so the device never links the IR's `Vec`s.
+  - `jobo-bytecode` depends on nothing.
+  - `jobo-ir` depends on `jobo-bytecode` for the format's constants.
+  - The interpreter will depend on `jobo-bytecode` only, so the device never links the IR's `Vec`s.
 - **Words, not bytes.**
   - Every field is a `u32`. That wastes some flash, which a 1 MB part does not notice.
   - In exchange, the reader is one bounds-checked read, there are no varints, and the encoder is easy to check against this document.
@@ -32,14 +32,14 @@
 - **The header reserves what later plans fill.**
   - The target MCU and bootloader are `0` for now (plan 6).
   - The storage sizes of design §5.3 are absent until plan 3, which bumps `VERSION`.
-- **Symbols, scenarios and tests are not in the image.** They are host-only.
+- **Symbols, scenarios and tests are not in the bytecode.** They are host-only.
 - **Checksum:** CRC-32 (IEEE 802.3, the zlib one), over every word after the checksum word.
   - Small and well known: `crc32(b"123456789") == 0xCBF4_3926`.
   - Written bit by bit, without a table, to keep the device code small.
 
 ## The format
 
-All words are little-endian `u32`. A *ref* is a word offset from the start of the image. `NONE = 0xFFFF_FFFF`.
+All words are little-endian `u32`. A *ref* is a word offset from the start of the bytecode. `NONE = 0xFFFF_FFFF`.
 
 **Header** (words 0–7, then the section table):
 
@@ -47,7 +47,7 @@ All words are little-endian `u32`. A *ref* is a word offset from the start of th
 |---|---|
 | 0 | `MAGIC = 0x4F42_4F4A` (the bytes `J O B O`) |
 | 1 | `VERSION = 1` |
-| 2 | length of the image in words |
+| 2 | length of the bytecode in words |
 | 3 | CRC-32 of the bytes of words 4 to the end |
 | 4 | target MCU (0: none) |
 | 5 | target bootloader (0: none) |
@@ -108,7 +108,7 @@ All words are little-endian `u32`. A *ref* is a word offset from the start of th
 
 ## Global Constraints
 
-- `jobo-image` is `#![no_std]`, uses no allocator and has no dependencies. It is a compiler crate in CLAUDE.md's sense:
+- `jobo-bytecode` is `#![no_std]`, uses no allocator and has no dependencies. It is a compiler crate in CLAUDE.md's sense:
   - no `format!`, `write!`, print macros or `to_string`;
   - a `clippy.toml` copied from `jobo-syntax`'s;
   - CI's wasm32 clippy step and thumbv7em clippy step both name it;
@@ -118,132 +118,132 @@ All words are little-endian `u32`. A *ref* is a word offset from the start of th
 
 ## Review Focus
 
-1. A garbled image whose checksum was recomputed to match (a flipped word, a reference past the end, a count larger than the section): every reader method returns `None` or a value, and never panics (Task 4, test `garbled_images_do_not_panic`).
-2. An image cut short, and one longer than its length word says (Task 1, tests `truncated_image_is_rejected` and `length_mismatch_is_rejected`).
+1. A garbled bytecode whose checksum was recomputed to match (a flipped word, a reference past the end, a count larger than the section): every reader method returns `None` or a value, and never panics (Task 4, test `garbled_bytecode_does_not_panic`).
+2. Bytecode cut short, and one longer than its length word says (Task 1, tests `truncated_image_is_rejected` and `length_mismatch_is_rejected`).
 3. A constant that holds a behavior inside a record or an option (Task 2, test `behavior_constants_round_trip`).
 4. A `Block` with no tail, a `Match` arm without a guard, a `Wait` without a timeout, and a `Subject::Other(None)`: `NONE` round-trips to `None` (Tasks 2 and 3).
-5. A program with no functions, behaviors or states besides the keymap: every count is 0 and the image still validates (Task 2, test `a_minimal_program_round_trips`).
+5. A program with no functions, behaviors or states besides the keymap: every count is 0 and the bytecode still validates (Task 2, test `a_minimal_program_round_trips`).
 
 ---
 
-### Task 1: The `jobo-image` crate, the header and the checksum
+### Task 1: The `jobo-bytecode` crate, the header and the checksum
 
 **Files:**
-- Create: `crates/jobo-image/{Cargo.toml,clippy.toml,src/lib.rs,src/format.rs,src/crc.rs}`
-- Create: `docs/implementation/image-format.md`: this plan's "The format" section, written as reference (English, no plan wording)
-- Modify: `Cargo.toml` (workspace dependency `jobo-image`), `.github/workflows/ci.yml` (add `-p jobo-image` to the wasm32 step, and add it to the thumbv7em step)
-- Test: `crates/jobo-image/tests/header.rs`
+- Create: `crates/jobo-bytecode/{Cargo.toml,clippy.toml,src/lib.rs,src/format.rs,src/crc.rs}`
+- Create: `docs/implementation/bytecode-format.md`: this plan's "The format" section, written as reference (English, no plan wording)
+- Modify: `Cargo.toml` (workspace dependency `jobo-bytecode`), `.github/workflows/ci.yml` (add `-p jobo-bytecode` to the wasm32 step, and add it to the thumbv7em step)
+- Test: `crates/jobo-bytecode/tests/header.rs`
 
 **Interfaces:**
-- Produces, in `jobo-image`:
+- Produces, in `jobo-bytecode`:
   - `pub const MAGIC: u32 = 0x4F42_4F4A; pub const VERSION: u32 = 1; pub const SECTIONS: u32 = 10; pub const NONE: u32 = u32::MAX; pub const HEADER: u32 = 8;`
   - `pub enum Section { Info, Types, Constants, Exprs, Patterns, Functions, Bindings, Behaviors, States, Reserved }`, in the table's order.
   - `pub fn crc32(bytes: &[u8]) -> u32`.
-  - `pub enum ImageError { TooShort, Magic, Version, Length, Checksum, Section }`.
-  - `pub struct Image<'a>` with:
-    - `pub fn new(bytes: &'a [u8]) -> Result<Image<'a>, ImageError>`, which checks the magic, version, length (`bytes.len() == 4 * length`), checksum, and that every section lies within the image;
+  - `pub enum BytecodeError { TooShort, Magic, Version, Length, Checksum, Section }`.
+  - `pub struct Bytecode<'a>` with:
+    - `pub fn new(bytes: &'a [u8]) -> Result<Bytecode<'a>, BytecodeError>`, which checks the magic, version, length (`bytes.len() == 4 * length`), checksum, and that every section lies within the bytecode;
     - `pub fn word(&self, at: u32) -> Option<u32>`;
     - `pub fn section(&self, s: Section) -> (u32, u32)`, its ref and length.
-  - `pub struct Info { pub keys: u16, pub encoders: u16, pub indicators: u16, pub halves: u16, pub deferral_capacity: u32, pub behavior_data: u32, pub keymap: u32 }` and `Image::info(&self) -> Option<Info>`.
+  - `pub struct Info { pub keys: u16, pub encoders: u16, pub indicators: u16, pub halves: u16, pub deferral_capacity: u32, pub behavior_data: u32, pub keymap: u32 }` and `Bytecode::info(&self) -> Option<Info>`.
   - A test helper (`pub fn seal(words: &mut [u32])`, which fills the length and checksum words) is exported, because `jobo-ir`'s encoder uses it too.
 
-- [ ] **Step 1: Write the failing tests** in `crates/jobo-image/tests/header.rs`:
+- [ ] **Step 1: Write the failing tests** in `crates/jobo-bytecode/tests/header.rs`:
   - `crc32_known_value`: `crc32(b"123456789") == 0xCBF4_3926`.
-  - `a_sealed_header_is_accepted`: build the words of an image whose sections are all empty except Info. Run `seal`, turn the words into bytes, call `Image::new` and expect `Ok`; `info()` gives the Info words back.
+  - `a_sealed_header_is_accepted`: build the words of bytecode whose sections are all empty except Info. Run `seal`, turn the words into bytes, call `Bytecode::new` and expect `Ok`; `info()` gives the Info words back.
   - `truncated_image_is_rejected`: the same bytes minus the last 4 give `Err(Length)`; fewer than `HEADER` words give `Err(TooShort)`.
   - `length_mismatch_is_rejected`: 4 extra zero bytes give `Err(Length)`.
   - `bad_magic_version_checksum_are_rejected`: change each word in turn, then reseal for the version case only, and expect `Magic`, `Version` and `Checksum` respectively.
   - `a_section_past_the_end_is_rejected`: a section ref + length beyond the length gives `Err(Section)`.
-- [ ] **Step 2: Run** `cargo test -p jobo-image`. Expected: FAIL (crate has no items).
-- [ ] **Step 3: Implement** the crate as the interface says. Write `image-format.md`. Add the CI steps.
-- [ ] **Step 4: Run** `cargo test -p jobo-image`, `cargo clippy -p jobo-image --target thumbv7em-none-eabihf -- -D warnings`, and `cargo clippy -p jobo-image --target wasm32-unknown-unknown -- -D warnings`. Expected: PASS, no warnings.
-- [ ] **Step 5: Commit** `feat(image): the image crate, its header and checksum`.
+- [ ] **Step 2: Run** `cargo test -p jobo-bytecode`. Expected: FAIL (crate has no items).
+- [ ] **Step 3: Implement** the crate as the interface says. Write `bytecode-format.md`. Add the CI steps.
+- [ ] **Step 4: Run** `cargo test -p jobo-bytecode`, `cargo clippy -p jobo-bytecode --target thumbv7em-none-eabihf -- -D warnings`, and `cargo clippy -p jobo-bytecode --target wasm32-unknown-unknown -- -D warnings`. Expected: PASS, no warnings.
+- [ ] **Step 5: Commit** `feat(bytecode): the bytecode crate, its header and checksum`.
 
 ### Task 2: Types, constants, expressions, patterns, functions and states
 
 **Files:**
-- Create: `crates/jobo-image/src/{types.rs,expr.rs,pattern.rs,callable.rs}` (reader views)
-- Create: `crates/jobo-ir/src/image.rs` (`to_image`, `from_image`)
-- Modify: `crates/jobo-ir/Cargo.toml` (depend on `jobo-image`), `crates/jobo-ir/src/lib.rs` (`Program` derives `PartialEq`; export `to_image`, `from_image`)
-- Test: `crates/jobo-ir/tests/image.rs`
+- Create: `crates/jobo-bytecode/src/{types.rs,expr.rs,pattern.rs,callable.rs}` (reader views)
+- Create: `crates/jobo-ir/src/bytecode.rs` (`to_bytecode`, `from_bytecode`)
+- Modify: `crates/jobo-ir/Cargo.toml` (depend on `jobo-bytecode`), `crates/jobo-ir/src/lib.rs` (`Program` derives `PartialEq`; export `to_bytecode`, `from_bytecode`)
+- Test: `crates/jobo-ir/tests/bytecode.rs`
 
 **Interfaces:**
-- Consumes: Task 1's `Image`, `Section`, `NONE`, `seal`.
-- Produces, in `jobo-image` (every method returns `Option`, `None` on anything out of bounds or ill-formed):
+- Consumes: Task 1's `Bytecode`, `Section`, `NONE`, `seal`.
+- Produces, in `jobo-bytecode` (every method returns `Option`, `None` on anything out of bounds or ill-formed):
   - `pub struct Words<'a>`: a run of words.
     - `len(&self) -> u32`, `get(&self, i: u32) -> Option<u32>`;
     - it implements `Iterator<Item = u32>`.
   - `pub enum Ty<'a> { Unit, Bool, Int, Duration, HostKey, Modifier, Consumer, HostLed, Intent, Output, Source, Key, Half, Behavior, Function, Enum { id: u32, variants: Variants<'a> }, Record { id: u32, fields: Words<'a> }, Set(u32), Option(u32) }`, where `Variants<'a>` iterates `Words<'a>`.
-    - `Image::types_len()`, `Image::ty(t: u32) -> Option<Ty<'a>>`.
+    - `Bytecode::types_len()`, `Bytecode::ty(t: u32) -> Option<Ty<'a>>`.
   - `pub enum Expr<'a>`, mirroring `jobo_ir::ExprKind`:
     - variants as in the format above;
     - child expressions are refs (`u32`), lists are `Words<'a>`;
     - `Match` holds `Arms<'a>`, which yields `(pattern: u32, guard: Option<u32>, body: u32)`;
     - `Block` holds `Stmts<'a>`, which yields `Stmt { tag: u32, a: u32, expr: Option<u32> }`, and `Option<u32>`, the tail.
-    - `Image::expr(r: u32) -> Option<(u32 /* ty */, Expr<'a>)>`.
-  - `pub enum Pattern<'a>`, likewise, and `Image::pattern(r) -> Option<Pattern<'a>>`.
+    - `Bytecode::expr(r: u32) -> Option<(u32 /* ty */, Expr<'a>)>`.
+  - `pub enum Pattern<'a>`, likewise, and `Bytecode::pattern(r) -> Option<Pattern<'a>>`.
   - `pub struct Callable<'a> { pub params: u32, pub locals: u32, pub result: u32, pub body: u32, pub local_types: Words<'a> }`.
-    - `Image::functions_len()`, `function(i)`, `bindings_len()`, `binding(i)`.
-  - `Image::states_len()`, `state(i) -> Option<(u32 /* ty */, u32 /* constref */)>`.
-  - `Image::constant(r: u32, len: u32) -> Option<Words<'a>>` reads a behavior-free constant.
-  - `pub enum BehaviorConst<'a> { Hold(Words<'a>), Bootloader, Reset, Decl { id: u32, args: ConstArgs<'a> } }` and `Image::behavior_const(r) -> Option<BehaviorConst<'a>>`.
+    - `Bytecode::functions_len()`, `function(i)`, `bindings_len()`, `binding(i)`.
+  - `Bytecode::states_len()`, `state(i) -> Option<(u32 /* ty */, u32 /* constref */)>`.
+  - `Bytecode::constant(r: u32, len: u32) -> Option<Words<'a>>` reads a behavior-free constant.
+  - `pub enum BehaviorConst<'a> { Hold(Words<'a>), Bootloader, Reset, Decl { id: u32, args: ConstArgs<'a> } }` and `Bytecode::behavior_const(r) -> Option<BehaviorConst<'a>>`.
     - `ConstArgs` yields each argument's ref, at the declaration's parameter types.
-- Produces, in `jobo-ir`: `pub fn to_image(p: &Program) -> Vec<u8>` and `pub fn from_image(img: &jobo_image::Image) -> Option<Program>`. The rebuilt program has the same `types`, `states`, `state_types`, functions, bindings and Info fields.
+- Produces, in `jobo-ir`: `pub fn to_bytecode(p: &Program) -> Vec<u8>` and `pub fn from_bytecode(code: &jobo_bytecode::Bytecode) -> Option<Program>`. The rebuilt program has the same `types`, `states`, `state_types`, functions, bindings and Info fields.
 
-- [ ] **Step 1: Write the failing tests** in `crates/jobo-ir/tests/image.rs`. Each builds a `Program` by hand, then asserts `from_image(&Image::new(&to_image(&p)).unwrap()) == Some(p)`:
+- [ ] **Step 1: Write the failing tests** in `crates/jobo-ir/tests/bytecode.rs`. Each builds a `Program` by hand, then asserts `from_bytecode(&Bytecode::new(&to_bytecode(&p)).unwrap()) == Some(p)`:
   - `a_minimal_program_round_trips`: one keymap function returning `Const(Behavior(Bootloader))`; no states, behaviors or bindings.
   - `every_expression_round_trips`: a function per `ExprKind` variant (both `Block` with and without a tail, `Match` with and without a guard, every `UnOp`, `BinOp`, `CoerceKind` and `HostRead`).
   - `every_pattern_round_trips`: one `Match` whose arms hold every `Pattern` variant.
   - `behavior_constants_round_trip`: constants `Hold`, `Bootloader`, `Reset`, `Decl` with an `Int` and a nested `Decl` argument, and a record with a behavior field.
   - `states_and_bindings_round_trip`: two states (a `Set(Modifier)` and an enum) and one binding.
-- [ ] **Step 2: Run** `cargo test -p jobo-ir --test image`. Expected: FAIL, `to_image` not found.
-- [ ] **Step 3: Implement** the views in `jobo-image` and both directions in `jobo-ir/src/image.rs`.
-  - `to_image` writes each section into its own `Vec<u32>`, then lays them out after the header, adds each section's base to the refs inside it, and calls `seal`.
+- [ ] **Step 2: Run** `cargo test -p jobo-ir --test bytecode`. Expected: FAIL, `to_bytecode` not found.
+- [ ] **Step 3: Implement** the views in `jobo-bytecode` and both directions in `jobo-ir/src/bytecode.rs`.
+  - `to_bytecode` writes each section into its own `Vec<u32>`, then lays them out after the header, adds each section's base to the refs inside it, and calls `seal`.
   - Behavior bodies are written empty until Task 3: `0` behaviors.
-- [ ] **Step 4: Run** `cargo test -p jobo-ir` and the clippy steps of Task 1 for `jobo-image`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(image): types, constants, expressions, patterns, functions and states`.
+- [ ] **Step 4: Run** `cargo test -p jobo-ir` and the clippy steps of Task 1 for `jobo-bytecode`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(bytecode): types, constants, expressions, patterns, functions and states`.
 
 ### Task 3: Behaviors
 
 **Files:**
-- Create: `crates/jobo-image/src/behavior.rs`
-- Modify: `crates/jobo-ir/src/image.rs`
-- Test: `crates/jobo-ir/tests/image.rs`
+- Create: `crates/jobo-bytecode/src/behavior.rs`
+- Modify: `crates/jobo-ir/src/bytecode.rs`
+- Test: `crates/jobo-ir/tests/bytecode.rs`
 
 **Interfaces:**
 - Consumes: Task 2's views.
-- Produces, in `jobo-image`:
+- Produces, in `jobo-bytecode`:
   - `pub struct BehaviorView<'a> { pub params: u32, pub locals: u32, pub entry: u32, pub local_types: Words<'a>, blocks: Words<'a> }` with `blocks_len()` and `block(j) -> Option<BlockView<'a>>`.
   - `pub struct BlockView<'a> { pub stmts: Stmts<'a>, pub term: Term<'a> }`.
   - `pub enum Term<'a> { Goto(u32), If(u32, u32, u32), Match(u32, Arms<'a>), Wait { deferring: bool, outcomes: WaitArms<'a>, timeout: Option<(u32, Option<u32>, u32)> }, Finish, Become { tap: bool, target: u32 }, Bootloader, Reset }`.
   - `WaitArms<'a>` yields `(Outcome, Option<u32>, u32)`.
   - `pub enum Outcome { Press(Subject), Release(Subject), Led(u8, Option<bool>), Suspend, Resume, Full }` and `pub enum Subject { SelfSource, Other(Option<u32>), Source(u32), Deferred(Option<u32>) }`, where the `u32` are pattern refs.
-  - `Image::behaviors_len()`, `behavior(i) -> Option<BehaviorView<'a>>`.
+  - `Bytecode::behaviors_len()`, `behavior(i) -> Option<BehaviorView<'a>>`.
 
 - [ ] **Step 1: Write the failing tests:**
   - `every_term_round_trips`: one behavior with a block per `Term` variant (a `Wait` with and without a timeout, with a guard, with each `Outcome` and `Subject`).
-  - `a_tap_hold_round_trips`: the IR of TV 7.64's program, compiled through `jobo-sema` in `crates/jobo-interp/tests/conformance_programs.rs`'s style. (`jobo-ir` cannot depend on `jobo-sema`, so this test lives in `crates/jobo-interp/tests/image.rs`.)
+  - `a_tap_hold_round_trips`: the IR of TV 7.64's program, compiled through `jobo-sema` in `crates/jobo-interp/tests/conformance_programs.rs`'s style. (`jobo-ir` cannot depend on `jobo-sema`, so this test lives in `crates/jobo-interp/tests/bytecode.rs`.)
 - [ ] **Step 2: Run** them. Expected: FAIL; behaviors come back empty.
 - [ ] **Step 3: Implement** behaviors in both directions.
 - [ ] **Step 4: Run** `cargo test -p jobo-ir -p jobo-interp`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(image): behaviors`.
+- [ ] **Step 5: Commit** `feat(bytecode): behaviors`.
 
-### Task 4: Every conformance program round-trips; garbled images
+### Task 4: Every conformance program round-trips; garbled bytecode
 
 **Files:**
 - Modify: `crates/jobo-interp/tests/conformance_programs.rs`
-- Create: `crates/jobo-interp/tests/image.rs` (if Task 3 did not)
+- Create: `crates/jobo-interp/tests/bytecode.rs` (if Task 3 did not)
 
 - [ ] **Step 1: Write the tests:**
-  - In `accepted_programs_run_without_a_fault`, after `validate`, require `from_image(&Image::new(&to_image(&ir)).unwrap()) == Some(ir.clone())`. Push the file name to `failed` otherwise. Do the same for each test block's program (`a.tests`) where there is one.
-  - `garbled_images_do_not_panic` in `crates/jobo-interp/tests/image.rs`: for the images of three conformance programs (TVs 5.1, 7.64 and 8.19), and for every word index *i* past the header in turn, set word *i* to `i * 2654435761` (wrapping) and reseal with `jobo_image::seal`. Then call `from_image` and expect it to return without panicking. Its result may be `None` or another program.
-- [ ] **Step 2: Run** `cargo test -p jobo-interp --test conformance_programs --test image`. Expected: PASS if Tasks 2–3 are complete. Any failure is a bug in the encoder or reader: fix it there, test first.
+  - In `accepted_programs_run_without_a_fault`, after `validate`, require `from_bytecode(&Bytecode::new(&to_bytecode(&ir)).unwrap()) == Some(ir.clone())`. Push the file name to `failed` otherwise. Do the same for each test block's program (`a.tests`) where there is one.
+  - `garbled_bytecode_does_not_panic` in `crates/jobo-interp/tests/bytecode.rs`: for the bytecode of three conformance programs (TVs 5.1, 7.64 and 8.19), and for every word index *i* past the header in turn, set word *i* to `i * 2654435761` (wrapping) and reseal with `jobo_bytecode::seal`. Then call `from_bytecode` and expect it to return without panicking. Its result may be `None` or another program.
+- [ ] **Step 2: Run** `cargo test -p jobo-interp --test conformance_programs --test bytecode`. Expected: PASS if Tasks 2–3 are complete. Any failure is a bug in the encoder or reader: fix it there, test first.
 - [ ] **Step 3: Run** the full verification of the Global Constraints. Expected: all pass, conformance 263/0/19.
-- [ ] **Step 4: Commit** `test(image): every conformance program round-trips; garbled images`.
+- [ ] **Step 4: Commit** `test(bytecode): every conformance program round-trips; garbled bytecode`.
 
 ## After the tasks
 
 Open the pull request with a review guide:
-- **Must read:** `docs/implementation/image-format.md`, the `jobo-image` reader's API (`lib.rs`, the views) and its bounds checks.
-- **Skim:** `jobo-ir/src/image.rs`.
+- **Must read:** `docs/implementation/bytecode-format.md`, the `jobo-bytecode` reader's API (`lib.rs`, the views) and its bounds checks.
+- **Skim:** `jobo-ir/src/bytecode.rs`.
 - **May skip:** the tests' hand-built programs.

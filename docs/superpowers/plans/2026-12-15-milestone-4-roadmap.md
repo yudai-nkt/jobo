@@ -11,7 +11,7 @@ assembled on **2026-12-28**.
 ## Goals and non-goals
 
 As in design §2. In short:
-- **In:** the `no_std` interpreter on an encoded image, memory bounds
+- **In:** the `no_std` interpreter on encoded bytecode, memory bounds
   (Rule 7.27), the input boundary and delivery, the prebuilt firmware,
   `jobo build`, and the specification changes of design §6.
 - **Out:** matrices, split keyboards, power settings, boot keys, BLE,
@@ -27,9 +27,9 @@ As in design §2. In short:
 |---|---|---|---|
 | 1. Specification changes | `become` cycles (#59), deferred storage (#61), protocol events (Rule 4.22), the `bootloader` setting (#37), the burst (Rules 4.23, 7.23), reset (#83); `order.md` | §6 | 1 |
 | 2a. Types in the IR | Finite behavior values (a specification change: a value never ends up inside one made at the same place), IR types and layouts, typed expressions, explicit coercions for equality, the bound on a behavior value's data | §5.1 | 1 |
-| 2b. The image | The image format, its `no_std` reader and the encoder; every IR construct round-trips | §5.2 | 1 |
-| 2c. The `no_std` interpreter | Shared state in words, the interpreter on the image with caller-given storage, behavior structures, the scenario driver and test runner moved to a host crate; all conformance cases run encoded images | §4.3, §5.1, §5.8 | 1–2 |
-| 3. Memory bounds | The `become`-cycle check, the burst, every storage size of §5.3 in the image header; host runs sized from them | §5.3, §6.1, §6.2, §6.6 | 1 |
+| 2b. The bytecode | The bytecode format, its `no_std` reader and the encoder; every IR construct round-trips | §5.2 | 1 |
+| 2c. The `no_std` interpreter | Shared state in words, the interpreter on the bytecode with caller-given storage, behavior structures, the scenario driver and test runner moved to a host crate; all conformance cases run encoded bytecode | §4.3, §5.1, §5.8 | 1–2 |
+| 3. Memory bounds | The `become`-cycle check, the burst, every storage size of §5.3 in the bytecode header; host runs sized from them | §5.3, §6.1, §6.2, §6.6 | 1 |
 | 4. Input boundary | Debounce, encoder decoding, *L* and re-stamping, keys held at the start of a run | §5.4 | 1 |
 | 5. Delivery | Capacity and protocol, backlog, connect and suspend, remote wakeup, `bootloader`/`reset` timing | §5.4, §6.3 | 1–2 |
 | 6. Firmware and `jobo build` | The `nRF52840` MCU description and pin names, the XIAO board declaration, the Embassy firmware workspace, `jobo build` and UF2 | §5.5–§5.10, §6.4 | 2–3 |
