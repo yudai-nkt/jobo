@@ -317,3 +317,19 @@ fn a_scenario_without_main_says_so() {
         l.message
     );
 }
+
+#[test]
+fn a_field_assignment_is_compile_time() {
+    // Found by the compile-time against run-time cases: a pure function
+    // that assigns a field was not evaluated at compile time (Rule 7.10).
+    let body = |b: &str| {
+        format!(
+            "type P = {{ a: Int, b: Int }};\n\
+             fn mk() -> Int {{ var p = P {{ a: 0, b: 0 }}; p.b := {b}; p.b; }}\n\
+             const D = mk();\n\
+             fn g(x: Int) -> Int {{ x / D; }}\n"
+        )
+    };
+    accepted(&body("2"));
+    assert_eq!(codes(&body("0")), ["division_by_zero"]);
+}
