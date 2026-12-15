@@ -25,9 +25,11 @@ A small macropad with an RP2040-class board fits the same steps, so the
 example below uses direct-pin keys and an encoder.
 
 The language bounds the memory a program needs at compile time (Rule
-7.27). Whether a program fits the device is found when the firmware is
-linked: code and constants too large for the flash, or data too large
-for the RAM, are reported by the linker.
+7.27). Whether a program fits the device is found by `jobo build`,
+which adds the program's image to prebuilt firmware and checks the
+memory the program needs against what the firmware reserves
+([milestone 4 design](../superpowers/specs/2026-12-15-milestone-4-device-design.md),
+§5.3).
 
 ## Steps
 
