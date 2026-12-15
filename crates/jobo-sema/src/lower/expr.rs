@@ -439,25 +439,40 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                 otherwise,
             } => {
                 let c = self.at(cond, Some(&Ty::Bool));
-                let t = self.block(then, want);
-                let o = match otherwise {
+                let mut t = self.block(then, want);
+                let mut o = match otherwise {
                     Some(o) => self.at(o, want),
                     None => self.unit(),
                 };
-                mk(
-                    t.ty,
-                    ir::ExprKind::If(Box::new(c), Box::new(t), Box::new(o)),
-                )
+                // A branch that returns has no value: the `if` has the
+                // type of the other, or of its site.
+                let ty = match (want, returns(&t), returns(&o)) {
+                    (Some(w), _, _) => self.n.t(w),
+                    (None, true, false) => o.ty,
+                    _ => t.ty,
+                };
+                for b in [&mut t, &mut o] {
+                    if returns(b) {
+                        b.ty = ty;
+                    }
+                }
+                mk(ty, ir::ExprKind::If(Box::new(c), Box::new(t), Box::new(o)))
             }
             ExprKind::Block(b) => self.block(b, want),
             ExprKind::Match { head, body } => {
                 let head_ty = self.ty(head);
                 let h = self.expr(head);
-                let arms = self.arms(body, head_ty.as_ref(), want);
+                let mut arms = self.arms(body, head_ty.as_ref(), want);
                 let ty = match want {
                     Some(w) => self.n.t(w),
                     None => self.ty_ir(e),
                 };
+                // An arm that returns has no value (as in `if`).
+                for arm in &mut arms {
+                    if returns(&arm.body) {
+                        arm.body.ty = ty;
+                    }
+                }
                 mk(ty, ir::ExprKind::Match(Box::new(h), arms))
             }
             ExprKind::Call { callee, args }
@@ -1670,4 +1685,18 @@ pub(crate) fn value_ty(v: &ir::Value) -> Option<Ty> {
         ir::Value::Output(_) => Ty::Output,
         _ => return None,
     })
+}
+
+/// Whether `e` always ends in `return`, and so has no value: a
+/// `return`, or a block whose last statement or tail does.
+fn returns(e: &ir::Expr) -> bool {
+    match &e.kind {
+        ir::ExprKind::Return(_) => true,
+        ir::ExprKind::Block(stmts, tail) => match (stmts.last(), tail) {
+            (_, Some(t)) => returns(t),
+            (Some(ir::Stmt::Eval(x)), None) => returns(x),
+            _ => false,
+        },
+        _ => false,
+    }
 }

@@ -211,7 +211,7 @@ impl<'p> Machine<'p, '_> {
         Ok(())
     }
 
-    fn pop1(&mut self) -> R<u32> {
+    pub(crate) fn pop1(&mut self) -> R<u32> {
         if self.sp == 0 {
             return self.fail(Fault::Bytecode);
         }
@@ -221,7 +221,7 @@ impl<'p> Machine<'p, '_> {
 
     /// Makes the words from `base` to the top exactly the layout of `t`:
     /// zeros pad a smaller variant; more is ill-formed.
-    fn fit(&mut self, base: usize, t: u32) -> R {
+    pub(crate) fn fit(&mut self, base: usize, t: u32) -> R {
         let n = self.words(t)?;
         let have = self.sp - base;
         if have > n {
@@ -232,7 +232,7 @@ impl<'p> Machine<'p, '_> {
     }
 
     /// One more level of nesting, and one more step.
-    fn enter(&mut self) -> R {
+    pub(crate) fn enter(&mut self) -> R {
         if self.depth >= self.max_depth {
             return self.fail(Fault::Depth);
         }
@@ -301,14 +301,14 @@ impl<'p> Machine<'p, '_> {
     }
 
     /// The type of expression `r`.
-    fn type_of(&self, r: u32) -> R<u32> {
+    pub(crate) fn type_of(&self, r: u32) -> R<u32> {
         match self.code.expr(r) {
             Some((t, _)) => Ok(t),
             None => self.fail(Fault::Bytecode),
         }
     }
 
-    fn ty(&self, t: u32) -> R<Ty<'p>> {
+    pub(crate) fn ty(&self, t: u32) -> R<Ty<'p>> {
         match self.code.ty(t) {
             Some(x) => Ok(x),
             None => self.fail(Fault::Bytecode),
@@ -511,8 +511,13 @@ impl<'p> Machine<'p, '_> {
                 };
                 self.push(on as u32)
             }
-            // Behavior values: plan 2c, Task 5.
-            Expr::Behavior { .. } => self.fail(Fault::Bytecode),
+            Expr::Behavior { id, args, .. } => {
+                for a in args {
+                    self.eval(a)?;
+                }
+                self.pack(id, base)?;
+                self.fit(base, ty)
+            }
             Expr::Intent { key, add, suppress } => {
                 self.eval(key)?;
                 self.eval(add)?;
@@ -558,11 +563,13 @@ impl<'p> Machine<'p, '_> {
 
     /// Pushes constant `c` of type `t`.
     fn constant(&mut self, c: u32, t: u32) -> R {
+        self.constant_tree(c, t)
+    }
+
+    /// Pushes constant `c` of type `t`, which holds no behavior: its
+    /// words are the value's.
+    pub(crate) fn plain_constant(&mut self, c: u32, t: u32) -> R {
         let l = self.layout(t)?;
-        if l.positions > 0 {
-            // Behavior values: plan 2c, Task 5.
-            return self.fail(Fault::Bytecode);
-        }
         let Some(w) = self.code.constant(c, l.words) else {
             return self.fail(Fault::Bytecode);
         };

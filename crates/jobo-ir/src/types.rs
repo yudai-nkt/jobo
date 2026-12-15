@@ -185,7 +185,8 @@ impl Program {
 
     /// Appends `v`, a value of `t`, as `words(t)` words. A value that is
     /// not of `t` is encoded as zeros: ill-formed IR, which the front end
-    /// never produces. Behavior values are not encoded yet (plan 2c).
+    /// never produces. Behavior values are not encoded here: the bytecode
+    /// holds them by structure, and the interpreter packs them (plan 2c).
     pub fn encode(&self, v: &Value, t: TypeId, out: &mut Vec<u32>) {
         let start = out.len();
         match (self.types.get(t), v) {
