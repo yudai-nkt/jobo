@@ -222,3 +222,33 @@ fn a_qualified_use_or_another_name_is_fine() {
         assert_eq!(at_text(src), [], "{src}");
     }
 }
+
+#[test]
+fn self_only_in_a_behavior() {
+    // #67: only a behavior has an input source of its own (ch. 11, Rule
+    // 7.19), wherever else `self` is written.
+    let cases = [
+        "fn me() -> InputSource { self; }\nkeymap keys { _ => A; }\n",
+        "keymap keys { _ => if self == Key(K0) { A; } else { B; }; }\n",
+        "base b { _ => if self == Key(K0) { A; } else { B; }; }\nkeymap keys(src) = b(src);\n",
+        "keymap keys { _ => A; }\ntest t { assert self == Key(K0); }\n",
+    ];
+    for rest in cases {
+        let src = with_hardware(rest);
+        assert_eq!(
+            at_text(&src),
+            [("self_outside_behavior", "self".to_string())],
+            "{rest}"
+        );
+    }
+    // In a behavior, and in a constant (not compile-time, as before).
+    let ok = with_hardware(
+        "behavior mine() involves claim { if self == Key(K0) { claim A; }; }\nkeymap keys { _ => mine(); }\n",
+    );
+    assert_eq!(at_text(&ok), []);
+    let constant = with_hardware("const X = self;\nkeymap keys { _ => A; }\n");
+    assert_eq!(
+        at_text(&constant),
+        [("not_compile_time", "self".to_string())]
+    );
+}
