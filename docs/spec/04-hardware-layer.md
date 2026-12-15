@@ -128,6 +128,10 @@ ch. 3.
   controls a report it sends can carry (its **report capacity**), and
   options for compatibility with hosts, such as **remote wakeup** (asking
   a suspended host to resume).
+- **Protocol** — the report format the host has chosen for the host
+  connection: the boot protocol, which some computers use before an
+  operating system starts and which carries six host keys, or the
+  report protocol (Rule 4.22).
 - **Delivered report** — a report as received by the host, as opposed to
   a report change committed at the boundary (ch. 3).
 - **Output delivery bound** (*L_out*) and **delivery rate** (*R*) — the
@@ -641,13 +645,25 @@ delivered consumer report contains; modifiers are not limited. The
 capacity is declared with the host connection (`capacity: 6`, Rule
 11.20) as a positive integer, a capacity of 0 being an error since
 nothing could be delivered; by default it is unlimited (*N-key
-rollover*), and it becomes six host keys while the host
-has chosen the HID boot protocol, which some computers use before an
-operating system starts. When a committed report has more items than the
+rollover*), and it becomes six host keys while the boot protocol is
+chosen (below), which some computers use before an operating system
+starts. When a committed report has more items than the
 capacity, the delivered report contains those that entered the report
 earliest, up to the capacity; an item that was removed and added back
 (Rule 3.16) entered when it was added back. A delivered report that
 would not differ from the previous one is not delivered.
+
+The host chooses between the boot protocol and the report protocol by
+**protocol events**, `protocol(boot)` and `protocol(report)`, whose
+timestamp is the physical time at which the host half receives them,
+within *P*, as for host events (Rule 4.12). They are not input events
+(Rule 3.4): no behavior receives them, and no program can read the
+protocol, since it changes no committed output. A connection starts in
+the report protocol (Rule 4.21). The protocol events of a timestamp
+apply before its input events. When the protocol changes while the host
+is connected and not suspended, the current keyboard report and then
+the current consumer report are delivered under the new capacity, once
+each, as on connection (Rule 4.21); otherwise nothing is delivered.
 
 *Reading:* items over the limit wait; as earlier ones leave, waiting
 items join in the order they entered.
@@ -659,7 +675,9 @@ and Rule 4.23 are the only cases in which a committed report change has
 no counterpart at the host. Held keys are never reported as released by
 the limit, which would happen if the newest items were kept instead.
 The committed output, and so the meaning of the program, does not depend
-on the capacity.
+on the capacity. A computer that starts in the boot protocol before its
+operating system and then switches to the report protocol gets every
+held key once it switches (TV 4.43).
 
 ### Rule 4.23: Output backlog
 
@@ -1488,6 +1506,21 @@ is an error, since two layouts are named `split`. With the second
 layout removed, the unnamed first one is accepted. Follows from: Rule
 4.8.
 
+### TV 4.43 — The host switches protocol *(dynamic)*
+
+Setup: keys `KA`…`KG` output `A`…`G`.
+
+| t (ms) | input | committed output | delivered |
+|-------:|-------|------------------|-----------|
+| 0      | protocol(boot) | — | — |
+| 0–50   | press KA … KF (10 ms apart) | kb{A} … kb{A..F} | the same |
+| 60     | press KG   | kb{A..G}       | —                |
+| 70     | protocol(report) | —        | kb{A..G}, cc{}   |
+
+Follows from: Rules 4.21, 4.22. (`G` waits while the capacity is six
+host keys, and joins when the host switches; the protocol event at 0
+applies before the press of that timestamp.)
+
 ## Decisions and Claude's calls
 
 Decided with the owner:
@@ -1640,6 +1673,18 @@ Decided with the owner:
     and 4.34 use behaviors that ch. 3 and 5 define; the link vectors
     state their link timeout; the flash example handles a second press
     (Rule 5.14).
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-15), the host's choice of protocol is a **protocol event**
+  that delivery alone processes (Rule 4.22; TV 4.43). It replaces the
+  call above that added no event for the boot protocol: Rule 4.22
+  referred to the host's choice, but no vector could show it changing
+  during a run, which hosts do when an operating system takes over.
+  Rejected: a setting for the whole run (cannot show a switch), an
+  argument of a connection event (the choice arrives apart from
+  connecting) and six host keys always (drops the unlimited default).
+  *Claude's call:* a change of protocol delivers the current reports
+  again, as a connection does, since the host reads them in a new
+  format.
 
 ## Open questions left
 
