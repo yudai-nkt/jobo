@@ -63,6 +63,9 @@ dependencies = [
 [[package]]
 name = "jobo-ir"
 version = "0.1.0"
+dependencies = [
+ "jobo-bytecode",
+]
 
 [[package]]
 name = "jobo-runtime"

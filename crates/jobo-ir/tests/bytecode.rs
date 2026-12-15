@@ -1,0 +1,416 @@
+//! A program written as bytecode reads back unchanged (plan 2b, Tasks 2
+//! and 3).
+
+use jobo_bytecode::Bytecode;
+use jobo_ir::{
+    Arm, BehaviorValue, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, OutputItem, Pattern,
+    Program, Stmt, Type, TypeId, UnOp, Value, from_bytecode, to_bytecode,
+};
+
+fn e(ty: TypeId, kind: ExprKind) -> Expr {
+    Expr { ty, kind }
+}
+
+fn b(x: Expr) -> Box<Expr> {
+    Box::new(x)
+}
+
+fn function(result: TypeId, local_types: Vec<TypeId>, params: u32, body: Expr) -> Function {
+    Function {
+        params,
+        locals: local_types.len() as u32,
+        local_types,
+        result,
+        body,
+    }
+}
+
+#[track_caller]
+fn round_trips(p: &Program) {
+    let bytes = to_bytecode(p);
+    let code = Bytecode::new(&bytes).expect("the bytecode opens");
+    assert_eq!(from_bytecode(&code).as_ref(), Some(p));
+}
+
+fn bootloader() -> Value {
+    Value::Behavior(BehaviorValue::Bootloader)
+}
+
+/// The keymap alone: `_ => bootloader()`.
+fn minimal() -> Program {
+    let mut p = Program::default();
+    let beh = p.types.intern(Type::Behavior);
+    let source = p.types.intern(Type::Source);
+    p.functions.push(function(
+        beh,
+        vec![source],
+        1,
+        e(beh, ExprKind::Const(bootloader())),
+    ));
+    p.keys = 2;
+    p
+}
+
+#[test]
+fn a_minimal_program_round_trips() {
+    round_trips(&minimal());
+}
+
+#[test]
+fn the_info_fields_round_trip() {
+    let mut p = minimal();
+    p.keys = 6;
+    p.encoders = 1;
+    p.indicators = 2;
+    p.halves = 2;
+    p.deferral_capacity = 9;
+    p.behavior_data = 4;
+    p.functions.push(p.functions[0].clone());
+    p.keymap = 1;
+    round_trips(&p);
+}
+
+#[test]
+fn every_expression_round_trips() {
+    let mut p = minimal();
+    let t = &mut p.types;
+    let int = t.intern(Type::Int);
+    let bool_ = t.intern(Type::Bool);
+    let unit = t.intern(Type::Unit);
+    let dur = t.intern(Type::Duration);
+    let hk = t.intern(Type::HostKey);
+    let modifier = t.intern(Type::Modifier);
+    let intent = t.intern(Type::Intent);
+    let output = t.intern(Type::Output);
+    let beh = t.intern(Type::Behavior);
+    let source = t.intern(Type::Source);
+    let func = t.intern(Type::Function);
+    let ohk = t.intern(Type::Option(hk));
+    let mods = t.intern(Type::Set(modifier));
+    let pair = t.intern(Type::Record {
+        id: 0,
+        fields: vec![int, bool_],
+    });
+    let shape = t.intern(Type::Enum {
+        id: 1,
+        variants: vec![vec![], vec![int, dur]],
+    });
+    let one = || e(int, ExprKind::Const(Value::Int(1)));
+    let yes = || e(bool_, ExprKind::Const(Value::Bool(true)));
+    let x = || e(int, ExprKind::Local(0));
+    let mut bodies = vec![
+        e(dur, ExprKind::Const(Value::Duration(200_000))),
+        e(
+            mods,
+            ExprKind::Const(Value::Set(vec![Value::Modifier(1), Value::Modifier(5)])),
+        ),
+        e(
+            ohk,
+            ExprKind::Const(Value::Option(Some(Box::new(Value::HostKey(4))))),
+        ),
+        e(ohk, ExprKind::Const(Value::Option(None))),
+        e(
+            output,
+            ExprKind::Const(Value::Output(OutputItem::Consumer(3))),
+        ),
+        e(unit, ExprKind::Const(Value::Unit)),
+        e(func, ExprKind::Const(Value::Function(0))),
+        e(source, ExprKind::Const(Value::Source(1))),
+        e(
+            pair,
+            ExprKind::Const(Value::Record(0, vec![Value::Int(-3), Value::Bool(false)])),
+        ),
+        e(
+            shape,
+            ExprKind::Const(Value::Variant(
+                1,
+                1,
+                vec![Value::Int(7), Value::Duration(1 << 40)],
+            )),
+        ),
+        e(
+            beh,
+            ExprKind::Call {
+                func: 0,
+                args: vec![e(source, ExprKind::Local(0))],
+            },
+        ),
+        e(
+            beh,
+            ExprKind::CallValue {
+                callee: b(e(func, ExprKind::Const(Value::Function(0)))),
+                args: vec![e(source, ExprKind::Local(0))],
+            },
+        ),
+        e(
+            int,
+            ExprKind::Field(b(e(pair, ExprKind::Record(0, vec![one(), yes()]))), 0),
+        ),
+        e(shape, ExprKind::Variant(1, 0, vec![])),
+        e(
+            shape,
+            ExprKind::Variant(1, 1, vec![one(), e(dur, ExprKind::Local(1))]),
+        ),
+        e(
+            mods,
+            ExprKind::Set(vec![
+                e(modifier, ExprKind::Const(Value::Modifier(0))),
+                e(modifier, ExprKind::Const(Value::Modifier(2))),
+            ]),
+        ),
+        e(int, ExprKind::If(b(yes()), b(one()), b(x()))),
+        e(
+            int,
+            ExprKind::Match(
+                b(x()),
+                vec![
+                    Arm {
+                        pattern: Pattern::Value(Value::Int(1)),
+                        guard: Some(yes()),
+                        body: one(),
+                    },
+                    Arm {
+                        pattern: Pattern::Wild,
+                        guard: None,
+                        body: x(),
+                    },
+                ],
+            ),
+        ),
+        e(
+            int,
+            ExprKind::Block(
+                vec![
+                    Stmt::Let(1, one()),
+                    Stmt::Assign(1, x()),
+                    Stmt::Eval(yes()),
+                    Stmt::Write(0, one()),
+                    Stmt::Scoped(0, one()),
+                    Stmt::ScopedAdd(1, e(mods, ExprKind::Set(vec![]))),
+                ],
+                Some(b(x())),
+            ),
+        ),
+        e(unit, ExprKind::Block(vec![Stmt::Eval(one())], None)),
+        e(unit, ExprKind::Block(vec![], None)),
+        e(
+            unit,
+            ExprKind::While(b(yes()), b(e(unit, ExprKind::Block(vec![], None)))),
+        ),
+        e(
+            unit,
+            ExprKind::For {
+                var: 1,
+                start: b(one()),
+                end: b(x()),
+                body: b(e(unit, ExprKind::Block(vec![], None))),
+            },
+        ),
+        e(bool_, ExprKind::Host(HostRead::Led(2))),
+        e(bool_, ExprKind::Host(HostRead::Suspended)),
+        e(
+            beh,
+            ExprKind::Behavior {
+                id: 3,
+                args: vec![one(), e(beh, ExprKind::Const(bootloader()))],
+                site: 9,
+            },
+        ),
+        e(
+            intent,
+            ExprKind::Intent {
+                key: b(e(ohk, ExprKind::Const(Value::Option(None)))),
+                add: b(e(mods, ExprKind::Set(vec![]))),
+                suppress: b(e(mods, ExprKind::Set(vec![]))),
+            },
+        ),
+        e(int, ExprKind::Return(b(one()))),
+        e(source, ExprKind::SelfSource),
+        e(int, ExprKind::State(0)),
+        e(mods, ExprKind::BaseValue(1)),
+    ];
+    for op in [UnOp::Neg, UnOp::Not, UnOp::Size, UnOp::SourceOfKey] {
+        bodies.push(e(int, ExprKind::Unary(op, b(x()))));
+    }
+    for op in [
+        BinOp::Or,
+        BinOp::And,
+        BinOp::Eq,
+        BinOp::Ne,
+        BinOp::Lt,
+        BinOp::Le,
+        BinOp::Gt,
+        BinOp::Ge,
+        BinOp::In,
+        BinOp::Union,
+        BinOp::Inter,
+        BinOp::Add,
+        BinOp::Sub,
+        BinOp::Mul,
+        BinOp::Div,
+        BinOp::Rem,
+    ] {
+        bodies.push(e(int, ExprKind::Binary(op, b(x()), b(one()))));
+    }
+    for kind in [
+        CoerceKind::IntentOf,
+        CoerceKind::OutputOf,
+        CoerceKind::BehaviorOf,
+        CoerceKind::SomeOf,
+    ] {
+        bodies.push(e(int, ExprKind::Coerce(kind, b(x()))));
+    }
+    for body in bodies {
+        p.functions.push(function(body.ty, vec![int, dur], 1, body));
+    }
+    round_trips(&p);
+}
+
+#[test]
+fn every_pattern_round_trips() {
+    let mut p = minimal();
+    let t = &mut p.types;
+    let int = t.intern(Type::Int);
+    let key = t.intern(Type::Key);
+    let source = t.intern(Type::Source);
+    let oint = t.intern(Type::Option(int));
+    let pair = t.intern(Type::Record {
+        id: 0,
+        fields: vec![int, oint],
+    });
+    let shape = t.intern(Type::Enum {
+        id: 1,
+        variants: vec![vec![], vec![pair, int]],
+    });
+    let arm = |pattern| Arm {
+        pattern,
+        guard: None,
+        body: e(int, ExprKind::Const(Value::Int(0))),
+    };
+    let on_shape = vec![
+        arm(Pattern::Variant(
+            1,
+            1,
+            vec![
+                Pattern::Record(0, vec![Pattern::Value(Value::Int(4)), Pattern::None]),
+                Pattern::Bind(1),
+            ],
+        )),
+        arm(Pattern::Variant(
+            1,
+            1,
+            vec![
+                Pattern::Record(
+                    0,
+                    vec![
+                        Pattern::Wild,
+                        Pattern::Some(Box::new(Pattern::Or(vec![
+                            Pattern::Value(Value::Int(1)),
+                            Pattern::Value(Value::Int(2)),
+                        ]))),
+                    ],
+                ),
+                Pattern::Wild,
+            ],
+        )),
+        arm(Pattern::Value(Value::Variant(1, 0, vec![]))),
+    ];
+    let on_source = vec![
+        arm(Pattern::SourceKey(1)),
+        arm(Pattern::SourceOfKey(Box::new(Pattern::Value(Value::Key(
+            0,
+        ))))),
+        arm(Pattern::SourceOfKey(Box::new(Pattern::Bind(1)))),
+        arm(Pattern::Wild),
+    ];
+    p.functions.push(function(
+        int,
+        vec![shape, int],
+        1,
+        e(
+            int,
+            ExprKind::Match(b(e(shape, ExprKind::Local(0))), on_shape),
+        ),
+    ));
+    p.functions.push(function(
+        int,
+        vec![source, key],
+        1,
+        e(
+            int,
+            ExprKind::Match(b(e(source, ExprKind::Local(0))), on_source),
+        ),
+    ));
+    round_trips(&p);
+}
+
+#[test]
+fn behavior_constants_round_trip() {
+    let mut p = minimal();
+    let t = &mut p.types;
+    let int = t.intern(Type::Int);
+    let beh = t.intern(Type::Behavior);
+    let obeh = t.intern(Type::Option(beh));
+    let holder = t.intern(Type::Record {
+        id: 0,
+        fields: vec![int, beh],
+    });
+    let choice = t.intern(Type::Enum {
+        id: 1,
+        variants: vec![vec![], vec![beh, int]],
+    });
+    let hold = Value::Behavior(BehaviorValue::Hold(OutputItem::Intent {
+        key: Some(4),
+        add: 2,
+        suppress: 0,
+    }));
+    let reset = Value::Behavior(BehaviorValue::Reset);
+    let consts = [
+        (beh, hold.clone()),
+        (beh, bootloader()),
+        (beh, reset.clone()),
+        (obeh, Value::Option(Some(Box::new(reset)))),
+        (obeh, Value::Option(None)),
+        (holder, Value::Record(0, vec![Value::Int(5), hold.clone()])),
+        (choice, Value::Variant(1, 1, vec![hold, Value::Int(6)])),
+        (choice, Value::Variant(1, 0, vec![])),
+    ];
+    for (ty, v) in consts {
+        p.functions
+            .push(function(ty, vec![], 0, e(ty, ExprKind::Const(v))));
+    }
+    round_trips(&p);
+}
+
+#[test]
+fn states_and_bindings_round_trip() {
+    let mut p = minimal();
+    let t = &mut p.types;
+    let modifier = t.intern(Type::Modifier);
+    let mods = t.intern(Type::Set(modifier));
+    let bool_ = t.intern(Type::Bool);
+    let layer = t.intern(Type::Enum {
+        id: 0,
+        variants: vec![vec![], vec![], vec![]],
+    });
+    p.states = vec![
+        Value::Set(vec![Value::Modifier(0), Value::Modifier(7)]),
+        Value::Variant(0, 2, vec![]),
+    ];
+    p.state_types = vec![mods, layer];
+    p.indicators = 1;
+    p.bindings.push(function(
+        bool_,
+        vec![bool_],
+        0,
+        e(
+            bool_,
+            ExprKind::Binary(
+                BinOp::Eq,
+                b(e(layer, ExprKind::State(1))),
+                b(e(layer, ExprKind::Const(Value::Variant(0, 1, vec![])))),
+            ),
+        ),
+    ));
+    round_trips(&p);
+}

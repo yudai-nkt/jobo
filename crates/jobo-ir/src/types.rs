@@ -87,6 +87,27 @@ fn word_intent(w: u32) -> (Option<u8>, u8, u8) {
     (key, (w >> 8) as u8, (w >> 16) as u8)
 }
 
+/// An output item's two words: 0 and the intent word, or 1 and the
+/// consumer control.
+pub(crate) fn output_words(item: &OutputItem) -> [u32; 2] {
+    match item {
+        OutputItem::Intent { key, add, suppress } => [0, intent_word(*key, *add, *suppress)],
+        OutputItem::Consumer(c) => [1, *c as u32],
+    }
+}
+
+/// The output item that two words hold.
+pub(crate) fn words_output(w: &[u32]) -> Option<OutputItem> {
+    match (w.first()?, w.get(1)?) {
+        (0, x) => {
+            let (key, add, suppress) = word_intent(*x);
+            Some(OutputItem::Intent { key, add, suppress })
+        }
+        (1, c) => Some(OutputItem::Consumer(u16::try_from(*c).ok()?)),
+        _ => None,
+    }
+}
+
 impl Program {
     /// How many 32-bit words a value of `t` takes.
     pub fn words(&self, t: TypeId) -> u32 {
@@ -94,20 +115,27 @@ impl Program {
             Type::Unit => 0,
             Type::Duration => 2,
             Type::Output => 2,
-            Type::Behavior => 1 + self.behavior_data,
+            Type::Behavior => self.behavior_data.saturating_add(1),
             Type::Set(e) => self.cardinality(*e).unwrap_or(0).div_ceil(32),
-            Type::Option(x) => 1 + self.words(*x),
-            Type::Record { fields, .. } => fields.iter().map(|f| self.words(*f)).sum(),
+            Type::Option(x) => self.words(*x).saturating_add(1),
+            Type::Record { fields, .. } => self.sum_words(fields),
             Type::Enum { variants, .. } => {
                 let payload = variants
                     .iter()
-                    .map(|v| v.iter().map(|f| self.words(*f)).sum::<u32>())
+                    .map(|v| self.sum_words(v))
                     .max()
                     .unwrap_or(0);
-                1 + payload
+                payload.saturating_add(1)
             }
             _ => 1,
         }
+    }
+
+    /// The words of values of `ts` side by side. Sums saturate, so a
+    /// type read from damaged bytecode cannot overflow them.
+    fn sum_words(&self, ts: &[TypeId]) -> u32 {
+        ts.iter()
+            .fold(0, |n: u32, f| n.saturating_add(self.words(*f)))
     }
 
     /// How many values `t` has, if it is enumerable (Rule 7.11).
@@ -171,14 +199,7 @@ impl Program {
             (Type::Intent, Value::Intent { key, add, suppress }) => {
                 out.push(intent_word(*key, *add, *suppress))
             }
-            (Type::Output, Value::Output(OutputItem::Intent { key, add, suppress })) => {
-                out.push(0);
-                out.push(intent_word(*key, *add, *suppress));
-            }
-            (Type::Output, Value::Output(OutputItem::Consumer(c))) => {
-                out.push(1);
-                out.push(*c as u32);
-            }
+            (Type::Output, Value::Output(item)) => out.extend(output_words(item)),
             (Type::Set(_), Value::Set(vs)) => {
                 let n = self.words(t) as usize;
                 out.resize(start + n, 0);
@@ -236,14 +257,7 @@ impl Program {
                 let (key, add, suppress) = word_intent(w[0]);
                 Value::Intent { key, add, suppress }
             }
-            Type::Output => match w[0] {
-                0 => {
-                    let (key, add, suppress) = word_intent(w[1]);
-                    Value::Output(OutputItem::Intent { key, add, suppress })
-                }
-                1 => Value::Output(OutputItem::Consumer(w[1] as u16)),
-                _ => return None,
-            },
+            Type::Output => Value::Output(words_output(w)?),
             Type::Set(e) => {
                 let n = self.cardinality(*e)?;
                 let mut vs = Vec::new();

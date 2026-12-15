@@ -1,0 +1,720 @@
+//! A program as bytecode, and back (`docs/implementation/bytecode-format.md`).
+//! The device reads the bytecode with `jobo-bytecode` alone; turning it
+//! back into a [`Program`] is for tests and tools, and checks on the way
+//! everything the reader leaves to its caller.
+
+use jobo_bytecode::{
+    BehaviorConst, Bytecode, Callable, Expr as E, HEADER, MAGIC, NONE, Pattern as P, SECTIONS, Ty,
+    VERSION, Words, seal,
+};
+
+use crate::Program;
+use crate::cfg::Stmt;
+use crate::expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
+use crate::types::{Type, TypeId, Types, output_words, words_output};
+use crate::value::{BehaviorValue, Value};
+
+const UNOPS: [UnOp; 4] = [UnOp::Neg, UnOp::Not, UnOp::Size, UnOp::SourceOfKey];
+const BINOPS: [BinOp; 16] = [
+    BinOp::Or,
+    BinOp::And,
+    BinOp::Eq,
+    BinOp::Ne,
+    BinOp::Lt,
+    BinOp::Le,
+    BinOp::Gt,
+    BinOp::Ge,
+    BinOp::In,
+    BinOp::Union,
+    BinOp::Inter,
+    BinOp::Add,
+    BinOp::Sub,
+    BinOp::Mul,
+    BinOp::Div,
+    BinOp::Rem,
+];
+const COERCIONS: [CoerceKind; 4] = [
+    CoerceKind::IntentOf,
+    CoerceKind::OutputOf,
+    CoerceKind::BehaviorOf,
+    CoerceKind::SomeOf,
+];
+/// `Host`'s code for `host.suspended`; an LED is its index.
+const SUSPENDED: u32 = 0x100;
+
+/// Whether a value of `t` holds a behavior: such a constant is written by
+/// structure, since a behavior's words are not settled yet (plan 2c).
+fn holds_behavior(types: &Types, t: TypeId) -> bool {
+    match types.get(t) {
+        Type::Behavior => true,
+        Type::Option(x) => holds_behavior(types, *x),
+        Type::Record { fields, .. } => fields.iter().any(|f| holds_behavior(types, *f)),
+        Type::Enum { variants, .. } => variants
+            .iter()
+            .any(|v| v.iter().any(|f| holds_behavior(types, *f))),
+        _ => false,
+    }
+}
+
+fn ix<T: PartialEq>(table: &[T], x: &T) -> u32 {
+    table.iter().position(|y| y == x).map_or(NONE, |i| i as u32)
+}
+
+/// The sections, each its own run of words while they are written.
+struct Writer<'p> {
+    p: &'p Program,
+    consts: Vec<u32>,
+    exprs: Vec<u32>,
+    patterns: Vec<u32>,
+}
+
+impl Writer<'_> {
+    fn find(&self, f: &dyn Fn(&Type) -> bool) -> Option<TypeId> {
+        self.p.types.list().iter().position(f).map(|i| i as TypeId)
+    }
+
+    /// Writes `v`, a value of `t`, and gives its ref. Its parts come
+    /// first, so every ref points back.
+    fn constant(&mut self, v: &Value, t: TypeId) -> u32 {
+        let p = self.p;
+        if !holds_behavior(&p.types, t) {
+            let r = self.consts.len() as u32;
+            p.encode(v, t, &mut self.consts);
+            return r;
+        }
+        let words: Vec<u32> = match (p.types.get(t), v) {
+            (Type::Behavior, Value::Behavior(b)) => match b {
+                BehaviorValue::Hold(item) => {
+                    let [a, b] = output_words(item);
+                    vec![0, a, b]
+                }
+                BehaviorValue::Bootloader => vec![1],
+                BehaviorValue::Reset => vec![2],
+                BehaviorValue::Decl { id, args } => {
+                    let params = p.behaviors.get(*id as usize).map(|b| &b.local_types);
+                    let mut w = vec![3, *id, args.len() as u32];
+                    for (i, a) in args.iter().enumerate() {
+                        match params.and_then(|ps| ps.get(i)) {
+                            Some(ty) => {
+                                let r = self.constant(a, *ty);
+                                w.extend([*ty, r]);
+                            }
+                            None => w.extend([NONE, NONE]),
+                        }
+                    }
+                    w
+                }
+            },
+            (Type::Option(x), Value::Option(o)) => match o {
+                Some(inner) => vec![1, self.constant(inner, *x)],
+                None => vec![0],
+            },
+            (Type::Record { fields, .. }, Value::Record(_, vs)) => fields
+                .iter()
+                .zip(vs)
+                .map(|(f, x)| self.constant(x, *f))
+                .collect(),
+            (Type::Enum { variants, .. }, Value::Variant(_, i, vs)) => {
+                let fields = variants.get(*i as usize).cloned().unwrap_or_default();
+                let mut w = vec![*i];
+                for (f, x) in fields.iter().zip(vs) {
+                    w.push(self.constant(x, *f));
+                }
+                w
+            }
+            // Ill-formed IR, which the front end never produces.
+            _ => vec![NONE],
+        };
+        let r = self.consts.len() as u32;
+        self.consts.extend(words);
+        r
+    }
+
+    fn exprs(&mut self, es: &[Expr]) -> Vec<u32> {
+        es.iter().map(|e| self.expr(e)).collect()
+    }
+
+    fn opt_expr(&mut self, e: Option<&Expr>) -> u32 {
+        e.map_or(NONE, |e| self.expr(e))
+    }
+
+    fn stmt(&mut self, s: &Stmt) -> [u32; 3] {
+        let (tag, a, e) = match s {
+            Stmt::Let(slot, e) => (0, *slot, Some(e)),
+            Stmt::Assign(slot, e) => (1, *slot, Some(e)),
+            Stmt::Claim(e) => (2, 0, Some(e)),
+            Stmt::End(e) => (3, 0, Some(e)),
+            Stmt::Tap(e) => (4, 0, Some(e)),
+            Stmt::Take => (5, 0, None),
+            Stmt::Write(v, e) => (6, *v, Some(e)),
+            Stmt::Scoped(v, e) => (7, *v, Some(e)),
+            Stmt::ScopedAdd(v, e) => (8, *v, Some(e)),
+            Stmt::Eval(e) => (9, 0, Some(e)),
+        };
+        [tag, a, self.opt_expr(e)]
+    }
+
+    fn stmts(&mut self, ss: &[Stmt]) -> Vec<u32> {
+        ss.iter().flat_map(|s| self.stmt(s)).collect()
+    }
+
+    /// Writes `e` after its children, and gives its ref.
+    fn expr(&mut self, e: &Expr) -> u32 {
+        let list = |tag: u32, head: &[u32], items: Vec<u32>| {
+            let mut w = vec![tag, e.ty];
+            w.extend(head);
+            w.push(items.len() as u32);
+            w.extend(items);
+            w
+        };
+        let w: Vec<u32> = match &e.kind {
+            ExprKind::Const(v) => vec![0, e.ty, self.constant(v, e.ty)],
+            ExprKind::Local(s) => vec![1, e.ty, *s],
+            ExprKind::Call { func, args } => {
+                let args = self.exprs(args);
+                list(2, &[*func], args)
+            }
+            ExprKind::CallValue { callee, args } => {
+                let c = self.expr(callee);
+                let args = self.exprs(args);
+                list(3, &[c], args)
+            }
+            ExprKind::Unary(op, x) => vec![4, e.ty, ix(&UNOPS, op), self.expr(x)],
+            ExprKind::Binary(op, l, r) => {
+                let (l, r) = (self.expr(l), self.expr(r));
+                vec![5, e.ty, ix(&BINOPS, op), l, r]
+            }
+            ExprKind::Field(x, i) => vec![6, e.ty, self.expr(x), *i],
+            ExprKind::Record(id, es) => {
+                let es = self.exprs(es);
+                list(7, &[*id], es)
+            }
+            ExprKind::Variant(id, v, es) => {
+                let es = self.exprs(es);
+                list(8, &[*id, *v], es)
+            }
+            ExprKind::Set(es) => {
+                let es = self.exprs(es);
+                list(9, &[], es)
+            }
+            ExprKind::If(c, t, o) => {
+                let (c, t, o) = (self.expr(c), self.expr(t), self.expr(o));
+                vec![10, e.ty, c, t, o]
+            }
+            ExprKind::Match(head, arms) => {
+                let h = self.expr(head);
+                let mut w = vec![11, e.ty, h, arms.len() as u32];
+                for arm in arms {
+                    let pat = self.pattern(&arm.pattern, Some(head.ty));
+                    let guard = self.opt_expr(arm.guard.as_ref());
+                    let body = self.expr(&arm.body);
+                    w.extend([pat, guard, body]);
+                }
+                w
+            }
+            ExprKind::Block(ss, tail) => {
+                let stmts = self.stmts(ss);
+                let tail = self.opt_expr(tail.as_deref());
+                let mut w = vec![12, e.ty, ss.len() as u32];
+                w.extend(stmts);
+                w.push(tail);
+                w
+            }
+            ExprKind::While(c, body) => {
+                let (c, body) = (self.expr(c), self.expr(body));
+                vec![13, e.ty, c, body]
+            }
+            ExprKind::For {
+                var,
+                start,
+                end,
+                body,
+            } => {
+                let (s, en, b) = (self.expr(start), self.expr(end), self.expr(body));
+                vec![14, e.ty, *var, s, en, b]
+            }
+            ExprKind::Coerce(k, x) => vec![15, e.ty, ix(&COERCIONS, k), self.expr(x)],
+            ExprKind::Host(h) => {
+                let code = match h {
+                    HostRead::Led(i) => *i as u32,
+                    HostRead::Suspended => SUSPENDED,
+                };
+                vec![16, e.ty, code]
+            }
+            ExprKind::Behavior { id, args, site } => {
+                let args = self.exprs(args);
+                list(17, &[*id, *site], args)
+            }
+            ExprKind::Intent { key, add, suppress } => {
+                let (k, a, s) = (self.expr(key), self.expr(add), self.expr(suppress));
+                vec![18, e.ty, k, a, s]
+            }
+            ExprKind::Return(x) => vec![19, e.ty, self.expr(x)],
+            ExprKind::SelfSource => vec![20, e.ty],
+            ExprKind::State(v) => vec![21, e.ty, *v],
+            ExprKind::BaseValue(v) => vec![22, e.ty, *v],
+        };
+        let r = self.exprs.len() as u32;
+        self.exprs.extend(w);
+        r
+    }
+
+    /// Writes `pat`, matched against values of `ty` (needed for the
+    /// constants of value patterns), and gives its ref.
+    fn pattern(&mut self, pat: &Pattern, ty: Option<TypeId>) -> u32 {
+        let types = &self.p.types;
+        let fields = |ty: Option<TypeId>, v: Option<u32>| -> Vec<TypeId> {
+            match (ty.map(|t| types.get(t)), v) {
+                (Some(Type::Record { fields, .. }), None) => fields.clone(),
+                (Some(Type::Enum { variants, .. }), Some(v)) => {
+                    variants.get(v as usize).cloned().unwrap_or_default()
+                }
+                _ => Vec::new(),
+            }
+        };
+        let w: Vec<u32> = match pat {
+            Pattern::Wild => vec![0],
+            Pattern::Bind(s) => vec![1, *s],
+            Pattern::Value(v) => match ty {
+                Some(t) => vec![2, t, self.constant(v, t)],
+                None => vec![2, NONE, NONE],
+            },
+            Pattern::Variant(id, v, subs) => {
+                let ty = self.find(&|t| matches!(t, Type::Enum { id: i, .. } if i == id));
+                let fs = fields(ty, Some(*v));
+                let subs: Vec<u32> = subs
+                    .iter()
+                    .enumerate()
+                    .map(|(i, s)| self.pattern(s, fs.get(i).copied()))
+                    .collect();
+                let mut w = vec![3, *id, *v, subs.len() as u32];
+                w.extend(subs);
+                w
+            }
+            Pattern::Record(id, subs) => {
+                let ty = self.find(&|t| matches!(t, Type::Record { id: i, .. } if i == id));
+                let fs = fields(ty, None);
+                let subs: Vec<u32> = subs
+                    .iter()
+                    .enumerate()
+                    .map(|(i, s)| self.pattern(s, fs.get(i).copied()))
+                    .collect();
+                let mut w = vec![4, *id, subs.len() as u32];
+                w.extend(subs);
+                w
+            }
+            Pattern::Some(sub) => {
+                let inner = match ty.map(|t| types.get(t)) {
+                    Some(Type::Option(x)) => Some(*x),
+                    _ => None,
+                };
+                vec![5, self.pattern(sub, inner)]
+            }
+            Pattern::None => vec![6],
+            Pattern::SourceKey(k) => vec![7, *k as u32],
+            Pattern::SourceOfKey(sub) => {
+                let key = self.find(&|t| *t == Type::Key);
+                vec![8, self.pattern(sub, key)]
+            }
+            Pattern::Or(subs) => {
+                let subs: Vec<u32> = subs.iter().map(|s| self.pattern(s, ty)).collect();
+                let mut w = vec![9, subs.len() as u32];
+                w.extend(subs);
+                w
+            }
+        };
+        let r = self.patterns.len() as u32;
+        self.patterns.extend(w);
+        r
+    }
+
+    fn callable(&mut self, f: &Function) -> Vec<u32> {
+        let body = self.expr(&f.body);
+        let mut w = vec![f.params, f.locals, f.result, body];
+        w.extend(&f.local_types);
+        w
+    }
+}
+
+/// A count, a ref per entry, then the entries.
+fn table(entries: Vec<Vec<u32>>) -> Vec<u32> {
+    let mut w = vec![entries.len() as u32];
+    let mut at = 1 + entries.len() as u32;
+    for e in &entries {
+        w.push(at);
+        at += e.len() as u32;
+    }
+    w.extend(entries.into_iter().flatten());
+    w
+}
+
+fn type_words(t: &Type) -> Vec<u32> {
+    let scalar = |tag: u32| vec![tag];
+    match t {
+        Type::Unit => scalar(0),
+        Type::Bool => scalar(1),
+        Type::Int => scalar(2),
+        Type::Duration => scalar(3),
+        Type::HostKey => scalar(4),
+        Type::Modifier => scalar(5),
+        Type::Consumer => scalar(6),
+        Type::HostLed => scalar(7),
+        Type::Intent => scalar(8),
+        Type::Output => scalar(9),
+        Type::Source => scalar(10),
+        Type::Key => scalar(11),
+        Type::Half => scalar(12),
+        Type::Behavior => scalar(13),
+        Type::Function => scalar(14),
+        Type::Enum { id, variants } => {
+            let mut w = vec![15, *id, variants.len() as u32];
+            for v in variants {
+                w.push(v.len() as u32);
+                w.extend(v);
+            }
+            w
+        }
+        Type::Record { id, fields } => {
+            let mut w = vec![16, *id, fields.len() as u32];
+            w.extend(fields);
+            w
+        }
+        Type::Set(e) => vec![17, *e],
+        Type::Option(x) => vec![18, *x],
+    }
+}
+
+/// `p` as bytecode.
+pub fn to_bytecode(p: &Program) -> Vec<u8> {
+    let mut wr = Writer {
+        p,
+        consts: Vec::new(),
+        exprs: Vec::new(),
+        patterns: Vec::new(),
+    };
+    let functions = table(p.functions.iter().map(|f| wr.callable(f)).collect());
+    let bindings = table(p.bindings.iter().map(|f| wr.callable(f)).collect());
+    let behaviors = table(Vec::new());
+    let mut states = vec![p.states.len() as u32];
+    for (v, t) in p.states.iter().zip(&p.state_types) {
+        let c = wr.constant(v, *t);
+        states.extend([*t, c]);
+    }
+    let types = table(p.types.list().iter().map(type_words).collect());
+    let info = vec![
+        p.keys as u32,
+        p.encoders as u32,
+        p.indicators as u32,
+        p.halves as u32,
+        p.deferral_capacity,
+        p.behavior_data,
+        p.keymap,
+    ];
+    let sections = [
+        info,
+        types,
+        wr.consts,
+        wr.exprs,
+        wr.patterns,
+        functions,
+        bindings,
+        behaviors,
+        states,
+    ];
+    let mut w = vec![MAGIC, VERSION, 0, 0, 0, 0, SECTIONS, 0];
+    let mut at = HEADER + 2 * SECTIONS;
+    for s in &sections {
+        w.extend([at, s.len() as u32]);
+        at += s.len() as u32;
+    }
+    // The reserved section.
+    w.extend([0, 0]);
+    w.extend(sections.into_iter().flatten());
+    seal(&mut w);
+    w.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
+/// Reads a program back, checking what the reader leaves to its caller:
+/// type ids within the table, numbers within their enums, and parts of
+/// a structural constant before it.
+struct Reader<'a, 'p> {
+    code: &'p Bytecode<'a>,
+    p: Program,
+}
+
+impl Reader<'_, '_> {
+    fn ty(&self, t: u32) -> Option<TypeId> {
+        ((t as usize) < self.p.types.len()).then_some(t)
+    }
+
+    fn types(&self, w: Words<'_>) -> Option<Vec<TypeId>> {
+        w.map(|t| self.ty(t)).collect()
+    }
+
+    fn constant(&self, r: u32, t: TypeId) -> Option<Value> {
+        let p = &self.p;
+        let code = self.code;
+        if !holds_behavior(&p.types, t) {
+            let w: Vec<u32> = code.constant(r, p.words(t))?.collect();
+            return p.decode(&w, t);
+        }
+        // A part's ref, which must point back.
+        let part = |at: u32| -> Option<u32> {
+            let x = code.constant(r.checked_add(at)?, 1)?.get(0)?;
+            (x < r).then_some(x)
+        };
+        Some(match p.types.get(t) {
+            Type::Behavior => Value::Behavior(match code.behavior_const(r)? {
+                BehaviorConst::Hold(w) => {
+                    let w: Vec<u32> = w.collect();
+                    BehaviorValue::Hold(words_output(&w)?)
+                }
+                BehaviorConst::Bootloader => BehaviorValue::Bootloader,
+                BehaviorConst::Reset => BehaviorValue::Reset,
+                BehaviorConst::Decl { id, args } => {
+                    let args = args
+                        .map(|(ty, a)| self.constant(a, self.ty(ty)?))
+                        .collect::<Option<_>>()?;
+                    BehaviorValue::Decl { id, args }
+                }
+            }),
+            Type::Option(x) => match code.constant(r, 1)?.get(0)? {
+                0 => Value::Option(None),
+                1 => Value::Option(Some(Box::new(self.constant(part(1)?, *x)?))),
+                _ => return None,
+            },
+            Type::Record { id, fields } => {
+                let vs = (0..fields.len() as u32)
+                    .zip(fields)
+                    .map(|(i, f)| self.constant(part(i)?, *f))
+                    .collect::<Option<_>>()?;
+                Value::Record(*id, vs)
+            }
+            Type::Enum { id, variants } => {
+                let v = code.constant(r, 1)?.get(0)?;
+                let fields = variants.get(v as usize)?;
+                let vs = (1..=fields.len() as u32)
+                    .zip(fields)
+                    .map(|(i, f)| self.constant(part(i)?, *f))
+                    .collect::<Option<_>>()?;
+                Value::Variant(*id, v, vs)
+            }
+            _ => return None,
+        })
+    }
+
+    fn exprs(&self, w: Words<'_>) -> Option<Vec<Expr>> {
+        w.map(|r| self.expr(r)).collect()
+    }
+
+    fn opt_expr(&self, r: Option<u32>) -> Option<Option<Expr>> {
+        match r {
+            Some(r) => Some(Some(self.expr(r)?)),
+            None => Some(None),
+        }
+    }
+
+    fn stmt(&self, s: jobo_bytecode::Stmt) -> Option<Stmt> {
+        let e = || self.expr(s.expr?);
+        Some(match s.tag {
+            0 => Stmt::Let(s.a, e()?),
+            1 => Stmt::Assign(s.a, e()?),
+            2 => Stmt::Claim(e()?),
+            3 => Stmt::End(e()?),
+            4 => Stmt::Tap(e()?),
+            5 if s.a == 0 && s.expr.is_none() => Stmt::Take,
+            6 => Stmt::Write(s.a, e()?),
+            7 => Stmt::Scoped(s.a, e()?),
+            8 => Stmt::ScopedAdd(s.a, e()?),
+            9 => Stmt::Eval(e()?),
+            _ => return None,
+        })
+    }
+
+    fn stmts(&self, ss: jobo_bytecode::Stmts<'_>) -> Option<Vec<Stmt>> {
+        ss.map(|s| self.stmt(s)).collect()
+    }
+
+    fn expr(&self, r: u32) -> Option<Expr> {
+        let (ty, e) = self.code.expr(r)?;
+        let ty = self.ty(ty)?;
+        let x = |r| self.expr(r).map(Box::new);
+        let kind = match e {
+            E::Const(c) => ExprKind::Const(self.constant(c, ty)?),
+            E::Local(s) => ExprKind::Local(s),
+            E::Call { func, args } => ExprKind::Call {
+                func,
+                args: self.exprs(args)?,
+            },
+            E::CallValue { callee, args } => ExprKind::CallValue {
+                callee: x(callee)?,
+                args: self.exprs(args)?,
+            },
+            E::Unary(op, a) => ExprKind::Unary(*UNOPS.get(op as usize)?, x(a)?),
+            E::Binary(op, l, rr) => ExprKind::Binary(*BINOPS.get(op as usize)?, x(l)?, x(rr)?),
+            E::Field(a, i) => ExprKind::Field(x(a)?, i),
+            E::Record(id, es) => ExprKind::Record(id, self.exprs(es)?),
+            E::Variant(id, v, es) => ExprKind::Variant(id, v, self.exprs(es)?),
+            E::Set(es) => ExprKind::Set(self.exprs(es)?),
+            E::If(c, t, o) => ExprKind::If(x(c)?, x(t)?, x(o)?),
+            E::Match(head, arms) => ExprKind::Match(
+                x(head)?,
+                arms.map(|(pat, guard, body)| {
+                    Some(Arm {
+                        pattern: self.pattern(pat)?,
+                        guard: self.opt_expr(guard)?,
+                        body: self.expr(body)?,
+                    })
+                })
+                .collect::<Option<_>>()?,
+            ),
+            E::Block(ss, tail) => {
+                ExprKind::Block(self.stmts(ss)?, self.opt_expr(tail)?.map(Box::new))
+            }
+            E::While(c, b) => ExprKind::While(x(c)?, x(b)?),
+            E::For {
+                var,
+                start,
+                end,
+                body,
+            } => ExprKind::For {
+                var,
+                start: x(start)?,
+                end: x(end)?,
+                body: x(body)?,
+            },
+            E::Coerce(k, a) => ExprKind::Coerce(*COERCIONS.get(k as usize)?, x(a)?),
+            E::Host(code) => ExprKind::Host(match code {
+                SUSPENDED => HostRead::Suspended,
+                i => HostRead::Led(u8::try_from(i).ok()?),
+            }),
+            E::Behavior { id, site, args } => ExprKind::Behavior {
+                id,
+                args: self.exprs(args)?,
+                site,
+            },
+            E::Intent { key, add, suppress } => ExprKind::Intent {
+                key: x(key)?,
+                add: x(add)?,
+                suppress: x(suppress)?,
+            },
+            E::Return(a) => ExprKind::Return(x(a)?),
+            E::SelfSource => ExprKind::SelfSource,
+            E::State(v) => ExprKind::State(v),
+            E::BaseValue(v) => ExprKind::BaseValue(v),
+        };
+        Some(Expr { ty, kind })
+    }
+
+    fn patterns(&self, w: Words<'_>) -> Option<Vec<Pattern>> {
+        w.map(|r| self.pattern(r)).collect()
+    }
+
+    fn pattern(&self, r: u32) -> Option<Pattern> {
+        Some(match self.code.pattern(r)? {
+            P::Wild => Pattern::Wild,
+            P::Bind(s) => Pattern::Bind(s),
+            P::Value { ty, constant } => Pattern::Value(self.constant(constant, self.ty(ty)?)?),
+            P::Variant { id, variant, subs } => Pattern::Variant(id, variant, self.patterns(subs)?),
+            P::Record { id, subs } => Pattern::Record(id, self.patterns(subs)?),
+            P::Some(s) => Pattern::Some(Box::new(self.pattern(s)?)),
+            P::None => Pattern::None,
+            P::SourceKey(k) => Pattern::SourceKey(u16::try_from(k).ok()?),
+            P::SourceOfKey(s) => Pattern::SourceOfKey(Box::new(self.pattern(s)?)),
+            P::Or(subs) => Pattern::Or(self.patterns(subs)?),
+        })
+    }
+
+    fn function(&self, f: Callable<'_>) -> Option<Function> {
+        Some(Function {
+            params: f.params,
+            locals: f.locals,
+            local_types: self.types(f.local_types)?,
+            result: self.ty(f.result)?,
+            body: self.expr(f.body)?,
+        })
+    }
+}
+
+/// The type with id `t`, whose component types must come before it.
+fn read_type(code: &Bytecode<'_>, t: u32) -> Option<Type> {
+    let before = |x: u32| (x < t).then_some(x);
+    let list = |w: Words<'_>| w.map(before).collect::<Option<Vec<_>>>();
+    Some(match code.ty(t)? {
+        Ty::Unit => Type::Unit,
+        Ty::Bool => Type::Bool,
+        Ty::Int => Type::Int,
+        Ty::Duration => Type::Duration,
+        Ty::HostKey => Type::HostKey,
+        Ty::Modifier => Type::Modifier,
+        Ty::Consumer => Type::Consumer,
+        Ty::HostLed => Type::HostLed,
+        Ty::Intent => Type::Intent,
+        Ty::Output => Type::Output,
+        Ty::Source => Type::Source,
+        Ty::Key => Type::Key,
+        Ty::Half => Type::Half,
+        Ty::Behavior => Type::Behavior,
+        Ty::Function => Type::Function,
+        Ty::Enum { id, variants } => {
+            if variants.len() as usize > variants.count() {
+                return None;
+            }
+            Type::Enum {
+                id,
+                variants: variants.map(list).collect::<Option<_>>()?,
+            }
+        }
+        Ty::Record { id, fields } => Type::Record {
+            id,
+            fields: list(fields)?,
+        },
+        Ty::Set(e) => Type::Set(before(e)?),
+        Ty::Option(x) => Type::Option(before(x)?),
+    })
+}
+
+/// The program `code` holds, or `None` if it is ill-formed.
+pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
+    let info = code.info()?;
+    let mut types = Types::default();
+    for t in 0..code.types_len() {
+        if types.intern(read_type(code, t)?) != t {
+            // The same type twice.
+            return None;
+        }
+    }
+    let mut r = Reader {
+        code,
+        p: Program {
+            keys: info.keys,
+            encoders: info.encoders,
+            indicators: info.indicators,
+            halves: info.halves,
+            deferral_capacity: info.deferral_capacity,
+            behavior_data: info.behavior_data,
+            keymap: info.keymap,
+            types,
+            ..Program::default()
+        },
+    };
+    let functions = (0..code.functions_len())
+        .map(|i| r.function(code.function(i)?))
+        .collect::<Option<_>>()?;
+    let bindings = (0..code.bindings_len())
+        .map(|i| r.function(code.binding(i)?))
+        .collect::<Option<_>>()?;
+    let mut states = Vec::new();
+    let mut state_types = Vec::new();
+    for i in 0..code.states_len() {
+        let (ty, c) = code.state(i)?;
+        let ty = r.ty(ty)?;
+        states.push(r.constant(c, ty)?);
+        state_types.push(ty);
+    }
+    r.p.functions = functions;
+    r.p.bindings = bindings;
+    r.p.states = states;
+    r.p.state_types = state_types;
+    Some(r.p)
+}
