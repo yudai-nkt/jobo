@@ -182,13 +182,16 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
                 Place::Block => "a base or layer block performs no effects, and this performs ",
                 Place::Binding => "an indicator binding performs no effects, and this performs ",
                 Place::Guard => "a wait's guard may only read shared state, and this performs ",
+                Place::Assertion => "an assertion performs no effects, and this performs ",
             });
             quoted(out, effect.as_str());
             out.push_str(match place {
                 Place::Function => {
                     ": only a behavior waits, enters the bootloader or resets (Rule 6.5)"
                 }
-                Place::Keymap | Place::Binding => "; it may call only pure functions (Rule 6.5)",
+                Place::Keymap | Place::Binding | Place::Assertion => {
+                    "; it may call only pure functions (Rule 6.5)"
+                }
                 Place::Block if matches!(effect, EffectKind::Reads | EffectKind::Host) => {
                     "; state reaches a block only if the keymap passes it (Rules 8.1, 6.5)"
                 }
@@ -478,6 +481,27 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(" is a pin name of the board's MCU, so it cannot be a printed name (Rule 4.2)");
         }
+        DiagKind::MixedTest => {
+            out.push_str("a test block holds assertions or a scenario, not both (Rule 6.12)");
+        }
+        DiagKind::KeysetInEntryTest => {
+            out.push_str("a scenario in the entry module runs the module's program, so it states no keyset (Rule 10.15)");
+        }
+        DiagKind::NotAKeymap => {
+            quoted(out, own);
+            out.push_str(" is not a keymap declaration with no further parameters, so it cannot be a scenario's keymap (Rule 10.15)");
+        }
+        DiagKind::SameTimeOrder => {
+            out.push_str("at one timestamp, host events come first, then releases, encoder steps and presses, each in declaration order (Rules 4.14, 6.12)");
+        }
+        DiagKind::InputAlternation { press } => {
+            quoted(out, own);
+            out.push_str(if *press {
+                " is pressed again without a release; presses and releases of one input source alternate (Rules 3.4, 6.12)"
+            } else {
+                " is released while not pressed; presses and releases of one input source alternate, starting with a press (Rules 3.4, 6.12)"
+            });
+        }
         DiagKind::TimeOrder => {
             out.push_str("this line is earlier than the line before it; lines are in timestamp order (Rule 6.12)");
         }
@@ -588,6 +612,7 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::Resident => "a resident behavior (Rule 3.10)",
         Feature::Mapping => "an output mapping (Rule 5.16)",
         Feature::TestBlock => "a test block (Rule 6.12)",
+        Feature::ModuleScenario => "a scenario outside an entry module (Rule 10.15)",
         Feature::Export => "`export` (Rule 10.4)",
         Feature::UserImport => "importing a module outside the standard library (Rule 10.3)",
         Feature::Imported => "what this import brings in",

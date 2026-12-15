@@ -314,3 +314,31 @@ fn conformance_run_reports_a_failure_on_stderr() {
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(stderr.contains("total"), "{stderr}");
 }
+
+#[test]
+fn test_runs_each_block() {
+    let src = "const MODES = 3;\n\
+        fn next(i: Int) -> Int { (i + 1) % MODES; }\n\
+        test division { assert next(2) == 0; assert next(-5) == -1; }\n";
+    let file = temp_file("test_ok.jobo", src.as_bytes());
+    let out = jobo(&["test", file.to_str().unwrap()]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "test division ... ok\n1 passed, 0 failed\n"
+    );
+}
+
+#[test]
+fn test_reports_a_failure() {
+    let src = "fn one() -> Int { 1; }\n\
+        test ok_one { assert one() == 1; }\n\
+        test bad_one { assert one() == 1; assert one() == 2; }\n";
+    let file = temp_file("test_fail.jobo", src.as_bytes());
+    let out = jobo(&["test", file.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(stdout.contains("test ok_one ... ok\n"), "{stdout}");
+    assert!(stdout.contains("test bad_one ... FAILED"), "{stdout}");
+    assert!(stdout.ends_with("1 passed, 1 failed\n"), "{stdout}");
+}

@@ -40,6 +40,24 @@ pub enum DynamicOutcome {
     Fault(String),
 }
 
+/// What running a test-block case gave. A case's program holds one
+/// test block, and the outcome is that block's, unless the program
+/// cannot give one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TestBlockOutcome {
+    /// The test block passed.
+    Passed,
+    /// The test block failed: why, briefly.
+    Failed(String),
+    /// The program was rejected: its diagnostics, briefly.
+    Rejected(Vec<String>),
+    /// The program holds no test block, or several, so the case is
+    /// malformed: how many it holds.
+    NotOneBlock(usize),
+    /// The checker runs no test blocks (the trait's default).
+    Unsupported,
+}
+
 /// The implementation under test.
 pub trait Checker {
     fn check_program(&self, program: &str) -> CheckOutcome;
@@ -50,6 +68,11 @@ pub trait Checker {
     fn run_dynamic(&self, program: &str, scenario: &str) -> DynamicOutcome {
         let _ = (program, scenario);
         DynamicOutcome::Unsupported
+    }
+    /// Runs the one test block of `program` (Rule 6.12).
+    fn run_test_block(&self, program: &str) -> TestBlockOutcome {
+        let _ = program;
+        TestBlockOutcome::Unsupported
     }
 }
 
@@ -203,9 +226,7 @@ fn run_case(
     }
     let expect = match (case.kind, &case.static_expect) {
         (Kind::Dynamic, _) => return run_dynamic(case, checker),
-        (Kind::TestBlock, _) => {
-            return Ok(CaseResult::Skipped("test blocks are a later item".into()));
-        }
+        (Kind::TestBlock, _) => return Ok(run_test_block(case, checker)),
         (Kind::Static, Some(e)) => e,
         (Kind::Static, None) => unreachable!("validated when loaded"),
     };
@@ -234,6 +255,34 @@ fn run_case(
         .map(error_markers)
         .unwrap_or_default();
     Ok(compare(expect, &marked, &outcome))
+}
+
+/// Runs a test-block case's one test block, and compares whether it
+/// passes with the case.
+fn run_test_block(case: &Case, checker: &dyn Checker) -> CaseResult {
+    let program = case.program.as_deref().unwrap_or("");
+    let expected = case.test_block.as_ref().is_some_and(|t| t.passes);
+    let (passed, why) = match checker.run_test_block(program) {
+        TestBlockOutcome::Passed => (true, String::new()),
+        TestBlockOutcome::Failed(why) => (false, why),
+        TestBlockOutcome::Rejected(notes) => {
+            return CaseResult::Failed(format!(
+                "the program is rejected\n    {}",
+                notes.join("\n    ")
+            ));
+        }
+        TestBlockOutcome::NotOneBlock(n) => {
+            return CaseResult::Failed(format!("the program has {n} test blocks; a case has one"));
+        }
+        TestBlockOutcome::Unsupported => {
+            return CaseResult::Skipped("this checker runs no test blocks".into());
+        }
+    };
+    match (expected, passed) {
+        (true, true) | (false, false) => CaseResult::Passed,
+        (true, false) => CaseResult::Failed(format!("the test should pass, but: {why}")),
+        (false, true) => CaseResult::Failed("the test should fail, but it passes".into()),
+    }
 }
 
 /// Runs each run of a dynamic case; all must pass.

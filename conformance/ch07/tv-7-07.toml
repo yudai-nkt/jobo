@@ -1,0 +1,7 @@
+id = "7.7"
+kind = "test-block"
+follows_from = ["7.5"]
+needs = ["6.12"]
+
+[test_block]
+passes = true

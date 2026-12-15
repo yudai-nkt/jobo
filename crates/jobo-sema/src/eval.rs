@@ -19,6 +19,7 @@ use crate::effects::{Effects, Lists, arguments};
 use crate::graph;
 use crate::names::{DeclId, Entity, KeysetId, LocalId, ModuleTable, Origin, TypeId, mirror_origin};
 use crate::program::Program;
+use crate::test_blocks::{self, Hidden};
 use crate::units::{UnitId, Units};
 use crate::walk::{self, Node};
 
@@ -194,6 +195,10 @@ struct Pass<'p> {
     /// The instantiations checked, by function and compile-time
     /// arguments.
     instantiated: HashSet<(u32, Vec<(LocalId, Value)>)>,
+    /// The declaration being checked is a test block's assertion: it
+    /// holds no compile-time context, so what evaluating it finds, a
+    /// saturation or a key intent problem, is not reported (Rule 7.10).
+    in_test: bool,
 }
 
 /// A call evaluated once: its value, whether it saturated, and the key
@@ -249,6 +254,7 @@ pub(crate) fn check<'p>(
         fuel: std::cell::Cell::new(TOTAL_FUEL),
         calls: std::cell::RefCell::new(HashMap::new()),
         instantiated: HashSet::new(),
+        in_test: false,
     };
     // Constants that depend on themselves (Rule 7.10), directly or
     // through the functions they call.
@@ -299,7 +305,10 @@ pub(crate) fn check<'p>(
                 // A function without parameters is evaluated once, after
                 // what it calls: its calls are then looked up, and do not
                 // nest the evaluator.
-                if params.is_empty() && matches!(d.kind, DeclKind::Fn { .. }) && !cyclic[i as usize]
+                if params.is_empty()
+                    && matches!(d.kind, DeclKind::Fn { .. })
+                    && !cyclic[i as usize]
+                    && test_blocks::hidden(d).is_none()
                 {
                     let none = HashMap::new();
                     let mut m = pass.machine(HashMap::new(), &none);
@@ -312,7 +321,9 @@ pub(crate) fn check<'p>(
             }
             _ => {}
         }
+        pass.in_test = test_blocks::hidden(d) == Some(Hidden::Assertion);
         pass.body(i, d);
+        pass.in_test = false;
     }
     out.append(&mut pass.out);
     pass.consts
@@ -364,6 +375,11 @@ impl<'p> Pass<'p> {
 
     /// Reports what evaluating the context at `span` found.
     fn findings(&mut self, span: Span, found: Found) {
+        // An assertion is evaluated when its test runs (Rule 7.10):
+        // nothing found evaluating it now is a finding.
+        if self.in_test {
+            return;
+        }
         if found.saturated {
             self.report(span, DiagKind::ConstantSaturation);
         }

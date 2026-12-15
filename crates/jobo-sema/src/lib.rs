@@ -21,6 +21,7 @@ mod names;
 mod patterns;
 mod program;
 mod scenario;
+mod test_blocks;
 mod types;
 mod units;
 mod walk;
@@ -47,6 +48,10 @@ pub struct Analysis {
     /// The names of the IR's keys, encoders, indicators, functions and
     /// behaviors: `Some` whenever `ir` is.
     pub symbols: Option<jobo_ir::Symbols>,
+    /// The module's test blocks lowered (Rule 6.12), apart from the
+    /// program: for an accepted module with test blocks, with or without
+    /// `main`.
+    pub tests: Option<jobo_ir::Tests>,
 }
 
 /// One diagnostic of an analysis, rendered.
@@ -142,14 +147,17 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
             semantic: Vec::new(),
             ir: None,
             symbols: None,
+            tests: None,
         };
     }
     let mut errors = Vec::new();
+    // Test blocks become hidden declarations (Rule 6.12).
+    let (module, blocks) = test_blocks::rewrite(parse.tree, &mut errors);
     // The imported modules first, each after those it imports (Rule
     // 10.13).
-    let units = units::load(&parse.tree.imports, loader);
-    let checked = Checked::new(&parse.tree, false, &units, &mut errors);
-    let program = &checked.view(&parse.tree);
+    let units = units::load(&module.imports, loader);
+    let checked = Checked::new(&module, false, &units, &mut errors);
+    let program = &checked.view(&module);
     let errors = &mut errors;
     closures::check(program, errors);
     let guarded = units.guarded_of(&checked.table);
@@ -161,9 +169,20 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     control::check(program, errors);
     defer::check(program, errors);
     activation::check(program, errors);
+    let has_error = |e: &[Diagnostic]| e.iter().any(|d| d.severity() == Severity::Error);
     let mut lowered_ir = None;
-    if !errors.iter().any(|d| d.severity() == Severity::Error) {
+    let mut tests = None;
+    if !has_error(errors) {
         lowered_ir = lower::lower(program, &consts, &units, errors);
+    }
+    // The tests apart, so that they are not part of the program (Rule
+    // 10.15); their lines are resolved against the tests' symbols.
+    if !blocks.blocks.is_empty() && !has_error(errors) {
+        tests = lower::lower_tests(program, &consts, &units, &blocks, errors);
+    }
+    if has_error(errors) {
+        lowered_ir = None;
+        tests = None;
     }
     let errors = std::mem::take(errors);
     Analysis {
@@ -171,6 +190,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         semantic: errors,
         symbols: lowered_ir.as_ref().map(|(_, s)| s.clone()),
         ir: lowered_ir.map(|(p, _)| p),
+        tests,
     }
 }
 

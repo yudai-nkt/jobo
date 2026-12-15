@@ -1,0 +1,6 @@
+type Tap = { count: Int, last: Option<HostKey> };
+test equality {
+  assert Tap { count: 1, last: Some(A) } == Tap { count: 1, last: Some(A) };
+  assert #{LShift, LCtrl} == #{LCtrl, LShift};
+  assert LShift + A != LShift + B;
+}

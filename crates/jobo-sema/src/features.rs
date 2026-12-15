@@ -20,6 +20,8 @@ pub enum Feature {
     Mapping,
     /// `test` blocks (Rules 6.12, 10.15).
     TestBlock,
+    /// A test block's scenario outside an entry module (Rule 10.15).
+    ModuleScenario,
     /// `export` (Rule 10.4).
     Export,
     /// An import of a module outside the standard library and the
@@ -80,8 +82,10 @@ pub(crate) fn gate(module: &Module, imported: bool, out: &mut Vec<Diagnostic>) -
             imported,
         };
         let declaration = match item {
+            // Test blocks were rewritten, but for a scenario outside an
+            // entry module, which needs a keyset (Rule 10.15).
             TopItem::Test(t) => {
-                walk.report(t.span, Feature::TestBlock);
+                walk.report(t.span, Feature::ModuleScenario);
                 true
             }
             TopItem::Elided(_) => false,

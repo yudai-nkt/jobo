@@ -1,0 +1,8 @@
+type Counter = { n: Int };
+fn changed_copy() -> Int {
+  let r = Counter { n: 0 };
+  var s = r;
+  s.n := 1;
+  r.n;
+}
+test copies { assert changed_copy() == 0; }

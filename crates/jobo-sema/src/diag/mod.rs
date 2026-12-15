@@ -106,6 +106,11 @@ pub enum Code {
     ShadowsPin,
     EmptyMatrix,
     TimeOrder,
+    MixedTest,
+    KeysetInEntryTest,
+    NotAKeymap,
+    SameTimeOrder,
+    InputAlternation,
 }
 
 impl Code {
@@ -206,6 +211,11 @@ impl Code {
             Code::ShadowsPin => "shadows_pin",
             Code::EmptyMatrix => "empty_matrix",
             Code::TimeOrder => "time_order",
+            Code::MixedTest => "mixed_test",
+            Code::KeysetInEntryTest => "keyset_in_entry_test",
+            Code::NotAKeymap => "not_a_keymap",
+            Code::SameTimeOrder => "same_time_order",
+            Code::InputAlternation => "input_alternation",
         }
     }
 }
@@ -315,6 +325,11 @@ impl DiagKind {
             DiagKind::ShadowsPin => Code::ShadowsPin,
             DiagKind::EmptyMatrix => Code::EmptyMatrix,
             DiagKind::TimeOrder => Code::TimeOrder,
+            DiagKind::MixedTest => Code::MixedTest,
+            DiagKind::KeysetInEntryTest => Code::KeysetInEntryTest,
+            DiagKind::NotAKeymap => Code::NotAKeymap,
+            DiagKind::SameTimeOrder => Code::SameTimeOrder,
+            DiagKind::InputAlternation { .. } => Code::InputAlternation,
             DiagKind::DuplicatePart { .. } | DiagKind::SecondMain { .. } => Code::DuplicateName,
         }
     }
@@ -635,6 +650,20 @@ pub enum DiagKind {
     DuplicatePart { first: Span, part: PartName },
     /// A second `main` in one module (Rule 10.11): the declaration.
     SecondMain { first: Span },
+    /// A test block with both assertions and a scenario (Rule 6.12): the
+    /// block's name.
+    MixedTest,
+    /// A scenario of the entry module that states a keyset (Rule 10.15).
+    KeysetInEntryTest,
+    /// A scenario's keymap by name that is not a keymap declaration with
+    /// no further parameters (Rule 10.15).
+    NotAKeymap,
+    /// A scenario line at the same time as the line before it, in an
+    /// order Rule 4.14 does not give them: the input's source.
+    SameTimeOrder,
+    /// A press of an input source already pressed, or a release of one
+    /// not pressed (Rules 3.4, 6.12): the input's source.
+    InputAlternation { press: bool },
 }
 
 /// What a name declared twice in a hardware declaration names.
@@ -772,6 +801,8 @@ pub enum Place {
     Binding,
     /// A wait's guard: nothing but `reads` (Rule 5.3).
     Guard,
+    /// A test block's assertion: nothing (Rule 6.5).
+    Assertion,
 }
 
 /// A type, as a message names it.

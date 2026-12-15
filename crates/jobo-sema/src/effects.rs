@@ -13,6 +13,7 @@ use crate::diag::{DiagKind, Diagnostic, Effect, EffectKind, Place};
 use crate::graph;
 use crate::names::{DeclId, Entity, LocalId};
 use crate::program::Program;
+use crate::test_blocks::{self, Hidden};
 use crate::types::Ty;
 use crate::walk::{self, Node};
 
@@ -228,14 +229,21 @@ fn run<'p>(p: &'p Program<'p>, imported: ImportedGuarded<'p>, out: &mut Vec<Diag
                 body,
                 ret,
                 ..
-            } => fx.callable(
-                i,
-                params,
-                effects.as_deref(),
-                body,
-                Some(ret.is_some()),
-                out,
-            ),
+            } => {
+                fx.callable(
+                    i,
+                    params,
+                    effects.as_deref(),
+                    body,
+                    Some(ret.is_some()),
+                    out,
+                );
+                // An assertion is pure, whatever its list would be
+                // inferred as (Rule 6.5).
+                if test_blocks::hidden(d) == Some(Hidden::Assertion) {
+                    fx.pure(d, Place::Assertion, false, out);
+                }
+            }
             DeclKind::Behavior {
                 params,
                 effects,

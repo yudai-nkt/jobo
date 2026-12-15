@@ -71,10 +71,9 @@ fn become_tap_passes_the_gate() {
 
 #[test]
 fn the_not_run_phrase_reads() {
-    // An assignment to a field is not run yet; any `NotRun` gap will do.
+    // A loop over a set is not run yet; any `NotRun` gap will do.
     let src = program(
-        "type P = { a: Int };\n\
-         fn f() -> Int { var p = P { a: 1 }; p.a := 2; p.a; }\n\
+        "fn f() -> Int { var n = 0; for k in #{A, B} { n := n + 1; }; n; }\n\
          keymap keys { _ => B; }",
     );
     let lines = check(&src).lines(&src);

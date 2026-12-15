@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use jobo_conformance::Verdict;
 use jobo_conformance::examples::ExampleBlock;
-use jobo_conformance::run::{CheckOutcome, Checker, DynamicOutcome};
+use jobo_conformance::run::{CheckOutcome, Checker, DynamicOutcome, TestBlockOutcome};
 use jobo_sema::{Line, Severity};
 use jobo_syntax::{LineIndex, parse_fragment};
 
@@ -177,6 +177,30 @@ impl Checker for FrontEndChecker {
     /// TV 11.1: each block is read as a fragment (`parse_fragment`); any
     /// block that no reading accepts fails the case, with a note naming
     /// it and its first diagnostic.
+    fn run_test_block(&self, program: &str) -> TestBlockOutcome {
+        let analysis = jobo_sema::check(program, &self.0);
+        if !analysis.is_accepted() {
+            let positions = Positions::new(program.as_bytes());
+            return TestBlockOutcome::Rejected(
+                analysis
+                    .lines(program)
+                    .iter()
+                    .map(|l| positions.render(l))
+                    .collect(),
+            );
+        }
+        let Some(tests) = &analysis.tests else {
+            return TestBlockOutcome::NotOneBlock(0);
+        };
+        let [t] = &tests.tests[..] else {
+            return TestBlockOutcome::NotOneBlock(tests.tests.len());
+        };
+        match crate::test::outcome(tests, t, program) {
+            Ok(()) => TestBlockOutcome::Passed,
+            Err(why) => TestBlockOutcome::Failed(why),
+        }
+    }
+
     fn run_dynamic(&self, program: &str, scenario: &str) -> DynamicOutcome {
         let analysis = jobo_sema::check(program, &self.0);
         if !analysis.is_accepted() {

@@ -1,0 +1,7 @@
+fn shorten(d: Duration, by: Duration) -> Duration { d - by; }
+fn scaled(d: Duration, k: Int) -> Duration { d * k; }
+test clamping {
+  assert shorten(100ms, 200ms) == 0us;
+  assert scaled(200ms, -1) == 0us;
+  assert scaled(Duration.MAX, 2) == Duration.MAX;
+}

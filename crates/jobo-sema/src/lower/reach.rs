@@ -45,10 +45,17 @@ pub(crate) fn kind(units: &Units, u: UnitId, item: u32) -> Option<bool> {
 }
 
 /// The library callables the entry module `p` (with its constants'
-/// values `consts`) reaches, in the order first reached, each once.
-pub(crate) fn reachable(p: &Program, consts: &HashMap<u32, Value>, units: &Units) -> Vec<Callable> {
+/// values `consts`) reaches, in the order first reached, each once; from
+/// its test blocks too if `tests` (Rule 10.15).
+pub(crate) fn reachable(
+    p: &Program,
+    consts: &HashMap<u32, Value>,
+    units: &Units,
+    tests: bool,
+) -> Vec<Callable> {
     let mut found = Vec::new();
-    uses(p, None, None, units, &mut found);
+    let skip = if tests { Vec::new() } else { hidden_spans(p) };
+    uses(p, None, &skip, None, units, &mut found);
     for (f, _) in held_in(p, consts, &[None], units) {
         if let FnRef::Decl(f) = f
             && let Some(c) = library_function(f)
@@ -80,12 +87,12 @@ pub(crate) fn callees(c: Callable, units: &Units) -> Vec<Callable> {
         return found;
     };
     let view = unit.checked.view(&unit.module.tree);
-    uses(&view, Some(decl.span), Some(u), units, &mut found);
+    uses(&view, Some(decl.span), &[], Some(u), units, &mut found);
     // The functions the constants it refers to name (Rule 7.13), and
     // those their values hold.
     for k in constants(c, units) {
         if let Some(d) = unit.module.decl(k) {
-            uses(&view, Some(d.span), Some(u), units, &mut found);
+            uses(&view, Some(d.span), &[], Some(u), units, &mut found);
         }
     }
     for (f, _) in held(c, units) {
@@ -212,12 +219,14 @@ pub(crate) fn constants(c: Callable, units: &Units) -> Vec<u32> {
 }
 
 /// The entry module's references to library callables, with their
-/// spans, in source order.
-pub(crate) fn entry_uses(p: &Program, units: &Units) -> Vec<(Span, Callable)> {
+/// spans, in source order; in its test blocks too if `tests`.
+pub(crate) fn entry_uses(p: &Program, units: &Units, tests: bool) -> Vec<(Span, Callable)> {
+    let skip = if tests { Vec::new() } else { hidden_spans(p) };
     let mut refs: Vec<(Span, Callable)> = p
         .res
         .entities
         .iter()
+        .filter(|(s, _)| !within_any(&skip, **s))
         .filter_map(|(s, e)| match *e {
             Entity::Imported(m, i) => {
                 let u = units.of(p.table, m)?;
@@ -242,6 +251,7 @@ pub(crate) fn entry_uses(p: &Program, units: &Units) -> Vec<(Span, Callable)> {
 fn uses(
     p: &Program,
     within: Option<Span>,
+    skip: &[Span],
     unit: Option<UnitId>,
     units: &Units,
     found: &mut Vec<Callable>,
@@ -251,6 +261,7 @@ fn uses(
         .entities
         .iter()
         .filter(|(s, _)| within.is_none_or(|w| w.start <= s.start && s.end <= w.end))
+        .filter(|(s, _)| !within_any(skip, **s))
         .map(|(s, e)| (*s, *e))
         .collect();
     refs.sort_by_key(|(s, _)| (s.start, s.end));
@@ -270,4 +281,23 @@ fn uses(
             found.push(c);
         }
     }
+}
+
+/// The spans of the test blocks' hidden declarations in `p`.
+fn hidden_spans(p: &Program) -> Vec<Span> {
+    p.module
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            jobo_syntax::ast::TopItem::Decl(d) if crate::test_blocks::hidden(d).is_some() => {
+                Some(d.span)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether `s` lies within one of `spans`.
+fn within_any(spans: &[Span], s: Span) -> bool {
+    spans.iter().any(|w| w.start <= s.start && s.end <= w.end)
 }
