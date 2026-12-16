@@ -808,6 +808,8 @@ fn info_carries_the_bounds() {
         (2, b.claims, b.stack, b.depth)
     );
     assert_eq!(info.chain, 3);
+    assert!(b.burst > 0);
+    assert_eq!(info.burst, b.burst);
     // The IR round trip keeps the chain.
     assert_eq!(from_bytecode(&code).map(|q| q.chain), Some(3));
 }

@@ -40,8 +40,10 @@ version = "0.1.0"
 name = "jobo-cli"
 version = "0.1.0"
 dependencies = [
+ "jobo-bytecode",
  "jobo-conformance",
  "jobo-ir",
+ "jobo-runtime",
  "jobo-scenario",
  "jobo-sema",
  "jobo-syntax",
@@ -71,6 +73,7 @@ dependencies = [
 name = "jobo-ir"
 version = "0.1.0"
 dependencies = [
+ "jobo-boundary",
  "jobo-bytecode",
 ]
 

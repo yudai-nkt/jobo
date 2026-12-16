@@ -4,7 +4,7 @@
 
 use jobo_ir::{
     Behavior, Block, Expr, ExprKind, ForBound, Function, Outcome, Program, Stmt, Subject, Term,
-    Type, TypeId, Value, WaitArm, bounds,
+    Timeout, Type, TypeId, Value, WaitArm, bounds,
 };
 
 fn e(ty: TypeId, kind: ExprKind) -> Expr {
@@ -267,4 +267,122 @@ fn a_bound_given_where_a_behavior_is_made_is_seen() {
         entry: 0,
     });
     assert_eq!(bounds(&p).map(|b| b.claims), Ok(7));
+}
+
+// The burst (plan 5a, Task 3). One key, no encoder, no deferral: *E* =
+// 5 events per timestamp, *S* = 1 activation, *T* = 5 · 1 + 1 = 6
+// reactions; *Q* = 2 claims (an item held, and a tap's instant).
+
+/// `program()` with no deferral and behavior 0 of `blocks`.
+fn burst_of(blocks: Vec<Block>, chain: u32) -> u32 {
+    let mut p = program();
+    p.deferral_capacity = 0;
+    p.chain = chain;
+    p.behaviors.push(behavior(vec![], blocks));
+    bounds(&p).expect("bounded").burst
+}
+
+fn taps(ks: &[u8]) -> Vec<Stmt> {
+    ks.iter().map(|k| Stmt::Tap(key(*k))).collect()
+}
+
+fn finish() -> Block {
+    Block {
+        stmts: vec![],
+        term: Term::Finish,
+    }
+}
+
+/// A wait for the activation's own release, going on to `release`, or
+/// 10 ms, going on to `timeout`.
+fn wait_or_after(release: u32, timeout: u32) -> Term {
+    let Term::Wait { outcomes, .. } = wait(release) else {
+        unreachable!()
+    };
+    Term::Wait {
+        outcomes,
+        timeout: Some(Timeout {
+            duration: e(UNIT, ExprKind::Const(Value::Duration(10_000))),
+            guard: None,
+            block: timeout,
+        }),
+        deferring: false,
+    }
+}
+
+/// `tap H; tap E; tap L; tap L; tap O;`, then a wait: *G* = 10.
+fn word() -> Vec<Block> {
+    vec![
+        Block {
+            stmts: taps(&[11, 8, 15, 15, 18]),
+            term: wait(1),
+        },
+        finish(),
+    ]
+}
+
+#[test]
+fn a_word_is_one_run() {
+    assert_eq!(burst_of(word(), 0), 6 * (10 + 2));
+}
+
+#[test]
+fn timeouts_continue_a_run() {
+    // `tap A`; then 10 ms later `tap B`: *G* = 4.
+    let blocks = vec![
+        Block {
+            stmts: taps(&[4]),
+            term: wait_or_after(2, 1),
+        },
+        Block {
+            stmts: taps(&[5]),
+            term: Term::Finish,
+        },
+        finish(),
+    ];
+    assert_eq!(burst_of(blocks, 0), 6 * (4 + 2));
+}
+
+#[test]
+fn an_input_outcome_starts_a_new_run() {
+    // `tap A`; on release `tap B; tap C`: the longer run, *G* = 4.
+    let blocks = vec![
+        Block {
+            stmts: taps(&[4]),
+            term: wait(1),
+        },
+        Block {
+            stmts: taps(&[5, 6]),
+            term: Term::Finish,
+        },
+    ];
+    assert_eq!(burst_of(blocks, 0), 6 * (4 + 2));
+}
+
+#[test]
+fn a_loop_counts_once() {
+    // `loop { tap A; after 10 ms }`: *G* = 2.
+    let blocks = vec![
+        Block {
+            stmts: taps(&[4]),
+            term: wait_or_after(1, 0),
+        },
+        finish(),
+    ];
+    assert_eq!(burst_of(blocks, 0), 6 * (2 + 2));
+}
+
+#[test]
+fn the_chain_multiplies() {
+    // Each of 2 hand-overs: a successor's run and an ending.
+    assert_eq!(burst_of(word(), 2), 6 * 5 * (10 + 2));
+}
+
+#[test]
+fn the_burst_saturates() {
+    let mut p = program();
+    p.keys = 255;
+    p.deferral_capacity = u32::MAX;
+    p.behaviors.push(behavior(vec![], word()));
+    assert_eq!(bounds(&p).map(|b| b.burst), Ok(u32::MAX));
 }

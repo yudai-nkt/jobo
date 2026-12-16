@@ -2,7 +2,7 @@
 //! batches of one timestamp and re-stamping (Rules 4.13, 4.14).
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
-use jobo_boundary::{Boundary, EncoderState, Held, KeyState, held_capacity};
+use jobo_boundary::{Boundary, EncoderState, Held, KeyState, events_per_scan, held_capacity};
 use jobo_bytecode::{Debounce, EncoderSetting, KeySetting, Mode};
 use jobo_runtime::{Dir, Encoder, HostEvent, HostLed, Input, Key, Time};
 
@@ -384,4 +384,19 @@ fn a_full_store_never_stalls_a_deferred_key() {
     assert_eq!(horizon, Some(99000));
     let presses: Vec<_> = got.iter().filter(|(_, i)| *i == press(0)).collect();
     assert_eq!(presses.len(), 1, "{got:?}");
+}
+
+#[test]
+fn the_events_of_one_scan() {
+    // Each key one, four steps per encoder, four host events, sixteen
+    // from a link.
+    assert_eq!(events_per_scan(6, 0, false), 10);
+    assert_eq!(events_per_scan(2, 1, true), 2 + 4 + 4 + 16);
+}
+
+#[test]
+fn the_held_capacity_is_the_events_of_the_scans_in_the_bound() {
+    // 6 ms over 1 ms scans: seven scans.
+    assert_eq!(held_capacity(6, 0, 6000, 1000, false), 7 * 10);
+    assert_eq!(held_capacity(2, 1, 0, 1000, true), 26);
 }

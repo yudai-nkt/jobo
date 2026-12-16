@@ -6,6 +6,7 @@
 
 mod bounds;
 pub mod builtin_constants;
+mod burst;
 mod bytecode;
 mod cfg;
 mod expr;

@@ -36,6 +36,17 @@ pub const HOST_PER_SCAN: usize = 4;
 /// The most events one scan takes from a link.
 pub const ARRIVALS_PER_SCAN: usize = 16;
 
+/// The most input events one scan takes: each key's change (Rule 4.14),
+/// [`STEPS_PER_SCAN`] per encoder (Rule 4.15), [`HOST_PER_SCAN`], and
+/// [`ARRIVALS_PER_SCAN`] from a link. They bound the events of one
+/// timestamp, and so the burst (Rule 7.23).
+pub fn events_per_scan(keys: u16, encoders: u16, link: bool) -> usize {
+    keys as usize
+        + encoders as usize * STEPS_PER_SCAN
+        + HOST_PER_SCAN
+        + if link { ARRIVALS_PER_SCAN } else { 0 }
+}
+
 /// The held events a boundary needs room for: the per-scan budget times
 /// the scans in *L* plus one.
 pub fn held_capacity(
@@ -45,10 +56,7 @@ pub fn held_capacity(
     scan_period: Time,
     link: bool,
 ) -> usize {
-    let budget = keys as usize
-        + encoders as usize * STEPS_PER_SCAN
-        + HOST_PER_SCAN
-        + if link { ARRIVALS_PER_SCAN } else { 0 };
+    let budget = events_per_scan(keys, encoders, link);
     let scans = latency.div_ceil(scan_period.max(1)).saturating_add(1);
     budget.saturating_mul(usize::try_from(scans).unwrap_or(usize::MAX))
 }
