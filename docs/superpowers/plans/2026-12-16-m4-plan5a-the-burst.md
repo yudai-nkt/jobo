@@ -55,8 +55,20 @@
     - a run continues through statements and through timeouts of any duration, since catch-up fires them in the same step;
     - a run stops at the other outcomes of a wait, which need an event.
     - Each strongly connected component of blocks counts once, the sum of its blocks. This is the "first iteration" of #104, and keeps the computation polynomial.
-  - **burst** = *T* · *M*, saturating at `u32::MAX`.
-  - This is coarse. For the owner's keyboard (6 keys, *N* = 16, tap-hold keys) it is in the low thousands of report changes. Plan 5b decides how compactly the backlog stores one. A tighter bound can come after the MVP.
+  - **burst** = *T* · *M*, saturating at `u32::MAX` (Task 3). This grows with the square of the keys: about 1,900 for Nape (6 keys, *M* ≈ 12), about 25,000 for 36 keys.
+- **A linear burst for programs whose reactions to other events do not repeat (decided with the owner; Task 4).**
+  - Runs fall in three classes by where they start:
+    - *own*: the entry, and outcomes whose subject is the activation's own source;
+    - *timer*: the timeout's block;
+    - *other*: every other outcome (other sources, a source pattern, deferred releases, host events, `full`).
+  - A program is **quiet** when no behavior has a block that commits a report change inside a cycle of its blocks that passes an *other* outcome's edge. Plain keys, tap-hold, combos (`absorb` claims once, after its loop), layers and timer-paced repeats are quiet. A loop that taps on every press of another key is not.
+  - Then, per timestamp:
+    - each event has at most one *own* reaction (one activation per source, Rule 5.14);
+    - each activation has at most one *timer* reaction (catch-up is inside its run);
+    - an activation commits in *other* runs only by ending: by `become`, which leads along the acyclic hand-over graph at most *H* + 1 times, or after a `take`, of which the whole timestamp has at most *E* + *N*, since a taken press goes to no one else.
+  - With *M*ₓ = (1 + 2*H*) · (*G*ₓ + *Q*) for each class, **burst** = (*E* + *N*) · *M*_own + *S* · *M*_timer + (*S* + *E* + *N*) · (1 + *H*) · *M*_other.
+  - A program that is not quiet keeps Task 3's bound.
+  - Estimates with every *M*ₓ ≈ 12, *H* = 1: about 1,200 for Nape and about 3,300 for 36 keys, against 1,900 and 25,000. Plan 5b decides how compactly the backlog stores one change. A tighter bound can come after the MVP.
 - **Format change.**
   - The Info section gains `chain` (*H*) and `burst`, making 13 words.
   - `VERSION` stays 0 (it is 0 until the first release).
@@ -220,7 +232,32 @@
 - [ ] **Step 4: Run** everything. Expected: pass; drift 0; 268 / 0 / 19, no case failing on its burst.
 - [ ] **Step 5: Commit** `feat: the burst of report changes one timestamp can commit (Rule 7.23)`.
 
-### Task 4: Documents
+### Task 4: The linear burst of quiet programs
+
+**Files:**
+- Modify: `crates/jobo-ir/src/bounds.rs`
+- Test: `crates/jobo-ir/tests/bounds.rs`, `crates/jobo-scenario/tests/burst.rs`
+
+**Interfaces:**
+- Consumes: Task 3's `changes_of`, the block graph and its condensation.
+- Produces: `Bounds::burst` as the decisions' formula for quiet programs. The signature is unchanged.
+
+- [ ] **Step 1: Write the failing tests** (hand-built IR, one key and `deferral_capacity = 0` as in Task 3 unless said; *E* = 5, *S* = 1):
+  - `a_quiet_program_is_linear`: 36 keys, each a behavior `match await { release(self) => tap A; press(other _) => become B_item; }`; assert `burst` equals the formula with *G*_own = 2, *G*_other = 0, *G*_timer = 0, *H* = 1. Assert also that it is less than a tenth of Task 3's for the same program.
+  - `tapping_on_other_presses_is_not_quiet`: `loop { match await { press(other _) => tap A; release(self) => return; }; }` → Task 3's bound.
+  - `a_timer_paced_repeat_is_quiet`: TV 7.35's `repeat` → the linear formula.
+  - `a_claim_after_a_loop_is_quiet`: the shape of `absorb` (TV 9.34's), a `take` loop then `claim x` → the linear formula.
+  - `jobo-scenario/tests/burst.rs`: `combo_presses_fit_the_burst`: TV 9.34's program, K0 and K1 pressed at one timestamp, `largest_burst <= info.burst`.
+- [ ] **Step 2: Run them; they fail.** Expected: the quiet cases give Task 3's larger number.
+- [ ] **Step 3: Implement.**
+  - Classify each run start, and compute *G* per class as Task 3 computes *G*.
+  - Quietness, per behavior and argument set: in the full block graph (every `Wait` outcome's edge included), some component with a cycle contains a block with changes and an edge from an *other* outcome. A `Match` or `If` edge does not count as *other*.
+  - Compute `burst` by the quiet formula when every behavior is quiet, else Task 3's.
+  - Saturate as before.
+- [ ] **Step 4: Run** everything. Expected: pass; drift 0; 268 / 0 / 19, no case failing on its burst.
+- [ ] **Step 5: Commit** `feat: a linear burst for programs whose reactions to other events do not repeat`.
+
+### Task 5: Documents
 
 **Files:**
 - Modify: `docs/superpowers/plans/2026-12-15-milestone-4-roadmap.md` (row 5 split into 5a and 5b; a note dated 2026-12-16), `docs/superpowers/specs/2026-12-15-milestone-4-device-design.md` (§6.6: a dated note on the bound, the zero-timeout error and #104), `docs/implementation/bytecode-format.md` (how the burst is computed, in a few lines)
