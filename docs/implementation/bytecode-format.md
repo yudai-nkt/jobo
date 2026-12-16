@@ -67,8 +67,31 @@ that word 6 is 12; and that every section lies inside the bytecode.
 
 The version stays 0 until Jobo's first release. Until then the format
 changes without a new version, so a firmware and a bytecode must come
-from the same build of Jobo; from the first release on, every change
-to the format takes a new version.
+from the same build of Jobo.
+
+From the first release on, a reader accepts only its own version, so
+the version names the contract between the writer and the reader. A
+release takes a new version when, since the previous release, that
+contract changed: when some bytecode the new writer can produce would be
+read differently, or not read at all, by the previous reader. That is:
+
+- the layout changes: a section added, removed or moved, or a word added,
+  removed or moved in the header, the section table, Info or a
+  section's records;
+- a new encoding appears that the previous reader does not know: a new
+  tag for a node, a term or a structure kind;
+- an existing encoding means something else: another unit for a time,
+  another meaning for a mode's value;
+- the language's semantics change so that the writer must produce other
+  bytecode for the same behavior.
+
+A release does not take a new version for changes the previous reader
+handles alike: other output in the same format (another order of nodes,
+other structure numbers, an optimization), a new language feature
+lowered to existing encodings, or changes inside the reader, the
+interpreter, the runtime or the CLI. However many such contract changes
+a release gathers, it takes one new version: only the previous
+release's bytecode is in anyone's hands.
 
 The checksum guards against accidental damage: a write cut short, a
 flipped bit. It does not guard against tampering.
