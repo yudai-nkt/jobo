@@ -5,8 +5,12 @@
 //! it its storage as slices.
 #![no_std]
 
+mod boundary;
 mod encoder;
 mod key;
 
+pub use boundary::{
+    ARRIVALS_PER_SCAN, Boundary, HOST_PER_SCAN, Held, STEPS_PER_SCAN, held_capacity,
+};
 pub use encoder::EncoderState;
 pub use key::{Change, KeyState};
