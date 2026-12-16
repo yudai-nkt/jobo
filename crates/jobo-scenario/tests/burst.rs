@@ -102,3 +102,46 @@ fn a_caught_up_chain_fits_the_burst() {
     let at_100 = got.iter().filter(|(t, _)| *t == 100 * MS).count();
     assert!(at_100 >= 6, "{got:?}");
 }
+
+#[test]
+fn combo_presses_fit_the_burst() {
+    // TV 9.34's combo, both keys pressed at one timestamp.
+    let src = program(
+        "keymap keys { K0 => combo(#{K0, K1}, Escape, 30ms, otherwise: A); K1 => combo(#{K0, K1}, Escape, 30ms, otherwise: B); _ => A; }",
+        "behavior combo(keys ks: Set<PhysicalKey>, result x: Output, window w: Duration,\n\
+                        otherwise o: Behavior) involves await, claim, o {\n\
+           var rest = match self { Key(k) => ks - #{k}; _ => ks; };\n\
+           loop {\n\
+             match await deferring {\n\
+               press(other Key(k)) if k in rest => {\n\
+                 rest := rest - #{k};\n\
+                 if rest == #{} { become absorb(ks, x); };\n\
+               };\n\
+               press(other _) | release(self) | release(deferred _) | after(w) | full => become o;\n\
+             };\n\
+           };\n\
+         }\n\
+         behavior absorb(keys ks: Set<PhysicalKey>, result x: Output) involves await, claim {\n\
+           var rest = match self { Key(k) => ks - #{k}; _ => ks; };\n\
+           while rest != #{} {\n\
+             match await { press(other Key(k)) if k in rest => { take; rest := rest - #{k}; }; };\n\
+           };\n\
+           claim x;\n\
+           match await {\n\
+             release(self)                    => ();\n\
+             release(other Key(k)) if k in ks => ();\n\
+           };\n\
+         }",
+    );
+    fits(
+        &src,
+        &[
+            Row::At(0, vec![press(0), press(1)]),
+            Row::At(
+                50 * MS,
+                vec![Input::Release(Key(0)), Input::Release(Key(1))],
+            ),
+            Row::Advance(100 * MS),
+        ],
+    );
+}

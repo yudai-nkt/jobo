@@ -19,42 +19,94 @@
 //! Each strongly connected component of blocks counts once: the first
 //! iteration of a loop, which is all Rule 7.23 counts of one not bounded
 //! at compile time.
+//!
+//! That bound grows with the square of the keys, since every event is
+//! offered to every activation. A **quiet** program has a linear one: no
+//! behavior has a strongly connected component of its blocks (with every
+//! wait outcome as an edge) that both commits a report change and is
+//! entered again by an *other* outcome, one that waits for an event of
+//! another source, a host event or `full`. Then, per timestamp:
+//!
+//! - each event has at most one *own* reaction, from its source's
+//!   activation (Rule 5.14), committing at most *M*_own = (1 + 2*H*) ·
+//!   (*G*_own + *Q*), *G*_own the longest run from the entry or an
+//!   outcome of the activation's own source;
+//! - everything else an activation commits lies on one walk through the
+//!   components of its blocks, each entered once: a component is entered
+//!   again only by its own source's events, counted above, or by timers
+//!   catching up, which Rule 7.23 leaves out beyond the first iteration.
+//!   A walk commits at most *L*, the longest weighted path from the
+//!   entry, and with its hand-overs (1 + 2*H*) · (*L* + *Q*);
+//! - the activations of one timestamp are the *S* at its start and one
+//!   for each press, at most *E* + *N*.
+//!
+//! So a quiet program's burst is also at most (*E* + *N*) · *M*_own +
+//! (*S* + *E* + *N*) · (1 + 2*H*) · (*L* + *Q*), and the smaller bound
+//! is written.
 
 use crate::Program;
 use crate::bounds::{Analysis, made_with};
-use crate::cfg::{Behavior, Term};
+use crate::cfg::{Behavior, Outcome, Subject, Term};
 
 /// The burst of `p`, whose claims per activation are `claims`.
 pub(crate) fn burst(p: &Program, claims: u32) -> u32 {
-    let Some(g) = longest_run(p) else {
+    let Some(f) = facts(p) else {
         return u32::MAX;
     };
     let s = u128::from(p.keys) + 2 * u128::from(p.encoders);
     let e = jobo_boundary::events_per_scan(p.keys, p.encoders, p.halves > 0) as u128;
     let n = u128::from(p.deferral_capacity);
-    let h = u128::from(p.chain);
+    let chain = 1 + 2 * u128::from(p.chain);
+    let q = u128::from(claims);
+    let each = |g: u32| chain.saturating_mul(u128::from(g) + q);
     let reactions = (e + n) * s + s;
-    let each = (1 + 2 * h) * (u128::from(g) + u128::from(claims));
-    u32::try_from(reactions.saturating_mul(each)).unwrap_or(u32::MAX)
+    let mut bound = reactions.saturating_mul(each(f.run));
+    if f.quiet {
+        let own = (e + n).saturating_mul(each(f.own));
+        let walks = (s + e + n).saturating_mul(each(f.walk));
+        bound = bound.min(own.saturating_add(walks));
+    }
+    u32::try_from(bound).unwrap_or(u32::MAX)
 }
 
-/// The most report changes on one run of any behavior, with each set of
-/// arguments it is made with; `None` if a `for` loop that commits them
+/// What the burst needs of a program's behaviors, the most of any
+/// behavior with any set of arguments it is made with.
+#[derive(Debug, Default)]
+struct Facts {
+    /// *G*: the most report changes on one run.
+    run: u32,
+    /// *G*_own: on one run from the entry or an own outcome.
+    own: u32,
+    /// *L*: on one walk from the entry.
+    walk: u32,
+    /// Whether every behavior is quiet.
+    quiet: bool,
+}
+
+/// The facts of `p`; `None` if a `for` loop that commits report changes
 /// has bounds the analysis cannot evaluate.
-fn longest_run(p: &Program) -> Option<u32> {
+fn facts(p: &Program) -> Option<Facts> {
     let mut a = Analysis::new(p, true);
     let made = made_with(p);
     let unknown = vec![Vec::new()];
-    let mut most = 0u32;
+    let mut f = Facts {
+        quiet: true,
+        ..Facts::default()
+    };
     for (id, b) in p.behaviors.iter().enumerate() {
-        let edges = run_edges(b);
-        let starts = run_starts(b);
+        let runs = run_edges(b);
+        let (starts, own) = run_starts(b);
+        let (all, other) = all_edges(b, &runs);
+        let entry = [b.entry as usize];
         for given in made.get(&(id as u32)).unwrap_or(&unknown) {
             let weight = a.block_counts(b, given).ok()?;
-            most = most.max(longest(&edges, &weight, &starts));
+            f.run = f.run.max(longest(&runs, &weight, &starts));
+            f.own = f.own.max(longest(&runs, &weight, &own));
+            f.walk = f.walk.max(longest(&all, &weight, &entry));
+            f.quiet &= quiet(&all, &other, &weight);
         }
     }
-    Some(most)
+    Some(f)
 }
 
 /// Per block, the blocks a run goes on to without an event: the next
@@ -77,16 +129,69 @@ fn run_edges(b: &Behavior) -> Vec<Vec<usize>> {
         .collect()
 }
 
-/// The blocks a run starts at: the entry, and each wait outcome's.
-fn run_starts(b: &Behavior) -> Vec<usize> {
-    let mut out = vec![b.entry as usize];
+/// The blocks a run starts at: the entry and each wait outcome's; and
+/// of those, the entry and the outcomes of the activation's own source.
+fn run_starts(b: &Behavior) -> (Vec<usize>, Vec<usize>) {
+    let mut all = vec![b.entry as usize];
+    let mut own = vec![b.entry as usize];
     for block in &b.blocks {
         if let Term::Wait { outcomes, .. } = &block.term {
-            out.extend(outcomes.iter().map(|a| a.block as usize));
+            for arm in outcomes {
+                all.push(arm.block as usize);
+                if is_own(&arm.outcome) {
+                    own.push(arm.block as usize);
+                }
+            }
         }
     }
-    out.retain(|s| *s < b.blocks.len());
-    out
+    let n = b.blocks.len();
+    all.retain(|s| *s < n);
+    own.retain(|s| *s < n);
+    (all, own)
+}
+
+/// Whether an outcome waits for an event of the activation's own source.
+fn is_own(o: &Outcome) -> bool {
+    matches!(
+        o,
+        Outcome::Press(Subject::SelfSource) | Outcome::Release(Subject::SelfSource)
+    )
+}
+
+/// `runs` with every wait outcome's edge added; and those of *other*
+/// outcomes, as (from, to).
+fn all_edges(b: &Behavior, runs: &[Vec<usize>]) -> (Vec<Vec<usize>>, Vec<(usize, usize)>) {
+    let n = b.blocks.len();
+    let mut all = runs.to_vec();
+    let mut other = Vec::new();
+    for (u, block) in b.blocks.iter().enumerate() {
+        if let Term::Wait { outcomes, .. } = &block.term {
+            for arm in outcomes.iter().filter(|a| (a.block as usize) < n) {
+                all[u].push(arm.block as usize);
+                if !is_own(&arm.outcome) {
+                    other.push((u, arm.block as usize));
+                }
+            }
+        }
+    }
+    (all, other)
+}
+
+/// Whether no strongly connected component of `edges` both has a block
+/// of positive `weight` and an `other` edge inside it.
+fn quiet(edges: &[Vec<usize>], other: &[(usize, usize)], weight: &[u32]) -> bool {
+    let (comp, count) = components(edges);
+    let mut entered = vec![false; count];
+    for &(u, v) in other {
+        if comp[u] == comp[v] {
+            entered[comp[u]] = true;
+        }
+    }
+    weight
+        .iter()
+        .enumerate()
+        .take(edges.len())
+        .all(|(u, w)| *w == 0 || !entered[comp[u]])
 }
 
 /// The most weight on a path of `edges` from one of `starts`, each
