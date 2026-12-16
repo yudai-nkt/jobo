@@ -50,13 +50,30 @@ fn run_with(
     activations: usize,
     rows: &[(Time, Vec<Input>)],
 ) -> Vec<(Time, Output)> {
+    run_slots(d, capacity, 2 * capacity, activations, rows)
+}
+
+/// The same, with `slots` deferred slots.
+fn run_slots(
+    d: &mut Double,
+    capacity: usize,
+    slots: usize,
+    activations: usize,
+    rows: &[(Time, Vec<Input>)],
+) -> Vec<(Time, Output)> {
     let mut vars = Vars::new(1, 8);
     let state = vars.state();
     let mut acts = vec![ActivationSlot::default(); activations];
     let mut claims = [ClaimSlot::default(); 16];
-    // Two slots per event of the capacity (`Runtime::new`).
-    let mut deferred = vec![DeferredSlot::default(); 2 * capacity];
-    let mut rt = Runtime::new(0, &mut acts, &mut claims, &mut deferred, state);
+    let mut deferred = vec![DeferredSlot::default(); slots];
+    let mut rt = Runtime::new(
+        0,
+        &mut acts,
+        &mut claims,
+        &mut deferred,
+        capacity as u32,
+        state,
+    );
     let mut got = Vec::new();
     for (t, batch) in rows {
         rt.process(*t, &mut batch.clone(), d, &mut |t, o| got.push((t, o)));
@@ -558,4 +575,53 @@ fn a_nested_replay_leaves_later_timers_to_the_outer_one() {
             (100, kb(&[C, D])),
         ]
     );
+}
+
+#[test]
+fn deferred_slots_follow_the_formula() {
+    // N + 1 + C · (S + N + 1).
+    assert_eq!(jobo_runtime::deferred_slots(2, 0, 6), Some(3));
+    assert_eq!(
+        jobo_runtime::deferred_slots(16, 2, 6),
+        Some(16 + 1 + 2 * 23)
+    );
+    assert_eq!(jobo_runtime::deferred_slots(u32::MAX, 1, 6), None);
+}
+
+#[test]
+fn capacity_is_not_half_the_slots() {
+    // TV 5.15's shape with seven slots: the capacity is 2 all the same,
+    // so K3's press makes K0 receive `full`.
+    let mut d = Double::new(&[
+        (
+            k(0),
+            vec![Step::Defer(
+                vec![
+                    (On::ReleaseSelf, vec![Step::Tap(Item::HostKey(A))]),
+                    (
+                        On::Full,
+                        vec![Step::NoteTime, Step::Become { tap: false, to: S }],
+                    ),
+                ],
+                Some(200),
+            )],
+        ),
+        (S, hold(L)),
+        (k(1), hold(B)),
+        (k(2), hold(C)),
+        (k(3), hold(D)),
+    ]);
+    run_slots(
+        &mut d,
+        2,
+        7,
+        8,
+        &[
+            (0, vec![press(0)]),
+            (10, vec![press(1)]),
+            (20, vec![press(2)]),
+            (30, vec![press(3)]),
+        ],
+    );
+    assert_eq!(d.times, [30]);
 }

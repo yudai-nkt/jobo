@@ -489,6 +489,13 @@ pub fn to_bytecode(p: &Program) -> Result<Vec<u8>, Limit> {
     if p.structures.len() > MAX_STRUCTURES as usize {
         return Err(Limit::Structures);
     }
+    // The front end refuses a program the bounds cannot count (a
+    // `for` loop that claims, its bound unknown); hand-built IR gets
+    // the claims of none.
+    let bounds = crate::bounds(p).unwrap_or_else(|_| crate::Bounds {
+        claims: u32::MAX,
+        ..crate::bounds::need_only(p)
+    });
     type_nodes(p)?;
     let mut wr = Writer {
         p,
@@ -528,6 +535,9 @@ pub fn to_bytecode(p: &Program) -> Result<Vec<u8>, Limit> {
         p.behavior_data,
         p.keymap,
         p.handovers,
+        bounds.claims,
+        bounds.stack,
+        bounds.depth,
     ];
     if wr.deepest > MAX_DEPTH {
         return Err(Limit::Depth);

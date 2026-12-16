@@ -5,13 +5,14 @@ use jobo_bytecode::{Bytecode, Layout};
 use jobo_interp::{ActSlot, Fault, Interp, Sizes, Storage};
 use jobo_runtime::{ActivationSlot, ClaimSlot, DeferredSlot, Runtime, ScopedSlot, State};
 
-use crate::call::{MAX_DEPTH, MAX_STEPS, STACK};
+use crate::call::MAX_STEPS;
 
-/// Generous slot counts, until plan 3 computes the program's bounds.
-const ACTIVATIONS: usize = 64;
-const CLAIMS: usize = 256;
+/// The most elements the development machine gives one slice: more is
+/// damaged bytecode, or a program no keyboard could hold.
+const MOST: u32 = 1 << 24;
 
-/// Every slice of one run, owned.
+/// Every slice of one run, owned, each exactly as long as the program's
+/// bounds say (`Sizes`).
 pub struct Buffers {
     pub acts: Vec<ActivationSlot>,
     pub claims: Vec<ClaimSlot>,
@@ -28,6 +29,8 @@ pub struct Buffers {
     pub layouts: Vec<Layout>,
     /// The deepest nesting the interpreter may reach.
     pub max_depth: u32,
+    /// The deferral capacity (Rule 5.13).
+    pub capacity: u32,
     indicators: u16,
 }
 
@@ -47,32 +50,41 @@ impl Buffers {
             initial.extend(code.constant(c, n).ok_or(bad)?);
             offsets.push(initial.len() as u32);
         }
-        let widest = offsets.windows(2).map(|w| w[1] - w[0]).max().unwrap_or(0);
-        // At most one scoped write (Rule 7.27) and one scoped add (Rule
-        // 8.8) per variable per activation.
-        let scoped = ACTIVATIONS * code.states_len() as usize * 2;
-        // Two deferred slots per event of the capacity (`Runtime::new`).
-        let deferred = (info.deferral_capacity as usize)
-            .checked_mul(2)
-            .filter(|n| *n <= 1 << 16)
-            .ok_or(bad)?;
         if info.indicators > 64 {
             return Err(bad);
         }
+        let frames = sizes
+            .activations
+            .checked_mul(sizes.frame_words)
+            .ok_or(bad)?;
+        let all = [
+            sizes.activations,
+            sizes.claims,
+            sizes.deferred,
+            sizes.scoped,
+            sizes.values,
+            frames,
+            sizes.stack,
+        ];
+        if all.iter().any(|x| *x > MOST) {
+            return Err(Fault::Storage);
+        }
+        let n = |x: u32| x as usize;
         Ok(Buffers {
-            acts: vec![ActivationSlot::default(); ACTIVATIONS],
-            claims: vec![ClaimSlot::default(); CLAIMS],
-            deferred: vec![DeferredSlot::default(); deferred],
+            acts: vec![ActivationSlot::default(); n(sizes.activations)],
+            claims: vec![ClaimSlot::default(); n(sizes.claims)],
+            deferred: vec![DeferredSlot::default(); n(sizes.deferred)],
             base: initial.clone(),
             offsets,
             initial,
-            scoped: vec![ScopedSlot::default(); scoped],
-            values: vec![0; scoped * widest as usize],
-            frames: vec![0; ACTIVATIONS * sizes.frame_words as usize],
-            slots: vec![ActSlot::default(); ACTIVATIONS],
-            stack: vec![0; STACK],
+            scoped: vec![ScopedSlot::default(); n(sizes.scoped)],
+            values: vec![0; n(sizes.values)],
+            frames: vec![0; n(frames)],
+            slots: vec![ActSlot::default(); n(sizes.activations)],
+            stack: vec![0; n(sizes.stack)],
             layouts,
-            max_depth: MAX_DEPTH,
+            max_depth: sizes.depth,
+            capacity: info.deferral_capacity,
             indicators: info.indicators,
         })
     }
@@ -109,6 +121,7 @@ impl Buffers {
             stack,
             layouts,
             max_depth,
+            capacity,
             indicators,
         } = self;
         let interp = Interp::new(
@@ -123,7 +136,7 @@ impl Buffers {
             },
         )?;
         let state = State::new(offsets, initial, base, scoped, values);
-        let rt = Runtime::new(*indicators, acts, claims, deferred, state);
+        let rt = Runtime::new(*indicators, acts, claims, deferred, *capacity, state);
         Ok((rt, interp))
     }
 }

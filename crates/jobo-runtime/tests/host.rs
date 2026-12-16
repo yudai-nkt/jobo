@@ -54,6 +54,7 @@ fn run(
         &mut acts,
         &mut claims,
         &mut deferred,
+        8,
         State::new(&[0], &[], &mut [], &mut [], &mut []),
     );
     let mut got = Vec::new();
@@ -191,6 +192,7 @@ fn bootloader_from_a_timer_outputs_no_indicator_change() {
         &mut acts,
         &mut claims,
         &mut deferred,
+        8,
         State::new(&[0], &[], &mut [], &mut [], &mut []),
     );
     let mut got = Vec::new();

@@ -56,6 +56,17 @@ pub fn run_bytecode(
     after_reset: AfterReset,
 ) -> Result<Vec<(u64, Output)>, Fault> {
     let code = Bytecode::new(bytes).map_err(|_| Fault::Bytecode)?;
+    // Every input source the scenario names is one the bytecode has: the
+    // activations are sized for those alone (Rule 5.14).
+    let info = code.info().ok_or(Fault::Bytecode)?;
+    let named = |i: &ScenarioInput| match *i {
+        ScenarioInput::Press(k) | ScenarioInput::Release(k) => k < info.keys,
+        ScenarioInput::Step(e, _) => e < info.encoders,
+        _ => true,
+    };
+    if !s.lines.iter().filter_map(|l| l.input.as_ref()).all(named) {
+        return Err(Fault::Bytecode);
+    }
     let mut buffers = Buffers::new(&code)?;
     let (mut rt, mut interp) = buffers.run(code)?;
     let mut got = Vec::new();

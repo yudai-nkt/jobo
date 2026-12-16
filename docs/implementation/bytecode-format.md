@@ -68,11 +68,38 @@ flipped bit. It does not guard against tampering.
 
 ### 1. Info
 
-Eight words: `keys, encoders, indicators, halves, deferral_capacity,
-behavior_data, keymap, handovers`. The first four fit 16 bits; `keymap`
-is a function index; `handovers` is the most `become tap` hand-overs on
-one chain within a reaction (Rule 5.17), which sizes the storage for
-deferred events.
+Eleven words: `keys, encoders, indicators, halves, deferral_capacity,
+behavior_data, keymap, handovers, claims, stack, depth`. The first four
+fit 16 bits; `keymap` is a function index. The last four are bounds the
+compiler computes (Rule 7.27):
+
+- `handovers`: the most `become tap` hand-overs on one chain within a
+  reaction (Rule 5.17), from sema's hand-over graph;
+- `claims`: the claims one activation holds at once, a `tap`'s instant
+  included (`jobo_ir::bounds`);
+- `stack`: the words of the interpreter's value stack;
+- `depth`: the deepest nesting of the interpreter's evaluation.
+
+`jobo_interp::Sizes::of` turns them into the length of every slice a
+run takes, which the host allocates exactly (`jobo_scenario::Buffers`)
+and the firmware will carve from its arena:
+
+| slice | length |
+|---|---|
+| activations, interpreter slots | *S* = `keys` + 2 × `encoders` (Rule 5.14; no resident activations yet) |
+| frames | *S* × the most words of any behavior's locals, a behavior value or a held item |
+| claims | *S* × `claims` |
+| deferred | *N* + 1 + `handovers` × (*S* + *N* + 1), *N* the deferral capacity (`jobo_runtime::deferred_slots`) |
+| scoped | *S* × states × 2: a scoped write and a scoped add per variable per activation |
+| scoped values | scoped × the widest state variable's words |
+| value stack | `stack` |
+| layouts | the types |
+
+The deferred slots hold the *N* events deferred at the start of a step,
+the event the step processes, and the releases `become tap` makes up in
+it: at most `handovers` on each chain of hand-overs, and a chain starts
+at each activation or at a press, of which a step has at most *N* + 1
+(`jobo-runtime`'s `defer.rs` gives the argument).
 
 ### 2. Types
 

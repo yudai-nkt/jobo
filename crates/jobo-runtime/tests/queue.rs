@@ -37,6 +37,7 @@ fn run(double: &mut Double, slots: usize, rows: &[(Time, &[Input])]) -> Vec<(Tim
         &mut acts,
         &mut claims,
         &mut deferred,
+        8,
         State::new(&[0], &[], &mut [], &mut [], &mut []),
     );
     let mut got = Vec::new();

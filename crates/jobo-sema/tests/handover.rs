@@ -142,3 +142,14 @@ fn chains_of_tap_are_counted() {
     ));
     assert_eq!(handovers(&none), 0);
 }
+
+#[test]
+fn tapping_an_output_item_counts() {
+    // `become tap B` makes up a release for the held B (Rule 5.10).
+    let src = source(
+        "behavior a() { become tap b(); }\n\
+         behavior b() { match await { release(self) => become tap B; }; }\n\
+         keymap keys { K0 => a(); _ => A; }",
+    );
+    assert_eq!(handovers(&src), 2);
+}

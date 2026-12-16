@@ -92,6 +92,12 @@ pub struct Info {
     /// The most `become tap` hand-overs on one chain within a reaction
     /// (Rule 5.17).
     pub handovers: u32,
+    /// The claims one activation holds at once, at most.
+    pub claims: u32,
+    /// The words of the interpreter's value stack.
+    pub stack: u32,
+    /// The deepest nesting the interpreter reaches.
+    pub depth: u32,
 }
 
 /// Fills in the length and checksum words of `words`, a whole bytecode.
@@ -173,7 +179,7 @@ impl<'a> Bytecode<'a> {
     }
 
     pub fn info(&self) -> Option<Info> {
-        let w = self.words(Section::Info, 0, 8)?;
+        let w = self.words(Section::Info, 0, 11)?;
         let half = |i| -> Option<u16> { u16::try_from(w.get(i)?).ok() };
         Some(Info {
             keys: half(0)?,
@@ -184,6 +190,9 @@ impl<'a> Bytecode<'a> {
             behavior_data: w.get(5)?,
             keymap: w.get(6)?,
             handovers: w.get(7)?,
+            claims: w.get(8)?,
+            stack: w.get(9)?,
+            depth: w.get(10)?,
         })
     }
 }

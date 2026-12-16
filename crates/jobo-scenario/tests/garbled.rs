@@ -69,6 +69,7 @@ fn run_rows(bytes: &[u8]) {
         return;
     };
     let indicators = code.info().map(|i| i.indicators).unwrap_or(0);
+    let code_keys = code.info().map(|i| i.keys).unwrap_or(0);
     let Buffers {
         acts,
         claims,
@@ -82,6 +83,7 @@ fn run_rows(bytes: &[u8]) {
         slots,
         stack,
         layouts,
+        capacity,
         ..
     } = &mut buffers;
     // A small step limit keeps a loop without end in damaged bytecode
@@ -98,9 +100,12 @@ fn run_rows(bytes: &[u8]) {
         return;
     };
     let state = jobo_runtime::State::new(offsets, initial, base, scoped, values);
-    let mut rt = jobo_runtime::Runtime::new(indicators, acts, claims, deferred, state);
+    let mut rt = jobo_runtime::Runtime::new(indicators, acts, claims, deferred, *capacity, state);
     let mut t = 0u64;
-    for k in 0..8u16 {
+    // Only the keys the bytecode has: a keyboard scans no other, and the
+    // runtime trusts its caller for the sources it gives (Rule 5.14).
+    let keys = code_keys.min(8);
+    for k in 0..keys {
         for (dt, inp) in [
             (0u64, Input::Press(Key(k))),
             (10_000, Input::Release(Key(k))),

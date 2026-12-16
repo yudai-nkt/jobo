@@ -39,20 +39,22 @@ pub struct ForBound;
 
 /// The bounds of `p`.
 pub fn bounds(p: &Program) -> Result<Bounds, ForBound> {
-    let mut a = Analysis {
-        p,
-        needs: HashMap::new(),
-        visiting: HashSet::new(),
-        claims: HashMap::new(),
-        claiming: HashSet::new(),
-    };
+    let mut a = Analysis::new(p);
     let claims = a.claims()?;
-    let need = a.program_need();
     Ok(Bounds {
         claims,
+        ..need_only(p)
+    })
+}
+
+/// The stack and nesting of `p`, without claims.
+pub(crate) fn need_only(p: &Program) -> Bounds {
+    let need = Analysis::new(p).program_need();
+    Bounds {
+        claims: 0,
         stack: need.stack,
         depth: need.depth.max(1),
-    })
+    }
 }
 
 /// The peak words an evaluation pushes above where it starts, its value
@@ -102,7 +104,17 @@ struct Analysis<'p> {
     claiming: HashSet<(u32, Vec<Option<i64>>)>,
 }
 
-impl Analysis<'_> {
+impl<'p> Analysis<'p> {
+    fn new(p: &'p Program) -> Self {
+        Analysis {
+            p,
+            needs: HashMap::new(),
+            visiting: HashSet::new(),
+            claims: HashMap::new(),
+            claiming: HashSet::new(),
+        }
+    }
+
     fn words(&self, t: TypeId) -> u32 {
         self.p.words(t)
     }

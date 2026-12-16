@@ -642,7 +642,7 @@ fn assemble(sections: [Vec<u32>; 9]) -> Vec<u8> {
 /// body at `body` in `exprs`; the constant pool holds an `Int` at 0.
 fn one_function(types: Vec<u32>, exprs: Vec<u32>, body: u32) -> Vec<u8> {
     assemble([
-        vec![2, 0, 0, 0, 16, 0, 0, 0],
+        vec![2, 0, 0, 0, 16, 0, 0, 0, 1, 64, 64],
         types,
         vec![5],
         exprs,
@@ -753,4 +753,17 @@ fn a_structure_naming_itself_does_not_read_back() {
     let bytes = to_bytecode(&p).expect("within the limits");
     let code = Bytecode::new(&bytes).unwrap();
     assert_eq!(from_bytecode(&code), None);
+}
+
+#[test]
+fn info_carries_the_bounds() {
+    let mut p = minimal();
+    p.handovers = 2;
+    let b = jobo_ir::bounds(&p).unwrap();
+    let bytes = to_bytecode(&p).expect("within the limits");
+    let info = Bytecode::new(&bytes).unwrap().info().unwrap();
+    assert_eq!(
+        (info.handovers, info.claims, info.stack, info.depth),
+        (2, b.claims, b.stack, b.depth)
+    );
 }

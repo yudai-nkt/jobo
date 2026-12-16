@@ -1,5 +1,16 @@
 //! Deferred events (Rules 5.6, 5.7, 5.13): one caller-given slice for
-//! the whole run, whose length is the program's deferral capacity.
+//! the whole run, sized by [`deferred_slots`].
+//!
+//! The slots hold the events deferred, at most the deferral capacity
+//! *N*, and the events let through that wait for their replay. Within
+//! one input event or timer, a slot is taken only when an event is
+//! deferred, which needs fewer than *N* counted; the events waiting for
+//! their replay were counted before. So the slots hold at most the *N*
+//! events of the step's start, the event the step processes, and the
+//! releases `become tap` made up in the step (Rule 5.10). A chain of
+//! hand-overs at one place in the queue makes at most *C* of them unless
+//! a taken press breaks it (Rule 5.17), and a chain starts at each of the
+//! *S* activations or at a press, of which the step has at most *N* + 1.
 
 use crate::behaviors::Event;
 use crate::claims::ActId;
@@ -20,27 +31,27 @@ pub struct DeferredSlot {
 /// deferred.
 pub(crate) struct Deferred<'s> {
     slots: &'s mut [DeferredSlot],
+    capacity: usize,
     len: usize,
     next_tag: u32,
 }
 
 impl<'s> Deferred<'s> {
-    pub(crate) fn new(slots: &'s mut [DeferredSlot]) -> Self {
+    pub(crate) fn new(slots: &'s mut [DeferredSlot], capacity: u32) -> Self {
         for s in slots.iter_mut() {
             *s = DeferredSlot::default();
         }
         Deferred {
             slots,
+            capacity: capacity as usize,
             len: 0,
             next_tag: 0,
         }
     }
 
-    /// The deferral capacity *N* (Rule 5.13): half the slots. The other
-    /// half holds events let through that wait for their replay, while
-    /// the events deferred meanwhile count against *N* again.
+    /// The deferral capacity *N* (Rule 5.13).
     pub(crate) fn capacity(&self) -> usize {
-        self.slots.len() / 2
+        self.capacity
     }
 
     /// How many events count as deferred: those not let through.
@@ -57,9 +68,7 @@ impl<'s> Deferred<'s> {
     /// that freed one before delivering it.
     pub(crate) fn push(&mut self, owner: ActId, e: Event, time: Time) {
         if self.len == self.slots.len() {
-            panic!(
-                "the deferred slice is full: it must have two slots per event of the deferral capacity"
-            );
+            panic!("the deferred slice is full: it must have `deferred_slots` slots");
         }
         self.slots[self.len] = DeferredSlot {
             owner,
@@ -122,4 +131,15 @@ impl<'s> Deferred<'s> {
         }
         self.len = 0;
     }
+}
+
+/// The deferred slots a program needs (module docs): *N* + 1 +
+/// *C* · (*S* + *N* + 1), for deferral capacity `capacity` (*N*),
+/// `handovers` (*C*, `become tap` hand-overs on one chain, Rule 5.17)
+/// and `sources` (*S*, the input sources). `None` if it overflows.
+pub fn deferred_slots(capacity: u32, handovers: u32, sources: u32) -> Option<u32> {
+    let chains = sources.checked_add(capacity)?.checked_add(1)?;
+    capacity
+        .checked_add(1)?
+        .checked_add(handovers.checked_mul(chains)?)
 }

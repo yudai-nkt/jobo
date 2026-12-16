@@ -44,6 +44,9 @@ pub(crate) fn check(
     let reach: Vec<Vec<(bool, &ir::Expr)>> = p.behaviors.iter().map(becomes).collect();
     let n = f.table.len();
     let mut edges: Vec<Vec<Edge>> = (0..n).map(|_| Vec::new()).collect();
+    // Whether a structure taps one that hands over no further (an output
+    // item held, `bootloader`, `reset`): a release made up all the same.
+    let mut taps_out = vec![false; n];
     for (s, from) in edges.iter_mut().enumerate() {
         let ir::Shape::Decl { id, children } = f.table[s].shape.clone() else {
             continue;
@@ -60,6 +63,8 @@ pub(crate) fn check(
                 let decl = f.table.get(to as usize);
                 if decl.is_some_and(|x| matches!(x.shape, ir::Shape::Decl { .. })) {
                     from.push(Edge { to, tap, site });
+                } else {
+                    taps_out[s] |= tap;
                 }
             }
         }
@@ -94,7 +99,7 @@ pub(crate) fn check(
         }
         return None;
     }
-    Some(longest_taps(&edges))
+    Some(longest_taps(&edges, &taps_out))
 }
 
 /// The `become`s of `b` reachable from its entry without passing a
@@ -270,8 +275,9 @@ fn components(edges: &[Vec<Edge>]) -> Vec<usize> {
     comp
 }
 
-/// The most tap edges on a path of the acyclic graph.
-fn longest_taps(edges: &[Vec<Edge>]) -> u32 {
+/// The most tap edges on a path of the acyclic graph, a last tap of a
+/// structure that hands over no further included.
+fn longest_taps(edges: &[Vec<Edge>], taps_out: &[bool]) -> u32 {
     let n = edges.len();
     let unknown = u32::MAX;
     let mut best = vec![unknown; n];
@@ -292,7 +298,8 @@ fn longest_taps(edges: &[Vec<Edge>]) -> u32 {
                 .iter()
                 .map(|e| e.tap as u32 + best[e.to as usize])
                 .max()
-                .unwrap_or(0);
+                .unwrap_or(0)
+                .max(taps_out[u] as u32);
             work.pop();
         }
     }

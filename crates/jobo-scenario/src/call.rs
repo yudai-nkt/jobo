@@ -2,13 +2,11 @@
 //! assertion is evaluated (Rule 6.12).
 
 use jobo_bytecode::{Bytecode, Layout};
-use jobo_interp::{Fault, Storage};
+use jobo_interp::{Fault, Sizes, Storage};
 use jobo_ir::{Program, Value, to_bytecode};
 
-/// Generous sizes for a call on the development machine, until plan 3
-/// computes the program's bounds.
-pub(crate) const STACK: usize = 1 << 16;
-pub(crate) const MAX_DEPTH: u32 = 4096;
+/// The most expressions one call or reaction evaluates: only damaged
+/// bytecode reaches it (plan 2c), so it is not computed.
 pub(crate) const MAX_STEPS: u32 = 1 << 26;
 
 /// Calls function `func` of `program` with `args`: the program is
@@ -31,13 +29,14 @@ pub fn call(program: &Program, func: u32, args: Vec<Value>) -> Result<Value, Fau
     let bytes = to_bytecode(program).map_err(Fault::TooLarge)?;
     let code = Bytecode::new(&bytes).map_err(|_| Fault::Bytecode)?;
     let mut layouts = vec![Layout::default(); code.types_len() as usize];
-    let mut stack = vec![0; STACK];
+    let sizes = Sizes::of(&code, &mut layouts).ok_or(Fault::Bytecode)?;
+    let mut stack = vec![0; sizes.stack as usize];
     let mut storage = Storage {
         frames: &mut [],
         slots: &mut [],
         stack: &mut stack,
         layouts: &mut layouts,
-        max_depth: MAX_DEPTH,
+        max_depth: sizes.depth,
         max_steps: MAX_STEPS,
     };
     let mut out = vec![0; program.words(f.result) as usize];

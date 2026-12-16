@@ -67,15 +67,15 @@ pub struct Runtime<'s, B: Behaviors> {
 
 impl<'s, B: Behaviors> Runtime<'s, B> {
     /// A run of a keyboard with `indicators` indicators, at its start,
-    /// over the caller's storage. `deferred` has two slots per event of
-    /// the program's deferral capacity *N* (Rule 5.13): *N* for events
-    /// deferred, and as many for events let through that wait for their
-    /// replay.
+    /// over the caller's storage. `capacity` is the program's deferral
+    /// capacity *N* (Rule 5.13); `deferred` has the slots
+    /// [`crate::deferred_slots`] gives for it.
     pub fn new(
         indicators: u16,
         activations: &'s mut [ActivationSlot],
         claims: &'s mut [ClaimSlot],
         deferred: &'s mut [DeferredSlot],
+        capacity: u32,
         state: State<'s>,
     ) -> Self {
         if indicators > 64 {
@@ -91,7 +91,7 @@ impl<'s, B: Behaviors> Runtime<'s, B> {
             queue: activations,
             len: 0,
             claims: Claims::new(claims),
-            deferred: Deferred::new(deferred),
+            deferred: Deferred::new(deferred, capacity),
             state,
             ended: false,
             now: None,

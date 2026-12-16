@@ -207,3 +207,10 @@ impl<'s> State<'s> {
         self.next = 0;
     }
 }
+
+/// The scoped slots a program needs: one scoped write (Rule 6.7) and one
+/// scoped add (Rule 8.8) per variable per activation. `None` if it
+/// overflows.
+pub fn scoped_slots(activations: u32, states: u32) -> Option<u32> {
+    activations.checked_mul(states)?.checked_mul(2)
+}
