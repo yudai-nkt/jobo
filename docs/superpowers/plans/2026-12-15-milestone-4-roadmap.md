@@ -31,13 +31,16 @@ As in design §2. In short:
 | 2c. The `no_std` interpreter | Shared state in words, the interpreter on the bytecode with caller-given storage, behavior structures, the scenario driver and test runner moved to a host crate; all conformance cases run encoded bytecode | §4.3, §5.1, §5.8 | 1–2 |
 | 3. Memory bounds | The `become`-cycle check, every storage size of §5.3 in the bytecode header; host runs sized from them | §5.3, §6.1, §6.2 | 1 |
 | 4. Input boundary | Debounce, encoder decoding, *L* and re-stamping, keys held at the start of a run | §5.4 | 1 |
-| 5. Delivery | Capacity and protocol, the burst and the backlog it sizes, connect and suspend, remote wakeup, `bootloader`/`reset` timing | §5.4, §6.3, §6.6 | 1–2 |
+| 5a. The burst | Loops that cannot go round with no time passing (#101), the longest hand-over chain and the burst in the bytecode, catch-up in the burst (#104) | §6.6 | 1 |
+| 5b. Delivery | Capacity and protocol, the backlog the burst sizes, connect and suspend, remote wakeup, `bootloader`/`reset` timing | §5.4, §6.3 | 1 |
 | 6. Firmware and `jobo build` | The `nRF52840` MCU description and pin names, the XIAO board declaration, the Embassy firmware workspace, `jobo build` and UF2 | §5.5–§5.10, §6.4 | 2–3 |
 | 7. Bring-up | The checklist of design §8 on the bare board, then on Nape | §8 | 1 |
 
 Plan 2 was split into 2a–2c when it was planned (2026-12-15), to keep each review small; the total stays about three days.
 
 The burst moved from plan 3 to plan 5 when plan 3 was planned (2026-12-16): only the output backlog uses it, and a loop that waits only for a zero timeout makes it unbounded, which #101 must settle first.
+
+Plan 5 was split into 5a (the compiler's side: the zero-timeout error, the burst) and 5b (delivery) when it was planned (2026-12-16), after the owner settled #101 and #104; the total stays about two days.
 
 The bytecode's Hardware section is split between plans 4 and 6 (decided when plan 4 was planned, 2026-12-16): plan 4 writes the timing the input boundary reads (the scan period, *L*, each key's debounce and each encoder's resolution and reversal); plan 6 adds pins and indicators with the `nRF52840` description. Plan 4 also changed the specification's definition of deferred debounce (ch. 4, Concepts): the switch is read once, a debounce duration after its first change, which the least *L* of Rule 4.13 requires.
 

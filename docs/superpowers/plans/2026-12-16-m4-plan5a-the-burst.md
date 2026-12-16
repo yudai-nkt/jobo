@@ -68,6 +68,10 @@
     - an activation commits in *other* runs only by ending: by `become`, which leads along the acyclic hand-over graph at most *H* + 1 times, or after a `take`, of which the whole timestamp has at most *E* + *N*, since a taken press goes to no one else.
   - With *M*ₓ = (1 + 2*H*) · (*G*ₓ + *Q*) for each class, **burst** = (*E* + *N*) · *M*_own + *S* · *M*_timer + (*S* + *E* + *N*) · (1 + *H*) · *M*_other.
   - A program that is not quiet keeps Task 3's bound.
+  - *Revised while executing (2026-12-17):* this formula missed straight-line code that waits for other keys' presses twice and taps after each. It is quiet, yet one activation commits in two *other* runs at one timestamp. Task 4 bounds instead each activation's walk through the condensation of its whole block graph:
+    - **burst** = (*E* + *N*) · *M*_own + (*S* + *E* + *N*) · (1 + 2*H*) · (*L* + *Q*), where *L* is the longest walk from the entry;
+    - the smaller of this and Task 3's bound is written;
+    - six keys with two tap-holds give 348, and 36 keys 888.
   - Estimates with every *M*ₓ ≈ 12, *H* = 1: about 1,200 for Nape and about 3,300 for 36 keys, against 1,900 and 25,000. Plan 5b decides how compactly the backlog stores one change. A tighter bound can come after the MVP.
 - **Format change.**
   - The Info section gains `chain` (*H*) and `burst`, making 13 words.
