@@ -297,6 +297,18 @@ every earlier output has been delivered).
 Indicator changes bypass delivery (Rule 4.25: not ordered against
 delivered reports) and go straight to the pins.
 
+*Note (2026-12-16, plan 4):* the input boundary is `jobo-boundary`. Its
+caller drives it once per scan: the host events that arrived, the
+scan's key readings and encoder phases, then `release`, which hands the
+runtime every batch at or before the *horizon* and returns it; the
+caller then advances the runtime's timers to just past the horizon. The
+horizon is the scan time, held back to just before the first change
+still waiting in deferred debounce, and to *L* before the scan time
+when events come over a link. Since the firmware scans every scan
+period, the boundary computes no wake-up time; idle scanning (Rule
+4.17) would need one. The settings come from the bytecode's Hardware
+section, and the holding storage is sized by `held_capacity`.
+
 ### 5.5 The firmware
 
 A crate built with Embassy for `thumbv7em-none-eabihf`, one image per
