@@ -72,6 +72,44 @@ fn the_info_fields_round_trip() {
 }
 
 #[test]
+fn hardware_round_trips() {
+    use jobo_ir::{Debounce, EncoderSetting, Hardware, KeySetting, Mode, Timing};
+    let mut p = minimal();
+    p.encoders = 1;
+    let eager = Debounce {
+        mode: Mode::Eager,
+        duration: 5000,
+    };
+    p.hardware = Hardware {
+        timing: Timing {
+            scan_period: 1000,
+            latency: (1 << 33) + 6000,
+        },
+        keys: vec![
+            KeySetting {
+                press: eager,
+                release: eager,
+            },
+            KeySetting {
+                press: Debounce {
+                    mode: Mode::Deferred,
+                    duration: 5000,
+                },
+                release: Debounce {
+                    mode: Mode::Eager,
+                    duration: 3000,
+                },
+            },
+        ],
+        encoders: vec![EncoderSetting {
+            resolution: 2,
+            reversed: true,
+        }],
+    };
+    round_trips(&p);
+}
+
+#[test]
 fn every_expression_round_trips() {
     let mut p = minimal();
     let t = &mut p.types;
@@ -632,7 +670,8 @@ fn assemble(sections: [Vec<u32>; 9]) -> Vec<u8> {
         w.extend([at, s.len() as u32]);
         at += s.len() as u32;
     }
-    w.extend([0, 0]);
+    // The reserved section and an empty Hardware section.
+    w.extend([0, 0, 0, 0]);
     w.extend(sections.into_iter().flatten());
     jobo_bytecode::seal(&mut w);
     w.iter().flat_map(|x| x.to_le_bytes()).collect()

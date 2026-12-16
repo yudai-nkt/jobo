@@ -105,8 +105,9 @@ ch. 3.
 - **Debounce** — filtering out the brief flickering of a switch's
   contacts as it closes or opens. **Eager** debounce accepts a change at
   once and then ignores the switch for the debounce duration; **deferred**
-  debounce accepts a change only after the switch has stayed in its new
-  state for the debounce duration.
+  debounce reads the switch again one debounce duration after it first
+  changed, and accepts the change only if the switch still reads
+  changed then.
 - **Timestamp precision** (*P*) — the largest difference the contract
   allows between an input event's timestamp, which is a semantic time,
   and the physical time of the movement it reports.
@@ -1723,6 +1724,19 @@ Decided with the owner:
   longer listed as clock, flash memory and power: a board may name its
   bootloader (Rule 10.10, #37), and further facts get words when a board
   needs them.
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-16), deferred debounce reads the switch once, a debounce
+  duration after its first change, instead of waiting until the switch
+  has stayed in its new state for the debounce duration. Waiting again
+  after every bounce confirms a change as late as twice the debounce
+  duration after its first contact, while Rule 4.12 lets contacts
+  bounce for up to that duration and stamps the change at its first
+  contact; such a change would arrive after the least *L* of Rule 4.13
+  (one scan period plus the debounce duration, as in TV 4.18) and be
+  re-stamped as late. Rejected: keeping the definition and raising the
+  least *L* to twice the debounce duration, which doubles the latency
+  of every keyboard using deferred debounce for little gain, since the
+  contract already assumes the bouncing has stopped by then.
 
 ## Open questions left
 

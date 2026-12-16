@@ -139,6 +139,11 @@ pub(crate) struct Host {
 /// The least delivery bound the declarations allow (Rule 4.13): the
 /// scan period, plus the longest deferred debounce of any key.
 pub(crate) fn least_latency(h: &Hardware) -> u64 {
+    h.scan_period.saturating_add(longest_deferred(h))
+}
+
+/// The longest deferred debounce duration of any key, or 0.
+fn longest_deferred(h: &Hardware) -> u64 {
     let deferred = |d: &Debounce| {
         [d.press, d.release]
             .iter()
@@ -147,14 +152,53 @@ pub(crate) fn least_latency(h: &Hardware) -> u64 {
             .max()
             .unwrap_or(0)
     };
-    let longest = h
-        .debounce
+    h.debounce
         .iter()
         .chain(h.keys.iter().filter_map(|k| k.debounce.as_ref()))
         .map(deferred)
         .max()
-        .unwrap_or(0);
-    h.scan_period.saturating_add(longest)
+        .unwrap_or(0)
+}
+
+/// What the input boundary needs of `h` (Rules 4.9, 4.11, 4.13), on an
+/// MCU scanning every `scan_period` µs: each key's own debounce, or
+/// else the declaration's; the declared *L*, or else the least.
+pub(crate) fn boundary(h: &Hardware, scan_period: u64) -> jobo_ir::Hardware {
+    let setting = |d: &Debounce| {
+        let one = |(mode, duration): (Mode, u64)| jobo_ir::Debounce {
+            mode: match mode {
+                Mode::Eager => jobo_ir::Mode::Eager,
+                Mode::Deferred => jobo_ir::Mode::Deferred,
+            },
+            duration,
+        };
+        jobo_ir::KeySetting {
+            press: one(d.press),
+            release: one(d.release),
+        }
+    };
+    jobo_ir::Hardware {
+        timing: jobo_ir::Timing {
+            scan_period,
+            latency: h
+                .latency
+                .unwrap_or_else(|| scan_period.saturating_add(longest_deferred(h))),
+        },
+        keys: h
+            .keys
+            .iter()
+            .filter_map(|k| k.debounce.as_ref().or(h.debounce.as_ref()))
+            .map(setting)
+            .collect(),
+        encoders: h
+            .encoders
+            .iter()
+            .map(|e| jobo_ir::EncoderSetting {
+                resolution: e.resolution,
+                reversed: e.reversed,
+            })
+            .collect(),
+    }
 }
 
 /// Lowers and checks every hardware declaration of the module.

@@ -11,11 +11,11 @@ use jobo_bytecode::{
     Section, StructureKind, Subject as S, Term as T, Ty, VERSION, Words, seal,
 };
 
-use crate::Program;
 use crate::cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 use crate::expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
 use crate::types::{Type, TypeId, Types, output_words, words_output};
 use crate::value::{BehaviorValue, Shape, Structure, Value};
+use crate::{Debounce, Hardware, Mode, Program};
 
 const UNOPS: [UnOp; 4] = [UnOp::Neg, UnOp::Not, UnOp::Size, UnOp::SourceOfKey];
 const BINOPS: [BinOp; 16] = [
@@ -546,6 +546,7 @@ pub fn to_bytecode(p: &Program) -> Result<Vec<u8>, Limit> {
         return Err(Limit::Depth);
     }
     let structures = table(p.structures.iter().map(structure_words).collect());
+    let hardware = hardware_words(&p.hardware);
     let sections = [
         info,
         types,
@@ -564,9 +565,10 @@ pub fn to_bytecode(p: &Program) -> Result<Vec<u8>, Limit> {
         w.extend([at, s.len() as u32]);
         at += s.len() as u32;
     }
-    // The reserved section.
-    w.extend([0, 0]);
+    // The reserved section, then Hardware.
+    w.extend([0, 0, at, hardware.len() as u32]);
     w.extend(sections.into_iter().flatten());
+    w.extend(hardware);
     seal(&mut w);
     Ok(w.iter().flat_map(|x| x.to_le_bytes()).collect())
 }
@@ -938,6 +940,49 @@ fn read_type(code: &Bytecode<'_>, t: u32) -> Option<Type> {
     })
 }
 
+/// The Hardware section's words (`jobo_bytecode`'s `hardware.rs`).
+fn hardware_words(h: &Hardware) -> Vec<u32> {
+    let long = |w: &mut Vec<u32>, x: u64| w.extend([x as u32, (x >> 32) as u32]);
+    let debounce = |w: &mut Vec<u32>, d: &Debounce| {
+        w.push(match d.mode {
+            Mode::Eager => 0,
+            Mode::Deferred => 1,
+        });
+        long(w, d.duration);
+    };
+    let mut w = Vec::new();
+    long(&mut w, h.timing.scan_period);
+    long(&mut w, h.timing.latency);
+    w.push(h.keys.len() as u32);
+    for k in &h.keys {
+        debounce(&mut w, &k.press);
+        debounce(&mut w, &k.release);
+    }
+    w.push(h.encoders.len() as u32);
+    for e in &h.encoders {
+        w.extend([e.resolution as u32, e.reversed as u32]);
+    }
+    w
+}
+
+/// The Hardware section read back; empty when it does not read, as for
+/// a program built by hand whose counts differ from Info's.
+fn read_hardware(code: &Bytecode<'_>) -> Hardware {
+    let read = || {
+        let info = code.info()?;
+        Some(Hardware {
+            timing: code.timing()?,
+            keys: (0..info.keys as u32)
+                .map(|k| code.key_setting(k))
+                .collect::<Option<_>>()?,
+            encoders: (0..info.encoders as u32)
+                .map(|e| code.encoder_setting(e))
+                .collect::<Option<_>>()?,
+        })
+    };
+    read().unwrap_or_default()
+}
+
 /// The program `code` holds, or `None` if it is ill-formed.
 pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
     let info = code.info()?;
@@ -973,6 +1018,7 @@ pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
             behavior_data: info.behavior_data,
             keymap: info.keymap,
             handovers: info.handovers,
+            hardware: read_hardware(code),
             types,
             ..Program::default()
         },

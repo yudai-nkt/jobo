@@ -14,6 +14,7 @@ mod callable;
 mod crc;
 mod expr;
 mod format;
+mod hardware;
 mod layout;
 mod pattern;
 mod structure;
@@ -29,6 +30,7 @@ pub use format::{
     MAX_DEPTH, MAX_NESTING, MAX_STRUCTURES, MAX_TYPE_NODES, MODIFIERS, NONE, SECTIONS, Section,
     VERSION, seal,
 };
+pub use hardware::{Debounce, EncoderSetting, KeySetting, Mode, Timing};
 pub use layout::Layout;
 pub use pattern::Pattern;
 pub use structure::{StructureKind, StructureView};

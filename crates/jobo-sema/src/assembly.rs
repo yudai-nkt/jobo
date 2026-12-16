@@ -52,12 +52,14 @@ fn capacity_value(p: &Program, consts: &HashMap<u32, Value>, e: &Expr) -> Option
     }
 }
 
+/// Checks the entry module's `main`; gives its hardware declaration
+/// and the board `main` chooses for it, if any (Rule 10.10).
 pub(crate) fn check(
     p: &Program,
     lowered: &Lowered,
     consts: &HashMap<u32, Value>,
     out: &mut Vec<Diagnostic>,
-) {
+) -> Option<MainHardware> {
     keymap_calls(p, out);
     let mains: Vec<(usize, Span, &Expr)> = (0..p.module.items.len())
         .filter_map(|i| match p.checked(i) {
@@ -69,24 +71,33 @@ pub(crate) fn check(
         })
         .collect();
     let Some(&(_, first, value)) = mains.first() else {
-        return; // a module, not an entry module
+        return None; // a module, not an entry module
     };
     for &(_, span, _) in &mains[1..] {
         out.push(Diagnostic::new(span, DiagKind::SecondMain { first }));
     }
-    if main(p, lowered, consts, value, out) {
+    let chosen = main(p, lowered, consts, value, out);
+    if chosen.is_some() {
         bindings(p, out);
     }
+    chosen
 }
 
-/// Checks `main`'s fields; whether the program's hardware is known.
+/// `main`'s hardware declaration, and the board `main` chooses.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MainHardware {
+    pub decl: DeclId,
+    pub board: Option<DeclId>,
+}
+
+/// Checks `main`'s fields; the program's hardware, if it is known.
 fn main(
     p: &Program,
     lowered: &Lowered,
     consts: &HashMap<u32, Value>,
     value: &Expr,
     out: &mut Vec<Diagnostic>,
-) -> bool {
+) -> Option<MainHardware> {
     let fields = match &value.kind {
         ExprKind::Record { path, fields } if path.last().is_some_and(|n| n.text == "Firmware") => {
             fields
@@ -98,7 +109,7 @@ fn main(
                     expected: Expected::Firmware,
                 },
             ));
-            return false;
+            return None;
         }
     };
     let mut seen: Vec<(&str, Span)> = Vec::new();
@@ -171,9 +182,7 @@ fn main(
     if hw.is_none() && !broken || !keymap_seen {
         out.push(Diagnostic::new(value.span, DiagKind::MissingField));
     }
-    let Some(hw) = hw else {
-        return false;
-    };
+    let hw = hw?;
     // The board (Rule 10.10).
     let choice = lowered
         .hardware
@@ -211,7 +220,10 @@ fn main(
         }
         _ => {}
     }
-    true
+    Some(MainHardware {
+        decl: hw,
+        board: board.map(|(b, _)| b),
+    })
 }
 
 /// Whether keymap declaration `d`'s one parameter has the program's

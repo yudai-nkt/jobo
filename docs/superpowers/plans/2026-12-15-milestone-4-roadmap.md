@@ -39,5 +39,7 @@ Plan 2 was split into 2a–2c when it was planned (2026-12-15), to keep each rev
 
 The burst moved from plan 3 to plan 5 when plan 3 was planned (2026-12-16): only the output backlog uses it, and a loop that waits only for a zero timeout makes it unbounded, which #101 must settle first.
 
+The bytecode's Hardware section is split between plans 4 and 6 (decided when plan 4 was planned, 2026-12-16): plan 4 writes the timing the input boundary reads (the scan period, *L*, each key's debounce and each encoder's resolution and reversal); plan 6 adds pins and indicators with the `nRF52840` description. Plan 4 also changed the specification's definition of deferred debounce (ch. 4, Concepts): the switch is read once, a debounce duration after its first change, which the least *L* of Rule 4.13 requires.
+
 If late, cut in design §9's order. Encoders and indicators on the
 device come last within plan 6.
