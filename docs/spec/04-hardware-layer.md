@@ -701,7 +701,9 @@ delivered as if the host had just connected (Rule 4.21).
 changes committed faster than *R* for long enough can fill it, whether
 a timer paces them (TV 4.30) or input does, such as a macro pressed
 again before its taps are delivered; human typing alone stays far below
-the rate of a USB host connection. If the queue fills, intermediate
+the rate of a USB host connection. So can a timer-paced loop catching
+up after a long deferral (Rule 5.8), which commits the iterations it
+missed at one timestamp (Rule 7.23). If the queue fills, intermediate
 taps may be lost, but the host
 always ends up with the correct set of held keys: no key is left stuck,
 which would happen if the newest changes were dropped (a dropped release

@@ -799,6 +799,7 @@ scopes is not promised.
 | a non-exhaustive `match` on a value | error | one `match` | 7.15 |
 | a closure | error | one anonymous function | 7.13 |
 | a loop without `await` and without a compile-time bound; recursion | error | one body; the call graph | 7.16, 5.17 |
+| a loop without a compile-time bound that can go round with a total timeout of zero | error | one loop, per use for its arguments | 5.17 |
 | a loop without a compile-time bound that can carry a claim into its next iteration | error | one behavior and the functions it calls | 5.17 |
 | a cycle of `become` or `become tap` within one reaction | error | the program | 5.17 |
 | a place that makes a behavior value containing one made at the same place | error | the program | 7.10 |
@@ -947,14 +948,18 @@ again waits only for timeouts, so that no input can make it go round
 faster. For a timer-paced loop whose number of iterations is not bounded
 at compile time, let *n* be the largest number of claim changes on one
 iteration (an upper bound on its report changes) and *d* the shortest
-total timeout on one iteration. If *n* > 0 and *d* is zero, or *n* / *d*
-exceeds the delivery rate *R* (Rule 4.23), the loop is reported as a
-**warning** (`sustained_overproduction`).
+total timeout on one iteration, which is more than zero (Rule 5.17). If
+*n* > 0 and *n* / *d* exceeds the delivery rate *R* (Rule 4.23), the
+loop is reported as a **warning** (`sustained_overproduction`).
 
 A **burst** is the report changes the program commits at one
 timestamp: in reaction to every input event and timer of that
 timestamp, including the replay of deferred events, the hand-overs of
-`become` (bounded by Rule 5.17) and loops bounded at compile time. The
+`become` (bounded by Rule 5.17), loops bounded at compile time, and
+the timers that catch up (Rule 5.8), except the second and later
+iterations of a loop not bounded at compile time: what such a loop
+commits beyond its first iteration when it catches up is counted like
+sustained overproduction, and can fill the backlog. The
 largest burst is bounded at compile time, since the input events of one
 timestamp are: each physical key has at most one (Rule 4.14), each
 encoder the steps one scan can see (Rule 4.15), and the host the host
@@ -2066,6 +2071,26 @@ Expected: **accepted** — the inner value is made at another place than
 the outer one, so no value contains one made at its own place. Follows
 from: Rule 7.10.
 
+### TV 7.65 — A loop that goes round with no time passing *(static)*
+
+```
+behavior zero() {
+  loop {
+    tap A;
+    match await { release(self) => become nothing(); after(0us) => (); };
+  };
+}
+behavior repeat(k: HostKey) {
+  loop { tap k; match await { release(self) => return; after(1ms) => (); }; };
+}
+keymap keys { K0 => zero(); K1 => repeat(B); }
+```
+
+Expected: **error** at `zero()` in the keymap — its loop goes round
+through `after(0us)` alone, so a press would make a step that never
+ends. `repeat` is accepted: its loop waits at least 1 ms (it may draw
+Rule 7.23's warning). Follows from: Rules 5.17, 7.20.
+
 ## Decisions and Claude's calls
 
 *Decided with the owner:*
@@ -2316,6 +2341,21 @@ from: Rule 7.10.
   debounce, to promise that no accepted program fills the backlog. Input
   that keeps a program committing faster than *R* fills any finite
   queue, so that promise cannot be kept.
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-16, #101), a loop not bounded at compile time that can go
+  round with a total timeout of zero is an error (Rule 5.17; TV 7.65).
+  Rule 7.23 named it as a warning, but its step never ends, so the
+  keyboard would hang and no burst would bound it. Rejected: giving a
+  timer due at once another meaning, such as firing in a later step at
+  the same timestamp, which would still not end the timestamp.
+- *Revised for the device work (milestone 4):* decided with the owner
+  (2026-12-16, #104), the burst counts the timers that catch up (Rule
+  5.8), except the second and later iterations of a loop not bounded at
+  compile time; beyond that, a catch-up is like sustained
+  overproduction, and Rule 4.23's resynchronization applies. Rejected:
+  firing each timer only once when catching up, which would always lose
+  the iterations a stall skipped, and would make their number depend on
+  how long a pending activation took to decide (TV 5.7).
 
 ## Open questions left
 

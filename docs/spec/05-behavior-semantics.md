@@ -685,6 +685,13 @@ A behavior must satisfy these restrictions, checked statically:
 - every loop either passes through an `await` on every iteration or
   has a number of iterations bounded at compile time (for example, one
   per element of a set, Rule 7.16);
+- a loop whose number of iterations is not bounded at compile time
+  cannot go round with no time passing: on every path through its body
+  back to its start that waits only for timeouts, the timeouts add up
+  to more than zero. Every branch of an `if` or `match`, and every
+  guarded timeout, is a possible path. A duration counts as zero unless
+  it is known at compile time, from constants and the arguments of the
+  behavior's use;
 - a behavior does not call itself or another behavior except by `become`
   or `become tap` (Rule 5.10), which end it;
 - following `become` and `become tap` within one reaction never leads
@@ -715,7 +722,8 @@ A behavior must satisfy these restrictions, checked statically:
   compile-time value, or the same local variable not assigned in
   between.
 
-*Reading:* a behavior never spins without waiting, never hands over
+*Reading:* a behavior never spins without waiting, never goes round
+without time passing, never hands over
 from behavior to behavior without waiting, never grows a call
 stack, never piles up claims, and never needs unbounded memory. Each one compiles to a state
 machine whose states are the places it can wait.
