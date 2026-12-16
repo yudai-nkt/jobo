@@ -143,3 +143,25 @@ fn a_scoped_add_without_a_reaction_is_a_fault() {
     )))]);
     assert_eq!(call(&p, 0, Vec::new()), Err(Fault::NoReaction));
 }
+
+/// A program whose structures pass the bytecode's limit: running it says
+/// so, instead of encoding part of it (plan 3, Task 1).
+#[test]
+fn a_program_too_large_to_encode_is_a_fault() {
+    let mut p = Program::default();
+    let decl = jobo_ir::Structure {
+        shape: jobo_ir::Shape::Decl {
+            id: 0,
+            children: vec![],
+        },
+        data: 0,
+    };
+    while p.structures.len() <= jobo_bytecode::MAX_STRUCTURES as usize {
+        p.structures.push(decl.clone());
+    }
+    let s = Scenario::default();
+    assert_eq!(
+        run_scenario(&p, &s),
+        Err(Fault::TooLarge(jobo_bytecode::Limit::Structures))
+    );
+}

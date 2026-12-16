@@ -17,7 +17,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use jobo_bytecode::{MAX_STRUCTURES, NONE};
+use jobo_bytecode::NONE;
 use jobo_ir as ir;
 use jobo_syntax::Span;
 
@@ -59,10 +59,20 @@ struct Flow<'p> {
     /// The structures listed so far, and each shape's number.
     table: Vec<ir::Structure>,
     index: HashMap<ir::Shape, u32>,
+    /// More than `MAX_LISTED` structures were found.
+    full: bool,
 }
 
-/// Reports a place whose values can grow, and otherwise sets
-/// `behavior_data`. Whether the program is free of such places.
+/// The most structures sema lists. The bytecode holds fewer
+/// (`jobo_bytecode::MAX_STRUCTURES`, reported when it is written); this
+/// one keeps a listing that grows as a product from running away. Below
+/// it, every structure is listed, so the checks that use them are
+/// complete.
+pub(crate) const MAX_LISTED: u32 = 1 << 16;
+
+/// Reports a place whose values can grow, or more structures than
+/// `MAX_LISTED`, and otherwise lists the structures and sets
+/// `behavior_data`. Whether the program is free of both.
 pub(crate) fn check(
     program: &mut ir::Program,
     sites: &[(Option<UnitId>, Span)],
@@ -79,6 +89,7 @@ pub(crate) fn check(
         ids: HashMap::new(),
         table: Vec::new(),
         index: HashMap::new(),
+        full: false,
     };
     for s in ir::Structure::base() {
         f.intern(s.shape, s.data);
@@ -99,6 +110,10 @@ pub(crate) fn check(
         return false;
     }
     f.list();
+    if f.full {
+        out.push(Diagnostic::new(fallback, DiagKind::ImplementationLimit));
+        return false;
+    }
     let data = f.table.iter().map(|s| s.data).max().unwrap_or(0);
     program.structures = f.table;
     program.behavior_data = data;
@@ -496,12 +511,13 @@ impl Flow<'_> {
     }
 
     /// The number of `shape`, listing it if it is new; `None` once
-    /// `MAX_STRUCTURES` are listed.
+    /// `MAX_LISTED` are listed.
     fn intern(&mut self, shape: ir::Shape, data: u32) -> Option<u32> {
         if let Some(&s) = self.index.get(&shape) {
             return Some(s);
         }
-        if self.table.len() >= MAX_STRUCTURES as usize {
+        if self.table.len() >= MAX_LISTED as usize {
+            self.full = true;
             return None;
         }
         let s = self.table.len() as u32;
@@ -571,7 +587,8 @@ impl Flow<'_> {
             let mut next = Vec::new();
             'all: for (children, data) in &combos {
                 for seq in &seqs {
-                    if next.len() > MAX_STRUCTURES as usize {
+                    if next.len() > MAX_LISTED as usize {
+                        self.full = true;
                         break 'all;
                     }
                     let mut c = children.clone();
@@ -601,7 +618,7 @@ const HOLD: u32 = 0;
 
 /// Every sequence of structures the behavior positions of a value of
 /// `t` can hold, each position holding one of `options`; at most
-/// `MAX_STRUCTURES` and one of them.
+/// `MAX_LISTED` and one of them.
 fn sequences(p: &ir::Program, t: ir::TypeId, options: &[u32]) -> Vec<Vec<u32>> {
     let product = |parts: &[ir::TypeId]| -> Vec<Vec<u32>> {
         let mut all = vec![Vec::new()];
@@ -610,7 +627,7 @@ fn sequences(p: &ir::Program, t: ir::TypeId, options: &[u32]) -> Vec<Vec<u32>> {
             let mut next = Vec::new();
             for a in &all {
                 for s in &seqs {
-                    if next.len() > MAX_STRUCTURES as usize {
+                    if next.len() > MAX_LISTED as usize {
                         return next;
                     }
                     let mut x = a.clone();

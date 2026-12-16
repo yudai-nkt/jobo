@@ -14,7 +14,7 @@ pub enum Row {
 
 /// Runs `ir` over `rows`; gives the outputs. A fault fails the test.
 pub fn run(ir: &jobo_ir::Program, rows: &[Row]) -> Vec<(Time, Output)> {
-    let bytes = to_bytecode(ir);
+    let bytes = to_bytecode(ir).expect("within the limits");
     let code = Bytecode::new(&bytes).expect("the bytecode opens");
     let mut buffers = Buffers::new(&code).expect("the storage is sized");
     let (mut rt, mut interp) = buffers.run(code).expect("the interpreter starts");

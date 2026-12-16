@@ -52,6 +52,7 @@ pub enum Code {
     MissingFull,
     FullCycle,
     GrowingBehaviorValue,
+    ImplementationLimit,
     DeferWithoutTimeout,
     DeferredPress,
     Closure,
@@ -160,6 +161,7 @@ impl Code {
             Code::MissingFull => "missing_full",
             Code::FullCycle => "full_cycle",
             Code::GrowingBehaviorValue => "growing_behavior_value",
+            Code::ImplementationLimit => "implementation_limit",
             Code::DeferWithoutTimeout => "defer_without_timeout",
             Code::DeferredPress => "deferred_press",
             Code::Closure => "closure",
@@ -275,6 +277,7 @@ impl DiagKind {
             DiagKind::MissingFull => Code::MissingFull,
             DiagKind::FullCycle => Code::FullCycle,
             DiagKind::GrowingBehaviorValue => Code::GrowingBehaviorValue,
+            DiagKind::ImplementationLimit => Code::ImplementationLimit,
             DiagKind::DeferWithoutTimeout => Code::DeferWithoutTimeout,
             DiagKind::DeferredPress => Code::DeferredPress,
             DiagKind::Closure { .. } => Code::Closure,
@@ -489,6 +492,10 @@ pub enum DiagKind {
     /// value made at the same place, so values grow without bound (Rule
     /// 7.10): the place.
     GrowingBehaviorValue,
+    /// The behavior values of the program have more structures than
+    /// this implementation lists (`structures::MAX_LISTED`), so it
+    /// cannot check them (Rule 7.26): `main`.
+    ImplementationLimit,
     /// A warning: a deferring wait without an `after` outcome (Rules
     /// 7.20, 5.8): the wait.
     DeferWithoutTimeout,

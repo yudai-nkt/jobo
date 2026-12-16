@@ -153,7 +153,7 @@ fn call_small(bytes: &[u8], stack: usize) {
 
 #[test]
 fn damaged_bytecode_never_panics() {
-    let bytes = to_bytecode(&compile(&source(PROG)));
+    let bytes = to_bytecode(&compile(&source(PROG))).expect("within the limits");
     run_rows(&bytes);
     let words: Vec<u32> = bytes
         .chunks(4)

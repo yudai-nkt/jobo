@@ -28,7 +28,7 @@ pub fn call(program: &Program, func: u32, args: Vec<Value>) -> Result<Value, Fau
     for (a, t) in args.iter().zip(&f.local_types) {
         program.encode(a, *t, &mut words);
     }
-    let bytes = to_bytecode(program);
+    let bytes = to_bytecode(program).map_err(Fault::TooLarge)?;
     let code = Bytecode::new(&bytes).map_err(|_| Fault::Bytecode)?;
     let mut layouts = vec![Layout::default(); code.types_len() as usize];
     let mut stack = vec![0; STACK];

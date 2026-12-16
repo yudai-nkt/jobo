@@ -42,7 +42,11 @@ pub fn run_with(
     s: &Scenario,
     after_reset: AfterReset,
 ) -> Result<Vec<(u64, Output)>, Fault> {
-    run_bytecode(&to_bytecode(program), s, after_reset)
+    run_bytecode(
+        &to_bytecode(program).map_err(Fault::TooLarge)?,
+        s,
+        after_reset,
+    )
 }
 
 /// Runs `s` on the program `bytes` hold, as [`run_with`] does.

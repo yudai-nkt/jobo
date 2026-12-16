@@ -30,7 +30,15 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
   - a type has at most `MAX_TYPE_NODES = 4096` nodes when written out
     as a tree;
   - a program has at most `MAX_STRUCTURES = 4096` behavior structures
-    (section 10); the compiler stops listing them there.
+    (section 10).
+
+  `jobo_ir::to_bytecode` refuses a program past any of the three with
+  `jobo_bytecode::Limit`, and `jobo run`, `jobo test` and the
+  conformance runner report it (`Fault::TooLarge`). `jobo check` gives
+  the language's verdict regardless: it lists structures up to a larger
+  limit of its own, 65536, and reports a program past that as
+  `implementation_limit` (Rule 7.26), since the checks that use the list
+  would be incomplete.
 - The writer never makes a node the child of two parents.
   `from_bytecode` rejects bytecode that does, since such a tree would
   grow exponentially when read back.

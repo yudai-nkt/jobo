@@ -109,7 +109,7 @@ fn small_storage_is_a_fault() {
         "fn g(x: Int) -> Int { x + 1; }\nfn f() -> Int { g(x: g(x: 1)) + 2; }",
     );
     let ir = compile(&src);
-    let bytes = to_bytecode(&ir);
+    let bytes = to_bytecode(&ir).expect("within the limits");
     let f = func(&src, "f");
     assert_eq!(call_with(&bytes, f, 4096, 256), Ok(vec![5]));
     assert_eq!(call_with(&bytes, f, 2, 256), Err(Fault::Storage));
@@ -130,7 +130,7 @@ fn garbled_bytecode_never_panics_when_called() {
          fn s(a: Set<HostKey>) -> Bool { size(a | #{A}) > 1 && !(B in a); }",
     );
     let ir = compile(&src);
-    let bytes = to_bytecode(&ir);
+    let bytes = to_bytecode(&ir).expect("within the limits");
     let words: Vec<u32> = bytes
         .chunks(4)
         .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))

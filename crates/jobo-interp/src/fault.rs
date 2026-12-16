@@ -37,6 +37,9 @@ pub enum Fault {
     Steps,
     /// The bytecode is ill-formed where it was read.
     Bytecode,
+    /// The program passes a limit of the bytecode format, so it was not
+    /// written as bytecode (`jobo_bytecode::Limit`).
+    TooLarge(jobo_bytecode::Limit),
 }
 
 /// The first fault of a run.

@@ -28,7 +28,7 @@ fn function(result: TypeId, local_types: Vec<TypeId>, params: u32, body: Expr) -
 
 #[track_caller]
 fn round_trips(p: &Program) {
-    let bytes = to_bytecode(p);
+    let bytes = to_bytecode(p).expect("within the limits");
     let code = Bytecode::new(&bytes).expect("the bytecode opens");
     assert_eq!(from_bytecode(&code).as_ref(), Some(p));
 }
@@ -750,7 +750,7 @@ fn a_structure_naming_itself_does_not_read_back() {
         },
         data: 0,
     });
-    let bytes = to_bytecode(&p);
+    let bytes = to_bytecode(&p).expect("within the limits");
     let code = Bytecode::new(&bytes).unwrap();
     assert_eq!(from_bytecode(&code), None);
 }

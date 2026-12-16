@@ -135,5 +135,14 @@ pub fn fault(f: jobo_scenario::Fault) -> &'static str {
         Depth => "calls nested deeper than the interpreter's limit",
         Steps => "more steps than the interpreter's limit",
         Bytecode => "ill-formed bytecode",
+        TooLarge(jobo_scenario::Limit::Structures) => {
+            "too large for the bytecode: more than 4096 behavior structures"
+        }
+        TooLarge(jobo_scenario::Limit::Depth) => {
+            "too large for the bytecode: expressions nested more than 256 deep"
+        }
+        TooLarge(jobo_scenario::Limit::TypeNodes) => {
+            "too large for the bytecode: a type of more than 4096 nodes"
+        }
     }
 }

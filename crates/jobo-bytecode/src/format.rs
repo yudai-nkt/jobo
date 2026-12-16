@@ -21,9 +21,21 @@ pub const MAX_DEPTH: u32 = 256;
 /// (one that names a type twice at every level, say) could not be
 /// walked in reasonable time.
 pub const MAX_TYPE_NODES: u32 = 4096;
-/// The most behavior structures a program may have. The compiler stops
-/// listing them there; a program that reaches it is rejected (plan 3).
+/// The most behavior structures a program may have. A program with more
+/// is checked in full but cannot be written as bytecode.
 pub const MAX_STRUCTURES: u32 = 4096;
+
+/// A limit of the format that a program passes: it cannot be written as
+/// bytecode. The commands that write it report which.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Limit {
+    /// More than `MAX_STRUCTURES` behavior structures.
+    Structures,
+    /// Nesting deeper than `MAX_DEPTH`.
+    Depth,
+    /// A type of more than `MAX_TYPE_NODES` nodes.
+    TypeNodes,
+}
 
 /// How many values each built-in enumerable type has (Rule 7.3), for
 /// the layout of its sets. `jobo-ir`'s tables of names have as many
