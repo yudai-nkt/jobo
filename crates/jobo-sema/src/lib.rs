@@ -22,6 +22,7 @@ mod names;
 mod patterns;
 mod program;
 mod scenario;
+mod spin;
 mod structures;
 mod test_blocks;
 mod types;

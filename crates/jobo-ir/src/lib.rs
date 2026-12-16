@@ -10,6 +10,7 @@ mod bytecode;
 mod cfg;
 mod expr;
 mod scenario;
+mod spin;
 mod test;
 mod types;
 mod validate;
@@ -22,6 +23,7 @@ pub use expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Patte
 pub use jobo_bytecode::arith;
 pub use jobo_bytecode::{Debounce, EncoderSetting, KeySetting, Mode, Timing};
 pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
+pub use spin::{Spin, spinning};
 pub use test::{Assertion, Test, TestKind, Tests};
 pub use types::{Type, TypeId, Types};
 pub use validate::{Invalid, Place, Problem, validate};
