@@ -177,3 +177,23 @@ fn damaged_bytecode_never_panics() {
         }
     }
 }
+
+/// A depth in the Info section past the interpreter's limit is refused,
+/// so damaged bytecode cannot nest the interpreter until the native
+/// stack overflows (final review of plan 3).
+#[test]
+fn a_depth_past_the_limit_is_refused() {
+    let bytes = to_bytecode(&compile(&source(PROG))).expect("within the limits");
+    let mut words: Vec<u32> = bytes
+        .chunks(4)
+        .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
+    // Info is the first section; its depth is its eleventh word.
+    let info = words[8] as usize;
+    words[info + 10] = jobo_bytecode::MAX_NESTING + 1;
+    seal(&mut words);
+    let b: Vec<u8> = words.iter().flat_map(|x| x.to_le_bytes()).collect();
+    let code = Bytecode::new(&b).unwrap();
+    let mut layouts = vec![Layout::default(); code.types_len() as usize];
+    assert_eq!(jobo_interp::Sizes::of(&code, &mut layouts), None);
+}

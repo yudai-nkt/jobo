@@ -2,7 +2,7 @@
 //! (milestone 4 design, §5.3). [`Sizes`] gives every slice's length from
 //! the program's bounds (Rule 7.27), the runtime's slices included.
 
-use jobo_bytecode::{Bytecode, Layout};
+use jobo_bytecode::{Bytecode, Layout, MAX_NESTING};
 
 /// What the interpreter runs in.
 pub struct Storage<'s> {
@@ -88,6 +88,11 @@ impl Sizes {
         let layouts = layouts.get_mut(..types as usize)?;
         code.layouts(layouts)?;
         let info = code.info()?;
+        // The interpreter recurses once per level of nesting: more than
+        // its native stack is sized for is damaged bytecode.
+        if info.depth > MAX_NESTING {
+            return None;
+        }
         let mut frame = info.behavior_data.checked_add(1)?.max(2);
         for i in 0..code.behaviors_len() {
             let b = code.behavior(i)?;

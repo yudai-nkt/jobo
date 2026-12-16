@@ -88,3 +88,45 @@ fn limits_at_and_past() {
     p.structures.push(decl);
     assert_eq!(to_bytecode(&p), Err(Limit::Structures));
 }
+
+/// `n` functions, each calling the one before inside `depth` levels of
+/// negation: the interpreter nests about `n` × `depth` deep.
+fn chain(n: u32, depth: u32) -> Program {
+    let mut p = nested(1);
+    let int = p.types.intern(Type::Int);
+    for i in 0..n {
+        let mut body = if i == 0 {
+            e(int, ExprKind::Const(Value::Int(1)))
+        } else {
+            e(
+                int,
+                ExprKind::Call {
+                    func: p.functions.len() as u32 - 1,
+                    args: vec![],
+                },
+            )
+        };
+        for _ in 1..depth {
+            body = e(int, ExprKind::Unary(UnOp::Neg, Box::new(body)));
+        }
+        p.functions.push(Function {
+            params: 0,
+            locals: 0,
+            local_types: vec![],
+            result: int,
+            body,
+        });
+    }
+    p
+}
+
+#[test]
+fn nesting_past_the_interpreter_limit_is_refused() {
+    assert!(to_bytecode(&chain(2, 200)).is_ok());
+    assert_eq!(
+        to_bytecode(&chain(8, 200)),
+        Err(Limit::Nesting),
+        "{}",
+        jobo_ir::bounds(&chain(8, 200)).unwrap().depth
+    );
+}

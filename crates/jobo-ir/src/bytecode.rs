@@ -7,8 +7,8 @@ use std::cell::{Cell, RefCell};
 
 use jobo_bytecode::{
     BehaviorConst, BehaviorView, Bytecode, Callable, Expr as E, HEADER, Limit, MAGIC, MAX_DEPTH,
-    MAX_STRUCTURES, MAX_TYPE_NODES, NONE, Outcome as O, Pattern as P, SECTIONS, Section,
-    StructureKind, Subject as S, Term as T, Ty, VERSION, Words, seal,
+    MAX_NESTING, MAX_STRUCTURES, MAX_TYPE_NODES, NONE, Outcome as O, Pattern as P, SECTIONS,
+    Section, StructureKind, Subject as S, Term as T, Ty, VERSION, Words, seal,
 };
 
 use crate::Program;
@@ -496,6 +496,9 @@ pub fn to_bytecode(p: &Program) -> Result<Vec<u8>, Limit> {
         claims: u32::MAX,
         ..crate::bounds::need_only(p)
     });
+    if bounds.depth > MAX_NESTING {
+        return Err(Limit::Nesting);
+    }
     type_nodes(p)?;
     let mut wr = Writer {
         p,

@@ -152,3 +152,53 @@ fn replays_through_two_tap_chains_fit() {
     }
     assert_eq!(interp.fault(), None);
 }
+
+/// A chain's first hand-over can come from past a taken press, which the
+/// paths from a behavior's start do not count (final review of plan 3):
+/// the deferred slots must still suffice.
+#[test]
+fn a_hand_over_after_a_taken_press_counts() {
+    let src = program(
+        "keymap keys { K0 => hx(); K2 => hz(); _ => A; }",
+        "behavior hx() {\n\
+           match await { press(K1) => take; };\n\
+           match await deferring {\n\
+             full => become tap A;\n\
+             after(50ms) => become tap A;\n\
+           };\n\
+         }\n\
+         behavior hz() {\n\
+           match await { press(K3) => take; };\n\
+           match await { release(K0) => become tap w(); };\n\
+         }\n\
+         behavior w() {\n\
+           match await deferring {\n\
+             full => ();\n\
+             after(50ms) => ();\n\
+           };\n\
+         }",
+    )
+    .replace(
+        "main = Firmware { hardware: Pad, keymap: keys };",
+        "main = Firmware { hardware: Pad, keymap: keys, deferral_capacity: 2 };",
+    );
+    let ir = compile(&src);
+    let k = |i| Key(i);
+    let rows = [
+        (0, Input::Press(k(0))),
+        (1, Input::Press(k(2))),
+        (2, Input::Press(k(3))),
+        (3, Input::Press(k(1))),
+        (4, Input::Release(k(1))),
+        (5, Input::Release(k(3))),
+        (200_000, Input::Release(k(2))),
+    ];
+    let bytes = to_bytecode(&ir).expect("within the limits");
+    let code = Bytecode::new(&bytes).expect("the bytecode opens");
+    let mut buffers = Buffers::new(&code).expect("the storage is sized");
+    let (mut rt, mut interp) = buffers.run(code).expect("the interpreter starts");
+    for (t, input) in rows {
+        rt.process(t, &mut [input], &mut interp, &mut |_, _| {});
+    }
+    assert_eq!(interp.fault(), None);
+}

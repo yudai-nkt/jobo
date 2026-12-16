@@ -153,3 +153,41 @@ fn tapping_an_output_item_counts() {
     );
     assert_eq!(handovers(&src), 2);
 }
+
+#[test]
+fn a_target_read_through_an_option_is_resolved() {
+    // `b(next: None)` hands over to nothing: no cycle (final review).
+    let src = source(
+        "behavior b(next: Option<Behavior>) {\n\
+           match await { release(self) => match next { Some(x) => become tap x; None => (); }; };\n\
+         }\n\
+         keymap keys { K0 => b(next: Some(b(next: None))); _ => A; }",
+    );
+    assert_eq!(found(&src), []);
+}
+
+#[test]
+fn a_target_read_through_a_let_is_resolved() {
+    let src = source(
+        "behavior b(next: Behavior) {\n\
+           let n = next;\n\
+           match await { release(self) => become tap n; };\n\
+         }\n\
+         keymap keys { K0 => b(next: b(next: A)); _ => A; }",
+    );
+    assert_eq!(found(&src), []);
+}
+
+#[test]
+fn a_cycle_through_an_option_is_still_found() {
+    let src = source(
+        "behavior b(next: Option<Behavior>) {\n\
+           match next { Some(x) => become x; None => become b(next: None); };\n\
+         }\n\
+         keymap keys { K0 => b(next: None); _ => A; }",
+    );
+    assert_eq!(
+        found(&src),
+        [(line_of(&src, "None => become b"), "become_cycle")]
+    );
+}

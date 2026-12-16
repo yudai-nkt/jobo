@@ -12,9 +12,13 @@
 //! structure the flow analysis gives for it.
 //!
 //! Without a cycle, the graph bounds the releases `become tap` makes up
-//! within one chain: the most tap edges on a path (`Program::handovers`).
+//! within one chain (`Program::handovers`). A chain's first hand-over can
+//! come from anywhere in a behavior's code, past a taken press too; the
+//! successors it starts then hand over along the graph. So the bound is
+//! the most of a first hand-over's tap and the most tap edges on a path
+//! from its target.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use jobo_bytecode::NONE;
 use jobo_ir as ir;
@@ -42,6 +46,9 @@ pub(crate) fn check(
 ) -> Option<u32> {
     let p = f.p;
     let reach: Vec<Vec<(bool, &ir::Expr)>> = p.behaviors.iter().map(becomes).collect();
+    let anywhere: Vec<Vec<(bool, &ir::Expr)>> = p.behaviors.iter().map(all_becomes).collect();
+    let places: Vec<Places> = p.behaviors.iter().map(|b| places(p, b)).collect();
+    let none = Places::new();
     let n = f.table.len();
     let mut edges: Vec<Vec<Edge>> = (0..n).map(|_| Vec::new()).collect();
     // Whether a structure taps one that hands over no further (an output
@@ -59,7 +66,13 @@ pub(crate) fn check(
                 ir::ExprKind::Behavior { site, .. } => Some(*site),
                 _ => None,
             };
-            for to in resolve(f, id, &children, target) {
+            for to in resolve(
+                f,
+                places.get(id as usize).unwrap_or(&none),
+                id,
+                &children,
+                target,
+            ) {
                 let decl = f.table.get(to as usize);
                 if decl.is_some_and(|x| matches!(x.shape, ir::Shape::Decl { .. })) {
                     from.push(Edge { to, tap, site });
@@ -99,7 +112,41 @@ pub(crate) fn check(
         }
         return None;
     }
-    Some(longest_taps(&edges, &taps_out))
+    let best = longest_taps(&edges, &taps_out);
+    let mut most = best.iter().copied().max().unwrap_or(0);
+    // A first hand-over from anywhere in a structure's code.
+    for s in 0..n {
+        let ir::Shape::Decl { id, children } = f.table[s].shape.clone() else {
+            continue;
+        };
+        let Some(targets) = anywhere.get(id as usize) else {
+            continue;
+        };
+        for &(tap, target) in targets {
+            for to in resolve(
+                f,
+                places.get(id as usize).unwrap_or(&none),
+                id,
+                &children,
+                target,
+            ) {
+                let after = best.get(to as usize).copied().unwrap_or(0);
+                most = most.max(tap as u32 + after);
+            }
+        }
+    }
+    Some(most)
+}
+
+/// Every `become` of `b`, wherever it is.
+fn all_becomes(b: &ir::Behavior) -> Vec<(bool, &ir::Expr)> {
+    b.blocks
+        .iter()
+        .filter_map(|block| match &block.term {
+            ir::Term::Become { tap, target } => Some((*tap, target)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The `become`s of `b` reachable from its entry without passing a
@@ -137,10 +184,239 @@ fn becomes(b: &ir::Behavior) -> Vec<(bool, &ir::Expr)> {
     out
 }
 
+/// Per local slot of a behavior, the first behavior position among its
+/// structure's children of the parameter part the slot always holds, if
+/// it always holds one: bound by `let`, or by a pattern matched against
+/// a parameter or part of one. `None` for a slot written otherwise too.
+type Places = HashMap<u32, Option<u32>>;
+
+/// The places of `b`'s slots.
+fn places(p: &ir::Program, b: &ir::Behavior) -> Places {
+    let mut out = Places::new();
+    // A place can follow from another slot's, so until nothing changes.
+    loop {
+        let before = out.clone();
+        let mut exprs: Vec<&ir::Expr> = Vec::new();
+        let mut binds: Vec<(&ir::Pattern, &ir::Expr)> = Vec::new();
+        for block in &b.blocks {
+            for st in &block.stmts {
+                stmt_parts(st, &mut exprs);
+            }
+            match &block.term {
+                ir::Term::If(c, _, _) => exprs.push(c),
+                ir::Term::Become { target, .. } => exprs.push(target),
+                ir::Term::Match(head, arms) => {
+                    exprs.push(head);
+                    for (pat, guard, _) in arms {
+                        binds.push((pat, head));
+                        exprs.extend(guard.iter());
+                    }
+                }
+                ir::Term::Wait {
+                    outcomes, timeout, ..
+                } => {
+                    exprs.extend(outcomes.iter().filter_map(|a| a.guard.as_ref()));
+                    if let Some(t) = timeout {
+                        exprs.push(&t.duration);
+                        exprs.extend(t.guard.iter());
+                    }
+                }
+                _ => {}
+            }
+        }
+        // Every write of a slot: `let`, assignment, and pattern bindings,
+        // in blocks and inside expressions.
+        let mut writes: Vec<(u32, Option<u32>)> = Vec::new();
+        for st in b.blocks.iter().flat_map(|bl| &bl.stmts) {
+            if let ir::Stmt::Let(slot, e) | ir::Stmt::Assign(slot, e) = st {
+                writes.push((*slot, place(p, b, &out, e)));
+            }
+        }
+        while let Some(e) = exprs.pop() {
+            match &e.kind {
+                ir::ExprKind::Block(stmts, _) => {
+                    for st in stmts {
+                        if let ir::Stmt::Let(slot, x) | ir::Stmt::Assign(slot, x) = st {
+                            writes.push((*slot, place(p, b, &out, x)));
+                        }
+                    }
+                }
+                ir::ExprKind::Match(head, arms) => {
+                    for arm in arms {
+                        binds.push((&arm.pattern, head));
+                    }
+                }
+                ir::ExprKind::For { var, .. } => writes.push((*var, None)),
+                _ => {}
+            }
+            expr_parts(e, &mut exprs);
+        }
+        for (pat, head) in binds {
+            bind(p, pat, head.ty, place(p, b, &out, head), &mut writes);
+        }
+        let mut next = Places::new();
+        for (slot, at) in writes {
+            match next.get(&slot) {
+                Some(seen) if *seen != at => {
+                    next.insert(slot, None);
+                }
+                Some(_) => {}
+                None => {
+                    next.insert(slot, at);
+                }
+            }
+        }
+        out = next;
+        if out == before {
+            return out;
+        }
+    }
+}
+
+/// The writes of the slots `pat` binds, matched against a value of type
+/// `t` whose first behavior position is `at` (if it is a parameter part).
+fn bind(
+    p: &ir::Program,
+    pat: &ir::Pattern,
+    t: ir::TypeId,
+    at: Option<u32>,
+    out: &mut Vec<(u32, Option<u32>)>,
+) {
+    let fields_at = |fields: &[ir::TypeId], i: usize| {
+        at.map(|a| a + fields[..i].iter().map(|f| positions(p, *f)).sum::<u32>())
+    };
+    match (pat, p.types.get(t)) {
+        (ir::Pattern::Bind(slot), _) => out.push((*slot, at)),
+        (ir::Pattern::Some(q), ir::Type::Option(x)) => bind(p, q, *x, at, out),
+        (ir::Pattern::Record(_, subs), ir::Type::Record { fields, .. }) => {
+            for (i, (q, f)) in subs.iter().zip(fields).enumerate() {
+                bind(p, q, *f, fields_at(fields, i), out);
+            }
+        }
+        (ir::Pattern::Variant(_, v, subs), ir::Type::Enum { variants, .. }) => {
+            let fields = variants.get(*v as usize).map_or(&[][..], |x| &x[..]);
+            for (i, (q, f)) in subs.iter().zip(fields).enumerate() {
+                bind(p, q, *f, fields_at(fields, i), out);
+            }
+        }
+        (ir::Pattern::Or(subs), _) => {
+            for q in subs {
+                bind(p, q, t, at, out);
+            }
+        }
+        _ => {
+            // Bindings this does not follow hold no known place.
+            let mut slots = Vec::new();
+            pattern_slots(pat, &mut slots);
+            out.extend(slots.into_iter().map(|s| (s, None)));
+        }
+    }
+}
+
+fn pattern_slots(pat: &ir::Pattern, out: &mut Vec<u32>) {
+    match pat {
+        ir::Pattern::Bind(s) => out.push(*s),
+        ir::Pattern::Variant(_, _, qs) | ir::Pattern::Record(_, qs) | ir::Pattern::Or(qs) => {
+            for q in qs {
+                pattern_slots(q, out);
+            }
+        }
+        ir::Pattern::Some(q) | ir::Pattern::SourceOfKey(q) => pattern_slots(q, out),
+        _ => {}
+    }
+}
+
+fn stmt_parts<'e>(s: &'e ir::Stmt, out: &mut Vec<&'e ir::Expr>) {
+    match s {
+        ir::Stmt::Let(_, e)
+        | ir::Stmt::Assign(_, e)
+        | ir::Stmt::Claim(e)
+        | ir::Stmt::End(e)
+        | ir::Stmt::Tap(e)
+        | ir::Stmt::Write(_, e)
+        | ir::Stmt::Scoped(_, e)
+        | ir::Stmt::ScopedAdd(_, e)
+        | ir::Stmt::Eval(e) => out.push(e),
+        ir::Stmt::Take => {}
+    }
+}
+
+/// Pushes the subexpressions of `e`.
+fn expr_parts<'e>(e: &'e ir::Expr, out: &mut Vec<&'e ir::Expr>) {
+    use ir::ExprKind as K;
+    match &e.kind {
+        K::Call { args, .. }
+        | K::Record(_, args)
+        | K::Variant(_, _, args)
+        | K::Set(args)
+        | K::Behavior { args, .. } => out.extend(args),
+        K::CallValue { callee, args } => {
+            out.push(callee);
+            out.extend(args);
+        }
+        K::Unary(_, x) | K::Field(x, _) | K::Coerce(_, x) | K::Return(x) => out.push(x),
+        K::Binary(_, l, r) | K::While(l, r) => out.extend([&**l, &**r]),
+        K::If(c, t, o) => out.extend([&**c, &**t, &**o]),
+        K::Match(head, arms) => {
+            out.push(head);
+            for a in arms {
+                out.extend(a.guard.iter());
+                out.push(&a.body);
+            }
+        }
+        K::Block(stmts, tail) => {
+            for st in stmts {
+                stmt_parts(st, out);
+            }
+            out.extend(tail.as_deref());
+        }
+        K::For {
+            start, end, body, ..
+        } => out.extend([&**start, &**end, &**body]),
+        K::Intent { key, add, suppress } => out.extend([&**key, &**add, &**suppress]),
+        K::Const(_) | K::Local(_) | K::Host(_) | K::SelfSource | K::State(_) | K::BaseValue(_) => {}
+    }
+}
+
+/// The first behavior position, among the structure's children, of the
+/// parameter part `e` is: a parameter, a slot that always holds one, or
+/// a field of one.
+fn place(p: &ir::Program, b: &ir::Behavior, places: &Places, e: &ir::Expr) -> Option<u32> {
+    match &e.kind {
+        ir::ExprKind::Local(j) if *j < b.params => Some(
+            b.local_types
+                .get(..*j as usize)?
+                .iter()
+                .map(|t| positions(p, *t))
+                .sum(),
+        ),
+        ir::ExprKind::Local(j) => places.get(j).copied().flatten(),
+        ir::ExprKind::Field(x, i) => {
+            let base = place(p, b, places, x)?;
+            let ir::Type::Record { fields, .. } = p.types.get(x.ty) else {
+                return None;
+            };
+            let before: u32 = fields
+                .get(..*i as usize)?
+                .iter()
+                .map(|f| positions(p, *f))
+                .sum();
+            Some(base + before)
+        }
+        _ => None,
+    }
+}
+
 /// The structures `e`, in the code of behavior `id` run with `children`,
 /// can be.
-fn resolve(f: &mut Flow<'_>, id: u32, children: &[u32], e: &ir::Expr) -> BTreeSet<u32> {
-    if let Some(exact) = exact(f, id, children, e) {
+fn resolve(
+    f: &mut Flow<'_>,
+    places: &Places,
+    id: u32,
+    children: &[u32],
+    e: &ir::Expr,
+) -> BTreeSet<u32> {
+    if let Some(exact) = exact(f, places, id, children, e) {
         return exact;
     }
     let mut out = BTreeSet::new();
@@ -155,22 +431,23 @@ fn resolve(f: &mut Flow<'_>, id: u32, children: &[u32], e: &ir::Expr) -> BTreeSe
     out
 }
 
-/// The structures `e` is, when they follow from `children`: a
-/// parameter, a construction whose behavior arguments follow, an output
-/// item held as a behavior, or a constant.
-fn exact(f: &mut Flow<'_>, id: u32, children: &[u32], e: &ir::Expr) -> Option<BTreeSet<u32>> {
+/// The structures `e` is, when they follow from `children`: a parameter
+/// part (`place`), a construction whose behavior arguments follow, an
+/// output item held as a behavior, or a constant.
+fn exact(
+    f: &mut Flow<'_>,
+    places: &Places,
+    id: u32,
+    children: &[u32],
+    e: &ir::Expr,
+) -> Option<BTreeSet<u32>> {
     let p = f.p;
     match &e.kind {
-        ir::ExprKind::Local(j) => {
+        ir::ExprKind::Local(_) | ir::ExprKind::Field(..)
+            if matches!(p.types.get(e.ty), ir::Type::Behavior) =>
+        {
             let b = p.behaviors.get(id as usize)?;
-            let t = *b.local_types.get(*j as usize)?;
-            if *j >= b.params || !matches!(p.types.get(t), ir::Type::Behavior) {
-                return None;
-            }
-            let at: u32 = b.local_types[..*j as usize]
-                .iter()
-                .map(|t| positions(p, *t))
-                .sum();
+            let at = place(p, b, places, e)?;
             let c = *children.get(at as usize)?;
             Some(if c == NONE {
                 BTreeSet::new()
@@ -188,7 +465,7 @@ fn exact(f: &mut Flow<'_>, id: u32, children: &[u32], e: &ir::Expr) -> Option<BT
                 if !matches!(p.types.get(a.ty), ir::Type::Behavior) {
                     return None;
                 }
-                let options = resolve(f, id, children, a);
+                let options = resolve(f, places, id, children, a);
                 let mut next = Vec::new();
                 for c in &combos {
                     for o in &options {
@@ -275,9 +552,9 @@ fn components(edges: &[Vec<Edge>]) -> Vec<usize> {
     comp
 }
 
-/// The most tap edges on a path of the acyclic graph, a last tap of a
-/// structure that hands over no further included.
-fn longest_taps(edges: &[Vec<Edge>], taps_out: &[bool]) -> u32 {
+/// Per structure, the most tap edges on a path from it in the acyclic
+/// graph, a last tap of a structure that hands over no further included.
+fn longest_taps(edges: &[Vec<Edge>], taps_out: &[bool]) -> Vec<u32> {
     let n = edges.len();
     let unknown = u32::MAX;
     let mut best = vec![unknown; n];
@@ -303,5 +580,5 @@ fn longest_taps(edges: &[Vec<Edge>], taps_out: &[bool]) -> u32 {
             work.pop();
         }
     }
-    best.into_iter().max().unwrap_or(0)
+    best
 }

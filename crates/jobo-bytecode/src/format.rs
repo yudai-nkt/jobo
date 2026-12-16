@@ -25,6 +25,12 @@ pub const MAX_TYPE_NODES: u32 = 4096;
 /// is checked in full but cannot be written as bytecode.
 pub const MAX_STRUCTURES: u32 = 4096;
 
+/// The deepest nesting the interpreter's evaluation may reach: calls,
+/// expressions and patterns. The interpreter recurses once per level, so
+/// this bounds its native stack; a bytecode whose `depth` (Info) passes
+/// it is refused, however it was made.
+pub const MAX_NESTING: u32 = 1024;
+
 /// A limit of the format that a program passes: it cannot be written as
 /// bytecode. The commands that write it report which.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +41,8 @@ pub enum Limit {
     Depth,
     /// A type of more than `MAX_TYPE_NODES` nodes.
     TypeNodes,
+    /// Evaluation nested deeper than `MAX_NESTING`.
+    Nesting,
 }
 
 /// How many values each built-in enumerable type has (Rule 7.3), for

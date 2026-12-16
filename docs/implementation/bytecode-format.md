@@ -30,9 +30,13 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
   - a type has at most `MAX_TYPE_NODES = 4096` nodes when written out
     as a tree;
   - a program has at most `MAX_STRUCTURES = 4096` behavior structures
-    (section 10).
+    (section 10);
+  - the interpreter's evaluation nests at most `MAX_NESTING = 1024`
+    levels (calls, expressions and patterns), since it recurses once per
+    level: `Info`'s `depth` must not exceed it, and
+    `jobo_interp::Sizes::of` refuses a bytecode whose `depth` does.
 
-  `jobo_ir::to_bytecode` refuses a program past any of the three with
+  `jobo_ir::to_bytecode` refuses a program past any of the four with
   `jobo_bytecode::Limit`, and `jobo run`, `jobo test` and the
   conformance runner report it (`Fault::TooLarge`). `jobo check` gives
   the language's verdict regardless: it lists structures up to a larger
@@ -74,7 +78,9 @@ fit 16 bits; `keymap` is a function index. The last four are bounds the
 compiler computes (Rule 7.27):
 
 - `handovers`: the most `become tap` hand-overs on one chain within a
-  reaction (Rule 5.17), from sema's hand-over graph;
+  reaction (Rule 5.17), from sema's hand-over graph: a first hand-over
+  from anywhere in a behavior's code, past a taken press too, then the
+  most tap edges on a path from its target;
 - `claims`: the claims one activation holds at once, a `tap`'s instant
   included (`jobo_ir::bounds`);
 - `stack`: the words of the interpreter's value stack;

@@ -144,5 +144,8 @@ pub fn fault(f: jobo_scenario::Fault) -> &'static str {
         TooLarge(jobo_scenario::Limit::TypeNodes) => {
             "too large for the bytecode: a type of more than 4096 nodes"
         }
+        TooLarge(jobo_scenario::Limit::Nesting) => {
+            "too large for the interpreter: calls and expressions nested more than 1024 deep"
+        }
     }
 }
