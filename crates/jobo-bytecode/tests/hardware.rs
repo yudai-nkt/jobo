@@ -22,7 +22,7 @@ fn hardware() -> Vec<u32> {
 /// sections empty.
 fn words(hw: &[u32]) -> Vec<u32> {
     let table = HEADER + 2 * SECTIONS;
-    let info = [2, 1, 0, 0, 16, 4, 0, 0, 1, 8, 4];
+    let info = [2, 1, 0, 0, 16, 4, 0, 0, 1, 8, 4, 0, 0];
     let mut w = vec![MAGIC, VERSION, 0, 0, 0, 0, SECTIONS, 0];
     let after_info = table + info.len() as u32;
     for s in 0..SECTIONS {

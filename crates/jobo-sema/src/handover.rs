@@ -36,14 +36,16 @@ struct Edge {
     site: Option<u32>,
 }
 
-/// Reports each cycle of hand-overs, at the sites on it. The most tap
-/// edges on one path, if there is no cycle.
+/// Reports each cycle of hand-overs, at the sites on it. If there is
+/// none, the most tap edges on one path and the most edges of any kind
+/// on one path: the `become tap` hand-overs and all hand-overs of one
+/// chain.
 pub(crate) fn check(
     f: &mut Flow<'_>,
     sites: &[(Option<UnitId>, Span)],
     fallback: Span,
     out: &mut Vec<Diagnostic>,
-) -> Option<u32> {
+) -> Option<(u32, u32)> {
     let p = f.p;
     let reach: Vec<Vec<(bool, &ir::Expr)>> = p.behaviors.iter().map(becomes).collect();
     let anywhere: Vec<Vec<(bool, &ir::Expr)>> = p.behaviors.iter().map(all_becomes).collect();
@@ -54,6 +56,8 @@ pub(crate) fn check(
     // Whether a structure taps one that hands over no further (an output
     // item held, `bootloader`, `reset`): a release made up all the same.
     let mut taps_out = vec![false; n];
+    // Whether a structure hands over to one that hands over no further.
+    let mut hands_out = vec![false; n];
     for (s, from) in edges.iter_mut().enumerate() {
         let ir::Shape::Decl { id, children } = f.table[s].shape.clone() else {
             continue;
@@ -78,6 +82,7 @@ pub(crate) fn check(
                     from.push(Edge { to, tap, site });
                 } else {
                     taps_out[s] |= tap;
+                    hands_out[s] = true;
                 }
             }
         }
@@ -112,8 +117,10 @@ pub(crate) fn check(
         }
         return None;
     }
-    let best = longest_taps(&edges, &taps_out);
+    let best = longest(&edges, &taps_out, &|e| e.tap as u32);
     let mut most = best.iter().copied().max().unwrap_or(0);
+    let chains = longest(&edges, &hands_out, &|_| 1);
+    let mut chain = chains.iter().copied().max().unwrap_or(0);
     // A first hand-over from anywhere in a structure's code.
     for s in 0..n {
         let ir::Shape::Decl { id, children } = f.table[s].shape.clone() else {
@@ -132,10 +139,12 @@ pub(crate) fn check(
             ) {
                 let after = best.get(to as usize).copied().unwrap_or(0);
                 most = most.max(tap as u32 + after);
+                let after = chains.get(to as usize).copied().unwrap_or(0);
+                chain = chain.max(1 + after);
             }
         }
     }
-    Some(most)
+    Some((most, chain))
 }
 
 /// Every `become` of `b`, wherever it is.
@@ -552,9 +561,10 @@ fn components(edges: &[Vec<Edge>]) -> Vec<usize> {
     comp
 }
 
-/// Per structure, the most tap edges on a path from it in the acyclic
-/// graph, a last tap of a structure that hands over no further included.
-fn longest_taps(edges: &[Vec<Edge>], taps_out: &[bool]) -> Vec<u32> {
+/// Per structure, the most weight on a path from it in the acyclic
+/// graph, each edge weighing `weight`, and a last hand-over to a
+/// structure that hands over no further weighing 1 where `last` says.
+fn longest(edges: &[Vec<Edge>], last: &[bool], weight: &dyn Fn(&Edge) -> u32) -> Vec<u32> {
     let n = edges.len();
     let unknown = u32::MAX;
     let mut best = vec![unknown; n];
@@ -573,10 +583,10 @@ fn longest_taps(edges: &[Vec<Edge>], taps_out: &[bool]) -> Vec<u32> {
             }
             best[u] = edges[u]
                 .iter()
-                .map(|e| e.tap as u32 + best[e.to as usize])
+                .map(|e| weight(e) + best[e.to as usize])
                 .max()
                 .unwrap_or(0)
-                .max(taps_out[u] as u32);
+                .max(last[u] as u32);
             work.pop();
         }
     }

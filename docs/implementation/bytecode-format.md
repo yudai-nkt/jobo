@@ -100,10 +100,10 @@ flipped bit. It does not guard against tampering.
 
 ### 1. Info
 
-Eleven words: `keys, encoders, indicators, halves, deferral_capacity,
-behavior_data, keymap, handovers, claims, stack, depth`. The first four
-fit 16 bits; `keymap` is a function index. The last four are bounds the
-compiler computes (Rule 7.27):
+Thirteen words: `keys, encoders, indicators, halves, deferral_capacity,
+behavior_data, keymap, handovers, claims, stack, depth, chain, burst`.
+The first four fit 16 bits; `keymap` is a function index. The rest are
+bounds the compiler computes (Rules 7.23, 7.27):
 
 - `handovers`: the most `become tap` hand-overs on one chain within a
   reaction (Rule 5.17), from sema's hand-over graph: a first hand-over
@@ -112,7 +112,13 @@ compiler computes (Rule 7.27):
 - `claims`: the claims one activation holds at once, a `tap`'s instant
   included (`jobo_ir::bounds`);
 - `stack`: the words of the interpreter's value stack;
-- `depth`: the deepest nesting of the interpreter's evaluation.
+- `depth`: the deepest nesting of the interpreter's evaluation;
+- `chain`: the most hand-overs of any kind (`become` or `become tap`)
+  on one chain within a reaction, counted as `handovers` is but with
+  every edge, a last hand-over to an output item, `bootloader` or
+  `reset` included;
+- `burst`: the most report changes one timestamp can commit (Rule
+  7.23), which sizes the output backlog (Rule 4.23).
 
 `jobo_interp::Sizes::of` turns them into the length of every slice a
 run takes, which the host allocates exactly (`jobo_scenario::Buffers`)

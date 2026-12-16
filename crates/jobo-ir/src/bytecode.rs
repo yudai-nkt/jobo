@@ -541,6 +541,9 @@ pub fn to_bytecode(p: &Program) -> Result<Vec<u8>, Limit> {
         bounds.claims,
         bounds.stack,
         bounds.depth,
+        p.chain,
+        // The burst (plan 5a, Task 3).
+        0,
     ];
     if wr.deepest > MAX_DEPTH {
         return Err(Limit::Depth);
@@ -1018,6 +1021,7 @@ pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
             behavior_data: info.behavior_data,
             keymap: info.keymap,
             handovers: info.handovers,
+            chain: info.chain,
             hardware: read_hardware(code),
             types,
             ..Program::default()
