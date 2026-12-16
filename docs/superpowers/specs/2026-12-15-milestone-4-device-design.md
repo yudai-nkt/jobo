@@ -427,6 +427,14 @@ has a bound *C* known at compile time (the longest chain without an
 `await`). The deferred-event storage is *N* + *C* (Rule 5.13's *N*).
 Rule 5.13 and Rule 7.27 state it; Rule 5.7 is unchanged.
 
+*Updated 2026-12-16 (plan 3):* *N* + *C* counts one chain of hand-overs.
+Deferred events replayed through several chains in one step can need
+more: a chain starts at each of the *S* activations, or at a press, of
+which a step has at most *N* + 1. The storage is *N* + 1 + *C* · (*S* +
+*N* + 1); `jobo-runtime`'s `defer.rs` gives the argument. Rule 7.27's
+wording ("bounded by the deferral capacity and by the `become tap`
+hand-overs one reaction can make") covers it unchanged.
+
 ### 6.3 The host choosing a protocol (Rule 4.22)
 
 A new input event, written `protocol(boot)` and `protocol(report)` in
