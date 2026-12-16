@@ -25,8 +25,9 @@ pub use callable::{BehaviorConst, Callable, ConstArgs};
 pub use crc::crc32;
 pub use expr::{Arms, Expr, Stmt, Stmts};
 pub use format::{
-    Bytecode, BytecodeError, CONSUMER_CONTROLS, HEADER, HOST_KEYS, HOST_LEDS, Info, MAGIC,
-    MAX_DEPTH, MAX_STRUCTURES, MAX_TYPE_NODES, MODIFIERS, NONE, SECTIONS, Section, VERSION, seal,
+    Bytecode, BytecodeError, CONSUMER_CONTROLS, HEADER, HOST_KEYS, HOST_LEDS, Info, Limit, MAGIC,
+    MAX_DEPTH, MAX_NESTING, MAX_STRUCTURES, MAX_TYPE_NODES, MODIFIERS, NONE, SECTIONS, Section,
+    VERSION, seal,
 };
 pub use layout::Layout;
 pub use pattern::Pattern;

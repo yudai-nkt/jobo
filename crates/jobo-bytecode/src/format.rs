@@ -6,7 +6,7 @@ use crate::words::Words;
 
 /// The bytes `J O B O`, read as a little-endian word.
 pub const MAGIC: u32 = 0x4F42_4F4A;
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 /// How many entries the section table has.
 pub const SECTIONS: u32 = 11;
 /// An absent reference.
@@ -21,9 +21,29 @@ pub const MAX_DEPTH: u32 = 256;
 /// (one that names a type twice at every level, say) could not be
 /// walked in reasonable time.
 pub const MAX_TYPE_NODES: u32 = 4096;
-/// The most behavior structures a program may have. The compiler stops
-/// listing them there; a program that reaches it is rejected (plan 3).
+/// The most behavior structures a program may have. A program with more
+/// is checked in full but cannot be written as bytecode.
 pub const MAX_STRUCTURES: u32 = 4096;
+
+/// The deepest nesting the interpreter's evaluation may reach: calls,
+/// expressions and patterns. The interpreter recurses once per level, so
+/// this bounds its native stack; a bytecode whose `depth` (Info) passes
+/// it is refused, however it was made.
+pub const MAX_NESTING: u32 = 1024;
+
+/// A limit of the format that a program passes: it cannot be written as
+/// bytecode. The commands that write it report which.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Limit {
+    /// More than `MAX_STRUCTURES` behavior structures.
+    Structures,
+    /// Nesting deeper than `MAX_DEPTH`.
+    Depth,
+    /// A type of more than `MAX_TYPE_NODES` nodes.
+    TypeNodes,
+    /// Evaluation nested deeper than `MAX_NESTING`.
+    Nesting,
+}
 
 /// How many values each built-in enumerable type has (Rule 7.3), for
 /// the layout of its sets. `jobo-ir`'s tables of names have as many
@@ -77,6 +97,15 @@ pub struct Info {
     pub behavior_data: u32,
     /// The keymap, by function index.
     pub keymap: u32,
+    /// The most `become tap` hand-overs on one chain within a reaction
+    /// (Rule 5.17).
+    pub handovers: u32,
+    /// The claims one activation holds at once, at most.
+    pub claims: u32,
+    /// The words of the interpreter's value stack.
+    pub stack: u32,
+    /// The deepest nesting the interpreter reaches.
+    pub depth: u32,
 }
 
 /// Fills in the length and checksum words of `words`, a whole bytecode.
@@ -158,7 +187,7 @@ impl<'a> Bytecode<'a> {
     }
 
     pub fn info(&self) -> Option<Info> {
-        let w = self.words(Section::Info, 0, 7)?;
+        let w = self.words(Section::Info, 0, 11)?;
         let half = |i| -> Option<u16> { u16::try_from(w.get(i)?).ok() };
         Some(Info {
             keys: half(0)?,
@@ -168,6 +197,10 @@ impl<'a> Bytecode<'a> {
             deferral_capacity: w.get(4)?,
             behavior_data: w.get(5)?,
             keymap: w.get(6)?,
+            handovers: w.get(7)?,
+            claims: w.get(8)?,
+            stack: w.get(9)?,
+            depth: w.get(10)?,
         })
     }
 }

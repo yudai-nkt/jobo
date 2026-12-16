@@ -30,7 +30,19 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
   - a type has at most `MAX_TYPE_NODES = 4096` nodes when written out
     as a tree;
   - a program has at most `MAX_STRUCTURES = 4096` behavior structures
-    (section 10); the compiler stops listing them there.
+    (section 10);
+  - the interpreter's evaluation nests at most `MAX_NESTING = 1024`
+    levels (calls, expressions and patterns), since it recurses once per
+    level: `Info`'s `depth` must not exceed it, and
+    `jobo_interp::Sizes::of` refuses a bytecode whose `depth` does.
+
+  `jobo_ir::to_bytecode` refuses a program past any of the four with
+  `jobo_bytecode::Limit`, and `jobo run`, `jobo test` and the
+  conformance runner report it (`Fault::TooLarge`). `jobo check` gives
+  the language's verdict regardless: it lists structures up to a larger
+  limit of its own, 65536, and reports a program past that as
+  `implementation_limit` (Rule 7.26), since the checks that use the list
+  would be incomplete.
 - The writer never makes a node the child of two parents.
   `from_bytecode` rejects bytecode that does, since such a tree would
   grow exponentially when read back.
@@ -40,7 +52,7 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
 | word | content |
 |---|---|
 | 0 | `MAGIC = 0x4F42_4F4A` (the bytes `J O B O`) |
-| 1 | `VERSION = 2` |
+| 1 | `VERSION = 3` |
 | 2 | the length of the bytecode in words |
 | 3 | CRC-32 (IEEE 802.3, as zlib's) of the bytes of words 4 to the end |
 | 4 | target MCU (0: none) |
@@ -60,9 +72,40 @@ flipped bit. It does not guard against tampering.
 
 ### 1. Info
 
-Seven words: `keys, encoders, indicators, halves, deferral_capacity,
-behavior_data, keymap`. The first four fit 16 bits; `keymap` is a
-function index.
+Eleven words: `keys, encoders, indicators, halves, deferral_capacity,
+behavior_data, keymap, handovers, claims, stack, depth`. The first four
+fit 16 bits; `keymap` is a function index. The last four are bounds the
+compiler computes (Rule 7.27):
+
+- `handovers`: the most `become tap` hand-overs on one chain within a
+  reaction (Rule 5.17), from sema's hand-over graph: a first hand-over
+  from anywhere in a behavior's code, past a taken press too, then the
+  most tap edges on a path from its target;
+- `claims`: the claims one activation holds at once, a `tap`'s instant
+  included (`jobo_ir::bounds`);
+- `stack`: the words of the interpreter's value stack;
+- `depth`: the deepest nesting of the interpreter's evaluation.
+
+`jobo_interp::Sizes::of` turns them into the length of every slice a
+run takes, which the host allocates exactly (`jobo_scenario::Buffers`)
+and the firmware will carve from its arena:
+
+| slice | length |
+|---|---|
+| activations, interpreter slots | *S* = `keys` + 2 × `encoders` (Rule 5.14; no resident activations yet) |
+| frames | *S* × the most words of any behavior's locals, a behavior value or a held item |
+| claims | *S* × `claims` |
+| deferred | *N* + 1 + `handovers` × (*S* + *N* + 1), *N* the deferral capacity (`jobo_runtime::deferred_slots`) |
+| scoped | *S* × states × 2: a scoped write and a scoped add per variable per activation |
+| scoped values | scoped × the widest state variable's words |
+| value stack | `stack` |
+| layouts | the types |
+
+The deferred slots hold the *N* events deferred at the start of a step,
+the event the step processes, and the releases `become tap` makes up in
+it: at most `handovers` on each chain of hand-overs, and a chain starts
+at each activation or at a press, of which a step has at most *N* + 1
+(`jobo-runtime`'s `defer.rs` gives the argument).
 
 ### 2. Types
 

@@ -11,6 +11,7 @@ mod test;
 
 pub use buffers::Buffers;
 pub use call::call;
+pub use jobo_bytecode::Limit;
 pub use jobo_interp::Fault;
 pub use scenario::{AfterReset, Mismatch, compare, observed, run_bytecode, run_scenario, run_with};
 pub use test::{TestResult, run_test};

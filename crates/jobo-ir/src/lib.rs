@@ -4,6 +4,7 @@
 //! trees, and for each behavior a control-flow graph whose blocks end in
 //! waits, branches or the behavior's end.
 
+mod bounds;
 pub mod builtin_constants;
 mod bytecode;
 mod cfg;
@@ -14,6 +15,7 @@ mod types;
 mod validate;
 mod value;
 
+pub use bounds::{Bounds, ForBound, bounds};
 pub use bytecode::{from_bytecode, to_bytecode};
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 pub use expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
@@ -56,6 +58,9 @@ pub struct Program {
     /// Every shape a behavior value of the program can have, children
     /// before their parents; the first three are [`Structure::base`].
     pub structures: Vec<Structure>,
+    /// The most `become tap` hand-overs on one chain within a reaction
+    /// (Rule 5.17), which bounds the releases they make up (Rule 5.10).
+    pub handovers: u32,
 }
 
 impl Default for Program {
@@ -75,6 +80,7 @@ impl Default for Program {
             halves: 0,
             behavior_data: 0,
             structures: Structure::base(),
+            handovers: 0,
         }
     }
 }

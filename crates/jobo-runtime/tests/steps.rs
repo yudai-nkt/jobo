@@ -44,6 +44,7 @@ fn run(double: &mut Double, rows: &[Row]) -> Vec<(Time, Output)> {
         &mut acts,
         &mut claims,
         &mut deferred,
+        8,
         State::new(&[0], &[], &mut [], &mut [], &mut []),
     );
     let mut got = Vec::new();

@@ -93,7 +93,7 @@ fn a_small_frame_is_a_fault() {
     let ir = compile(&source(
         "keymap keys { K0 => tapor(t: A, h: B); _ => nothing(); }",
     ));
-    let bytes = to_bytecode(&ir);
+    let bytes = to_bytecode(&ir).expect("within the limits");
     let code = Bytecode::new(&bytes).unwrap();
     let mut b = Buffers::new(&code).unwrap();
     assert!(Interp::new(code, b.storage()).is_ok());
@@ -110,7 +110,7 @@ fn garbled_bytecode_never_panics_in_a_scenario() {
     let lines = "0ms press K0;\n50ms press K1;\n60ms release K1;\n70ms release K0;\n\
                  300ms press K0;\n500ms release K0;\n";
     let s = jobo_sema::scenario(&symbols, lines).expect("the lines resolve");
-    let bytes = to_bytecode(&ir);
+    let bytes = to_bytecode(&ir).expect("within the limits");
     assert!(run_bytecode(&bytes, &s, AfterReset::NewRun).is_ok());
     let words: Vec<u32> = bytes
         .chunks(4)

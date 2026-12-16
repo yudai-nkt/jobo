@@ -69,6 +69,7 @@ fn run_rows(bytes: &[u8]) {
         return;
     };
     let indicators = code.info().map(|i| i.indicators).unwrap_or(0);
+    let code_keys = code.info().map(|i| i.keys).unwrap_or(0);
     let Buffers {
         acts,
         claims,
@@ -82,6 +83,7 @@ fn run_rows(bytes: &[u8]) {
         slots,
         stack,
         layouts,
+        capacity,
         ..
     } = &mut buffers;
     // A small step limit keeps a loop without end in damaged bytecode
@@ -98,9 +100,12 @@ fn run_rows(bytes: &[u8]) {
         return;
     };
     let state = jobo_runtime::State::new(offsets, initial, base, scoped, values);
-    let mut rt = jobo_runtime::Runtime::new(indicators, acts, claims, deferred, state);
+    let mut rt = jobo_runtime::Runtime::new(indicators, acts, claims, deferred, *capacity, state);
     let mut t = 0u64;
-    for k in 0..8u16 {
+    // Only the keys the bytecode has: a keyboard scans no other, and the
+    // runtime trusts its caller for the sources it gives (Rule 5.14).
+    let keys = code_keys.min(8);
+    for k in 0..keys {
         for (dt, inp) in [
             (0u64, Input::Press(Key(k))),
             (10_000, Input::Release(Key(k))),
@@ -153,7 +158,7 @@ fn call_small(bytes: &[u8], stack: usize) {
 
 #[test]
 fn damaged_bytecode_never_panics() {
-    let bytes = to_bytecode(&compile(&source(PROG)));
+    let bytes = to_bytecode(&compile(&source(PROG))).expect("within the limits");
     run_rows(&bytes);
     let words: Vec<u32> = bytes
         .chunks(4)
@@ -171,4 +176,24 @@ fn damaged_bytecode_never_panics() {
             }
         }
     }
+}
+
+/// A depth in the Info section past the interpreter's limit is refused,
+/// so damaged bytecode cannot nest the interpreter until the native
+/// stack overflows (final review of plan 3).
+#[test]
+fn a_depth_past_the_limit_is_refused() {
+    let bytes = to_bytecode(&compile(&source(PROG))).expect("within the limits");
+    let mut words: Vec<u32> = bytes
+        .chunks(4)
+        .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
+    // Info is the first section; its depth is its eleventh word.
+    let info = words[8] as usize;
+    words[info + 10] = jobo_bytecode::MAX_NESTING + 1;
+    seal(&mut words);
+    let b: Vec<u8> = words.iter().flat_map(|x| x.to_le_bytes()).collect();
+    let code = Bytecode::new(&b).unwrap();
+    let mut layouts = vec![Layout::default(); code.types_len() as usize];
+    assert_eq!(jobo_interp::Sizes::of(&code, &mut layouts), None);
 }

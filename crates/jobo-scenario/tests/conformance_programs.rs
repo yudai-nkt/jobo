@@ -51,7 +51,7 @@ fn accepted_programs_run_without_a_fault() {
             // Every lowered program reads back unchanged from its
             // bytecode (plan 2b), as does each test blocks' program.
             let round_trips = |p: &jobo_ir::Program| {
-                let bytes = to_bytecode(p);
+                let bytes = to_bytecode(p).expect("within the limits");
                 Bytecode::new(&bytes)
                     .ok()
                     .and_then(|c| from_bytecode(&c))
@@ -59,7 +59,7 @@ fn accepted_programs_run_without_a_fault() {
                     == Some(p)
             };
             // The format crate lays out every type as the IR does.
-            let bytes = to_bytecode(&ir);
+            let bytes = to_bytecode(&ir).expect("within the limits");
             let code = Bytecode::new(&bytes).unwrap();
             let mut layouts = vec![jobo_bytecode::Layout::default(); ir.types.len()];
             if code.layouts(&mut layouts).is_none()

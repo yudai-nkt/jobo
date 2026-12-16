@@ -42,7 +42,11 @@ pub fn run_with(
     s: &Scenario,
     after_reset: AfterReset,
 ) -> Result<Vec<(u64, Output)>, Fault> {
-    run_bytecode(&to_bytecode(program), s, after_reset)
+    run_bytecode(
+        &to_bytecode(program).map_err(Fault::TooLarge)?,
+        s,
+        after_reset,
+    )
 }
 
 /// Runs `s` on the program `bytes` hold, as [`run_with`] does.
@@ -52,6 +56,17 @@ pub fn run_bytecode(
     after_reset: AfterReset,
 ) -> Result<Vec<(u64, Output)>, Fault> {
     let code = Bytecode::new(bytes).map_err(|_| Fault::Bytecode)?;
+    // Every input source the scenario names is one the bytecode has: the
+    // activations are sized for those alone (Rule 5.14).
+    let info = code.info().ok_or(Fault::Bytecode)?;
+    let named = |i: &ScenarioInput| match *i {
+        ScenarioInput::Press(k) | ScenarioInput::Release(k) => k < info.keys,
+        ScenarioInput::Step(e, _) => e < info.encoders,
+        _ => true,
+    };
+    if !s.lines.iter().filter_map(|l| l.input.as_ref()).all(named) {
+        return Err(Fault::Bytecode);
+    }
     let mut buffers = Buffers::new(&code)?;
     let (mut rt, mut interp) = buffers.run(code)?;
     let mut got = Vec::new();

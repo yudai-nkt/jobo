@@ -20,7 +20,7 @@ fn lowered(path: &str) -> jobo_ir::Program {
 fn a_tap_hold_round_trips() {
     let ir = lowered("ch07/tv-7-64.jobo");
     assert!(!ir.behaviors.is_empty());
-    let bytes = to_bytecode(&ir);
+    let bytes = to_bytecode(&ir).expect("within the limits");
     assert_eq!(from_bytecode(&Bytecode::new(&bytes).unwrap()), Some(ir));
 }
 
@@ -34,7 +34,7 @@ fn garbled_bytecode_does_not_panic() {
         "ch07/tv-7-64.jobo",
         "ch08/tv-8-19.jobo",
     ] {
-        let bytes = to_bytecode(&lowered(path));
+        let bytes = to_bytecode(&lowered(path)).expect("within the limits");
         let words: Vec<u32> = bytes
             .chunks(4)
             .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
@@ -78,6 +78,6 @@ fn a_key_pattern_on_a_source_round_trips() {
     assert!(a.is_accepted(), "{:?}", a.semantic);
     let ir = a.ir.unwrap();
     assert_eq!(jobo_ir::validate(&ir), Ok(()));
-    let bytes = to_bytecode(&ir);
+    let bytes = to_bytecode(&ir).expect("within the limits");
     assert_eq!(from_bytecode(&Bytecode::new(&bytes).unwrap()), Some(ir));
 }

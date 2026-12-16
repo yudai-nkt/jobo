@@ -16,9 +16,9 @@ mod state;
 
 pub use behaviors::{Behaviors, Ending, Event, Offer, Reaction, Start};
 pub use claims::{ActId, ClaimSlot, Claims, ConsumerReport, Item, KeyboardReport, Output};
-pub use defer::DeferredSlot;
+pub use defer::{DeferredSlot, deferred_slots};
 pub use event::{Dir, Encoder, HostEvent, HostLed, Input, Key, Source, Time};
 pub use host::HostState;
 pub use order::order;
 pub use queue::{ActivationSlot, Runtime};
-pub use state::{ScopedSlot, State};
+pub use state::{ScopedSlot, State, scoped_slots};

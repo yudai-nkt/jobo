@@ -6,9 +6,9 @@
 use std::cell::{Cell, RefCell};
 
 use jobo_bytecode::{
-    BehaviorConst, BehaviorView, Bytecode, Callable, Expr as E, HEADER, MAGIC, MAX_DEPTH,
-    MAX_TYPE_NODES, NONE, Outcome as O, Pattern as P, SECTIONS, Section, StructureKind,
-    Subject as S, Term as T, Ty, VERSION, Words, seal,
+    BehaviorConst, BehaviorView, Bytecode, Callable, Expr as E, HEADER, Limit, MAGIC, MAX_DEPTH,
+    MAX_NESTING, MAX_STRUCTURES, MAX_TYPE_NODES, NONE, Outcome as O, Pattern as P, SECTIONS,
+    Section, StructureKind, Subject as S, Term as T, Ty, VERSION, Words, seal,
 };
 
 use crate::Program;
@@ -69,9 +69,23 @@ struct Writer<'p> {
     consts: Vec<u32>,
     exprs: Vec<u32>,
     patterns: Vec<u32>,
+    /// The nesting of the node being written, counted as the reader
+    /// counts it (`MAX_DEPTH`), and the deepest so far.
+    depth: u32,
+    deepest: u32,
 }
 
 impl Writer<'_> {
+    /// One level deeper: a node the reader enters.
+    fn down(&mut self) {
+        self.depth += 1;
+        self.deepest = self.deepest.max(self.depth);
+    }
+
+    fn up(&mut self) {
+        self.depth -= 1;
+    }
+
     /// Writes `v`, a value of `t`, and gives its ref. Its parts come
     /// first, so every ref points back.
     fn constant(&mut self, v: &Value, t: TypeId) -> u32 {
@@ -81,6 +95,7 @@ impl Writer<'_> {
             p.encode(v, t, &mut self.consts);
             return r;
         }
+        self.down();
         let words: Vec<u32> = match (p.types.get(t), v) {
             (Type::Behavior, Value::Behavior(b)) => match b {
                 BehaviorValue::Hold(item) => {
@@ -124,6 +139,7 @@ impl Writer<'_> {
             // Ill-formed IR, which the front end never produces.
             _ => vec![NONE],
         };
+        self.up();
         let r = self.consts.len() as u32;
         self.consts.extend(words);
         r
@@ -159,6 +175,7 @@ impl Writer<'_> {
 
     /// Writes `e` after its children, and gives its ref.
     fn expr(&mut self, e: &Expr) -> u32 {
+        self.down();
         let list = |tag: u32, head: &[u32], items: Vec<u32>| {
             let mut w = vec![tag, e.ty];
             w.extend(head);
@@ -253,6 +270,7 @@ impl Writer<'_> {
             ExprKind::State(v) => vec![21, e.ty, *v],
             ExprKind::BaseValue(v) => vec![22, e.ty, *v],
         };
+        self.up();
         let r = self.exprs.len() as u32;
         self.exprs.extend(w);
         r
@@ -260,6 +278,7 @@ impl Writer<'_> {
 
     /// Writes `pat` after its subpatterns, and gives its ref.
     fn pattern(&mut self, pat: &Pattern) -> u32 {
+        self.down();
         let mut list = |w: &mut Vec<u32>, subs: &[Pattern]| {
             let subs: Vec<u32> = subs.iter().map(|s| self.pattern(s)).collect();
             w.push(subs.len() as u32);
@@ -289,6 +308,7 @@ impl Writer<'_> {
                 w
             }
         };
+        self.up();
         let r = self.patterns.len() as u32;
         self.patterns.extend(w);
         r
@@ -441,13 +461,52 @@ fn structure_words(s: &Structure) -> Vec<u32> {
     w
 }
 
-/// `p` as bytecode.
-pub fn to_bytecode(p: &Program) -> Vec<u8> {
+/// The nodes of each type of `p`, written out as a tree, or the type
+/// that passes `MAX_TYPE_NODES`.
+fn type_nodes(p: &Program) -> Result<(), Limit> {
+    let mut nodes: Vec<u32> = Vec::new();
+    for ty in p.types.list() {
+        let parts: Vec<TypeId> = match ty {
+            Type::Enum { variants, .. } => variants.iter().flatten().copied().collect(),
+            Type::Record { fields, .. } => fields.clone(),
+            Type::Set(c) | Type::Option(c) => vec![*c],
+            _ => Vec::new(),
+        };
+        let n = parts.iter().fold(1u32, |n, c| {
+            n.saturating_add(nodes.get(*c as usize).copied().unwrap_or(0))
+        });
+        if n > MAX_TYPE_NODES {
+            return Err(Limit::TypeNodes);
+        }
+        nodes.push(n);
+    }
+    Ok(())
+}
+
+/// `p` as bytecode, or the limit of the format it passes
+/// (`docs/implementation/bytecode-format.md`).
+pub fn to_bytecode(p: &Program) -> Result<Vec<u8>, Limit> {
+    if p.structures.len() > MAX_STRUCTURES as usize {
+        return Err(Limit::Structures);
+    }
+    // The front end refuses a program the bounds cannot count (a
+    // `for` loop that claims, its bound unknown); hand-built IR gets
+    // the claims of none.
+    let bounds = crate::bounds(p).unwrap_or_else(|_| crate::Bounds {
+        claims: u32::MAX,
+        ..crate::bounds::need_only(p)
+    });
+    if bounds.depth > MAX_NESTING {
+        return Err(Limit::Nesting);
+    }
+    type_nodes(p)?;
     let mut wr = Writer {
         p,
         consts: Vec::new(),
         exprs: Vec::new(),
         patterns: Vec::new(),
+        depth: 0,
+        deepest: 0,
     };
     let functions = table(p.functions.iter().map(|f| wr.callable(f)).collect());
     let bindings = table(p.bindings.iter().map(|f| wr.callable(f)).collect());
@@ -478,7 +537,14 @@ pub fn to_bytecode(p: &Program) -> Vec<u8> {
         p.deferral_capacity,
         p.behavior_data,
         p.keymap,
+        p.handovers,
+        bounds.claims,
+        bounds.stack,
+        bounds.depth,
     ];
+    if wr.deepest > MAX_DEPTH {
+        return Err(Limit::Depth);
+    }
     let structures = table(p.structures.iter().map(structure_words).collect());
     let sections = [
         info,
@@ -502,7 +568,7 @@ pub fn to_bytecode(p: &Program) -> Vec<u8> {
     w.extend([0, 0]);
     w.extend(sections.into_iter().flatten());
     seal(&mut w);
-    w.iter().flat_map(|x| x.to_le_bytes()).collect()
+    Ok(w.iter().flat_map(|x| x.to_le_bytes()).collect())
 }
 
 /// Reads a program back, checking what the reader leaves to its caller:
@@ -906,6 +972,7 @@ pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
             deferral_capacity: info.deferral_capacity,
             behavior_data: info.behavior_data,
             keymap: info.keymap,
+            handovers: info.handovers,
             types,
             ..Program::default()
         },
