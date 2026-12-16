@@ -1,0 +1,7 @@
+# The runtime is linked into every firmware: it does not format. See
+# CLAUDE.md, "Code size and the browser".
+disallowed-macros = [
+  "std::format", "alloc::format", "std::write", "std::writeln",
+  "std::print", "std::println", "std::eprint", "std::eprintln", "std::dbg",
+]
+disallowed-methods = ["alloc::string::ToString::to_string"]

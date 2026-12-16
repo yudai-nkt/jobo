@@ -25,6 +25,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "jobo-boundary"
+version = "0.1.0"
+dependencies = [
+ "jobo-bytecode",
+ "jobo-runtime",
+]
+
+[[package]]
 name = "jobo-bytecode"
 version = "0.1.0"
 
