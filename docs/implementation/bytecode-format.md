@@ -48,7 +48,7 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
 | word | content |
 |---|---|
 | 0 | `MAGIC = 0x4F42_4F4A` (the bytes `J O B O`) |
-| 1 | `VERSION = 2` |
+| 1 | `VERSION = 3` |
 | 2 | the length of the bytecode in words |
 | 3 | CRC-32 (IEEE 802.3, as zlib's) of the bytes of words 4 to the end |
 | 4 | target MCU (0: none) |
@@ -68,9 +68,11 @@ flipped bit. It does not guard against tampering.
 
 ### 1. Info
 
-Seven words: `keys, encoders, indicators, halves, deferral_capacity,
-behavior_data, keymap`. The first four fit 16 bits; `keymap` is a
-function index.
+Eight words: `keys, encoders, indicators, halves, deferral_capacity,
+behavior_data, keymap, handovers`. The first four fit 16 bits; `keymap`
+is a function index; `handovers` is the most `become tap` hand-overs on
+one chain within a reaction (Rule 5.17), which sizes the storage for
+deferred events.
 
 ### 2. Types
 

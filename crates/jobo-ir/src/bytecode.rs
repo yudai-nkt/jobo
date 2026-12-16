@@ -527,6 +527,7 @@ pub fn to_bytecode(p: &Program) -> Result<Vec<u8>, Limit> {
         p.deferral_capacity,
         p.behavior_data,
         p.keymap,
+        p.handovers,
     ];
     if wr.deepest > MAX_DEPTH {
         return Err(Limit::Depth);
@@ -958,6 +959,7 @@ pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
             deferral_capacity: info.deferral_capacity,
             behavior_data: info.behavior_data,
             keymap: info.keymap,
+            handovers: info.handovers,
             types,
             ..Program::default()
         },

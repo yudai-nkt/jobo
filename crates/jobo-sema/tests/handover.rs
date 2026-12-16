@@ -1,0 +1,144 @@
+//! Rule 5.17: following `become` and `become tap` within one reaction
+//! never leads back to the same behavior with arguments of the same
+//! structure; and the longest chain of `become tap` (plan 3, Task 2).
+#![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
+
+mod common;
+use common::{check, keyboard};
+
+/// `rest` on a keyboard of two keys, with `main`.
+fn source(rest: &str) -> String {
+    format!(
+        "{}{rest}\nmain = Firmware {{ hardware: Pad, keymap: keys }};\n",
+        keyboard(2)
+    )
+}
+
+/// The findings of `src`: line and code, sorted.
+fn found(src: &str) -> Vec<(u32, &'static str)> {
+    let index = jobo_syntax::LineIndex::new(src);
+    let a = check(src);
+    assert!(a.syntax.is_empty(), "{:?}", a.lines(src));
+    let mut out: Vec<(u32, &'static str)> = a
+        .lines(src)
+        .into_iter()
+        .map(|l| (index.line_col(l.span.start).0, l.code))
+        .collect();
+    out.sort();
+    out
+}
+
+/// The line of the first occurrence of `text` in `src`.
+fn line_of(src: &str, text: &str) -> u32 {
+    let index = jobo_syntax::LineIndex::new(src);
+    index.line_col(src.find(text).unwrap() as u32).0
+}
+
+/// The most `become tap` hand-overs on one chain of `src`'s program.
+fn handovers(src: &str) -> u32 {
+    let a = check(src);
+    assert!(a.is_accepted(), "{:?}", a.lines(src));
+    a.ir.expect("lowered").handovers
+}
+
+#[test]
+fn a_cycle_without_a_wait_is_an_error() {
+    let src = source(
+        "state hurry: Bool = true;\n\
+         behavior ping() {\n\
+           if hurry {\n\
+             become pong();\n\
+           } else {\n\
+             match await { release(self) => (); };\n\
+           };\n\
+         }\n\
+         behavior pong() { become ping(); }\n\
+         keymap keys { K0 => ping(); _ => A; }",
+    );
+    let mut want = vec![
+        (line_of(&src, "become pong()"), "become_cycle"),
+        (line_of(&src, "become ping()"), "become_cycle"),
+    ];
+    want.sort();
+    assert_eq!(found(&src), want);
+}
+
+#[test]
+fn a_cycle_through_an_argument_is_an_error() {
+    let src = source(
+        "behavior hand_to(next: Behavior) { become next; }\n\
+         behavior again() { become hand_to(next: again()); }\n\
+         keymap keys { K0 => again(); _ => A; }",
+    );
+    assert_eq!(
+        found(&src),
+        [(line_of(&src, "behavior again()"), "become_cycle")]
+    );
+}
+
+#[test]
+fn a_cycle_through_a_release_wait_is_an_error() {
+    let src = source(
+        "behavior tick() { match await { release(self) => become tock(); }; }\n\
+         behavior tock() { become tick(); }\n\
+         keymap keys { K0 => tick(); _ => A; }",
+    );
+    let mut want = vec![
+        (line_of(&src, "behavior tick()"), "become_cycle"),
+        (line_of(&src, "behavior tock()"), "become_cycle"),
+    ];
+    want.sort();
+    assert_eq!(found(&src), want);
+}
+
+#[test]
+fn a_taken_press_breaks_the_cycle() {
+    let src = source(
+        "behavior first() {\n\
+           match await {\n\
+             press(other)  => { take; become second(); };\n\
+             release(self) => ();\n\
+           };\n\
+         }\n\
+         behavior second() { become first(); }\n\
+         keymap keys { K0 => first(); _ => A; }",
+    );
+    assert_eq!(found(&src), []);
+}
+
+#[test]
+fn a_cycle_through_a_record_field_is_found() {
+    let src = source(
+        "type Pair = { next: Behavior, n: Int };\n\
+         behavior via(r: Pair) { become r.next; }\n\
+         behavior again() { become via(r: Pair { next: again(), n: 1 }); }\n\
+         keymap keys { K0 => again(); _ => A; }",
+    );
+    assert_eq!(
+        found(&src),
+        [(line_of(&src, "behavior again()"), "become_cycle")]
+    );
+}
+
+#[test]
+fn chains_of_tap_are_counted() {
+    let wait = "match await { release(self) => (); };";
+    let taps = source(&format!(
+        "behavior a() {{ become tap b(); }}\n\
+         behavior b() {{ become tap c(); }}\n\
+         behavior c() {{ {wait} }}\n\
+         keymap keys {{ K0 => a(); _ => A; }}"
+    ));
+    assert_eq!(handovers(&taps), 2);
+    let one = source(&format!(
+        "behavior a() {{ become tap b(); }}\n\
+         behavior b() {{ become c(); }}\n\
+         behavior c() {{ {wait} }}\n\
+         keymap keys {{ K0 => a(); _ => A; }}"
+    ));
+    assert_eq!(handovers(&one), 1);
+    let none = source(&format!(
+        "behavior c() {{ {wait} }}\nkeymap keys {{ K0 => c(); _ => A; }}"
+    ));
+    assert_eq!(handovers(&none), 0);
+}

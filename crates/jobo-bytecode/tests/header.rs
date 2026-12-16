@@ -10,12 +10,12 @@ fn words() -> Vec<u32> {
     let mut w = vec![MAGIC, VERSION, 0, 0, 0, 0, SECTIONS, 0];
     for s in 0..SECTIONS {
         if s == Section::Info as u32 {
-            w.extend([table, 7]);
+            w.extend([table, 8]);
         } else {
-            w.extend([table + 7, 0]);
+            w.extend([table + 8, 0]);
         }
     }
-    w.extend([6, 1, 2, 0, 16, 4, 3]);
+    w.extend([6, 1, 2, 0, 16, 4, 3, 2]);
     seal(&mut w);
     w
 }
@@ -39,10 +39,15 @@ fn a_sealed_header_is_accepted() {
         (6, 1, 2, 0)
     );
     assert_eq!(
-        (info.deferral_capacity, info.behavior_data, info.keymap),
-        (16, 4, 3)
+        (
+            info.deferral_capacity,
+            info.behavior_data,
+            info.keymap,
+            info.handovers
+        ),
+        (16, 4, 3, 2)
     );
-    assert_eq!(code.section(Section::Info), (HEADER + 2 * SECTIONS, 7));
+    assert_eq!(code.section(Section::Info), (HEADER + 2 * SECTIONS, 8));
     assert_eq!(code.word(0), Some(MAGIC));
     assert_eq!(code.word(words().len() as u32), None);
 }
@@ -129,7 +134,7 @@ fn with(types: Vec<u32>, consts: Vec<u32>) -> Vec<u8> {
     let mut body = Vec::new();
     for s in 0..SECTIONS {
         let words = match s {
-            0 => vec![0, 0, 0, 0, 16, 0, 0],
+            0 => vec![0, 0, 0, 0, 16, 0, 0, 0],
             1 => types.clone(),
             2 => consts.clone(),
             10 => vec![],

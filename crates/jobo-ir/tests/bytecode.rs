@@ -642,7 +642,7 @@ fn assemble(sections: [Vec<u32>; 9]) -> Vec<u8> {
 /// body at `body` in `exprs`; the constant pool holds an `Int` at 0.
 fn one_function(types: Vec<u32>, exprs: Vec<u32>, body: u32) -> Vec<u8> {
     assemble([
-        vec![2, 0, 0, 0, 16, 0, 0],
+        vec![2, 0, 0, 0, 16, 0, 0, 0],
         types,
         vec![5],
         exprs,

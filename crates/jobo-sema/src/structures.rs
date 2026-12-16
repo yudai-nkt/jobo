@@ -26,7 +26,7 @@ use crate::units::UnitId;
 
 /// What a slot or expression can hold, as far as behavior values go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-enum Node {
+pub(crate) enum Node {
     /// A value made at a construction site.
     Site(u32),
     /// A value with no parts that flow (an output item used as a
@@ -36,7 +36,7 @@ enum Node {
 
 /// Whose slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Owner {
+pub(crate) enum Owner {
     Function(u32),
     Behavior(u32),
     Binding(u32),
@@ -44,8 +44,8 @@ enum Owner {
 
 type Nodes = BTreeSet<Node>;
 
-struct Flow<'p> {
-    p: &'p ir::Program,
+pub(crate) struct Flow<'p> {
+    pub(crate) p: &'p ir::Program,
     slots: HashMap<(Owner, u32), Nodes>,
     results: HashMap<u32, Nodes>,
     /// For each site, what each argument can hold, and its type.
@@ -57,10 +57,12 @@ struct Flow<'p> {
     /// The behavior each site makes.
     ids: HashMap<u32, u32>,
     /// The structures listed so far, and each shape's number.
-    table: Vec<ir::Structure>,
-    index: HashMap<ir::Shape, u32>,
+    pub(crate) table: Vec<ir::Structure>,
+    pub(crate) index: HashMap<ir::Shape, u32>,
     /// More than `MAX_LISTED` structures were found.
     full: bool,
+    /// The structures each site can make, once listed.
+    pub(crate) made: HashMap<u32, Vec<u32>>,
 }
 
 /// The most structures sema lists. The bytecode holds fewer
@@ -90,6 +92,7 @@ pub(crate) fn check(
         table: Vec::new(),
         index: HashMap::new(),
         full: false,
+        made: HashMap::new(),
     };
     for s in ir::Structure::base() {
         f.intern(s.shape, s.data);
@@ -114,9 +117,13 @@ pub(crate) fn check(
         out.push(Diagnostic::new(fallback, DiagKind::ImplementationLimit));
         return false;
     }
+    let Some(handovers) = crate::handover::check(&mut f, sites, fallback, out) else {
+        return false;
+    };
     let data = f.table.iter().map(|s| s.data).max().unwrap_or(0);
     program.structures = f.table;
     program.behavior_data = data;
+    program.handovers = handovers;
     true
 }
 
@@ -255,7 +262,7 @@ impl Flow<'_> {
         out
     }
 
-    fn expr(&mut self, owner: Owner, e: &ir::Expr) -> Nodes {
+    pub(crate) fn expr(&mut self, owner: Owner, e: &ir::Expr) -> Nodes {
         use ir::ExprKind as K;
         match &e.kind {
             K::Const(v) => {
@@ -447,7 +454,7 @@ impl Flow<'_> {
 
     /// The structure of a constant behavior value, listed with the
     /// structures nested in it.
-    fn value_structure(&mut self, b: &ir::BehaviorValue) -> Option<u32> {
+    pub(crate) fn value_structure(&mut self, b: &ir::BehaviorValue) -> Option<u32> {
         let p = self.p;
         Some(match b {
             ir::BehaviorValue::Hold(_) => HOLD,
@@ -551,6 +558,7 @@ impl Flow<'_> {
         for s in sites {
             self.site_structures(s, &mut memo);
         }
+        self.made = memo;
     }
 
     /// The structures site `s` can make: every combination of what its
@@ -614,7 +622,7 @@ impl Flow<'_> {
 }
 
 /// The structure of an output item held as a behavior (Rule 3.7).
-const HOLD: u32 = 0;
+pub(crate) const HOLD: u32 = 0;
 
 /// Every sequence of structures the behavior positions of a value of
 /// `t` can hold, each position holding one of `options`; at most
@@ -663,7 +671,7 @@ fn sequences(p: &ir::Program, t: ir::TypeId, options: &[u32]) -> Vec<Vec<u32>> {
 }
 
 /// How many behaviors a value of `t` holds at once, at most.
-fn positions(p: &ir::Program, t: ir::TypeId) -> u32 {
+pub(crate) fn positions(p: &ir::Program, t: ir::TypeId) -> u32 {
     match p.types.get(t) {
         ir::Type::Behavior => 1,
         ir::Type::Option(x) => positions(p, *x),

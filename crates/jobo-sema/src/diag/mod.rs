@@ -53,6 +53,7 @@ pub enum Code {
     FullCycle,
     GrowingBehaviorValue,
     ImplementationLimit,
+    BecomeCycle,
     DeferWithoutTimeout,
     DeferredPress,
     Closure,
@@ -162,6 +163,7 @@ impl Code {
             Code::FullCycle => "full_cycle",
             Code::GrowingBehaviorValue => "growing_behavior_value",
             Code::ImplementationLimit => "implementation_limit",
+            Code::BecomeCycle => "become_cycle",
             Code::DeferWithoutTimeout => "defer_without_timeout",
             Code::DeferredPress => "deferred_press",
             Code::Closure => "closure",
@@ -278,6 +280,7 @@ impl DiagKind {
             DiagKind::FullCycle => Code::FullCycle,
             DiagKind::GrowingBehaviorValue => Code::GrowingBehaviorValue,
             DiagKind::ImplementationLimit => Code::ImplementationLimit,
+            DiagKind::BecomeCycle => Code::BecomeCycle,
             DiagKind::DeferWithoutTimeout => Code::DeferWithoutTimeout,
             DiagKind::DeferredPress => Code::DeferredPress,
             DiagKind::Closure { .. } => Code::Closure,
@@ -496,6 +499,11 @@ pub enum DiagKind {
     /// this implementation lists (`structures::MAX_LISTED`), so it
     /// cannot check them (Rule 7.26): `main`.
     ImplementationLimit,
+    /// Hand-overs by `become` or `become tap` that can lead back to the
+    /// same behavior with arguments of the same structure within one
+    /// reaction (Rule 5.17): each place on the cycle that makes the
+    /// behavior value handed over to.
+    BecomeCycle,
     /// A warning: a deferring wait without an `after` outcome (Rules
     /// 7.20, 5.8): the wait.
     DeferWithoutTimeout,

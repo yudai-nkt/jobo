@@ -6,7 +6,7 @@ use crate::words::Words;
 
 /// The bytes `J O B O`, read as a little-endian word.
 pub const MAGIC: u32 = 0x4F42_4F4A;
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 /// How many entries the section table has.
 pub const SECTIONS: u32 = 11;
 /// An absent reference.
@@ -89,6 +89,9 @@ pub struct Info {
     pub behavior_data: u32,
     /// The keymap, by function index.
     pub keymap: u32,
+    /// The most `become tap` hand-overs on one chain within a reaction
+    /// (Rule 5.17).
+    pub handovers: u32,
 }
 
 /// Fills in the length and checksum words of `words`, a whole bytecode.
@@ -170,7 +173,7 @@ impl<'a> Bytecode<'a> {
     }
 
     pub fn info(&self) -> Option<Info> {
-        let w = self.words(Section::Info, 0, 7)?;
+        let w = self.words(Section::Info, 0, 8)?;
         let half = |i| -> Option<u16> { u16::try_from(w.get(i)?).ok() };
         Some(Info {
             keys: half(0)?,
@@ -180,6 +183,7 @@ impl<'a> Bytecode<'a> {
             deferral_capacity: w.get(4)?,
             behavior_data: w.get(5)?,
             keymap: w.get(6)?,
+            handovers: w.get(7)?,
         })
     }
 }

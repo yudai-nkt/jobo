@@ -355,6 +355,9 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
         DiagKind::ImplementationLimit => out.push_str(
             "this program's behavior values can take more than 65536 shapes, more than this implementation can check (Rule 7.26)",
         ),
+        DiagKind::BecomeCycle => out.push_str(
+            "handing over to this behavior can lead back to it without a wait, within one reaction (Rule 5.17)",
+        ),
         DiagKind::DeferWithoutTimeout => out.push_str(
             "this deferring wait has no `after` outcome: while its key is held, the keys pressed behind it wait (Rules 7.20, 5.8)",
         ),
