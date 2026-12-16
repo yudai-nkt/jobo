@@ -357,3 +357,31 @@ fn held_capacity_follows_the_budget() {
     assert_eq!(held_capacity(2, 1, 6000, 1000, false), (2 + 4 + 4) * 7);
     assert_eq!(held_capacity(2, 1, 6000, 1000, true), (2 + 4 + 4 + 16) * 7);
 }
+
+#[test]
+fn a_full_store_never_stalls_a_deferred_key() {
+    // Final review of plan 4: a deferred change confirmed when the store
+    // is full of later events used to be taken back for good, holding
+    // the horizon before it.
+    let mut s = Store::new(&[(Mode::Deferred, Mode::Eager)], 0, 4);
+    let mut b = s.boundary(6000, false);
+    scan(&mut b, 0, &[]);
+    release(&mut b, 0);
+    for _ in 0..4 {
+        b.host(1000, HostEvent::Suspend);
+    }
+    let mut got: Vec<(Time, Input)> = Vec::new();
+    let mut horizon = None;
+    for tick in 1..100u64 {
+        let now = tick * 1000;
+        scan(&mut b, now, &[0]);
+        let (h, batches) = release(&mut b, now);
+        horizon = h;
+        for (t, batch) in batches {
+            got.extend(batch.into_iter().map(|i| (t, i)));
+        }
+    }
+    assert_eq!(horizon, Some(99000));
+    let presses: Vec<_> = got.iter().filter(|(_, i)| *i == press(0)).collect();
+    assert_eq!(presses.len(), 1, "{got:?}");
+}

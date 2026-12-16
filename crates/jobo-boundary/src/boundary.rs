@@ -14,9 +14,13 @@
 //! **Storage.** Held events lie within *L* plus a scan of the horizon,
 //! and each scan adds a bounded number of them (the per-scan budget), so
 //! [`held_capacity`] slots suffice. If the store is full all the same, a
-//! key's change is taken back and seen again at the next scan, and
-//! [`Boundary::host`] and [`Boundary::arrive`] return `false`: nothing is
-//! lost and nothing panics.
+//! key's change is taken back and seen again at the next scan,
+//! [`Boundary::host`] and [`Boundary::arrive`] return `false`, and an
+//! encoder step is lost (as Rule 4.15 allows beyond the reported speed).
+//! A slot is kept free for each key whose change waits in deferred
+//! debounce, so that its change always fits once confirmed: otherwise it
+//! would hold the horizon back with no way for the store to empty.
+//! Nothing panics, and no key change is lost.
 
 use jobo_bytecode::Bytecode;
 use jobo_runtime::{Encoder, HostEvent, Input, Key, Time};
@@ -147,11 +151,23 @@ impl<'s> Boundary<'s> {
         self.held.stamps.len().min(self.held.inputs.len())
     }
 
+    /// The keys whose change waits in deferred debounce: each has a slot
+    /// kept for it.
+    fn waiting(&self) -> usize {
+        self.keys.iter().filter(|k| k.pending().is_some()).count()
+    }
+
+    /// Whether one more event fits besides the slots kept for `kept`
+    /// waiting keys.
+    fn fits(&self, kept: usize) -> bool {
+        self.len.saturating_add(kept) < self.room()
+    }
+
     /// Holds `input` at `stamp`, after every held event at or before
     /// it; a stamp already released moves to just after it. `false` if
-    /// the store is full.
-    fn hold(&mut self, stamp: Time, input: Input) -> bool {
-        if self.len >= self.room() {
+    /// it does not fit besides the slots kept for `kept` waiting keys.
+    fn hold(&mut self, stamp: Time, input: Input, kept: usize) -> bool {
+        if !self.fits(kept) {
             return false;
         }
         let stamp = match self.done {
@@ -175,7 +191,14 @@ impl<'s> Boundary<'s> {
         }
         (self.steps, self.hosts, self.arrivals) = (0, 0, 0);
         for k in 0..self.keys.len() {
+            let was_waiting = self.keys[k].pending().is_some();
+            // The slots kept for the other waiting keys.
+            let others = self.waiting() - was_waiting as usize;
             let Some(change) = self.keys[k].read(now, closed(k as u16)) else {
+                // A change that starts to wait needs a slot kept for it.
+                if !was_waiting && self.keys[k].pending().is_some() && !self.fits(others) {
+                    self.keys[k].undo();
+                }
                 continue;
             };
             let key = Key(k as u16);
@@ -183,7 +206,8 @@ impl<'s> Boundary<'s> {
                 Change::Press(t) => (t, Input::Press(key)),
                 Change::Release(t) => (t, Input::Release(key)),
             };
-            if !self.hold(stamp, input) {
+            // A confirmed change takes the slot kept for it.
+            if !self.hold(stamp, input, others) {
                 self.keys[k].undo();
             }
         }
@@ -201,8 +225,9 @@ impl<'s> Boundary<'s> {
         let Some(dir) = state.read(a, b) else {
             return;
         };
+        let kept = self.waiting();
         if self.steps < self.encoders.len() * STEPS_PER_SCAN
-            && self.hold(now, Input::Step(Encoder(encoder), dir))
+            && self.hold(now, Input::Step(Encoder(encoder), dir), kept)
         {
             self.steps += 1;
         }
@@ -211,7 +236,9 @@ impl<'s> Boundary<'s> {
     /// A host event that arrived at `now` (Rule 4.12); `false` if this
     /// scan takes no more, and the caller gives it again at the next.
     pub fn host(&mut self, now: Time, event: HostEvent) -> bool {
-        if !self.at(now) || self.hosts >= HOST_PER_SCAN || !self.hold(now, Input::Host(event)) {
+        let kept = self.waiting();
+        if !self.at(now) || self.hosts >= HOST_PER_SCAN || !self.hold(now, Input::Host(event), kept)
+        {
             return false;
         }
         self.hosts += 1;
@@ -225,7 +252,8 @@ impl<'s> Boundary<'s> {
     /// event (Rule 4.13). The caller gives a link's events in their
     /// original order. `false` if this scan takes no more.
     pub fn arrive(&mut self, now: Time, stamp: Time, input: Input) -> bool {
-        if !self.at(now) || self.arrivals >= ARRIVALS_PER_SCAN || self.len >= self.room() {
+        let kept = self.waiting();
+        if !self.at(now) || self.arrivals >= ARRIVALS_PER_SCAN || !self.fits(kept) {
             return false;
         }
         let late =
@@ -243,7 +271,7 @@ impl<'s> Boundary<'s> {
             stamp
         };
         self.arrivals += 1;
-        self.hold(stamp, input)
+        self.hold(stamp, input, kept)
     }
 
     /// The horizon at `now`, if there is one yet.
