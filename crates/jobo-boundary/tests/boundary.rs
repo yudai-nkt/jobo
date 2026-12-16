@@ -389,9 +389,10 @@ fn a_full_store_never_stalls_a_deferred_key() {
 #[test]
 fn the_events_of_one_scan() {
     // Each key one, four steps per encoder, four host events, sixteen
+    // from a link; a step is a press and a release, and so may be one
     // from a link.
     assert_eq!(events_per_scan(6, 0, false), 10);
-    assert_eq!(events_per_scan(2, 1, true), 2 + 4 + 4 + 16);
+    assert_eq!(events_per_scan(2, 1, true), 2 + 2 * 4 + 4 + 2 * 16);
 }
 
 #[test]

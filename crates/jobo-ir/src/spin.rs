@@ -9,8 +9,9 @@
 //! cycle of these edges goes through a timeout that can be zero.
 
 use crate::Program;
-use crate::bounds::{constructions, duration_of};
-use crate::cfg::{Behavior, Term};
+use crate::bounds::{children, constructions, duration_of, known_of, stmt_expr};
+use crate::cfg::{Behavior, Outcome, Stmt, Subject, Term};
+use crate::expr::{Expr, ExprKind, Pattern};
 
 /// Where a behavior whose loop can spin is made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -43,9 +44,7 @@ pub fn spinning(p: &Program) -> Vec<Spin> {
 /// timeouts that can be zero, among the blocks its entry reaches.
 fn spins(b: &Behavior, args: &[Option<i64>]) -> bool {
     let n = b.blocks.len();
-    // The parameters given; any other local is unknown.
-    let mut env = args.to_vec();
-    env.resize(b.params as usize, None);
+    let env = known_locals(b, args);
     // The edges that take no time, and every edge, for reachability.
     let mut instant: Vec<Vec<usize>> = vec![Vec::new(); n];
     let mut any: Vec<Vec<usize>> = vec![Vec::new(); n];
@@ -105,4 +104,109 @@ fn spins(b: &Behavior, args: &[Option<i64>]) -> bool {
         }
     }
     removed < reached.iter().filter(|r| **r).count()
+}
+
+/// The locals of `b` known at compile time, given `args`: each parameter
+/// as given, and each other local whose every write is a `let` or an
+/// assignment, as a statement of a block, of one value known from the
+/// others. A local bound by a pattern or a `for`, or written inside an
+/// expression, is unknown.
+fn known_locals(b: &Behavior, args: &[Option<i64>]) -> Vec<Option<i64>> {
+    let params = b.params as usize;
+    let n = b.local_types.len().max(params);
+    let mut env = args.to_vec();
+    env.resize(params, None);
+    env.resize(n, None);
+    let mut writes: Vec<Vec<&Expr>> = vec![Vec::new(); n];
+    let mut other = vec![false; n];
+    let mut exprs: Vec<&Expr> = Vec::new();
+    for block in &b.blocks {
+        for s in &block.stmts {
+            if let Stmt::Let(slot, e) | Stmt::Assign(slot, e) = s
+                && let Some(w) = writes.get_mut(*slot as usize)
+            {
+                w.push(e);
+            }
+            exprs.extend(stmt_expr(s));
+        }
+        match &block.term {
+            Term::If(c, _, _) => exprs.push(c),
+            Term::Become { target, .. } => exprs.push(target),
+            Term::Match(head, arms) => {
+                exprs.push(head);
+                for (pat, guard, _) in arms {
+                    bound(pat, &mut other);
+                    exprs.extend(guard.as_ref());
+                }
+            }
+            Term::Wait {
+                outcomes, timeout, ..
+            } => {
+                for arm in outcomes {
+                    if let Outcome::Press(s) | Outcome::Release(s) = &arm.outcome
+                        && let Subject::Other(Some(p))
+                        | Subject::Deferred(Some(p))
+                        | Subject::Source(p) = s
+                    {
+                        bound(p, &mut other);
+                    }
+                    exprs.extend(arm.guard.as_ref());
+                }
+                if let Some(t) = timeout {
+                    exprs.push(&t.duration);
+                    exprs.extend(t.guard.as_ref());
+                }
+            }
+            Term::Goto(_) | Term::Finish | Term::Bootloader | Term::Reset => {}
+        }
+    }
+    while let Some(e) = exprs.pop() {
+        match &e.kind {
+            ExprKind::Block(stmts, _) => {
+                for s in stmts {
+                    if let Stmt::Let(slot, _) | Stmt::Assign(slot, _) = s {
+                        mark(*slot, &mut other);
+                    }
+                }
+            }
+            ExprKind::For { var, .. } => mark(*var, &mut other),
+            ExprKind::Match(_, arms) => arms.iter().for_each(|a| bound(&a.pattern, &mut other)),
+            _ => {}
+        }
+        children(e, &mut exprs);
+    }
+    // A value can follow from another local's, so until nothing changes.
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for slot in params..n {
+            if env[slot].is_some() || other[slot] || writes[slot].is_empty() {
+                continue;
+            }
+            let first = known_of(writes[slot][0], &env);
+            if first.is_some() && writes[slot].iter().all(|w| known_of(w, &env) == first) {
+                env[slot] = first;
+                changed = true;
+            }
+        }
+    }
+    env
+}
+
+fn mark(slot: u32, other: &mut [bool]) {
+    if let Some(x) = other.get_mut(slot as usize) {
+        *x = true;
+    }
+}
+
+/// Marks the slots `p` binds.
+fn bound(p: &Pattern, other: &mut [bool]) {
+    match p {
+        Pattern::Bind(slot) => mark(*slot, other),
+        Pattern::Variant(_, _, ps) | Pattern::Record(_, ps) | Pattern::Or(ps) => {
+            ps.iter().for_each(|q| bound(q, other));
+        }
+        Pattern::Some(q) | Pattern::SourceOfKey(q) => bound(q, other),
+        Pattern::Wild | Pattern::Value(..) | Pattern::None | Pattern::SourceKey(_) => {}
+    }
 }

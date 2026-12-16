@@ -310,7 +310,8 @@ fn wait_or_after(release: u32, timeout: u32) -> Term {
     }
 }
 
-/// `tap H; tap E; tap L; tap L; tap O;`, then a wait: *G* = 10.
+/// `tap H; tap E; tap L; tap L; tap O;`, then a wait: *G* = 15, a tap
+/// being at most three outputs (Rule 3.16, then the claim and its end).
 fn word() -> Vec<Block> {
     vec![
         Block {
@@ -323,12 +324,12 @@ fn word() -> Vec<Block> {
 
 #[test]
 fn a_word_is_one_run() {
-    assert_eq!(burst_of(word(), 0), 6 * (10 + 2));
+    assert_eq!(burst_of(word(), 0), 6 * (15 + 2));
 }
 
 #[test]
 fn timeouts_continue_a_run() {
-    // `tap A`; then 10 ms later `tap B`: *G* = 4.
+    // `tap A`; then 10 ms later `tap B`: *G* = 6.
     let blocks = vec![
         Block {
             stmts: taps(&[4]),
@@ -340,12 +341,12 @@ fn timeouts_continue_a_run() {
         },
         finish(),
     ];
-    assert_eq!(burst_of(blocks, 0), 6 * (4 + 2));
+    assert_eq!(burst_of(blocks, 0), 6 * (6 + 2));
 }
 
 #[test]
 fn an_input_outcome_starts_a_new_run() {
-    // `tap A`; on release `tap B; tap C`: the longer run, *G* = 4.
+    // `tap A`; on release `tap B; tap C`: the longer run, *G* = 6.
     let blocks = vec![
         Block {
             stmts: taps(&[4]),
@@ -356,12 +357,12 @@ fn an_input_outcome_starts_a_new_run() {
             term: Term::Finish,
         },
     ];
-    assert_eq!(burst_of(blocks, 0), 6 * (4 + 2));
+    assert_eq!(burst_of(blocks, 0), 6 * (6 + 2));
 }
 
 #[test]
 fn a_loop_counts_once() {
-    // `loop { tap A; after 10 ms }`: *G* = 2.
+    // `loop { tap A; after 10 ms }`: *G* = 3.
     let blocks = vec![
         Block {
             stmts: taps(&[4]),
@@ -369,13 +370,13 @@ fn a_loop_counts_once() {
         },
         finish(),
     ];
-    assert_eq!(burst_of(blocks, 0), 6 * (2 + 2));
+    assert_eq!(burst_of(blocks, 0), 6 * (3 + 2));
 }
 
 #[test]
 fn the_chain_multiplies() {
     // Each of 2 hand-overs: a successor's run and an ending.
-    assert_eq!(burst_of(word(), 2), 6 * 5 * (10 + 2));
+    assert_eq!(burst_of(word(), 2), 6 * 5 * (15 + 2));
 }
 
 #[test]
@@ -466,8 +467,8 @@ fn a_quiet_program_is_linear() {
         },
     ];
     let got = burst_with(36, blocks, 1);
-    assert_eq!(got, quiet(36, 2, 2, 2, 1));
-    assert!(got < coarse(36, 2, 2, 1) / 10);
+    assert_eq!(got, quiet(36, 3, 3, 2, 1));
+    assert!(got < coarse(36, 3, 2, 1) / 10);
 }
 
 #[test]
@@ -484,7 +485,7 @@ fn tapping_on_other_presses_is_not_quiet() {
         },
         finish(),
     ];
-    assert_eq!(burst_with(36, blocks, 0), coarse(36, 2, 2, 0));
+    assert_eq!(burst_with(36, blocks, 0), coarse(36, 3, 2, 0));
 }
 
 #[test]
@@ -505,7 +506,7 @@ fn straight_line_reactions_to_other_presses_are_one_walk() {
             term: Term::Finish,
         },
     ];
-    assert_eq!(burst_with(36, blocks, 0), quiet(36, 0, 4, 2, 0));
+    assert_eq!(burst_with(36, blocks, 0), quiet(36, 0, 6, 2, 0));
 }
 
 #[test]
@@ -518,7 +519,7 @@ fn a_timer_paced_repeat_is_quiet() {
         },
         finish(),
     ];
-    assert_eq!(burst_with(36, blocks, 0), quiet(36, 2, 2, 2, 0));
+    assert_eq!(burst_with(36, blocks, 0), quiet(36, 3, 3, 2, 0));
 }
 
 #[test]
@@ -543,5 +544,17 @@ fn a_claim_after_a_loop_is_quiet() {
             term: Term::Finish,
         },
     ];
-    assert_eq!(burst_with(36, blocks, 0), quiet(36, 1, 2, 2, 0));
+    assert_eq!(burst_with(36, blocks, 0), quiet(36, 2, 3, 2, 0));
+}
+
+#[test]
+fn an_encoder_step_is_two_events() {
+    // One key and one encoder: *S* = 3 activations, *E* = 1 + 2 · 4 + 4
+    // = 13 events. `word` is quiet: 13 own reactions and 3 + 13 walks,
+    // each 15 + 2, below 13 · 3 + 3 = 42 reactions of 15 + 2.
+    let mut p = program();
+    p.encoders = 1;
+    p.deferral_capacity = 0;
+    p.behaviors.push(behavior(vec![], word()));
+    assert_eq!(bounds(&p).map(|b| b.burst), Ok((13 + 16) * (15 + 2)));
 }

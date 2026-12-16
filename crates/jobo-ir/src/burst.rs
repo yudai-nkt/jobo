@@ -12,6 +12,15 @@
 //! release that `become tap` makes up, Rule 5.10) and an ending that
 //! releases what was held, *Q* claims at most.
 //!
+//! The counts are of outputs, which is what the backlog holds. A claim
+//! change outputs each report that differs, and one item is in one
+//! report; beginning a claim of an item already reported outputs the
+//! report without it first (Rule 3.16). So `claim` counts two, `end`
+//! one and `tap` three. An ending is one claim change of any number of
+//! claims, at most two outputs, and *Q* is at least two. The events of
+//! one timestamp count an encoder step twice, a press and a release
+//! (`jobo_boundary::events_per_scan`).
+//!
 //! *G* is the most changes on one **run** of a behavior's code: from its
 //! entry or a wait outcome's block, through statements and through
 //! timeouts of any duration, since timers that catch up fire in the same

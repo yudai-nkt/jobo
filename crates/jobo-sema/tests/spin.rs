@@ -146,3 +146,27 @@ fn a_zero_timeout_in_straight_line_code_is_accepted() {
     );
     assert_eq!(found(&src), []);
 }
+
+#[test]
+fn a_duration_held_by_a_let_is_known() {
+    let src = source(
+        "",
+        "behavior b() { let t = 10ms; loop { tap A; match await { release(self) => return; after(t) => (); }; }; }\n\
+         behavior c(d: Duration) { let t = d; loop { tap B; match await { release(self) => return; after(t) => (); }; }; }\n\
+         keymap keys { K0 => b(); K1 => c(d: 5ms); }",
+    );
+    assert_eq!(found(&src), []);
+}
+
+#[test]
+fn a_duration_assigned_in_the_loop_is_unknown() {
+    let src = source(
+        "",
+        "behavior b() { var t = 10ms; loop { tap A; t := t - 10ms; match await { release(self) => return; after(t) => (); }; }; }\n\
+         keymap keys { K0 => b(); _ => nothing(); }",
+    );
+    assert_eq!(
+        found(&src),
+        [(line_of(&src, "K0 => b()"), "zero_timeout_loop")]
+    );
+}

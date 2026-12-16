@@ -101,8 +101,11 @@ impl Need {
 
 pub(crate) struct Analysis<'p> {
     p: &'p Program,
-    /// Whether to count the report changes a statement commits (`claim`
-    /// and `end` one each, `tap` two) instead of the claims it begins.
+    /// Whether to count the report outputs a statement can make instead
+    /// of the claims it begins. A claim change outputs each report that
+    /// differs, and one item is in one report; beginning a claim of an
+    /// item already reported first outputs the report without it (Rule
+    /// 3.16): `claim` at most two, `end` one, `tap` three.
     changes: bool,
     /// Each function's need when called, once known.
     needs: HashMap<u32, Need>,
@@ -517,7 +520,10 @@ impl<'p> Analysis<'p> {
     /// evaluate makes its slot known; any other write makes it unknown.
     fn stmt_claims(&mut self, s: &Stmt, env: &mut Vec<Option<i64>>) -> Result<u32, ForBound> {
         Ok(match s {
-            Stmt::Claim(e) => self.claims_of(e, env)?.saturating_add(1),
+            Stmt::Claim(e) => {
+                let n = if self.changes { 2 } else { 1 };
+                self.claims_of(e, env)?.saturating_add(n)
+            }
             Stmt::Let(slot, e) | Stmt::Assign(slot, e) => {
                 let n = self.claims_of(e, env)?;
                 let known = match s {
@@ -530,7 +536,7 @@ impl<'p> Analysis<'p> {
                 n
             }
             Stmt::End(e) if self.changes => self.claims_of(e, env)?.saturating_add(1),
-            Stmt::Tap(e) if self.changes => self.claims_of(e, env)?.saturating_add(2),
+            Stmt::Tap(e) if self.changes => self.claims_of(e, env)?.saturating_add(3),
             Stmt::End(e)
             | Stmt::Tap(e)
             | Stmt::Write(_, e)
@@ -757,7 +763,7 @@ pub(crate) fn constructions(p: &Program) -> Vec<(Option<u32>, u32, Vec<Option<i6
     made
 }
 
-fn stmt_expr(s: &Stmt) -> Option<&Expr> {
+pub(crate) fn stmt_expr(s: &Stmt) -> Option<&Expr> {
     match s {
         Stmt::Let(_, e)
         | Stmt::Assign(_, e)
@@ -773,7 +779,7 @@ fn stmt_expr(s: &Stmt) -> Option<&Expr> {
 }
 
 /// Pushes the subexpressions of `e`.
-fn children<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
+pub(crate) fn children<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
     match &e.kind {
         ExprKind::Call { args, .. }
         | ExprKind::Record(_, args)
@@ -826,7 +832,7 @@ fn pattern_depth(p: &Pattern) -> u32 {
 
 /// The integer or duration `e` is, from constants and the parameters in
 /// `env`.
-fn known_of(e: &Expr, env: &[Option<i64>]) -> Option<i64> {
+pub(crate) fn known_of(e: &Expr, env: &[Option<i64>]) -> Option<i64> {
     // A duration first: `int_of` would read a sum of durations as
     // integers, which saturate sooner.
     duration_of(e, env).or_else(|| int_of(e, env))
