@@ -68,6 +68,7 @@ pub fn func(src: &str, name: &str) -> u32 {
         .expect("a function of that name") as u32
 }
 
+pub mod physical;
 pub mod run;
 
 /// The program of `docs/implementation/order.md`'s step 1, with the

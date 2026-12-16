@@ -82,6 +82,7 @@ version = "0.1.0"
 name = "jobo-scenario"
 version = "0.1.0"
 dependencies = [
+ "jobo-boundary",
  "jobo-bytecode",
  "jobo-interp",
  "jobo-ir",
