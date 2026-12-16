@@ -6,7 +6,10 @@ use crate::words::Words;
 
 /// The bytes `J O B O`, read as a little-endian word.
 pub const MAGIC: u32 = 0x4F42_4F4A;
-pub const VERSION: u32 = 4;
+/// The format's version. It stays 0 until Jobo's first release: until
+/// then the format changes without a new version, and a firmware reads
+/// only bytecode written by the same build of Jobo.
+pub const VERSION: u32 = 0;
 /// How many entries the section table has.
 pub const SECTIONS: u32 = 12;
 /// An absent reference.

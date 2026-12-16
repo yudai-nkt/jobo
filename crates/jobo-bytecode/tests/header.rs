@@ -174,7 +174,12 @@ fn a_constant_part_must_come_before() {
 }
 
 #[test]
-fn the_version_has_the_hardware_section() {
+fn the_table_has_the_hardware_section() {
     // Plan 4 adds section 12, Hardware.
-    assert_eq!((VERSION, SECTIONS), (4, 12));
+    assert_eq!(SECTIONS, 12);
+}
+
+#[test]
+fn the_version_is_0_before_the_first_release() {
+    assert_eq!(VERSION, 0);
 }

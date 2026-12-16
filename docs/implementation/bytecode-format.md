@@ -52,7 +52,7 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
 | word | content |
 |---|---|
 | 0 | `MAGIC = 0x4F42_4F4A` (the bytes `J O B O`) |
-| 1 | `VERSION = 4` |
+| 1 | `VERSION = 0` (see below) |
 | 2 | the length of the bytecode in words |
 | 3 | CRC-32 (IEEE 802.3, as zlib's) of the bytes of words 4 to the end |
 | 4 | target MCU (0: none) |
@@ -64,6 +64,11 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
 Opening a bytecode checks, in order: at least 8 words; the magic; the
 version; that the bytes are exactly as long as word 2 says; the checksum;
 that word 6 is 12; and that every section lies inside the bytecode.
+
+The version stays 0 until Jobo's first release. Until then the format
+changes without a new version, so a firmware and a bytecode must come
+from the same build of Jobo; from the first release on, every change
+to the format takes a new version.
 
 The checksum guards against accidental damage: a write cut short, a
 flipped bit. It does not guard against tampering.
