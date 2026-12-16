@@ -50,3 +50,36 @@ fn too_many_to_list_is_an_error() {
     let codes: Vec<&str> = a.lines(&src).into_iter().map(|l| l.code).collect();
     assert_eq!(codes, ["implementation_limit"]);
 }
+
+/// A behavior that claims `n` keys in a loop, made with `arg`.
+fn claim_loop(arg: &str) -> String {
+    let mut src = keyboard(2);
+    src.push_str(&format!(
+        "behavior burst(n: Int) {{\n\
+           for i in 0..n {{ claim A; }};\n\
+           match await {{ release(self) => (); }};\n\
+         }}\n\
+         keymap keys {{ K0 => burst(n: {arg}); _ => A; }}\n\
+         main = Firmware {{ hardware: Pad, keymap: keys }};\n"
+    ));
+    src
+}
+
+#[test]
+fn a_claim_loop_is_sized_by_its_construction() {
+    let src = claim_loop("3");
+    let a = check(&src);
+    assert!(a.is_accepted(), "{:?}", a.lines(&src));
+    let ir = a.ir.expect("lowered");
+    assert_eq!(jobo_ir::bounds(&ir).map(|b| b.claims), Ok(4));
+}
+
+#[test]
+fn a_claim_loop_the_count_cannot_size_is_left_out() {
+    // `size(…)` is compile-time, but the count evaluates only sums and
+    // products of integers.
+    let src = claim_loop("size(#{A, B})");
+    let a = check(&src);
+    let codes: Vec<&str> = a.lines(&src).into_iter().map(|l| l.code).collect();
+    assert_eq!(codes, ["left_out"], "{:?}", a.lines(&src));
+}

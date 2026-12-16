@@ -26,6 +26,8 @@ pub struct Buffers {
     pub slots: Vec<ActSlot>,
     pub stack: Vec<u32>,
     pub layouts: Vec<Layout>,
+    /// The deepest nesting the interpreter may reach.
+    pub max_depth: u32,
     indicators: u16,
 }
 
@@ -70,6 +72,7 @@ impl Buffers {
             slots: vec![ActSlot::default(); ACTIVATIONS],
             stack: vec![0; STACK],
             layouts,
+            max_depth: MAX_DEPTH,
             indicators: info.indicators,
         })
     }
@@ -81,7 +84,7 @@ impl Buffers {
             slots: &mut self.slots,
             stack: &mut self.stack,
             layouts: &mut self.layouts,
-            max_depth: MAX_DEPTH,
+            max_depth: self.max_depth,
             max_steps: MAX_STEPS,
         }
     }
@@ -105,6 +108,7 @@ impl Buffers {
             slots,
             stack,
             layouts,
+            max_depth,
             indicators,
         } = self;
         let interp = Interp::new(
@@ -114,7 +118,7 @@ impl Buffers {
                 slots,
                 stack,
                 layouts,
-                max_depth: MAX_DEPTH,
+                max_depth: *max_depth,
                 max_steps: MAX_STEPS,
             },
         )?;

@@ -149,3 +149,25 @@ fn garbled_bytecode_never_panics_when_called() {
         }
     }
 }
+
+/// A behavior without parameters, made with the stack ending right after
+/// its data: packing must not write past the stack (plan 3, Task 3).
+#[test]
+fn packing_at_the_end_of_the_stack_is_a_fault() {
+    let src = program(
+        "keymap keys { K0 => none(); _ => wide(a: A, b: B); }",
+        "behavior none() { match await { release(self) => (); }; }\n\
+         behavior wide(a: Behavior, b: Behavior) { become none(); }",
+    );
+    let ir = compile(&src);
+    let bytes = to_bytecode(&ir).expect("within the limits");
+    let code = Bytecode::new(&bytes).unwrap();
+    let keymap = code.info().unwrap().keymap;
+    // Every stack too small for the keymap is a fault, never a panic;
+    // the program's bound is enough.
+    let enough = jobo_ir::bounds(&ir).unwrap().stack as usize;
+    for stack in 0..enough {
+        let _ = call_with(&bytes, keymap, stack, 256);
+    }
+    assert!(call_with(&bytes, keymap, enough, 256).is_ok());
+}

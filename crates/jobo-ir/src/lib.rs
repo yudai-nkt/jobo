@@ -4,6 +4,7 @@
 //! trees, and for each behavior a control-flow graph whose blocks end in
 //! waits, branches or the behavior's end.
 
+mod bounds;
 pub mod builtin_constants;
 mod bytecode;
 mod cfg;
@@ -14,6 +15,7 @@ mod types;
 mod validate;
 mod value;
 
+pub use bounds::{Bounds, ForBound, bounds};
 pub use bytecode::{from_bytecode, to_bytecode};
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 pub use expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};

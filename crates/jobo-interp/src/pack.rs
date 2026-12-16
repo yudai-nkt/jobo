@@ -84,6 +84,11 @@ impl Machine<'_, '_> {
             return self.fail(Fault::NotBehavior);
         };
         let n = self.behavior_data as usize;
+        // The value takes one word more than its data: past what was
+        // allocated when there are no arguments and no children.
+        if base + 1 + n > self.stack.len() {
+            return self.fail(Fault::Storage);
+        }
         self.stack[base] = s;
         self.stack.copy_within(data..data + n, base + 1);
         self.sp = base + 1 + n;

@@ -196,6 +196,16 @@ fn lower_with(
         main.unwrap_or(Span::new(0, 0)),
         out,
     );
+    // The claims an activation holds are counted through the bounds of
+    // `for` loops (Rule 7.27); a loop that claims, whose bound the count
+    // cannot evaluate, is left out (Rule 7.26).
+    if ok && ir::bounds(&program).is_err() {
+        not_run(
+            vec![(main.unwrap_or(Span::new(0, 0)), Feature::NotRun)],
+            out,
+        );
+        ok = false;
+    }
     let index = n.index;
     ok.then_some((program, symbols, index))
 }
