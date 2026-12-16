@@ -6,9 +6,9 @@ use crate::words::Words;
 
 /// The bytes `J O B O`, read as a little-endian word.
 pub const MAGIC: u32 = 0x4F42_4F4A;
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 /// How many entries the section table has.
-pub const SECTIONS: u32 = 11;
+pub const SECTIONS: u32 = 12;
 /// An absent reference.
 pub const NONE: u32 = u32::MAX;
 /// The words before the section table.
@@ -69,6 +69,9 @@ pub enum Section {
     Structures,
     /// For the storage sizes of a later version.
     Reserved,
+    /// What the input boundary needs of the hardware: its timing, each
+    /// key's debounce settings and each encoder's (`hardware.rs`).
+    Hardware,
 }
 
 /// Why bytes are not a bytecode.

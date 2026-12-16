@@ -52,18 +52,18 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
 | word | content |
 |---|---|
 | 0 | `MAGIC = 0x4F42_4F4A` (the bytes `J O B O`) |
-| 1 | `VERSION = 3` |
+| 1 | `VERSION = 4` |
 | 2 | the length of the bytecode in words |
 | 3 | CRC-32 (IEEE 802.3, as zlib's) of the bytes of words 4 to the end |
 | 4 | target MCU (0: none) |
 | 5 | target bootloader (0: none) |
-| 6 | the number of sections, `SECTIONS = 11` |
+| 6 | the number of sections, `SECTIONS = 12` |
 | 7 | reserved, 0 |
-| 8 … 29 | per section, in the order below: its first word and its length in words |
+| 8 … 31 | per section, in the order below: its first word and its length in words |
 
 Opening a bytecode checks, in order: at least 8 words; the magic; the
 version; that the bytes are exactly as long as word 2 says; the checksum;
-that word 6 is 11; and that every section lies inside the bytecode.
+that word 6 is 12; and that every section lies inside the bytecode.
 
 The checksum guards against accidental damage: a write cut short, a
 flipped bit. It does not guard against tampering.
@@ -308,4 +308,28 @@ has no recursion and bounds every loop (Rule 7.16).
 
 ### 11. Reserved
 
-`(0, 0)`. A later version puts the storage sizes of Rule 7.27 here.
+`(0, 0)`. The storage sizes of Rule 7.27, planned for it, went into
+Info instead; it stays empty.
+
+### 12. Hardware
+
+What the input boundary (`jobo-boundary`) needs of `main`'s hardware
+declaration (Rules 4.9, 4.11, 4.13). A duration is in µs, in two words,
+low then high.
+
+| words | content |
+|---|---|
+| 2 | the scan period of the board's MCU |
+| 2 | *L*: the declared `latency`, or else the least the declarations allow (the scan period plus the longest deferred debounce) |
+| 1 | the number of keys, as Info's `keys` |
+| 6 per key | the press's mode (0 eager, 1 deferred) and duration, then the release's; a key's own `debounce`, or else the declaration's |
+| 1 | the number of encoders, as Info's `encoders` |
+| 2 per encoder | its resolution (1, 2 or 4), and 1 if it is reversed, else 0 |
+
+`Bytecode::timing`, `key_setting` and `encoder_setting` give `None` for
+a section whose counts differ from Info's or that is not exactly as
+long as they make it, and for a mode, resolution or reversal word out
+of range or a scan period of 0. A program built by hand may have a
+section that does not read; `jobo_ir::from_bytecode` reads it back as
+empty, and nothing but the boundary reads it. Pins and indicators join
+this section in plan 6.

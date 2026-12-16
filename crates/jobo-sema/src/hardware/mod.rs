@@ -38,6 +38,21 @@ pub(crate) fn check(
     Lowered { boards, hardware }
 }
 
+/// What the input boundary needs of `main`'s hardware declaration
+/// `decl` (Rules 4.9, 4.11, 4.13), scanned by the MCU of `board`, the
+/// board `main` chooses, or else of the declaration's own board.
+pub(crate) fn boundary(
+    lowered: &Lowered,
+    decl: crate::names::DeclId,
+    board: Option<crate::names::DeclId>,
+) -> Option<jobo_ir::Hardware> {
+    let h = lowered.hardware.iter().find(|h| h.decl == decl)?;
+    let scan_period = board
+        .and_then(|b| lowered.boards.boards.get(&b))
+        .map_or(h.scan_period, |b| b.mcu.scan_period);
+    Some(wiring::boundary(h, scan_period))
+}
+
 /// Checks the hardware declaration `decl`, written against a connector,
 /// on the board `main` chooses (Rule 10.10): what the connector alone
 /// could not tell, such as a pin the board reserves. Diagnostics already

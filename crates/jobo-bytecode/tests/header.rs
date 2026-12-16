@@ -172,3 +172,9 @@ fn a_constant_part_must_come_before() {
     assert_eq!(code.const_part(3, 0), Some(2));
     assert_eq!(code.const_part(3, 1), None);
 }
+
+#[test]
+fn the_version_has_the_hardware_section() {
+    // Plan 4 adds section 12, Hardware.
+    assert_eq!((VERSION, SECTIONS), (4, 12));
+}

@@ -20,6 +20,7 @@ pub use bytecode::{from_bytecode, to_bytecode};
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 pub use expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
 pub use jobo_bytecode::arith;
+pub use jobo_bytecode::{Debounce, EncoderSetting, KeySetting, Mode, Timing};
 pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
 pub use test::{Assertion, Test, TestKind, Tests};
 pub use types::{Type, TypeId, Types};
@@ -61,6 +62,18 @@ pub struct Program {
     /// The most `become tap` hand-overs on one chain within a reaction
     /// (Rule 5.17), which bounds the releases they make up (Rule 5.10).
     pub handovers: u32,
+    /// What the input boundary needs of `main`'s hardware (Rules 4.9,
+    /// 4.11, 4.13).
+    pub hardware: Hardware,
+}
+
+/// The hardware's timing, each key's debounce settings and each
+/// encoder's, in declaration order: the bytecode's Hardware section.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Hardware {
+    pub timing: Timing,
+    pub keys: Vec<KeySetting>,
+    pub encoders: Vec<EncoderSetting>,
 }
 
 impl Default for Program {
@@ -81,6 +94,7 @@ impl Default for Program {
             behavior_data: 0,
             structures: Structure::base(),
             handovers: 0,
+            hardware: Hardware::default(),
         }
     }
 }

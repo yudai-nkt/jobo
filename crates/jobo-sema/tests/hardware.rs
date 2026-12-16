@@ -533,3 +533,68 @@ fn a_wrong_level_does_not_hide_an_unknown_pin() {
     let src = hw(&["keys { K0 = direct(Q1, active: Middle); };"]);
     assert_eq!(found(&src), [(12, "unknown_pin"), (12, "not_a")]);
 }
+
+/// `main`'s hardware reaches the IR: the timing, each key's debounce
+/// settings and each encoder's (plan 4, Task 1).
+#[test]
+fn the_hardware_reaches_the_ir() {
+    use jobo_ir::{Debounce, EncoderSetting, KeySetting, Mode, Timing};
+    let program = |latency: &str| {
+        format!(
+            "import intrinsic.mcu;\n\
+             board Bd {{ mcu: mcu.Virtual; pins {{ D0 = P0; D1 = P1; D2 = P2; D3 = P3; }}; }}\n\
+             hardware Pad {{\n\
+               board: Bd;\n\
+               keys {{ K0 = direct(D0, active: Low); K1 = direct(D1, active: Low, debounce: debounce(press: deferred(5ms), release: eager(3ms))); }};\n\
+               encoder E0 = encoder(a: D2, b: D3, resolution: 2, reversed: true);\n\
+               debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
+               {latency}\n\
+               host: usb();\n\
+             }}\n\
+             keymap keys {{ _ => A; }}\n\
+             main = Firmware {{ hardware: Pad, keymap: keys }};\n"
+        )
+    };
+    let hardware = |src: &str| {
+        let a = check(src);
+        assert!(a.is_accepted(), "{:?}", a.lines(src));
+        a.ir.expect("lowered").hardware
+    };
+    let eager = |duration| Debounce {
+        mode: Mode::Eager,
+        duration,
+    };
+    let h = hardware(&program(""));
+    assert_eq!(
+        h.keys,
+        [
+            KeySetting {
+                press: eager(5000),
+                release: eager(5000)
+            },
+            KeySetting {
+                press: Debounce {
+                    mode: Mode::Deferred,
+                    duration: 5000
+                },
+                release: eager(3000)
+            },
+        ]
+    );
+    assert_eq!(
+        h.encoders,
+        [EncoderSetting {
+            resolution: 2,
+            reversed: true
+        }]
+    );
+    assert_eq!(
+        h.timing,
+        Timing {
+            scan_period: 1000,
+            latency: 6000
+        }
+    );
+    let h = hardware(&program("latency: 20ms;"));
+    assert_eq!(h.timing.latency, 20000);
+}
