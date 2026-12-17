@@ -44,6 +44,7 @@ All are Claude's calls; the specification does not change.
   - Nape's burst (≈ 350) takes about 20 KB, and a 36-key keyboard's (≈ 900) about 50 KB, of the nRF52840's 256 KB.
   - Storing changes as deltas would be smaller, but the number of items one change flips has no small bound (an activation ending releases all its claims at once), so the slot count would no longer follow from the burst.
   - The length is `backlog_len(burst) = max(burst, 2)`, since a restart queues two reports.
+  - *Revised in the final review (2026-12-17):* `backlog_len(burst) = burst + 2`. A burst committed right after a restart, with the restart's reports still queued, would otherwise overflow and be lost whole.
   - Plan 6 decides what the firmware does when this does not fit its RAM.
 - **The conformance suite is unchanged.** The vectors' "delivered" column has no place in a case file. TVs 4.27–4.30 and 4.41 stay skipped there, and 4.43 and 4.44 stay pending; all seven run as Rust tests (design §7 allows this).
 
