@@ -22,7 +22,12 @@
 
 All are Claude's calls; the specification does not change.
 
-- **The minimum interval is the firmware's setting, not the program's.** Rule 4.20 lets "the host connection" declare one, and `usb()` has no option for it: USB paces delivery by polling its endpoint. So `Settings::min_interval` comes from the firmware (0 for USB). The tests set 10 ms for TV 4.27.
+- **The minimum interval comes from the firmware's USB code, not from the program.**
+  - The *program* is the user's Jobo source and its bytecode.
+  - The *firmware* is the prebuilt image that runs it (plan 6): the device's main loop, its USB driver, and the runtime, interpreter, boundary and delivery crates. The runtime itself knows no hardware.
+  - Rule 4.20 lets "the host connection" declare a minimum interval, but `usb()` has no option for it. USB paces delivery by the host polling the endpoint at the interval the device's descriptor declares, which only the firmware's USB code knows.
+  - So `Settings::min_interval` is passed by that code (0 for USB). The tests set 10 ms for TV 4.27.
+  - Whether a program should be able to declare one (for hosts that miss very short taps, as Rule 4.20's Consequences say) is #108. If it is added, only the value's source changes, from the firmware to the bytecode.
 - **The boot protocol makes the capacity six for both reports.** Rule 4.22 says the capacity "becomes six host keys". A boot keyboard has no consumer report, and limiting consumer controls the same way keeps one capacity in force.
 - **Entry order.**
   - Delivery keeps the order in which items entered the committed reports, updated at each commit, whether or not the host is connected. A capacity change (a protocol switch) can therefore pick the earliest items at any time.
