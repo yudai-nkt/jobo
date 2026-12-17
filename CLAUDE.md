@@ -85,6 +85,7 @@ passes their storage as slices, sized from the program's bounds (Rule
 7.27). The interpreter and the reader never panic, whatever the
 bytecode holds; the boundary never panics, whatever its readings,
 delivery whatever it is told, and `jobo-usb` and `jobo-device` whatever
-the bytecode or the engine binary holds. They follow
+the bytecode or the engine binary holds. The runtime still panics when a
+bytecode's bounds are too small for its program (#114). They follow
 the rules above as well, and CI builds them for
 `wasm32-unknown-unknown` and for `thumbv7em-none-eabihf`.

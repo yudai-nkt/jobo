@@ -240,3 +240,24 @@ fn pins_through_a_board_chosen_in_main() {
         ]
     );
 }
+
+#[test]
+fn a_module_imported_twice_is_one_module() {
+    let mut modules: Vec<(&str, &str)> = common::STD.to_vec();
+    modules.push(("std.parts", PARTS));
+    let src = "import std.parts.{TwoBoard};\n\
+        import std.parts.{Two};\n\
+        hardware Pad {\n\
+          board: AnyBoardWith(Two);\n\
+          keys { K0 = direct(Two.a, active: Low); };\n\
+          debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
+          host: usb();\n\
+        }\n\
+        keymap keys { K0 => A; }\n\
+        main = Firmware { hardware: Pad, keymap: keys, board: TwoBoard };\n";
+    let a = jobo_sema::check(src, &jobo_sema::Modules(&modules));
+    assert_eq!(
+        a.lines(src).iter().map(|l| l.code).collect::<Vec<_>>(),
+        Vec::<&str>::new()
+    );
+}

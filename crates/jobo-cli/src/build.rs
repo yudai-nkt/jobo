@@ -129,6 +129,28 @@ pub fn build_file(args: &Args) -> Result<ExitCode, String> {
         };
         format!("{}: {why}", engine_path.display())
     })?;
+    // The engine must end where the bytecode region begins, and both
+    // must lie inside the 32-bit address space and on word boundaries:
+    // otherwise the UF2 would write one over the other.
+    let engine_end = u32::try_from(engine.len())
+        .ok()
+        .and_then(|n| d.app_address.checked_add(n));
+    let region_end = d.bytecode_address.checked_add(d.bytecode_len);
+    let aligned = d.app_address % 4 == 0 && d.bytecode_address % 4 == 0;
+    match (engine_end, region_end) {
+        (Some(end), Some(region))
+            if aligned && (end <= d.bytecode_address || region <= d.app_address) => {}
+        _ => {
+            return Err(format!(
+                "{}: the engine's descriptor places it at {:#x} ({} bytes) and the bytecode region at {:#x} ({} bytes), which overlap, are not word-aligned, or pass the end of memory",
+                engine_path.display(),
+                d.app_address,
+                engine.len(),
+                d.bytecode_address,
+                d.bytecode_len
+            ));
+        }
+    }
     if ir.target != (d.mcu, d.bootloader) {
         return Err(format!(
             "{}: the engine is for {}, but the program is for {}",

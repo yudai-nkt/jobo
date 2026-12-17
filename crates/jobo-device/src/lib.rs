@@ -5,8 +5,10 @@
 //! delivery. The engine (plan 6b) only reads pins, talks USB and waits.
 //!
 //! It is linked into every firmware, so it uses no `std` and no
-//! allocator, has no `unsafe`, and never panics, whatever the bytecode
-//! or the descriptor holds.
+//! allocator, and has no `unsafe`. It never panics itself, whatever the
+//! bytecode or the descriptor holds; `jobo-runtime`, which it drives,
+//! still panics when a bytecode's bounds are too small for what its
+//! program does (#114).
 #![no_std]
 
 mod descriptor;

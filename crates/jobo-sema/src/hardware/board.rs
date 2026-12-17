@@ -13,16 +13,15 @@ use crate::names::{DeclId, Entity};
 use crate::program::Program;
 use crate::units::Units;
 
-/// A board or connector: one of the module's own declarations, or an
-/// exported declaration of an imported module (its index in the
-/// module's `imported` list, and its item there).
+/// A board or connector: one of the module's own declarations, or a
+/// declaration of an imported module, by its unit and its item there.
+/// Keyed by unit, so a module imported by two `import`s is one module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum BoardRef {
     Local(DeclId),
     Imported(u32, u32),
 }
 
-/// What a connector position is for (ch. 4, Concepts).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PositionKind {
     Io,
@@ -73,6 +72,8 @@ impl Board {
 pub(crate) struct Boards {
     pub boards: HashMap<BoardRef, Board>,
     pub connectors: HashMap<BoardRef, Connector>,
+    /// The unit of each of the module's imports, by import index.
+    units: Vec<Option<u32>>,
 }
 
 impl Boards {
@@ -80,7 +81,9 @@ impl Boards {
     pub(crate) fn board_of(&self, e: Entity) -> Option<BoardRef> {
         let r = match e {
             Entity::Board(d) => BoardRef::Local(d),
-            Entity::Imported(m, i) => BoardRef::Imported(m, i),
+            Entity::Imported(m, i) => {
+                BoardRef::Imported(self.units.get(m as usize).copied().flatten()?, i)
+            }
             _ => return None,
         };
         self.boards.contains_key(&r).then_some(r)
@@ -90,61 +93,43 @@ impl Boards {
     pub(crate) fn connector_of(&self, e: Entity) -> Option<BoardRef> {
         let r = match e {
             Entity::Connector(d) => BoardRef::Local(d),
-            Entity::Imported(m, i) => BoardRef::Imported(m, i),
+            Entity::Imported(m, i) => {
+                BoardRef::Imported(self.units.get(m as usize).copied().flatten()?, i)
+            }
             _ => return None,
         };
         self.connectors.contains_key(&r).then_some(r)
     }
 }
 
-/// `r`, a reference of the unit that is `p.table.imported[m]`, as `p`
-/// sees it; `None` for a declaration of a module `p` does not import.
-fn translate(p: &Program, units: &Units, m: u32, r: BoardRef) -> Option<BoardRef> {
+/// `r`, a reference of unit `u`, as any module sees it.
+fn global(u: u32, r: BoardRef) -> BoardRef {
     match r {
-        BoardRef::Local(d) => Some(BoardRef::Imported(m, d.0)),
-        BoardRef::Imported(theirs, i) => {
-            let u = units.of(p.table, m)?;
-            let path = &units.list[u.0 as usize]
-                .checked
-                .table
-                .imported
-                .get(theirs as usize)?
-                .path;
-            let ours = p.table.imported.iter().position(|x| &x.path == path)?;
-            Some(BoardRef::Imported(ours as u32, i))
-        }
+        BoardRef::Local(d) => BoardRef::Imported(u, d.0),
+        imported => imported,
     }
 }
 
-/// The boards and connectors `p` declares, and the exported ones of the
-/// modules it imports, as their own units lowered them.
+/// The boards and connectors `p` declares, and those of the modules it
+/// imports, as their own units lowered them.
 pub(crate) fn boards(p: &Program, units: &Units, out: &mut Vec<Diagnostic>) -> Boards {
-    let mut b = Boards::default();
-    for m in 0..p.table.imported.len() as u32 {
-        let Some(u) = units.of(p.table, m) else {
-            continue;
-        };
-        let module = &p.table.imported[m as usize];
-        let theirs = &units.list[u.0 as usize].boards;
-        let exported = |r: &BoardRef| match r {
-            BoardRef::Local(d) => module.exports_item(d.0),
-            BoardRef::Imported(..) => false,
-        };
-        for (r, c) in theirs.connectors.iter().filter(|(r, _)| exported(r)) {
-            if let Some(r) = translate(p, units, m, *r) {
-                b.connectors.insert(r, c.clone());
-            }
+    let mut b = Boards {
+        units: (0..p.table.imported.len() as u32)
+            .map(|m| units.of(p.table, m).map(|u| u.0))
+            .collect(),
+        ..Boards::default()
+    };
+    for (u, unit) in units.list.iter().enumerate() {
+        let u = u as u32;
+        for (r, c) in &unit.boards.connectors {
+            b.connectors.insert(global(u, *r), c.clone());
         }
-        for (r, board) in theirs.boards.iter().filter(|(r, _)| exported(r)) {
+        for (r, board) in &unit.boards.boards {
             let mut board = board.clone();
-            board.implements = board
-                .implements
-                .into_iter()
-                .filter_map(|(c, mapped)| Some((translate(p, units, m, c)?, mapped)))
-                .collect();
-            if let Some(r) = translate(p, units, m, *r) {
-                b.boards.insert(r, board);
+            for (c, _) in &mut board.implements {
+                *c = global(u, *c);
             }
+            b.boards.insert(global(u, *r), board);
         }
     }
     // Connectors first: a board refers to them.

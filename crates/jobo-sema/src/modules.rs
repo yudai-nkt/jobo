@@ -46,11 +46,6 @@ impl Imported {
             .map(|i| i as u32)
     }
 
-    /// Whether item `i` is an exported declaration.
-    pub(crate) fn exports_item(&self, i: u32) -> bool {
-        matches!(self.tree.items.get(i as usize), Some(TopItem::Decl(d)) if d.export)
-    }
-
     /// Whether item `i` uses a feature of a later step (Rule 7.26).
     pub(crate) fn left_out(&self, i: u32) -> bool {
         self.gate.declaration[i as usize] || self.gate.body[i as usize]

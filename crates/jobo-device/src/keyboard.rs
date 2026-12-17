@@ -210,16 +210,20 @@ impl<'a> Keyboard<'a> {
     }
 
     /// The host suspended: delivery stops, and the program sees the
-    /// host event (Rule 3.4).
-    pub fn suspend(&mut self, now: Time) {
+    /// host event (Rule 3.4). `false` if this scan takes no more host
+    /// events: the caller gives it again at the next scan, which only
+    /// repeats delivery's part.
+    pub fn suspend(&mut self, now: Time) -> bool {
         self.delivery.suspend(now);
-        self.boundary.host(now, HostEvent::Suspend);
+        self.boundary.host(now, HostEvent::Suspend)
     }
 
-    /// The host resumed.
-    pub fn resume(&mut self, now: Time) {
+    /// The host resumed; `false` as for [`Keyboard::suspend`]. Repeating
+    /// it restarts delivery once more, which delivers the current
+    /// reports again (Rule 4.21).
+    pub fn resume(&mut self, now: Time) -> bool {
         self.delivery.resume(now);
-        self.boundary.host(now, HostEvent::Resume);
+        self.boundary.host(now, HostEvent::Resume)
     }
 
     /// The host chose `protocol` (Rule 4.22).

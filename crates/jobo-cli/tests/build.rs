@@ -204,3 +204,24 @@ fn a_bytecode_too_large_for_its_region() {
     assert!(stderr(&o).contains("region"), "{}", stderr(&o));
     assert!(!out.exists());
 }
+
+#[test]
+fn an_engine_that_runs_into_the_bytecode_region() {
+    let d = dir("overlap");
+    let mut desc = descriptor(generous());
+    desc.bytecode_address = APP + 0x200;
+    let (o, out) = build(&d, &nape(), &engine(Some(desc)));
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(stderr(&o).contains("region"), "{}", stderr(&o));
+    assert!(!out.exists());
+}
+
+#[test]
+fn an_engine_past_the_end_of_memory() {
+    let d = dir("wrap");
+    let mut desc = descriptor(generous());
+    desc.app_address = 0xFFFF_FF00;
+    let (o, out) = build(&d, &nape(), &engine(Some(desc)));
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(!out.exists());
+}

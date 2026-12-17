@@ -292,3 +292,23 @@ fn descriptor_round_trip() {
     twice.extend(words.iter().flat_map(|w| w.to_le_bytes()));
     assert_eq!(Descriptor::find(&twice), Err(DescriptorError::Twice));
 }
+
+#[test]
+fn a_suspend_the_scan_cannot_take_is_given_again() {
+    let bytes = program(1, "keymap keys { K0 => A; }");
+    let mut owned = Owned::new(&need_of(&bytes));
+    let mut kb = Keyboard::new(Bytecode::new(&bytes).unwrap(), owned.pools(), 0).unwrap();
+    kb.connect(0);
+    kb.scan(1_000, &mut |_| false);
+    // This scan takes four host events (`HOST_PER_SCAN`).
+    for on in [true, false, true, false] {
+        assert!(kb.host(1_000, HostEvent::Led(HostLed::Num, on)));
+    }
+    assert!(
+        !kb.suspend(1_000),
+        "the scan is full: the caller must retry"
+    );
+    kb.scan(2_000, &mut |_| false);
+    assert!(kb.suspend(2_000));
+    assert!(kb.resume(3_000));
+}
