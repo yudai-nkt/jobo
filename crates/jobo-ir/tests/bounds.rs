@@ -85,6 +85,7 @@ fn claim_loop(var: u32, start: Expr, end: Expr) -> Expr {
             start: Box::new(start),
             end: Box::new(end),
             body: Box::new(e(UNIT, ExprKind::Block(vec![Stmt::Claim(key(4))], None))),
+            site: 0,
         },
     )
 }
@@ -176,7 +177,7 @@ fn a_bound_the_analysis_cannot_see_is_refused() {
         claim_loop(0, int(0), e(INT, ExprKind::State(0))),
     ));
     calls(&mut p, vec![]);
-    assert_eq!(bounds(&p).map(|b| b.claims), Err(ForBound));
+    assert_eq!(bounds(&p).map(|b| b.claims), Err(ForBound { site: 0 }));
 }
 
 #[test]

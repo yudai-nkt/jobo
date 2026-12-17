@@ -198,12 +198,14 @@ fn lower_with(
     );
     // The claims an activation holds are counted through the bounds of
     // `for` loops (Rule 7.27); a loop that claims, whose bound the count
-    // cannot evaluate, is left out (Rule 7.26).
-    if ok && ir::bounds(&program).is_err() {
-        not_run(
-            vec![(main.unwrap_or(Span::new(0, 0)), Feature::NotRun)],
-            out,
-        );
+    // cannot evaluate at some use, is left out (Rule 7.26), reported at
+    // the loop, or at `main` for a loop in a library.
+    if ok && let Err(ir::ForBound { site }) = ir::bounds(&program) {
+        let at = match sites.borrow().get(site as usize) {
+            Some((None, span)) => *span,
+            _ => main.unwrap_or(Span::new(0, 0)),
+        };
+        not_run(vec![(at, Feature::ClaimLoopBound)], out);
         ok = false;
     }
     let index = n.index;

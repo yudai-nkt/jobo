@@ -96,6 +96,9 @@ pub enum ExprKind {
         start: Box<Expr>,
         end: Box<Expr>,
         body: Box<Expr>,
+        /// Where the loop is, numbered with the constructions' sites;
+        /// not in the bytecode, which reads it back as 0.
+        site: u32,
     },
     Coerce(CoerceKind, Box<Expr>),
     Host(HostRead),

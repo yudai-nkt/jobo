@@ -39,7 +39,10 @@ pub struct Bounds {
 /// evaluate: a bound that depends on more than constants and the
 /// arguments its callers give.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ForBound;
+pub struct ForBound {
+    /// The loop's site (`ExprKind::For::site`).
+    pub site: u32,
+}
 
 /// The bounds of `p`.
 pub fn bounds(p: &Program) -> Result<Bounds, ForBound> {
@@ -578,6 +581,7 @@ impl<'p> Analysis<'p> {
                 start,
                 end,
                 body,
+                site,
             } => {
                 let bounds = self.claims_all(&[start, end], env)?;
                 let (a, b) = (self.int(start, env), self.int(end, env));
@@ -590,7 +594,7 @@ impl<'p> Analysis<'p> {
                     bounds
                 } else {
                     let (Some(a), Some(b)) = (a, b) else {
-                        return Err(ForBound);
+                        return Err(ForBound { site: *site });
                     };
                     let times = u32::try_from((b - a).max(0)).unwrap_or(u32::MAX);
                     bounds.saturating_add(inner.saturating_mul(times))

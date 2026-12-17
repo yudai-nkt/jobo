@@ -96,6 +96,7 @@ fn branches_lets_and_ranges() {
                     vec![Stmt::Assign(0, bin(BinOp::Add, local(0), local(1)))],
                     None,
                 ))),
+                site: 0,
             })),
         ],
         Some(Box::new(local(0))),
@@ -125,6 +126,7 @@ fn a_long_evaluation_gives_up() {
         start: Box::new(int(0)),
         end: Box::new(int(1_000_000)),
         body: Box::new(e(ExprKind::Block(vec![], None))),
+        site: 0,
     });
     assert_eq!(evaluate(&Program::default(), &long, &[None]), None);
 }

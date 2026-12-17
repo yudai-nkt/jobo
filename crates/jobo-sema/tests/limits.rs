@@ -53,16 +53,71 @@ fn too_many_to_list_is_an_error() {
 
 /// A behavior that claims `n` keys in a loop, made with `arg`.
 fn claim_loop(arg: &str) -> String {
+    claim_loop_with("0..n", "release(self) => ();", "", &format!("burst(n: {arg})"))
+}
+
+/// `burst(n)` claiming `A` for each of `range`, waiting with `arms`;
+/// `extra` declarations, and `entry` for `K0`.
+fn claim_loop_with(range: &str, arms: &str, extra: &str, entry: &str) -> String {
     let mut src = keyboard(2);
     src.push_str(&format!(
-        "behavior burst(n: Int) {{\n\
-           for i in 0..n {{ claim A; }};\n\
-           match await {{ release(self) => (); }};\n\
+        "{extra}behavior burst(n: Int) {{\n\
+           for i in {range} {{ claim A; }};\n\
+           match await {{ {arms} }};\n\
          }}\n\
-         keymap keys {{ K0 => burst(n: {arg}); _ => A; }}\n\
+         keymap keys {{ K0 => {entry}; _ => A; }}\n\
          main = Firmware {{ hardware: Pad, keymap: keys }};\n"
     ));
     src
+}
+
+fn claims_of(src: &str) -> u32 {
+    let a = check(src);
+    assert!(a.is_accepted(), "{:?}", a.lines(src));
+    jobo_ir::bounds(&a.ir.expect("lowered"))
+        .map(|b| b.claims)
+        .expect("counted")
+}
+
+#[test]
+fn a_claim_loop_sized_through_a_function_is_counted() {
+    let src = claim_loop_with(
+        "0..halve(n: n)",
+        "release(self) => ();",
+        "fn halve(n: Int) -> Int { n / 2; }\n",
+        "burst(n: 6)",
+    );
+    assert_eq!(claims_of(&src), 4);
+}
+
+#[test]
+fn a_claim_loop_handed_on_is_counted() {
+    let src = claim_loop_with(
+        "0..n",
+        "release(self) => ();",
+        "behavior via(n: Int) { become burst(n: n); }\n",
+        "via(n: 3)",
+    );
+    assert_eq!(claims_of(&src), 4);
+}
+
+#[test]
+fn a_growing_bound_is_reported_at_the_loop() {
+    let src = claim_loop_with(
+        "0..n",
+        "release(self) => (); press(other) => { take; become burst(n: n + 1); };",
+        "",
+        "burst(n: 1)",
+    );
+    let a = check(&src);
+    let index = jobo_syntax::LineIndex::new(&src);
+    let found: Vec<(u32, &str)> = a
+        .lines(&src)
+        .into_iter()
+        .map(|l| (index.line_col(l.span.start).0, l.code))
+        .collect();
+    let line = src.lines().position(|l| l.contains("for i in")).unwrap() as u32 + 1;
+    assert_eq!(found, [(line, "left_out")]);
 }
 
 #[test]

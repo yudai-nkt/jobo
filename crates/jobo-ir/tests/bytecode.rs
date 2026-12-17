@@ -247,6 +247,7 @@ fn every_expression_round_trips() {
                 start: b(one()),
                 end: b(x()),
                 body: b(e(unit, ExprKind::Block(vec![], None))),
+                site: 0,
             },
         ),
         e(bool_, ExprKind::Host(HostRead::Led(2))),
