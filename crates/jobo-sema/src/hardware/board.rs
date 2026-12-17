@@ -11,6 +11,16 @@ use super::{BOOTLOADERS, MCUS, entity_of, lookup};
 use crate::diag::{DiagKind, Diagnostic, Expected, Setting};
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
+use crate::units::Units;
+
+/// A board or connector: one of the module's own declarations, or an
+/// exported declaration of an imported module (its index in the
+/// module's `imported` list, and its item there).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum BoardRef {
+    Local(DeclId),
+    Imported(u32, u32),
+}
 
 /// What a connector position is for (ch. 4, Concepts).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,19 +30,20 @@ pub(crate) enum PositionKind {
     Ground,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Connector {
+    pub name: String,
     pub positions: Vec<(String, PositionKind)>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Board {
     pub mcu: &'static McuDesc,
     /// The names the board prints, with their MCU pins.
     pub printed: Vec<(String, u32)>,
     /// Each connector the board implements, with its general-purpose
     /// positions' MCU pins.
-    pub implements: Vec<(DeclId, Vec<(String, u32)>)>,
+    pub implements: Vec<(BoardRef, Vec<(String, u32)>)>,
     /// Pins the board itself reserves.
     pub reserved: Vec<u32>,
     /// On-board parts and their pins.
@@ -54,25 +65,99 @@ impl Board {
     }
 }
 
-/// The lowered boards and connectors of the module, by declaration. A
-/// board whose MCU is missing or unknown is absent, and so is anything
-/// that refers to it: its error has been reported.
-#[derive(Debug, Default)]
+/// The lowered boards and connectors of the module, its own and those
+/// of the modules it imports (Rule 10.10). A board whose MCU is missing
+/// or unknown is absent, and so is anything that refers to it: its error
+/// has been reported.
+#[derive(Debug, Default, Clone)]
 pub(crate) struct Boards {
-    pub boards: HashMap<DeclId, Board>,
-    pub connectors: HashMap<DeclId, Connector>,
+    pub boards: HashMap<BoardRef, Board>,
+    pub connectors: HashMap<BoardRef, Connector>,
 }
 
-pub(crate) fn boards(p: &Program, out: &mut Vec<Diagnostic>) -> Boards {
+impl Boards {
+    /// The board an entity names, if it is one.
+    pub(crate) fn board_of(&self, e: Entity) -> Option<BoardRef> {
+        let r = match e {
+            Entity::Board(d) => BoardRef::Local(d),
+            Entity::Imported(m, i) => BoardRef::Imported(m, i),
+            _ => return None,
+        };
+        self.boards.contains_key(&r).then_some(r)
+    }
+
+    /// The connector an entity names, if it is one.
+    pub(crate) fn connector_of(&self, e: Entity) -> Option<BoardRef> {
+        let r = match e {
+            Entity::Connector(d) => BoardRef::Local(d),
+            Entity::Imported(m, i) => BoardRef::Imported(m, i),
+            _ => return None,
+        };
+        self.connectors.contains_key(&r).then_some(r)
+    }
+}
+
+/// `r`, a reference of the unit that is `p.table.imported[m]`, as `p`
+/// sees it; `None` for a declaration of a module `p` does not import.
+fn translate(p: &Program, units: &Units, m: u32, r: BoardRef) -> Option<BoardRef> {
+    match r {
+        BoardRef::Local(d) => Some(BoardRef::Imported(m, d.0)),
+        BoardRef::Imported(theirs, i) => {
+            let u = units.of(p.table, m)?;
+            let path = &units.list[u.0 as usize]
+                .checked
+                .table
+                .imported
+                .get(theirs as usize)?
+                .path;
+            let ours = p.table.imported.iter().position(|x| &x.path == path)?;
+            Some(BoardRef::Imported(ours as u32, i))
+        }
+    }
+}
+
+/// The boards and connectors `p` declares, and the exported ones of the
+/// modules it imports, as their own units lowered them.
+pub(crate) fn boards(p: &Program, units: &Units, out: &mut Vec<Diagnostic>) -> Boards {
     let mut b = Boards::default();
+    for m in 0..p.table.imported.len() as u32 {
+        let Some(u) = units.of(p.table, m) else {
+            continue;
+        };
+        let module = &p.table.imported[m as usize];
+        let theirs = &units.list[u.0 as usize].boards;
+        let exported = |r: &BoardRef| match r {
+            BoardRef::Local(d) => module.exports_item(d.0),
+            BoardRef::Imported(..) => false,
+        };
+        for (r, c) in theirs.connectors.iter().filter(|(r, _)| exported(r)) {
+            if let Some(r) = translate(p, units, m, *r) {
+                b.connectors.insert(r, c.clone());
+            }
+        }
+        for (r, board) in theirs.boards.iter().filter(|(r, _)| exported(r)) {
+            let mut board = board.clone();
+            board.implements = board
+                .implements
+                .into_iter()
+                .filter_map(|(c, mapped)| Some((translate(p, units, m, c)?, mapped)))
+                .collect();
+            if let Some(r) = translate(p, units, m, *r) {
+                b.boards.insert(r, board);
+            }
+        }
+    }
     // Connectors first: a board refers to them.
     for i in 0..p.module.items.len() {
         if let Some(Decl {
-            kind: DeclKind::Connector { parts, .. },
+            kind: DeclKind::Connector { name, parts, .. },
             ..
         }) = p.checked(i)
         {
-            b.connectors.insert(DeclId(i as u32), connector(parts, out));
+            b.connectors.insert(
+                BoardRef::Local(DeclId(i as u32)),
+                connector(name, parts, out),
+            );
         }
     }
     for i in 0..p.module.items.len() {
@@ -87,13 +172,13 @@ pub(crate) fn boards(p: &Program, out: &mut Vec<Diagnostic>) -> Boards {
         }) = p.checked(i)
             && let Some(board) = board(p, &b, name, implements, parts, out)
         {
-            b.boards.insert(DeclId(i as u32), board);
+            b.boards.insert(BoardRef::Local(DeclId(i as u32)), board);
         }
     }
     b
 }
 
-fn connector(parts: &[Part], out: &mut Vec<Diagnostic>) -> Connector {
+fn connector(name: &Name, parts: &[Part], out: &mut Vec<Diagnostic>) -> Connector {
     let mut positions = Vec::new();
     for part in parts {
         match &part.kind {
@@ -120,7 +205,10 @@ fn connector(parts: &[Part], out: &mut Vec<Diagnostic>) -> Connector {
             _ => out.push(Diagnostic::new(part.span, DiagKind::UnknownSetting)),
         }
     }
-    Connector { positions }
+    Connector {
+        name: name.text.clone(),
+        positions,
+    }
 }
 
 fn position_kind(e: &Expr) -> Option<PositionKind> {
@@ -144,14 +232,17 @@ fn board(
     out: &mut Vec<Diagnostic>,
 ) -> Option<Board> {
     // The connectors it implements, by the name their section has.
-    let mut connectors: Vec<(String, DeclId)> = Vec::new();
+    let mut connectors: Vec<(String, BoardRef)> = Vec::new();
     for t in implements {
         let Type::Path { path, span, .. } = t else {
             continue;
         };
         let last = path.last()?;
-        match lookup(p, &last.text) {
-            Some(Entity::Connector(id)) => connectors.push((last.text.clone(), id)),
+        let found = lookup(p, &last.text);
+        match found {
+            Some(e) if b.connector_of(e).is_some() => {
+                connectors.push((last.text.clone(), b.connector_of(e)?))
+            }
             Some(Entity::Error) => {}
             Some(_) => out.push(Diagnostic::new(
                 *span,
@@ -196,9 +287,9 @@ fn board(
         parts: Vec::new(),
         bootloader: None,
     };
-    let mut sections: Vec<(DeclId, Vec<(String, u32)>)> = Vec::new();
+    let mut sections: Vec<(BoardRef, Vec<(String, u32)>)> = Vec::new();
     // The positions each section names, resolved or not.
-    let mut named: Vec<(DeclId, String)> = Vec::new();
+    let mut named: Vec<(BoardRef, String)> = Vec::new();
     let mut seen: Vec<(&str, Span)> = Vec::new();
     let mut printed: Vec<(&str, Span)> = Vec::new();
     // Printed names first: the other parts may use them, in any order.

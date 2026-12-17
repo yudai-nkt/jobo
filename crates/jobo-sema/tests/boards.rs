@@ -88,3 +88,82 @@ fn a_board_names_its_bootloader() {
     assert_eq!(codes.len(), 1, "{codes:?}");
     assert_eq!(codes[0].0, "duplicate_setting");
 }
+
+/// Six direct keys on `D0`–`D5` of the XIAO and an indicator on its red
+/// LED (`P0_26`, an on-board part): the shape of the owner's Nape.
+pub const NAPE: &str = "import std.boards.xiao_nrf52840.{XiaoNrf52840};\n\
+    hardware Nape {\n\
+      board: XiaoNrf52840;\n\
+      keys { K0 = direct(D0, active: Low); K1 = direct(D1, active: Low); K2 = direct(D2, active: Low);\n\
+             K3 = direct(D3, active: Low); K4 = direct(D4, active: Low); K5 = direct(D5, active: Low); };\n\
+      indicator CapsInd = led(P0_26, lit: Low);\n\
+      debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
+      host: usb();\n\
+    }\n\
+    keymap keys { K0 => A; K1 => B; K2 => C; K3 => D; K4 => E; K5 => F; }\n\
+    bind CapsInd = host.caps_lock;\n\
+    main = Firmware { hardware: Nape, keymap: keys };\n";
+
+#[test]
+fn an_imported_board_is_used() {
+    let codes = found(NAPE);
+    assert!(
+        codes.iter().all(|(c, _)| *c == "on_board_part"),
+        "{codes:?}"
+    );
+    assert!(check(NAPE).ir.is_some());
+}
+
+#[test]
+fn an_imported_board_reserves_its_pins() {
+    let src = NAPE.replace("direct(D5, active: Low)", "direct(P0_20, active: Low)");
+    let codes = found(&src);
+    assert!(
+        codes
+            .iter()
+            .any(|(c, t)| *c == "reserved_pin" && t == "P0_20"),
+        "{codes:?}"
+    );
+}
+
+/// A module exporting a connector and a board on `nRF52840` that
+/// implements it.
+const PARTS: &str = "import intrinsic.mcu;\n\
+    export connector Two { positions { a: Io; b: Io; gnd: Ground; }; }\n\
+    export board TwoBoard implements Two {\n\
+      mcu: mcu.nRF52840;\n\
+      pins { D0 = P0_02; D1 = P0_03; };\n\
+      Two { a = D0; b = P0_20; };\n\
+      reserved: [P0_20];\n\
+    }\n";
+
+#[test]
+fn an_imported_board_chosen_in_main() {
+    let mut modules: Vec<(&str, &str)> = common::STD.to_vec();
+    modules.push(("std.parts", PARTS));
+    let src = "import std.parts.{Two, TwoBoard};\n\
+        hardware Pad {\n\
+          board: AnyBoardWith(Two);\n\
+          keys { K0 = direct(Two.a, active: Low); K1 = direct(Two.b, active: Low); };\n\
+          debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
+          host: usb();\n\
+        }\n\
+        keymap keys { K0 => A; K1 => B; }\n\
+        main = Firmware { hardware: Pad, keymap: keys, board: TwoBoard };\n";
+    let a = jobo_sema::check(src, &jobo_sema::Modules(&modules));
+    let codes: Vec<_> = a
+        .lines(src)
+        .into_iter()
+        .map(|l| {
+            (
+                l.code,
+                src[l.span.start as usize..l.span.end as usize].to_string(),
+            )
+        })
+        .collect();
+    // Position `b` is the board's reserved `P0_20`: found when `main`
+    // names the board, at the key that uses it (Rule 10.10).
+    assert_eq!(codes.len(), 1, "{codes:?}");
+    assert_eq!(codes[0].0, "reserved_pin", "{codes:?}");
+    assert_eq!(codes[0].1, "Two.b", "{codes:?}");
+}

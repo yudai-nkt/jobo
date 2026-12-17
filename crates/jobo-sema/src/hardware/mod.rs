@@ -10,7 +10,7 @@ mod wiring;
 
 use jobo_syntax::ast::{Expr, ExprKind};
 
-pub(crate) use board::Boards;
+pub(crate) use board::{BoardRef, Boards, boards};
 pub(crate) use mcu::{BOOTLOADERS, MCUS};
 pub(crate) use wiring::{BoardChoice, Hardware};
 
@@ -30,10 +30,11 @@ pub(crate) struct Lowered {
 /// Checks the module's boards, connectors and hardware declarations.
 pub(crate) fn check(
     p: &Program,
+    units: &crate::units::Units,
     consts: &HashMap<u32, Value>,
     out: &mut Vec<Diagnostic>,
 ) -> Lowered {
-    let boards = board::boards(p, out);
+    let boards = board::boards(p, units, out);
     let hardware = wiring::hardware_decls(p, &boards, consts, out);
     Lowered { boards, hardware }
 }
@@ -44,7 +45,7 @@ pub(crate) fn check(
 pub(crate) fn boundary(
     lowered: &Lowered,
     decl: crate::names::DeclId,
-    board: Option<crate::names::DeclId>,
+    board: Option<BoardRef>,
 ) -> Option<jobo_ir::Hardware> {
     let h = lowered.hardware.iter().find(|h| h.decl == decl)?;
     let scan_period = board
@@ -62,7 +63,7 @@ pub(crate) fn check_on_board(
     lowered: &Lowered,
     consts: &HashMap<u32, Value>,
     decl: crate::names::DeclId,
-    board: crate::names::DeclId,
+    board: BoardRef,
     out: &mut Vec<Diagnostic>,
 ) {
     let mut found = Vec::new();

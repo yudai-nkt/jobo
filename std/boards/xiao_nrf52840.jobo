@@ -1,0 +1,34 @@
+// The Seeed Studio XIAO nRF52840, and its Sense variant, which has the
+// same pins and adds an IMU and a microphone: one board serves both.
+//
+// Sources for the pins: Seeed's wiki (wiki.seeedstudio.com/XIAO_BLE/,
+// its pin tables) and Zephyr's board files for `xiao_ble`
+// (boards/seeed/xiao_ble/, Apache-2.0), which agree on every pin both
+// give.
+//
+// `P0_09` and `P0_10` (the NFC pads) and `P0_18` (reset) are reserved by
+// the MCU description.
+
+import intrinsic.mcu;
+import intrinsic.boot;
+
+export board XiaoNrf52840 {
+  mcu: mcu.nRF52840;
+  bootloader: boot.adafruit_nrf52;
+  pins {
+    D0 = P0_02; D1 = P0_03; D2 = P0_28; D3 = P0_29; D4 = P0_04; D5 = P0_05;
+    D6 = P1_11; D7 = P1_12; D8 = P1_13; D9 = P1_14; D10 = P1_15;
+  };
+  // The RGB LED, lit when its pin is low.
+  parts { LedRed = P0_26; LedGreen = P0_30; LedBlue = P0_06; };
+  reserved: [
+    // The QSPI flash: IO0, SCK, IO2, IO3, IO1, CSN.
+    P0_20, P0_21, P0_22, P0_23, P0_24, P0_25,
+    // Battery and charging: charge current, VBAT read enable, charge
+    // status LED, VBAT input.
+    P0_13, P0_14, P0_17, P0_31,
+    // The Sense variant: IMU I2C (SDA, SCL), IMU interrupt, IMU power;
+    // microphone clock, data and power.
+    P0_07, P0_27, P0_11, P1_08, P1_00, P0_16, P1_10
+  ];
+}

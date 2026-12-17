@@ -32,6 +32,8 @@ pub(crate) struct Unit {
     /// functions, and their guarded parameters (Rule 5.3), whose
     /// arguments are checked where they are used.
     pub lists: effects::Lists,
+    /// Its boards and connectors, lowered in its own names (Rule 10.10).
+    pub boards: crate::hardware::Boards,
     pub errors: Vec<Diagnostic>,
 }
 
@@ -84,7 +86,7 @@ fn visit(
     visiting.pop();
     let mut errors = Vec::new();
     let checked = Checked::new(&module.tree, true, HashMap::new(), units, &mut errors);
-    let (lists, consts) = {
+    let (lists, consts, boards) = {
         let view = checked.view(&module.tree);
         closures::check(&view, &mut errors);
         let guarded = units.guarded_of(&checked.table);
@@ -94,7 +96,8 @@ fn visit(
         patterns::check(&view, &consts, &mut errors);
         control::check(&view, &mut errors);
         defer::check(&view, &mut errors);
-        (lists, consts)
+        let boards = crate::hardware::boards(&view, units, &mut errors);
+        (lists, consts, boards)
     };
     units.list.push(Unit {
         path,
@@ -102,6 +105,7 @@ fn visit(
         checked,
         consts,
         lists,
+        boards,
         errors,
     });
 }

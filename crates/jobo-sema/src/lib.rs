@@ -168,7 +168,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     let guarded = units.guarded_of(&checked.table);
     let lists = effects::check(program, &guarded, errors);
     let consts = eval::check(program, &lists, &units, None, errors);
-    let lowered = hardware::check(program, &consts, errors);
+    let lowered = hardware::check(program, &units, &consts, errors);
     let chosen = assembly::check(program, &lowered, &consts, errors);
     // What the input boundary needs of the hardware goes with the IR.
     let boundary = chosen

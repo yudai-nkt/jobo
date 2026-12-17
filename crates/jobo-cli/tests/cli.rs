@@ -355,3 +355,25 @@ fn test_prints_warnings() {
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(stderr.contains("warning[constant_saturation]"), "{stderr}");
 }
+
+/// A program for the XIAO nRF52840 board of the standard library.
+fn nape() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/programs/nape.jobo")
+}
+
+#[test]
+fn check_accepts_a_program_on_the_xiao_board() {
+    let std_dir = repo_root().join("std");
+    let out = jobo(&[
+        "check",
+        nape().to_str().unwrap(),
+        "--std",
+        std_dir.to_str().unwrap(),
+    ]);
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

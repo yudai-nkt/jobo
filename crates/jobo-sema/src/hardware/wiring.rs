@@ -5,7 +5,7 @@
 use jobo_syntax::Span;
 use jobo_syntax::ast::{Arg, Cell, Decl, DeclKind, Expr, ExprKind, Name, Part, PartKind};
 
-use super::board::{Board, Boards, PositionKind};
+use super::board::{Board, BoardRef, Boards, PositionKind};
 use super::layout::{Layout, duplicate_names, layouts};
 use super::mcu::VIRTUAL;
 use super::{entity_of, lookup};
@@ -37,9 +37,9 @@ pub(crate) struct Debounce {
 /// The board of a hardware declaration that is not split (Rule 10.10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BoardChoice {
-    Fixed(DeclId),
+    Fixed(BoardRef),
     /// Written against a connector: `main` chooses the board.
-    Open(DeclId),
+    Open(BoardRef),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -242,7 +242,7 @@ pub(crate) fn on_board(
     boards: &Boards,
     consts: &HashMap<u32, Value>,
     decl: DeclId,
-    board: DeclId,
+    board: BoardRef,
     out: &mut Vec<Diagnostic>,
 ) {
     if let Some(Decl {
@@ -268,7 +268,7 @@ type Crossing = (u32, u32, u32, Option<Dir>);
 /// Where pin references resolve.
 enum Pins<'b> {
     Board(&'b Board),
-    Connector(DeclId),
+    Connector(BoardRef),
     /// The board is missing or wrong, already reported: pins are not
     /// checked.
     None,
@@ -297,7 +297,7 @@ impl Cx<'_> {
         decl: DeclId,
         name: &Name,
         parts: &[Part],
-        chosen: Option<DeclId>,
+        chosen: Option<BoardRef>,
     ) -> Hardware {
         let mut h = Hardware {
             decl,
@@ -486,7 +486,9 @@ impl Cx<'_> {
                 return None;
             };
             return match entity_of(self.p, c) {
-                Some(Entity::Connector(id)) => Some(BoardChoice::Open(id)),
+                Some(e) if self.boards.connector_of(e).is_some() => {
+                    self.boards.connector_of(e).map(BoardChoice::Open)
+                }
                 Some(Entity::Error) => None,
                 None if matches!(c.kind, ExprKind::Name(_)) => {
                     self.report(c.span, DiagKind::UnknownName);
@@ -504,7 +506,9 @@ impl Cx<'_> {
             };
         }
         match entity_of(self.p, value) {
-            Some(Entity::Board(id)) => Some(BoardChoice::Fixed(id)),
+            Some(e) if self.boards.board_of(e).is_some() => {
+                self.boards.board_of(e).map(BoardChoice::Fixed)
+            }
             Some(Entity::Error) => None,
             None if matches!(value.kind, ExprKind::Name(_)) => {
                 self.report(value.span, DiagKind::UnknownName);
@@ -535,13 +539,14 @@ impl Cx<'_> {
                 found
             }
             (ExprKind::Field { expr, name }, _) => {
-                let connector = match entity_of(self.p, expr) {
-                    Some(Entity::Connector(id)) => id,
-                    _ => {
-                        self.report(e.span, DiagKind::UnknownPin);
-                        return None;
-                    }
-                };
+                let connector =
+                    match entity_of(self.p, expr).and_then(|e| self.boards.connector_of(e)) {
+                        Some(id) => id,
+                        _ => {
+                            self.report(e.span, DiagKind::UnknownPin);
+                            return None;
+                        }
+                    };
                 let c = self.boards.connectors.get(&connector)?;
                 let Some(index) = c.positions.iter().position(|(n, _)| *n == name.text) else {
                     self.report(e.span, DiagKind::UnknownPin);
