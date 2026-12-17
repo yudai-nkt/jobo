@@ -105,6 +105,10 @@ fn hardware_round_trips() {
             resolution: 2,
             reversed: true,
         }],
+        host: jobo_ir::HostSetting {
+            remote_wakeup: true,
+            capacity: Some(6),
+        },
     };
     round_trips(&p);
 }
