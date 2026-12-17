@@ -230,6 +230,10 @@ impl<'s> Delivery<'s> {
         self.queued_cc = self.order.consumer(capacity);
         self.push(at, Report::Keyboard(self.queued_kb));
         self.push(at, Report::Consumer(self.queued_cc));
+        // An action of this timestamp comes after these reports.
+        if self.action.is_some() {
+            self.ahead = self.len;
+        }
     }
 
     /// The next report to deliver at physical time `now`, if one may be:
@@ -262,5 +266,54 @@ impl<'s> Delivery<'s> {
         self.suspended = false;
         self.protocol = Protocol::Report;
         self.restart = true;
+    }
+
+    /// The host disconnects: nothing queued is delivered (Rule 4.21).
+    pub fn disconnect(&mut self, _at: Time) {
+        self.connected = false;
+        self.restart = false;
+        self.clear();
+    }
+
+    /// The host suspends: nothing is delivered until it resumes, and
+    /// what was queued never is (Rule 4.21).
+    pub fn suspend(&mut self, _at: Time) {
+        self.suspended = true;
+        self.restart = false;
+        self.clear();
+    }
+
+    /// The host resumes: the current reports are delivered (Rule 4.21).
+    pub fn resume(&mut self, _at: Time) {
+        self.suspended = false;
+        if self.connected {
+            self.restart = true;
+        }
+    }
+
+    /// The host chooses `protocol` (Rule 4.22). A change while the host
+    /// is connected and not suspended starts delivery over; otherwise
+    /// the new capacity applies when delivery next restarts.
+    pub fn protocol(&mut self, _at: Time, protocol: Protocol) {
+        if protocol == self.protocol {
+            return;
+        }
+        self.protocol = protocol;
+        if self.deliverable() {
+            self.restart = true;
+        }
+    }
+
+    /// Whether to ask the host to resume (Rule 4.21); asking clears it.
+    pub fn wake(&mut self) -> bool {
+        core::mem::take(&mut self.wake)
+    }
+
+    /// `bootloader` or `reset`, once it may take effect: every report
+    /// queued before it has been delivered, or none can be (Rule 6.9).
+    pub fn action(&self) -> Option<Action> {
+        let due = self.ahead == 0 || !self.deliverable();
+        self.action
+            .filter(|_| due && !(self.restart && self.deliverable()))
     }
 }
