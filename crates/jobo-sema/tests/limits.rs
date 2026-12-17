@@ -75,11 +75,12 @@ fn a_claim_loop_is_sized_by_its_construction() {
 }
 
 #[test]
-fn a_claim_loop_the_count_cannot_size_is_left_out() {
-    // `size(…)` is compile-time, but the count evaluates only sums and
-    // products of integers.
+fn a_claim_loop_sized_by_size_is_counted() {
+    // `size(…)` is compile-time evaluable (Rule 7.10), so the count
+    // evaluates it.
     let src = claim_loop("size(#{A, B})");
     let a = check(&src);
-    let codes: Vec<&str> = a.lines(&src).into_iter().map(|l| l.code).collect();
-    assert_eq!(codes, ["left_out"], "{:?}", a.lines(&src));
+    assert!(a.is_accepted(), "{:?}", a.lines(&src));
+    let ir = a.ir.expect("lowered");
+    assert_eq!(jobo_ir::bounds(&ir).map(|b| b.claims), Ok(3));
 }

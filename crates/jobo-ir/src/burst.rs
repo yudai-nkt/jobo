@@ -54,7 +54,7 @@
 //! is written.
 
 use crate::Program;
-use crate::bounds::{Analysis, made_with};
+use crate::bounds::Analysis;
 use crate::cfg::{Behavior, Outcome, Subject, Term};
 
 /// The burst of `p`, whose claims per activation are `claims`.
@@ -96,7 +96,7 @@ struct Facts {
 /// has bounds the analysis cannot evaluate.
 fn facts(p: &Program) -> Option<Facts> {
     let mut a = Analysis::new(p, true);
-    let made = made_with(p);
+    let made = crate::known::uses(p).behaviors;
     let unknown = vec![Vec::new()];
     let mut f = Facts {
         quiet: true,
@@ -107,7 +107,11 @@ fn facts(p: &Program) -> Option<Facts> {
         let (starts, own) = run_starts(b);
         let (all, other) = all_edges(b, &runs);
         let entry = [b.entry as usize];
-        for given in made.get(&(id as u32)).unwrap_or(&unknown) {
+        let envs = match made.get(id) {
+            Some(list) if !list.is_empty() => list,
+            _ => &unknown,
+        };
+        for given in envs {
             let weight = a.block_counts(b, given).ok()?;
             f.run = f.run.max(longest(&runs, &weight, &starts));
             f.own = f.own.max(longest(&runs, &weight, &own));

@@ -100,16 +100,26 @@ fn track_typing_with_a_constant_idle_is_accepted() {
     assert_eq!(found(&src), []);
 }
 
-#[test]
-fn a_duration_passed_through_a_library_counts_as_zero() {
-    // A user behavior hands its own parameter on: unknown there.
-    let src = source(
+/// `idle_for(d: …)` in the keymap, handing `d` on to `idle`.
+fn handed_on(d: &str) -> String {
+    source(
         "",
         &format!(
             "{IDLE}behavior idle_for(d: Duration) {{ become idle(d: d); }}\n\
-             keymap keys {{ K0 => idle_for(d: 150ms); _ => nothing(); }}"
+             keymap keys {{ K0 => idle_for(d: {d}); _ => nothing(); }}"
         ),
-    );
+    )
+}
+
+#[test]
+fn a_duration_handed_on_is_known() {
+    // Rule 7.10: `d` is compile-time evaluable at this use (#106).
+    assert_eq!(found(&handed_on("150ms")), []);
+}
+
+#[test]
+fn a_zero_handed_on_is_reported_where_it_is_made() {
+    let src = handed_on("0ms");
     assert_eq!(
         found(&src),
         [(line_of(&src, "idle(d: d)"), "zero_timeout_loop")]
@@ -128,7 +138,7 @@ fn a_construction_inside_a_library_is_reported_at_main() {
     modules.push(("std.wrap", &lib));
     let src = source(
         "import std.wrap.{idle_for};\n",
-        "keymap keys { K0 => idle_for(idle: 150ms); _ => nothing(); }",
+        "keymap keys { K0 => idle_for(idle: 0ms); _ => nothing(); }",
     );
     let a = jobo_sema::check(&src, &Modules(&modules));
     assert_eq!(

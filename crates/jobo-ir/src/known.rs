@@ -12,9 +12,10 @@
 
 use crate::Program;
 use crate::arith;
-use crate::cfg::Stmt;
-use crate::expr::{BinOp, Expr, ExprKind, Pattern, UnOp};
-use crate::value::{OutputItem, Value};
+use crate::bounds::{children, stmt_expr};
+use crate::cfg::{Behavior, Outcome, Stmt, Subject, Term};
+use crate::expr::{BinOp, Expr, ExprKind, Function, Pattern, UnOp};
+use crate::value::{BehaviorValue, OutputItem, Value};
 
 /// What is known of each local slot.
 pub type Env = Vec<Option<Value>>;
@@ -373,4 +374,381 @@ impl Machine<'_> {
     fn all_match(&self, ps: &[Pattern], vs: &[Value], env: &mut Env) -> bool {
         ps.len() == vs.len() && ps.iter().zip(vs).all(|(q, x)| self.matches(q, x, env))
     }
+}
+
+/// How many distinct sets of arguments a behavior or a function is
+/// followed with; past it, its sets are merged into one.
+const CAP: usize = 64;
+
+/// The uses of each behavior and function, followed through the
+/// program (Rule 7.10): an argument handed on from a parameter is known
+/// wherever that parameter is.
+pub(crate) struct Uses {
+    /// Per behavior: each distinct set of arguments it is made with.
+    pub behaviors: Vec<Vec<Env>>,
+    /// Per function: each distinct set of arguments it is called with.
+    pub functions: Vec<Vec<Env>>,
+    /// Every construction reached: its site (`None` for a value in a
+    /// constant or a state's initial value), the behavior, the arguments.
+    pub constructions: Vec<(Option<u32>, u32, Env)>,
+}
+
+#[derive(Clone, Copy)]
+enum Ctx {
+    Behavior(u32),
+    Function(u32),
+    Binding(u32),
+}
+
+/// What a body reads its locals from: its statements, its expressions
+/// outside them, and the patterns that bind.
+struct Body<'p> {
+    params: u32,
+    locals: usize,
+    stmts: Vec<&'p Stmt>,
+    exprs: Vec<&'p Expr>,
+    patterns: Vec<&'p Pattern>,
+}
+
+fn behavior_body(b: &Behavior) -> Body<'_> {
+    let mut body = Body {
+        params: b.params,
+        locals: b.local_types.len(),
+        stmts: Vec::new(),
+        exprs: Vec::new(),
+        patterns: Vec::new(),
+    };
+    for block in &b.blocks {
+        body.stmts.extend(&block.stmts);
+        match &block.term {
+            Term::If(c, _, _) => body.exprs.push(c),
+            Term::Become { target, .. } => body.exprs.push(target),
+            Term::Match(head, arms) => {
+                body.exprs.push(head);
+                for (pat, guard, _) in arms {
+                    body.patterns.push(pat);
+                    body.exprs.extend(guard.as_ref());
+                }
+            }
+            Term::Wait {
+                outcomes, timeout, ..
+            } => {
+                for arm in outcomes {
+                    if let Outcome::Press(s) | Outcome::Release(s) = &arm.outcome
+                        && let Subject::Other(Some(p))
+                        | Subject::Deferred(Some(p))
+                        | Subject::Source(p) = s
+                    {
+                        body.patterns.push(p);
+                    }
+                    body.exprs.extend(arm.guard.as_ref());
+                }
+                if let Some(t) = timeout {
+                    body.exprs.push(&t.duration);
+                    body.exprs.extend(t.guard.as_ref());
+                }
+            }
+            Term::Goto(_) | Term::Finish | Term::Bootloader | Term::Reset => {}
+        }
+    }
+    body
+}
+
+fn function_body(f: &Function) -> Body<'_> {
+    Body {
+        params: f.params,
+        locals: f.local_types.len(),
+        stmts: Vec::new(),
+        exprs: vec![&f.body],
+        patterns: Vec::new(),
+    }
+}
+
+/// Every expression of `body`, nested ones included.
+fn every_expr<'p>(body: &Body<'p>) -> Vec<&'p Expr> {
+    let mut todo: Vec<&Expr> = body.exprs.clone();
+    todo.extend(body.stmts.iter().filter_map(|s| stmt_expr(s)));
+    let mut all = Vec::new();
+    while let Some(e) = todo.pop() {
+        all.push(e);
+        children(e, &mut todo);
+    }
+    all
+}
+
+fn mark(slot: u32, other: &mut [bool]) {
+    if let Some(x) = other.get_mut(slot as usize) {
+        *x = true;
+    }
+}
+
+/// Notes the value a `let` or an assignment writes.
+fn write<'e>(s: &'e Stmt, writes: &mut [Vec<&'e Expr>]) {
+    if let Stmt::Let(slot, e) | Stmt::Assign(slot, e) = s
+        && let Some(w) = writes.get_mut(*slot as usize)
+    {
+        w.push(e);
+    }
+}
+
+/// Marks the slots `p` binds.
+fn bound(p: &Pattern, other: &mut [bool]) {
+    match p {
+        Pattern::Bind(slot) => mark(*slot, other),
+        Pattern::Variant(_, _, ps) | Pattern::Record(_, ps) | Pattern::Or(ps) => {
+            ps.iter().for_each(|q| bound(q, other));
+        }
+        Pattern::Some(q) | Pattern::SourceOfKey(q) => bound(q, other),
+        Pattern::Wild | Pattern::Value(..) | Pattern::None | Pattern::SourceKey(_) => {}
+    }
+}
+
+/// The locals of `body` known at compile time, given `args`: each
+/// parameter as given, and each other local whose every write, a `let`
+/// or an assignment anywhere in the body, is one value known from the
+/// others. A local bound by a pattern or a `for` is unknown. Since every
+/// local is written before it is read, a local whose every write is the
+/// same value holds that value wherever it is read.
+fn known_locals_of<'e>(
+    p: &Program,
+    body: &Body<'e>,
+    all: &[&'e Expr],
+    args: &[Option<Value>],
+) -> Env {
+    let params = body.params as usize;
+    let n = body.locals.max(params);
+    let mut env = args.to_vec();
+    env.resize(params, None);
+    env.resize(n, None);
+    let mut writes: Vec<Vec<&Expr>> = vec![Vec::new(); n];
+    let mut other = vec![false; n];
+    for s in &body.stmts {
+        write(s, &mut writes);
+    }
+    for q in &body.patterns {
+        bound(q, &mut other);
+    }
+    for e in all {
+        match &e.kind {
+            ExprKind::Block(stmts, _) => stmts.iter().for_each(|s| write(s, &mut writes)),
+            ExprKind::For { var, .. } => mark(*var, &mut other),
+            ExprKind::Match(_, arms) => arms.iter().for_each(|a| bound(&a.pattern, &mut other)),
+            _ => {}
+        }
+    }
+    // A value can follow from another local's, so until nothing changes.
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for slot in params..n {
+            if env[slot].is_some() || other[slot] || writes[slot].is_empty() {
+                continue;
+            }
+            let first = evaluate(p, writes[slot][0], &env);
+            if first.is_some() && writes[slot].iter().all(|w| evaluate(p, w, &env) == first) {
+                env[slot] = first;
+                changed = true;
+            }
+        }
+    }
+    env
+}
+
+/// The locals of behavior `b` known when it is made with `args`.
+pub(crate) fn behavior_locals(p: &Program, b: &Behavior, args: &[Option<Value>]) -> Env {
+    let body = behavior_body(b);
+    let all = every_expr(&body);
+    known_locals_of(p, &body, &all, args)
+}
+
+/// Each argument set merged into one: an argument is kept where every
+/// set agrees.
+fn merge(a: &Env, b: &Env) -> Env {
+    let n = a.len().max(b.len());
+    (0..n)
+        .map(|i| match (a.get(i).cloned().flatten(), b.get(i).cloned().flatten()) {
+            (Some(x), Some(y)) if x == y => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Adds `env` to `list`; the set to follow, if it is new.
+fn add(list: &mut Vec<Env>, merged: &mut bool, env: Env) -> Option<Env> {
+    if *merged {
+        let m = merge(&list[0], &env);
+        if m == list[0] {
+            return None;
+        }
+        list[0] = m.clone();
+        return Some(m);
+    }
+    if list.contains(&env) {
+        return None;
+    }
+    if list.len() < CAP {
+        list.push(env.clone());
+        return Some(env);
+    }
+    let m = list.iter().fold(env, |m, e| merge(&m, e));
+    *list = vec![m.clone()];
+    *merged = true;
+    Some(m)
+}
+
+struct Follow<'p> {
+    p: &'p Program,
+    uses: Uses,
+    merged_b: Vec<bool>,
+    merged_f: Vec<bool>,
+    work: Vec<(Ctx, Env)>,
+    /// The functions whose value is taken, which a call of an unknown
+    /// function value may call.
+    taken: Vec<u32>,
+}
+
+impl Follow<'_> {
+    fn behavior(&mut self, site: Option<u32>, id: u32, args: Env) {
+        self.uses.constructions.push((site, id, args.clone()));
+        let i = id as usize;
+        if let (Some(list), Some(m)) = (self.uses.behaviors.get_mut(i), self.merged_b.get_mut(i))
+            && let Some(env) = add(list, m, args)
+        {
+            self.work.push((Ctx::Behavior(id), env));
+        }
+    }
+
+    fn function(&mut self, f: u32, args: Env) {
+        let i = f as usize;
+        if let (Some(list), Some(m)) = (self.uses.functions.get_mut(i), self.merged_f.get_mut(i))
+            && let Some(env) = add(list, m, args)
+        {
+            self.work.push((Ctx::Function(f), env));
+        }
+    }
+
+    /// The behaviors a compile-time value holds.
+    fn value(&mut self, v: &Value) {
+        let mut todo = vec![v];
+        while let Some(v) = todo.pop() {
+            match v {
+                Value::Behavior(BehaviorValue::Decl { id, args }) => {
+                    self.behavior(None, *id, args.iter().cloned().map(Some).collect());
+                    todo.extend(args);
+                }
+                Value::Record(_, vs) | Value::Variant(_, _, vs) | Value::Set(vs) => todo.extend(vs),
+                Value::Option(Some(x)) => todo.push(x),
+                _ => {}
+            }
+        }
+    }
+
+    fn run(&mut self, ctx: Ctx, args: Env) {
+        let p = self.p;
+        let body = match ctx {
+            Ctx::Behavior(id) => match p.behaviors.get(id as usize) {
+                Some(b) => behavior_body(b),
+                None => return,
+            },
+            Ctx::Function(f) => match p.functions.get(f as usize) {
+                Some(func) => function_body(func),
+                None => return,
+            },
+            Ctx::Binding(i) => match p.bindings.get(i as usize) {
+                Some(func) => function_body(func),
+                None => return,
+            },
+        };
+        let all = every_expr(&body);
+        let env = known_locals_of(p, &body, &all, &args);
+        let eval = |es: &[Expr]| -> Env { es.iter().map(|a| evaluate(p, a, &env)).collect() };
+        for e in all {
+            match &e.kind {
+                ExprKind::Behavior { id, args, site } => self.behavior(Some(*site), *id, eval(args)),
+                ExprKind::Call { func, args } => self.function(*func, eval(args)),
+                ExprKind::CallValue { callee, args } => match evaluate(p, callee, &env) {
+                    Some(Value::Function(f)) => self.function(f, eval(args)),
+                    _ => {
+                        for f in self.taken.clone() {
+                            self.function(f, Vec::new());
+                        }
+                    }
+                },
+                ExprKind::Const(v) => self.value(v),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The functions called by name, and those whose value is taken.
+fn called_and_taken(p: &Program) -> (Vec<bool>, Vec<u32>) {
+    let mut called = vec![false; p.functions.len()];
+    let mut taken = Vec::new();
+    let mut bodies: Vec<Body<'_>> = p.behaviors.iter().map(behavior_body).collect();
+    bodies.extend(p.functions.iter().chain(&p.bindings).map(function_body));
+    let mut values: Vec<&Value> = p.states.iter().collect();
+    for body in &bodies {
+        for e in every_expr(body) {
+            match &e.kind {
+                ExprKind::Call { func, .. } => {
+                    if let Some(c) = called.get_mut(*func as usize) {
+                        *c = true;
+                    }
+                }
+                ExprKind::Const(v) => values.push(v),
+                _ => {}
+            }
+        }
+    }
+    while let Some(v) = values.pop() {
+        match v {
+            Value::Function(f) => {
+                if !taken.contains(f) {
+                    taken.push(*f);
+                }
+            }
+            Value::Behavior(BehaviorValue::Decl { args: vs, .. })
+            | Value::Record(_, vs)
+            | Value::Variant(_, _, vs)
+            | Value::Set(vs) => values.extend(vs),
+            Value::Option(Some(x)) => values.push(x),
+            _ => {}
+        }
+    }
+    (called, taken)
+}
+
+/// Follows every use from the program's roots: the functions no one
+/// calls or takes the value of (the keymap among them), the bindings,
+/// and the behavior values of states' initial values.
+pub(crate) fn uses(p: &Program) -> Uses {
+    let (called, taken) = called_and_taken(p);
+    let mut f = Follow {
+        p,
+        uses: Uses {
+            behaviors: vec![Vec::new(); p.behaviors.len()],
+            functions: vec![Vec::new(); p.functions.len()],
+            constructions: Vec::new(),
+        },
+        merged_b: vec![false; p.behaviors.len()],
+        merged_f: vec![false; p.functions.len()],
+        work: Vec::new(),
+        taken: taken.clone(),
+    };
+    for (i, c) in called.iter().enumerate() {
+        if !c && !taken.contains(&(i as u32)) {
+            f.function(i as u32, Vec::new());
+        }
+    }
+    for i in 0..p.bindings.len() {
+        f.work.push((Ctx::Binding(i as u32), Vec::new()));
+    }
+    for v in &p.states {
+        f.value(v);
+    }
+    while let Some((ctx, env)) = f.work.pop() {
+        f.run(ctx, env);
+    }
+    f.uses
 }
