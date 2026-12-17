@@ -2,13 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** everything of the device back end that can be built and tested on the development machine, so that plan 6b only has to write the Embassy firmware around it. The pieces:
+**Goal:** everything of the device back end that can be built and tested on the development machine, so that plan 6b only has to write the Embassy code around it. Terms (owner, 2026-12-17): the **engine** is the prebuilt Rust executable that runs any program's bytecode on one MCU and bootloader (the interpreter, runtime, input boundary, delivery, USB and scanning); the **firmware** is what is flashed, the engine plus one program's bytecode, written as a UF2 file. The pieces:
 - the `nRF52840` MCU and the bootloader word;
 - the XIAO nRF52840 board;
 - pins and the target in the bytecode;
 - the device back end's limits;
 - the HID reports;
-- the firmware's storage and main loop as a `no_std` crate;
+- the engine's storage and main loop as a `no_std` crate;
 - `jobo build` writing a UF2 file.
 
 **Architecture:**
@@ -20,17 +20,17 @@
 - **The board.** The XIAO board is `std/boards/xiao_nrf52840.jobo`.
 - **The bytecode.** The IR and the bytecode carry the target (MCU, bootloader) in header words 4 and 5, which exist and are 0 today. The Hardware section gains each key's wiring, each encoder's pins and each indicator's pin.
 - **The back end's limits.** What the device back end cannot do (§2, §5.7) is found by sema with spans. It is kept apart from the verdict, and only `jobo build` reports it.
-- **Two new `no_std` crates, linked into the firmware and tested on the host:**
+- **Two new `no_std` crates, linked into the engine and tested on the host:**
   - `jobo-usb`: HID report descriptors, the HID usage of each output item, report encoding, and decoding of the host's LED report;
   - `jobo-device`:
-    - the firmware's storage as pools whose capacities the firmware states (owner decides, item 2);
+    - the engine's storage as pools whose capacities the engine states (owner decides, item 2);
     - what a program needs of each pool;
-    - the firmware descriptor;
+    - the engine descriptor;
     - `Keyboard`, the main loop's logic: input boundary, runtime with interpreter, delivery, in the caller order `jobo-delivery` documents.
 - **`jobo build`** (in `jobo-cli`):
   1. checks and lowers the program;
   2. reports the back end's limits;
-  3. reads the prebuilt firmware's descriptor;
+  3. reads the prebuilt engine's descriptor;
   4. checks the target pair and the pools;
   5. encodes the bytecode;
   6. writes a UF2 file.
@@ -41,34 +41,34 @@
 - The milestone 4 design, `docs/superpowers/specs/2026-12-15-milestone-4-device-design.md`:
   - §2 (non-goals);
   - §5.3 (memory bounds; the fixed arena);
-  - §5.5–§5.7 (firmware, `jobo build`, which commands accept what);
+  - §5.5–§5.7 (the firmware, `jobo build`, which commands accept what; what §5.5 calls the firmware's crate is the engine);
   - §5.10 (the board declaration);
   - §6.4 (board facts).
 - `docs/spec/`:
   - Rules 4.2, 4.3, 4.22, 7.26, 7.27, 10.10;
   - TV 10.34;
   - Rule 7.3 (the HID usages of output items).
-- The owner's decision of 2026-12-17 (retrospective item 4): backlog slots stay 56 B. `jobo build` rejects a program whose needs exceed the prebuilt firmware's storage, and the firmware checks again at boot.
+- The owner's decision of 2026-12-17 (retrospective item 4): backlog slots stay 56 B. `jobo build` rejects a program whose needs exceed the prebuilt engine's storage, and the engine checks again at start-up.
 - The retrospective's item 3: consumer control on its own USB interface, with no boot format.
 
 ## The owner decides (Claude's calls in this plan)
 
-1. **The XIAO board lives in the standard library, and boards can be imported (recommended).**
+1. **The XIAO board lives in the standard library, and boards can be imported.** *Decided: the owner chose this on 2026-12-17.*
    - Today sema resolves only boards and connectors declared in the entry module (`hardware/board.rs` walks the module's own items). Design §5.10 puts the board in a std module, `std.boards.xiao_nrf52840`.
    - Rule 10.10 says any package may declare and export boards.
    - Task 3 therefore lowers boards and connectors of imported modules too. They are resolved in their own module (their `mcu.` and `boot.` qualifiers come from that module's imports), keyed by a reference that is either local or imported.
    - Cost: about half a day.
    - Alternative: the documentation gives the board's text and the user copies it into their entry module. That costs nothing now, but every keyboard carries a copy of the board, and a fix to the board does not reach them.
-2. **The firmware's storage is a set of pools, one per kind of slot, plus one pool of words (recommended).**
+2. **The engine's storage is a set of pools, one per kind of slot, plus one pool of words.** *Decided: the owner chose this on 2026-12-17.*
    - Design §5.3 says "a fixed arena" in RAM.
    - Carving one byte array into slices of `ActivationSlot`, `ClaimSlot` and the rest needs `unsafe` (alignment, initialization), and then miri (#92).
    - The sizes of those types differ between the development machine and the MCU, so `jobo build` could not compute a byte total on the host.
-   - Instead, the firmware holds:
+   - Instead, the engine holds:
      - one static array per slot type: activations, claims, deferred, scoped, interpreter slots, layouts, key states, encoder states, held stamps, held inputs, backlog;
      - one array of `u32` from which every word slice is split with `split_at_mut`: frames, value stack, shared state, base, initial values, offsets.
    - The descriptor states each pool's capacity, and `jobo build` compares counts, which mean the same on both machines.
    - Cost: one pool cannot borrow from another. A program with many claims and few activations is refused, even if the RAM would be enough in total. The capacities are set generously in plan 6b; RAM is 256 KB.
-   - A user who hits a limit sees: `needs 300 claims; the firmware has 256`.
+   - A user who hits a limit sees: `needs 300 claims; the engine has 256`.
 3. **In the report protocol, the keyboard report's format follows the declared capacity (recommended).**
    - Unlimited (`None`): a bitmap of every host key, one bit each, 28 bytes after the modifier byte. Any number of keys can be held.
    - A declared capacity *n*: the usual array of *n* key codes after the modifier byte and a reserved byte.
@@ -82,18 +82,18 @@ Smaller calls, made here and listed so they can be checked:
   - The MCU pin index is `32 × port + pin`, which is also what `embassy-nrf` numbers a pin by.
   - Its reserved pins:
     - `P0_18`: the reset pin, which the bootloader enables;
-    - `P0_09` and `P0_10`: the NFC pins, which are not GPIO unless UICR is rewritten, and the firmware does not rewrite it.
+    - `P0_09` and `P0_10`: the NFC pins, which are not GPIO unless UICR is rewritten, and the engine does not rewrite it.
   - Its scan period is 1 ms (design §5.5).
 - Target numbers in the bytecode (word 4: MCU, word 5: bootloader):
   - 0 means none;
   - `Virtual` = 1, `nRF52840` = 2;
   - `adafruit_nrf52` = 1.
-  - They are constants in `jobo_bytecode::target`, so the firmware and the CLI share them.
-- The firmware descriptor is found by its 8-byte magic `JOBO-FW1`, at a 4-byte-aligned offset in the firmware binary. `jobo build` requires exactly one. This needs no linker-script section and no ELF reader.
-- The prebuilt firmware is a raw binary (`firmware.bin`) starting at the application address that its descriptor states.
-  - `jobo build` looks for it at `--firmware PATH`, else at `firmware/target/thumbv7em-none-eabihf/release/jobo-firmware.bin` under the repository (design §5.6).
+  - They are constants in `jobo_bytecode::target`, so the engine and the CLI share them.
+- The engine descriptor is found by its 8-byte magic `JOBO-EN1`, at a 4-byte-aligned offset in the engine binary. `jobo build` requires exactly one. This needs no linker-script section and no ELF reader.
+- The prebuilt engine is a raw binary (`jobo-engine.bin`) starting at the application address that its descriptor states.
+  - `jobo build` looks for it at `--engine PATH`, else at `engine/target/thumbv7em-none-eabihf/release/jobo-engine.bin` under the repository (design §5.6).
 - The UF2 file:
-  - the firmware binary's blocks, then the bytecode's blocks at the descriptor's bytecode address;
+  - the engine binary's blocks, then the bytecode's blocks at the descriptor's bytecode address;
   - 256-byte payloads;
   - family ID `0xADA52840` (nRF52840), with the family flag `0x2000` set.
 - The back end's limits are sema diagnostics (`Analysis::device`). They are rendered like any other, so they have spans, but they do not change the verdict. `jobo check` never shows them (design §5.7).
@@ -105,9 +105,9 @@ Smaller calls, made here and listed so they can be checked:
   - no code-generating macros;
   - generic helpers with many closures take `&mut dyn FnMut`;
   - they build for `wasm32-unknown-unknown`.
-- **Crates linked into the firmware** (`jobo-bytecode`, `jobo-usb`, `jobo-device`, and the ones they use):
+- **Crates linked into the engine** (`jobo-bytecode`, `jobo-usb`, `jobo-device`, and the ones they use):
   - `#![no_std]`, no allocator, no `unsafe`;
-  - never panic, whatever the bytecode or the firmware binary holds;
+  - never panic, whatever the bytecode or the engine binary holds;
   - they build for `wasm32-unknown-unknown` and `thumbv7em-none-eabihf`;
   - both CI steps list them, and so does `CLAUDE.md`'s list.
 - **`jobo-cli`** is tooling: it may format and use `std`.
@@ -138,7 +138,7 @@ Smaller calls, made here and listed so they can be checked:
    - With any one pool one short, it returns `Err(Shortfall)` naming that pool, and never panics.
    - `jobo build` reports the same pool.
    - Tasks 6 and 7 test it.
-4. **A firmware binary with no descriptor, two descriptors, a truncated descriptor, or a target pair other than the program's.**
+4. **An engine binary with no descriptor, two descriptors, a truncated descriptor, or a target pair other than the program's.**
    - `jobo build` writes no file and says why.
    - Task 7 tests it.
 5. **Programs for `Virtual` and `jobo run`.**
@@ -152,7 +152,8 @@ Smaller calls, made here and listed so they can be checked:
 
 **Files:**
 - Modify: `docs/implementation/bytecode-format.md` (header words 4–5; section 12's new words)
-- Create: `docs/implementation/firmware.md`
+- Create: `docs/implementation/engine.md`
+- Modify: `docs/superpowers/specs/2026-12-15-milestone-4-device-design.md` (the terms: "prebuilt firmware" becomes "prebuilt engine", and a firmware is the engine plus a bytecode)
 - Modify: `docs/implementation/order.md` (the arena check replaces "found when the firmware is linked")
 - Modify: `docs/superpowers/plans/2026-12-15-milestone-4-roadmap.md` (plan 6 split into 6a and 6b, with one line on why)
 
@@ -163,8 +164,8 @@ Smaller calls, made here and listed so they can be checked:
     - per encoder, its pins A and B;
     - then per indicator, its MCU pin and its lit level.
   - The counts are Info's.
-- [ ] **Step 2: `firmware.md`.** Describe what plan 6b builds against:
-  - the descriptor's words: magic `JOBO-FW1` as two words; format version; MCU; bootloader; application address; bytecode address and length in bytes; then each pool's capacity in the order of `jobo_device::Capacity`;
+- [ ] **Step 2: `engine.md`.** Open with the three terms: the engine, the bytecode, the firmware (the engine plus a bytecode, as a UF2 file); the interpreter is `jobo-interp`, one part of the engine. Then describe what plan 6b builds against:
+  - the descriptor's words: magic `JOBO-EN1` as two words; format version; MCU; bootloader; application address; bytecode address and length in bytes; then each pool's capacity in the order of `jobo_device::Capacity`;
   - the pools;
   - the flash layout for `adafruit_nrf52`:
     - the application at `0x27000`, after the SoftDevice S140 v7 that the bootloader keeps;
@@ -172,15 +173,16 @@ Smaller calls, made here and listed so they can be checked:
     - `0xED000`–`0xF4000` left to the bootloader's user data.
     - All three are to be confirmed against `INFO_UF2.TXT` at bring-up.
   - the UF2 layout;
-  - that a firmware and a bytecode must come from the same build of Jobo, so the bring-up procedure rebuilds the firmware before `jobo build`.
+  - that an engine and a bytecode must come from the same build of Jobo, so the bring-up procedure rebuilds the engine before `jobo build`.
 - [ ] **Step 3: `order.md` and the roadmap.**
-  - `order.md`: replace "found when the firmware is linked" with: `jobo build` compares the program's needs with the prebuilt firmware's storage, and the firmware compares them again at start-up.
-  - The roadmap's plan 6 row becomes 6a (this plan) and 6b (the Embassy firmware, USB, scanning, CI), with a paragraph as the earlier splits have.
+  - `order.md`: replace "found when the firmware is linked" with: `jobo build` compares the program's needs with the prebuilt engine's storage, and the engine compares them again at start-up.
+  - The design document: where "firmware" means the prebuilt executable (§5.3's arena, §5.5, §5.6's descriptor and `firmware/…` path), it becomes "engine", and §5.5 says once that a firmware is the engine plus a program's bytecode. Where it means what is flashed, it stays.
+  - The roadmap's plan 6 row becomes 6a (this plan) and 6b (the Embassy engine, USB, scanning, CI), with a paragraph as the earlier splits have.
 - [ ] **Step 4: Commit**
 
 ```bash
-git add docs/implementation/bytecode-format.md docs/implementation/firmware.md docs/implementation/order.md docs/superpowers/plans/2026-12-15-milestone-4-roadmap.md
-git commit -m "docs: the device back end's bytecode words, firmware descriptor and flash layout"
+git add docs/implementation/bytecode-format.md docs/implementation/engine.md docs/implementation/order.md docs/superpowers/specs/2026-12-15-milestone-4-device-design.md docs/superpowers/plans/2026-12-15-milestone-4-roadmap.md
+git commit -m "docs: the device back end's bytecode words, engine descriptor and flash layout"
 ```
 
 ### Task 2: The `nRF52840` MCU and the bootloader word
@@ -331,15 +333,15 @@ git commit -m "feat: pins, indicators and the target in the bytecode"
 - Produces:
   - `Analysis` gains `device: Vec<Diagnostic>`, the reasons the device back end cannot build the program, each with a span.
   - `Analysis::device_lines(&self, src) -> Vec<Line>` renders them as `lines` does.
-  - New kind `DiagKind::DeviceCannot { what: DeviceLimit }` (code `device_cannot`, severity error), where `enum DeviceLimit { Matrix, NoFirmware, … }`.
-  - `NoFirmware`: the board's MCU and bootloader pair has no prebuilt firmware. Today only (`nRF52840`, `adafruit_nrf52`) has one; that includes `Virtual` and a board without `bootloader:`.
+  - New kind `DiagKind::DeviceCannot { what: DeviceLimit }` (code `device_cannot`, severity error), where `enum DeviceLimit { Matrix, NoEngine, … }`.
+  - `NoEngine`: the board's MCU and bootloader pair has no prebuilt engine. Today only (`nRF52840`, `adafruit_nrf52`) has one; that includes `Virtual` and a board without `bootloader:`.
   - Add one variant for each further construct that sema accepts today and design §2 lists. Before writing the enum, enumerate them from `hardware/wiring.rs` and the settings sema reads: idle scanning, deep sleep, power settings, a host other than USB, and others. Split halves and round-robin matrices are already left out language-wide (`features.rs`), so they need none.
   - Each is reported once, at the construct: the matrix declaration, or the board's `mcu:` setting.
 
 - [ ] **Step 1: Write the failing tests.**
   - `the_nape_program_has_no_device_limit`: Task 3's program gives `device` empty.
   - `a_matrix_cannot_be_scanned`: the same board with a 2×2 matrix gives one `device_cannot` at the matrix, and the program is still accepted (`is_accepted()`).
-  - `a_virtual_board_has_no_firmware`: a program on `VirtualBoard` gives `device_cannot` at the board's `mcu:`.
+  - `a_virtual_board_has_no_engine`: a program on `VirtualBoard` gives `device_cannot` at the board's `mcu:`.
   - One test per further `DeviceLimit` variant.
   - `check_never_shows_device_limits`: `Analysis::lines` of the matrix program has no `device_cannot`.
 - [ ] **Step 2: Run them to verify they fail.**
@@ -361,7 +363,7 @@ git commit -m "feat(sema): what the device back end cannot build, kept apart fro
 **Files:**
 - Create: `crates/jobo-usb/` (`Cargo.toml`, `src/lib.rs`, `src/usage.rs`, `src/report.rs`, `src/descriptor.rs`, `tests/`)
 - Create: `crates/jobo-device/` (`Cargo.toml`, `src/lib.rs`, `src/pools.rs`, `src/descriptor.rs`, `src/keyboard.rs`, `tests/`)
-- Modify: `Cargo.toml` (workspace dependencies), `.github/workflows/ci.yml` (both target steps), `CLAUDE.md` (the list of crates linked into every firmware)
+- Modify: `Cargo.toml` (workspace dependencies), `.github/workflows/ci.yml` (both target steps), `CLAUDE.md` (the list of crates linked into every firmware: add the two, and name the engine)
 
 **Interfaces:**
 - `jobo-usb`. It depends on `jobo-runtime` for the report types, and on `jobo-ir` as a dev-dependency for the name tables.
@@ -416,7 +418,7 @@ git commit -m "feat(sema): what the device back end cannot build, kept apart fro
 
 ```bash
 git add Cargo.toml Cargo.lock crates/jobo-usb crates/jobo-device .github/workflows/ci.yml CLAUDE.md
-git commit -m "feat: jobo-usb and jobo-device, the firmware's reports, storage and main loop"
+git commit -m "feat: jobo-usb and jobo-device, the engine's reports, storage and main loop"
 ```
 
 ### Task 7: `jobo build`
@@ -432,21 +434,21 @@ git commit -m "feat: jobo-usb and jobo-device, the firmware's reports, storage a
   - Task 6's `need`, `Descriptor::find` and `Capacity::fits`;
   - Task 4's `Program::target`.
 - Produces:
-  - `jobo build <file> [-o OUT] [--firmware PATH] [--std DIR]`. `OUT` defaults to the file's name with `.uf2`.
+  - `jobo build <file> [-o OUT] [--engine PATH] [--std DIR]`. `OUT` defaults to the file's name with `.uf2`.
   - Exit 0 and the file written, or exit 1 with diagnostics and no file.
   - `uf2::write(blocks: &[(u32, &[u8])], family: u32) -> Vec<u8>`.
 
-- [ ] **Step 1: Write the failing tests.** Each builds a fake firmware binary in a temporary directory: 0x400 bytes of `0xAA`, then a descriptor of the right pair with generous capacities, then more filler.
+- [ ] **Step 1: Write the failing tests.** Each builds a fake engine binary in a temporary directory: 0x400 bytes of `0xAA`, then a descriptor of the right pair with generous capacities, then more filler.
   - `builds_a_uf2`:
     - the Nape-like program builds;
     - the file's length is a multiple of 512;
     - every block has the UF2 magic words and family `0xADA52840`;
-    - the payloads at the application address equal the firmware binary;
+    - the payloads at the application address equal the engine binary;
     - the payloads at the bytecode address open with `Bytecode::in_region` and give target `(2, 1)`.
   - `a_program_with_errors_writes_nothing`: the `jobo check` output and exit 1.
   - `a_device_limit_writes_nothing`: the matrix program, with `device_cannot` in the output.
   - `a_short_pool_is_named`: a descriptor with `claims: 1` gives a message naming claims, the need and the capacity.
-  - `firmware_without_descriptor`, `firmware_for_another_pair`: a message, and no file.
+  - `engine_without_descriptor`, `engine_for_another_pair`: a message, and no file.
   - `a_bytecode_too_large_for_its_region`: a descriptor whose bytecode length is 16 bytes gives a message.
 - [ ] **Step 2: Run them to verify they fail.**
   Run: `cargo test -p jobo-cli --test build`
@@ -465,14 +467,14 @@ git commit -m "feat: jobo-usb and jobo-device, the firmware's reports, storage a
 
 ```bash
 git add crates/jobo-cli
-git commit -m "feat(cli): jobo build writes a UF2 file from the prebuilt firmware and the program"
+git commit -m "feat(cli): jobo build writes a UF2 file from the prebuilt engine and the program"
 ```
 
 ---
 
 ## What plan 6b does (planned after this plan is merged)
 
-- The `firmware/` workspace (Embassy, `embassy-nrf`, `embassy-usb`). Each of its pools is a static array of a stated capacity. Its descriptor is a `#[used]` static of `Descriptor::to_words`.
+- The `engine/` workspace (Embassy, `embassy-nrf`, `embassy-usb`). Each of its pools is a static array of a stated capacity. Its descriptor is a `#[used]` static of `Descriptor::to_words`.
 - Start-up:
   - open the bytecode with `Bytecode::in_region`;
   - check the target and `Capacity::fits`;
@@ -487,5 +489,5 @@ git commit -m "feat(cli): jobo build writes a UF2 file from the prebuilt firmwar
   - a keyboard interface with the boot subclass, `SET_PROTOCOL` and the LED output report;
   - a consumer interface;
   - suspend, resume and remote wakeup.
-- CI builds the firmware and runs `cargo-deny` on its workspace.
-- Open for the owner then: what the firmware does when the interpreter faults during a run.
+- CI builds the engine and runs `cargo-deny` on its workspace.
+- Open for the owner then: what the engine does when the interpreter faults during a run.
