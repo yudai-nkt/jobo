@@ -690,8 +690,9 @@ A behavior must satisfy these restrictions, checked statically:
   back to its start that waits only for timeouts, the timeouts add up
   to more than zero. Every branch of an `if` or `match`, and every
   guarded timeout, is a possible path. A duration counts as zero unless
-  it is known at compile time, from constants and the arguments of the
-  behavior's use;
+  it is compile-time evaluable at that use of the behavior (Rule 7.10),
+  which follows an argument through the behaviors and functions that
+  hand it on;
 - a behavior does not call itself or another behavior except by `become`
   or `become tap` (Rule 5.10), which end it;
 - following `become` and `become tap` within one reaction never leads
@@ -1836,6 +1837,13 @@ Decided with the owner:
   means the same declaration with arguments of the same structure, so
   nesting one library behavior in another (`flow_tap` around
   `flow_tap`) is no cycle.
+- *Revised in the retrospective of milestone 4 (2026-12-17):* decided
+  with the owner, a duration that Rule 5.17's zero-timeout check counts
+  as known is one compile-time evaluable at the behavior's use, as
+  Rule 7.10 defines it, so a duration that another behavior or a
+  function hands on from its own parameter is known (#106). The rule
+  had said "from constants and the arguments of the behavior's use",
+  which an implementation had read as excluding such an argument.
 
 ## Open questions left
 
