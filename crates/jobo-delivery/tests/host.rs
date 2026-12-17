@@ -252,3 +252,80 @@ fn indicators_are_ignored() {
     d.settle(MS);
     assert_eq!(drain(&mut d, MS), []);
 }
+
+// ---- Final review's fixes ----
+
+#[test]
+fn nothing_is_polled_between_a_protocol_change_and_settle() {
+    let mut q = queue(16);
+    let mut d = connected(settings(None), &mut q);
+    d.commit(25 * MS, kb(0, &[A, B, C, D, E, F, G]));
+    d.settle(25 * MS);
+    d.protocol(26 * MS, Protocol::Boot);
+    assert_eq!(d.poll(30 * MS), None);
+    d.settle(26 * MS);
+    assert_eq!(
+        drain(&mut d, 30 * MS),
+        [kb_out(0, &[A, B, C, D, E, F]), cc_out(&[])]
+    );
+}
+
+#[test]
+fn nothing_is_polled_between_connecting_again_and_settle() {
+    let mut q = queue(16);
+    let mut d = connected(settings(None), &mut q);
+    d.commit(5 * MS, kb(0, &[A]));
+    d.settle(5 * MS);
+    d.connect(6 * MS);
+    assert_eq!(d.poll(6 * MS), None);
+}
+
+#[test]
+fn a_burst_after_a_restart_fits() {
+    // A burst of 10 right after connecting, the restart's `cc{}` still
+    // queued.
+    let mut q = vec![(0, Report::default()); jobo_delivery::backlog_len(10)];
+    let mut d = Delivery::new(settings(None), &mut q);
+    d.connect(0);
+    d.settle(0);
+    assert_eq!(d.poll(0), Some(kb_out(0, &[])));
+    for i in 0..5 {
+        d.commit(MS, kb(0, &[A + i]));
+        d.commit(MS, kb(0, &[]));
+    }
+    d.settle(MS);
+    let got = drain(&mut d, MS);
+    assert_eq!(got.len(), 11, "{got:?}");
+    assert_eq!(got[0], cc_out(&[]));
+}
+
+#[test]
+fn a_wakeup_request_ends_when_the_host_resumes() {
+    let mut q = queue(16);
+    let s = Settings {
+        remote_wakeup: true,
+        ..settings(None)
+    };
+    let mut d = connected(s, &mut q);
+    d.suspend(10 * MS);
+    d.commit(20 * MS, kb(0, &[A]));
+    d.resume(30 * MS);
+    d.settle(30 * MS);
+    assert!(!d.wake());
+}
+
+#[test]
+fn the_protocol_chosen_at_the_connection_holds() {
+    // The caller's order: `connect` before the protocol events of its
+    // timestamp, as USB sets the protocol after enumerating.
+    let mut q = queue(16);
+    let mut d = Delivery::new(settings(None), &mut q);
+    d.connect(0);
+    d.protocol(0, Protocol::Boot);
+    d.commit(0, kb(0, &[A, B, C, D, E, F, G]));
+    d.settle(0);
+    assert_eq!(
+        drain(&mut d, 0),
+        [kb_out(0, &[A, B, C, D, E, F]), cc_out(&[])]
+    );
+}

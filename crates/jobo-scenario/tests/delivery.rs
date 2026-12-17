@@ -174,7 +174,8 @@ fn tv_4_30_overflow_leaves_no_key_held() {
         &[(at(0), press(0)), (at(400) + 200, release(0))],
         true,
         0,
-        at(600),
+        // Long enough for the queue to drain after the release.
+        at(3000),
     ));
     let keyboard: Vec<&Report> = got
         .iter()
@@ -259,4 +260,21 @@ fn tv_4_44_a_burst_is_delivered_whole() {
         .map(|(i, r)| (at(i as u64), r))
         .collect();
     assert_eq!(got, want);
+}
+
+#[test]
+fn a_protocol_chosen_at_the_connection_holds() {
+    // A host that sets the boot protocol at the moment it connects.
+    let mut events = vec![
+        (at(0), Event::Connect),
+        (at(0), Event::Protocol(Protocol::Boot)),
+    ];
+    for k in 0..7 {
+        events.push((at(10 * (k as u64 + 1)), press(k)));
+    }
+    let got = delivered(&compile(&seven()), &events, false, 0, at(100));
+    assert_eq!(
+        got.last(),
+        Some(&(at(60), kb(0, &keys(&[0, 1, 2, 3, 4, 5]))))
+    );
 }

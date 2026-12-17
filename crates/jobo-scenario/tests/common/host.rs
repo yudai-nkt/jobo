@@ -41,7 +41,7 @@ fn feed(d: &mut Delivery<'_>, outs: &mut Vec<(Time, Output)>) {
 /// The reports the host gets from `ir` when `events` (sorted by time)
 /// happen; with `connected`, the host connects at 0. The backlog is the
 /// burst's (`backlog_len`). At each time: the timers due before it, the
-/// protocol events, then the host's state, then the inputs and the
+/// connection, the protocol events, the suspension, then the inputs and the
 /// timers due at it, then `settle`; on each whole millisecond up to
 /// `until`, the host reads at most one report.
 pub fn delivered(
@@ -72,6 +72,14 @@ pub fn delivered(
         feed(&mut d, &mut outs);
         let now: Vec<Event> = events.iter().filter(|e| e.0 == t).map(|e| e.1).collect();
         let mut batch = Vec::new();
+        // The caller's order: connection, protocol, suspension, inputs.
+        for e in &now {
+            match e {
+                Event::Connect => d.connect(t),
+                Event::Disconnect => d.disconnect(t),
+                _ => {}
+            }
+        }
         for e in &now {
             if let Event::Protocol(p) = e {
                 d.protocol(t, *p);
@@ -79,8 +87,6 @@ pub fn delivered(
         }
         for e in &now {
             match e {
-                Event::Connect => d.connect(t),
-                Event::Disconnect => d.disconnect(t),
                 Event::Suspend => {
                     d.suspend(t);
                     batch.push(Input::Host(HostEvent::Suspend));
@@ -90,7 +96,7 @@ pub fn delivered(
                     batch.push(Input::Host(HostEvent::Resume));
                 }
                 Event::Input(i) => batch.push(*i),
-                Event::Protocol(_) => {}
+                Event::Connect | Event::Disconnect | Event::Protocol(_) => {}
             }
         }
         let out = &mut |at, o| outs.push((at, o));

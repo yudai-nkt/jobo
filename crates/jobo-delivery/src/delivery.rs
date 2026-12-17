@@ -1,10 +1,13 @@
 //! The delivery of committed reports to the host (Rules 4.20–4.23,
 //! 6.9).
 //!
-//! **The caller's order.** At each timestamp *t*: the host's protocol
-//! events, then `suspend` or `resume`; then the runtime processes *t*,
-//! each output given to [`Delivery::commit`]; then [`Delivery::settle`].
-//! [`Delivery::poll`] is called whenever the host can take a report.
+//! **The caller's order.** At each timestamp *t*: `connect` or
+//! `disconnect`; then the host's protocol events (a host sets the
+//! protocol after it connects); then `suspend` or `resume`; then the
+//! runtime processes *t*, each output given to [`Delivery::commit`];
+//! then [`Delivery::settle`]. [`Delivery::poll`] is called whenever the
+//! host can take a report; between a restart's mark and `settle` it
+//! gives nothing, since the reports queued before it are discarded.
 //!
 //! **Restarts.** Connecting, resuming, a protocol change and an
 //! overflow each deliver the *current* reports: the keyboard report and
@@ -57,9 +60,12 @@ pub struct Settings {
 }
 
 /// The backlog's slots for a program whose largest burst is `burst`
-/// (Rule 7.23): the burst, and at least the two reports of a restart.
+/// (Rule 7.23): the burst, and the two reports of a restart, which may
+/// still be queued when a burst follows it.
 pub fn backlog_len(burst: u32) -> usize {
-    usize::try_from(burst).unwrap_or(usize::MAX).max(2)
+    usize::try_from(burst)
+        .unwrap_or(usize::MAX)
+        .saturating_add(2)
 }
 
 /// The capacity in force in the boot protocol: six host keys.
@@ -240,7 +246,7 @@ impl<'s> Delivery<'s> {
     /// the host is connected and not suspended, its timestamp has come,
     /// and the minimum interval since the last has passed (Rule 4.20).
     pub fn poll(&mut self, now: Time) -> Option<Report> {
-        if !self.deliverable() || self.len == 0 {
+        if !self.deliverable() || self.restart || self.len == 0 {
             return None;
         }
         let (at, r) = self.queue[self.head];
@@ -262,6 +268,7 @@ impl<'s> Delivery<'s> {
 
     /// The host connects at `at`, in the report protocol (Rule 4.21).
     pub fn connect(&mut self, _at: Time) {
+        self.wake = false;
         self.connected = true;
         self.suspended = false;
         self.protocol = Protocol::Report;
@@ -270,6 +277,7 @@ impl<'s> Delivery<'s> {
 
     /// The host disconnects: nothing queued is delivered (Rule 4.21).
     pub fn disconnect(&mut self, _at: Time) {
+        self.wake = false;
         self.connected = false;
         self.restart = false;
         self.clear();
@@ -285,6 +293,7 @@ impl<'s> Delivery<'s> {
 
     /// The host resumes: the current reports are delivered (Rule 4.21).
     pub fn resume(&mut self, _at: Time) {
+        self.wake = false;
         self.suspended = false;
         if self.connected {
             self.restart = true;
@@ -305,8 +314,9 @@ impl<'s> Delivery<'s> {
     }
 
     /// Whether to ask the host to resume (Rule 4.21); asking clears it.
+    /// Only a connected, suspended host is asked, as USB requires.
     pub fn wake(&mut self) -> bool {
-        core::mem::take(&mut self.wake)
+        core::mem::take(&mut self.wake) && self.connected && self.suspended
     }
 
     /// `bootloader` or `reset`, once it may take effect: every report

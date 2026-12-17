@@ -54,7 +54,7 @@ fn nothing_is_delivered_before_connecting() {
 #[test]
 fn backlog_len_holds_a_restart() {
     assert_eq!(backlog_len(0), 2);
-    assert_eq!(backlog_len(10), 10);
+    assert_eq!(backlog_len(10), 12);
 }
 
 /// A bytecode whose Info says `burst`, with no keys or encoders and a
@@ -84,9 +84,9 @@ fn bytecode(burst: u32) -> Vec<u8> {
 fn from_bytecode_refuses_a_short_backlog() {
     let b = bytecode(5);
     let code = Bytecode::new(&b).unwrap();
-    let mut q = vec![(0, Report::default()); 4];
+    let mut q = vec![(0, Report::default()); 6];
     assert!(Delivery::from_bytecode(&code, 0, &mut q).is_none());
-    let mut q = vec![(0, Report::default()); 5];
+    let mut q = vec![(0, Report::default()); 7];
     let mut d = Delivery::from_bytecode(&code, 0, &mut q).expect("it fits");
     // The capacity comes from the bytecode.
     d.connect(0);
