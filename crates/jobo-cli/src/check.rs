@@ -230,7 +230,7 @@ impl Checker for FrontEndChecker {
             Err(f) => return DynamicOutcome::Fault(crate::run::fault(f).into()),
         };
         match jobo_scenario::compare(&s, &got) {
-            None => DynamicOutcome::Passed,
+            None => burst_fits(&ir, &got),
             Some(m) => {
                 let show = |x: &Option<(u64, jobo_ir::Expected)>| match x {
                     Some((t, e)) => format!(
@@ -280,5 +280,24 @@ impl Checker for FrontEndChecker {
             warnings: vec![],
             notes,
         }
+    }
+}
+
+/// Whether the report changes `got` commits at one timestamp fit the
+/// burst written into `ir`'s bytecode (Rule 7.23): a run that passes it
+/// shows the compiler's bound wrong, as a run that passes the storage
+/// sizes faults.
+fn burst_fits(ir: &jobo_ir::Program, got: &[(u64, jobo_runtime::Output)]) -> DynamicOutcome {
+    let burst = jobo_ir::to_bytecode(ir)
+        .ok()
+        .and_then(|b| jobo_bytecode::Bytecode::new(&b).ok()?.info())
+        .map_or(u32::MAX, |i| i.burst);
+    let most = jobo_scenario::largest_burst(got);
+    if most > burst {
+        DynamicOutcome::Mismatch(format!(
+            "{most} report changes at one timestamp, more than the burst of {burst} the compiler bounds them by (Rule 7.23)"
+        ))
+    } else {
+        DynamicOutcome::Passed
     }
 }

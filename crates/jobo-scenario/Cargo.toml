@@ -13,7 +13,7 @@ jobo-ir.workspace = true
 jobo-runtime.workspace = true
 
 [dev-dependencies]
-jobo-boundary = { path = "../jobo-boundary" }
+jobo-boundary.workspace = true
 jobo-interp.workspace = true
 jobo-runtime.workspace = true
 jobo-bytecode.workspace = true

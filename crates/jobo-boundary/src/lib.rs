@@ -10,7 +10,8 @@ mod encoder;
 mod key;
 
 pub use boundary::{
-    ARRIVALS_PER_SCAN, Boundary, HOST_PER_SCAN, Held, STEPS_PER_SCAN, held_capacity,
+    ARRIVALS_PER_SCAN, Boundary, HOST_PER_SCAN, Held, STEPS_PER_SCAN, events_per_scan,
+    held_capacity,
 };
 pub use encoder::EncoderState;
 pub use key::{Change, KeyState};

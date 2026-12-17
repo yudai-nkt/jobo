@@ -491,9 +491,10 @@ pub fn to_bytecode(p: &Program) -> Result<Vec<u8>, Limit> {
     }
     // The front end refuses a program the bounds cannot count (a
     // `for` loop that claims, its bound unknown); hand-built IR gets
-    // the claims of none.
+    // the claims and the burst of none.
     let bounds = crate::bounds(p).unwrap_or_else(|_| crate::Bounds {
         claims: u32::MAX,
+        burst: u32::MAX,
         ..crate::bounds::need_only(p)
     });
     if bounds.depth > MAX_NESTING {
@@ -541,6 +542,8 @@ pub fn to_bytecode(p: &Program) -> Result<Vec<u8>, Limit> {
         bounds.claims,
         bounds.stack,
         bounds.depth,
+        p.chain,
+        bounds.burst,
     ];
     if wr.deepest > MAX_DEPTH {
         return Err(Limit::Depth);
@@ -1018,6 +1021,7 @@ pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
             behavior_data: info.behavior_data,
             keymap: info.keymap,
             handovers: info.handovers,
+            chain: info.chain,
             hardware: read_hardware(code),
             types,
             ..Program::default()

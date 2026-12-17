@@ -6,10 +6,12 @@
 
 mod bounds;
 pub mod builtin_constants;
+mod burst;
 mod bytecode;
 mod cfg;
 mod expr;
 mod scenario;
+mod spin;
 mod test;
 mod types;
 mod validate;
@@ -22,6 +24,7 @@ pub use expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Patte
 pub use jobo_bytecode::arith;
 pub use jobo_bytecode::{Debounce, EncoderSetting, KeySetting, Mode, Timing};
 pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
+pub use spin::{Spin, spinning};
 pub use test::{Assertion, Test, TestKind, Tests};
 pub use types::{Type, TypeId, Types};
 pub use validate::{Invalid, Place, Problem, validate};
@@ -62,6 +65,10 @@ pub struct Program {
     /// The most `become tap` hand-overs on one chain within a reaction
     /// (Rule 5.17), which bounds the releases they make up (Rule 5.10).
     pub handovers: u32,
+    /// The most hand-overs, by `become` or `become tap`, on one chain
+    /// within a reaction (Rule 5.17): what a reaction's successors can
+    /// add to its report changes (Rule 7.23).
+    pub chain: u32,
     /// What the input boundary needs of `main`'s hardware (Rules 4.9,
     /// 4.11, 4.13).
     pub hardware: Hardware,
@@ -94,6 +101,7 @@ impl Default for Program {
             behavior_data: 0,
             structures: Structure::base(),
             handovers: 0,
+            chain: 0,
             hardware: Hardware::default(),
         }
     }

@@ -54,6 +54,7 @@ pub enum Code {
     GrowingBehaviorValue,
     ImplementationLimit,
     BecomeCycle,
+    ZeroTimeoutLoop,
     DeferWithoutTimeout,
     DeferredPress,
     Closure,
@@ -164,6 +165,7 @@ impl Code {
             Code::GrowingBehaviorValue => "growing_behavior_value",
             Code::ImplementationLimit => "implementation_limit",
             Code::BecomeCycle => "become_cycle",
+            Code::ZeroTimeoutLoop => "zero_timeout_loop",
             Code::DeferWithoutTimeout => "defer_without_timeout",
             Code::DeferredPress => "deferred_press",
             Code::Closure => "closure",
@@ -281,6 +283,7 @@ impl DiagKind {
             DiagKind::GrowingBehaviorValue => Code::GrowingBehaviorValue,
             DiagKind::ImplementationLimit => Code::ImplementationLimit,
             DiagKind::BecomeCycle => Code::BecomeCycle,
+            DiagKind::ZeroTimeoutLoop => Code::ZeroTimeoutLoop,
             DiagKind::DeferWithoutTimeout => Code::DeferWithoutTimeout,
             DiagKind::DeferredPress => Code::DeferredPress,
             DiagKind::Closure { .. } => Code::Closure,
@@ -504,6 +507,11 @@ pub enum DiagKind {
     /// reaction (Rule 5.17): each place on the cycle that makes the
     /// behavior value handed over to.
     BecomeCycle,
+    /// A behavior whose loop, not bounded at compile time, can go round
+    /// with a total timeout of zero, given the arguments it is made with
+    /// (Rule 5.17): the place that makes it, or `main` for a place in a
+    /// library or a value in a constant.
+    ZeroTimeoutLoop,
     /// A warning: a deferring wait without an `after` outcome (Rules
     /// 7.20, 5.8): the wait.
     DeferWithoutTimeout,

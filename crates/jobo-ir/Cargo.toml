@@ -7,6 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+jobo-boundary.workspace = true
 jobo-bytecode.workspace = true
 
 [lints]

@@ -3,8 +3,8 @@
 //! with exactly them (`jobo-scenario`).
 
 use jobo_ir::{
-    Behavior, Block, Expr, ExprKind, ForBound, Function, Outcome, Program, Stmt, Subject, Term,
-    Type, TypeId, Value, WaitArm, bounds,
+    Behavior, BehaviorValue, Block, Expr, ExprKind, ForBound, Function, Outcome, OutputItem,
+    Program, Stmt, Subject, Term, Timeout, Type, TypeId, Value, WaitArm, bounds,
 };
 
 fn e(ty: TypeId, kind: ExprKind) -> Expr {
@@ -267,4 +267,294 @@ fn a_bound_given_where_a_behavior_is_made_is_seen() {
         entry: 0,
     });
     assert_eq!(bounds(&p).map(|b| b.claims), Ok(7));
+}
+
+// The burst (plan 5a, Task 3). One key, no encoder, no deferral: *E* =
+// 5 events per timestamp, *S* = 1 activation, *T* = 5 · 1 + 1 = 6
+// reactions; *Q* = 2 claims (an item held, and a tap's instant).
+
+/// `program()` with no deferral and behavior 0 of `blocks`.
+fn burst_of(blocks: Vec<Block>, chain: u32) -> u32 {
+    let mut p = program();
+    p.deferral_capacity = 0;
+    p.chain = chain;
+    p.behaviors.push(behavior(vec![], blocks));
+    bounds(&p).expect("bounded").burst
+}
+
+fn taps(ks: &[u8]) -> Vec<Stmt> {
+    ks.iter().map(|k| Stmt::Tap(key(*k))).collect()
+}
+
+fn finish() -> Block {
+    Block {
+        stmts: vec![],
+        term: Term::Finish,
+    }
+}
+
+/// A wait for the activation's own release, going on to `release`, or
+/// 10 ms, going on to `timeout`.
+fn wait_or_after(release: u32, timeout: u32) -> Term {
+    let Term::Wait { outcomes, .. } = wait(release) else {
+        unreachable!()
+    };
+    Term::Wait {
+        outcomes,
+        timeout: Some(Timeout {
+            duration: e(UNIT, ExprKind::Const(Value::Duration(10_000))),
+            guard: None,
+            block: timeout,
+        }),
+        deferring: false,
+    }
+}
+
+/// `tap H; tap E; tap L; tap L; tap O;`, then a wait: *G* = 15, a tap
+/// being at most three outputs (Rule 3.16, then the claim and its end).
+fn word() -> Vec<Block> {
+    vec![
+        Block {
+            stmts: taps(&[11, 8, 15, 15, 18]),
+            term: wait(1),
+        },
+        finish(),
+    ]
+}
+
+#[test]
+fn a_word_is_one_run() {
+    assert_eq!(burst_of(word(), 0), 6 * (15 + 2));
+}
+
+#[test]
+fn timeouts_continue_a_run() {
+    // `tap A`; then 10 ms later `tap B`: *G* = 6.
+    let blocks = vec![
+        Block {
+            stmts: taps(&[4]),
+            term: wait_or_after(2, 1),
+        },
+        Block {
+            stmts: taps(&[5]),
+            term: Term::Finish,
+        },
+        finish(),
+    ];
+    assert_eq!(burst_of(blocks, 0), 6 * (6 + 2));
+}
+
+#[test]
+fn an_input_outcome_starts_a_new_run() {
+    // `tap A`; on release `tap B; tap C`: the longer run, *G* = 6.
+    let blocks = vec![
+        Block {
+            stmts: taps(&[4]),
+            term: wait(1),
+        },
+        Block {
+            stmts: taps(&[5, 6]),
+            term: Term::Finish,
+        },
+    ];
+    assert_eq!(burst_of(blocks, 0), 6 * (6 + 2));
+}
+
+#[test]
+fn a_loop_counts_once() {
+    // `loop { tap A; after 10 ms }`: *G* = 3.
+    let blocks = vec![
+        Block {
+            stmts: taps(&[4]),
+            term: wait_or_after(1, 0),
+        },
+        finish(),
+    ];
+    assert_eq!(burst_of(blocks, 0), 6 * (3 + 2));
+}
+
+#[test]
+fn the_chain_multiplies() {
+    // Each of 2 hand-overs: a successor's run and an ending.
+    assert_eq!(burst_of(word(), 2), 6 * 5 * (15 + 2));
+}
+
+#[test]
+fn the_burst_saturates() {
+    let mut p = program();
+    p.keys = 255;
+    p.deferral_capacity = u32::MAX;
+    p.behaviors.push(behavior(vec![], word()));
+    assert_eq!(bounds(&p).map(|b| b.burst), Ok(u32::MAX));
+}
+
+// The linear burst of quiet programs (plan 5a, Task 4). With *E* events
+// and *N* deferred per timestamp and *S* activations, a quiet program's
+// burst is (*E* + *N*) · *M*_own + (*S* + *E* + *N*) · (1 + 2*H*) · (*L* +
+// *Q*): one own reaction per event, and per activation one walk through
+// its blocks, each strongly connected component once.
+
+/// Task 3's bound, for `keys` keys and no deferral.
+fn coarse(keys: u64, g: u64, q: u64, h: u64) -> u32 {
+    let (s, e) = (keys, keys + 4);
+    ((e * s + s) * (1 + 2 * h) * (g + q)) as u32
+}
+
+/// The quiet bound, for `keys` keys and no deferral.
+fn quiet(keys: u64, g_own: u64, l: u64, q: u64, h: u64) -> u32 {
+    let (s, e) = (keys, keys + 4);
+    (e * (1 + 2 * h) * (g_own + q) + (s + e) * (1 + 2 * h) * (l + q)) as u32
+}
+
+fn burst_with(keys: u16, blocks: Vec<Block>, chain: u32) -> u32 {
+    let mut p = program();
+    p.keys = keys;
+    p.deferral_capacity = 0;
+    p.chain = chain;
+    p.behaviors.push(behavior(vec![], blocks));
+    bounds(&p).expect("bounded").burst
+}
+
+/// A wait whose outcomes are `arms`, each with its block.
+fn wait_for(arms: &[(Outcome, u32)]) -> Term {
+    Term::Wait {
+        outcomes: arms
+            .iter()
+            .map(|(outcome, block)| WaitArm {
+                outcome: outcome.clone(),
+                guard: None,
+                block: *block,
+            })
+            .collect(),
+        timeout: None,
+        deferring: false,
+    }
+}
+
+fn release_self() -> Outcome {
+    Outcome::Release(Subject::SelfSource)
+}
+
+fn press_other() -> Outcome {
+    Outcome::Press(Subject::Other(None))
+}
+
+#[test]
+fn a_quiet_program_is_linear() {
+    // `match await { release(self) => tap A; press(other _) => become B; }`
+    let blocks = vec![
+        Block {
+            stmts: vec![],
+            term: wait_for(&[(release_self(), 1), (press_other(), 2)]),
+        },
+        Block {
+            stmts: taps(&[4]),
+            term: Term::Finish,
+        },
+        Block {
+            stmts: vec![],
+            term: Term::Become {
+                tap: false,
+                target: e(
+                    3,
+                    ExprKind::Const(Value::Behavior(BehaviorValue::Hold(OutputItem::Intent {
+                        key: Some(5),
+                        add: 0,
+                        suppress: 0,
+                    }))),
+                ),
+            },
+        },
+    ];
+    let got = burst_with(36, blocks, 1);
+    assert_eq!(got, quiet(36, 3, 3, 2, 1));
+    assert!(got < coarse(36, 3, 2, 1) / 10);
+}
+
+#[test]
+fn tapping_on_other_presses_is_not_quiet() {
+    // `loop { match await { press(other _) => tap A; release(self) => return; }; }`
+    let blocks = vec![
+        Block {
+            stmts: vec![],
+            term: wait_for(&[(press_other(), 1), (release_self(), 2)]),
+        },
+        Block {
+            stmts: taps(&[4]),
+            term: Term::Goto(0),
+        },
+        finish(),
+    ];
+    assert_eq!(burst_with(36, blocks, 0), coarse(36, 3, 2, 0));
+}
+
+#[test]
+fn straight_line_reactions_to_other_presses_are_one_walk() {
+    // `tap A` on one press of another key, then `tap B` on the next: no
+    // loop, so quiet, and the walk counts both.
+    let blocks = vec![
+        Block {
+            stmts: vec![],
+            term: wait_for(&[(press_other(), 1)]),
+        },
+        Block {
+            stmts: taps(&[4]),
+            term: wait_for(&[(press_other(), 2)]),
+        },
+        Block {
+            stmts: taps(&[5]),
+            term: Term::Finish,
+        },
+    ];
+    assert_eq!(burst_with(36, blocks, 0), quiet(36, 0, 6, 2, 0));
+}
+
+#[test]
+fn a_timer_paced_repeat_is_quiet() {
+    // TV 7.35's `repeat`: `loop { tap k; after 10 ms }` until released.
+    let blocks = vec![
+        Block {
+            stmts: taps(&[4]),
+            term: wait_or_after(1, 0),
+        },
+        finish(),
+    ];
+    assert_eq!(burst_with(36, blocks, 0), quiet(36, 3, 3, 2, 0));
+}
+
+#[test]
+fn a_claim_after_a_loop_is_quiet() {
+    // The shape of TV 9.34's `absorb`: a loop that takes presses of
+    // other keys, then `claim x` until the release.
+    let blocks = vec![
+        Block {
+            stmts: vec![],
+            term: wait_for(&[(press_other(), 1), (release_self(), 2)]),
+        },
+        Block {
+            stmts: vec![Stmt::Take],
+            term: Term::Goto(0),
+        },
+        Block {
+            stmts: vec![Stmt::Claim(key(4))],
+            term: wait_for(&[(release_self(), 3)]),
+        },
+        Block {
+            stmts: vec![Stmt::End(key(4))],
+            term: Term::Finish,
+        },
+    ];
+    assert_eq!(burst_with(36, blocks, 0), quiet(36, 2, 3, 2, 0));
+}
+
+#[test]
+fn an_encoder_step_is_two_events() {
+    // One key and one encoder: *S* = 3 activations, *E* = 1 + 2 · 4 + 4
+    // = 13 events. `word` is quiet: 13 own reactions and 3 + 13 walks,
+    // each 15 + 2, below 13 · 3 + 3 = 42 reactions of 15 + 2.
+    let mut p = program();
+    p.encoders = 1;
+    p.deferral_capacity = 0;
+    p.behaviors.push(behavior(vec![], word()));
+    assert_eq!(bounds(&p).map(|b| b.burst), Ok((13 + 16) * (15 + 2)));
 }

@@ -112,6 +112,12 @@ pub struct Info {
     pub stack: u32,
     /// The deepest nesting the interpreter reaches.
     pub depth: u32,
+    /// The most hand-overs, by `become` or `become tap`, on one chain
+    /// within a reaction (Rule 5.17).
+    pub chain: u32,
+    /// The most report changes one timestamp can commit (Rule 7.23),
+    /// which sizes the output backlog (Rule 4.23).
+    pub burst: u32,
 }
 
 /// Fills in the length and checksum words of `words`, a whole bytecode.
@@ -193,7 +199,7 @@ impl<'a> Bytecode<'a> {
     }
 
     pub fn info(&self) -> Option<Info> {
-        let w = self.words(Section::Info, 0, 11)?;
+        let w = self.words(Section::Info, 0, 13)?;
         let half = |i| -> Option<u16> { u16::try_from(w.get(i)?).ok() };
         Some(Info {
             keys: half(0)?,
@@ -207,6 +213,8 @@ impl<'a> Bytecode<'a> {
             claims: w.get(8)?,
             stack: w.get(9)?,
             depth: w.get(10)?,
+            chain: w.get(11)?,
+            burst: w.get(12)?,
         })
     }
 }

@@ -12,7 +12,7 @@ fn bytes(w: &[u32]) -> Vec<u8> {
 /// other section empty. Info's later words are zero.
 fn with(info: [u32; 7], types: &[Vec<u32>], structures: &[Vec<u32>]) -> Vec<u8> {
     let mut info = info.to_vec();
-    info.resize(11, 0);
+    info.resize(13, 0);
     let table = |entries: &[Vec<u32>]| {
         let mut w = vec![entries.len() as u32];
         let mut at = 1 + entries.len() as u32;

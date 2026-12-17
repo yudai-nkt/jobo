@@ -195,6 +195,27 @@ fn led(i: u8) -> HostLed {
     }
 }
 
+/// The most report changes `outputs` commit at one time: keyboard and
+/// consumer reports. Indicators, `bootloader` and `reset` are not report
+/// changes and need no room in the output backlog (Rule 4.23).
+pub fn largest_burst(outputs: &[(u64, Output)]) -> u32 {
+    let mut most = 0u32;
+    let mut at: Option<u64> = None;
+    let mut n = 0u32;
+    for (t, o) in outputs {
+        if !matches!(o, Output::Keyboard(_) | Output::Consumer(_)) {
+            continue;
+        }
+        if at != Some(*t) {
+            at = Some(*t);
+            n = 0;
+        }
+        n = n.saturating_add(1);
+        most = most.max(n);
+    }
+    most
+}
+
 /// An output as an expectation states it.
 pub fn observed(o: &Output) -> Expected {
     match o {

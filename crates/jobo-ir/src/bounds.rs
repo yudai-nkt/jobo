@@ -29,6 +29,9 @@ pub struct Bounds {
     /// The deepest nesting of the interpreter's evaluation: calls,
     /// expressions and patterns.
     pub depth: u32,
+    /// The most report changes one timestamp can commit (Rule 7.23),
+    /// saturating at `u32::MAX`.
+    pub burst: u32,
 }
 
 /// A `for` loop that can begin claims, whose bounds the analysis cannot
@@ -39,19 +42,21 @@ pub struct ForBound;
 
 /// The bounds of `p`.
 pub fn bounds(p: &Program) -> Result<Bounds, ForBound> {
-    let mut a = Analysis::new(p);
+    let mut a = Analysis::new(p, false);
     let claims = a.claims()?;
     Ok(Bounds {
         claims,
+        burst: crate::burst::burst(p, claims),
         ..need_only(p)
     })
 }
 
 /// The stack and nesting of `p`, without claims.
 pub(crate) fn need_only(p: &Program) -> Bounds {
-    let need = Analysis::new(p).program_need();
+    let need = Analysis::new(p, false).program_need();
     Bounds {
         claims: 0,
+        burst: 0,
         stack: need.stack,
         depth: need.depth.max(1),
     }
@@ -94,8 +99,14 @@ impl Need {
     }
 }
 
-struct Analysis<'p> {
+pub(crate) struct Analysis<'p> {
     p: &'p Program,
+    /// Whether to count the report outputs a statement can make instead
+    /// of the claims it begins. A claim change outputs each report that
+    /// differs, and one item is in one report; beginning a claim of an
+    /// item already reported first outputs the report without it (Rule
+    /// 3.16): `claim` at most two, `end` one, `tap` three.
+    changes: bool,
     /// Each function's need when called, once known.
     needs: HashMap<u32, Need>,
     visiting: HashSet<u32>,
@@ -105,9 +116,10 @@ struct Analysis<'p> {
 }
 
 impl<'p> Analysis<'p> {
-    fn new(p: &'p Program) -> Self {
+    pub(crate) fn new(p: &'p Program, changes: bool) -> Self {
         Analysis {
             p,
+            changes,
             needs: HashMap::new(),
             visiting: HashSet::new(),
             claims: HashMap::new(),
@@ -467,31 +479,51 @@ impl<'p> Analysis<'p> {
             let unknown = vec![Vec::new()];
             let envs = made.get(&(id as u32)).unwrap_or(&unknown);
             for given in envs {
-                let mut env = given.clone();
-                env.resize(b.local_types.len().max(env.len()), None);
-                let mut n = 0u32;
-                for block in &b.blocks {
-                    for s in &block.stmts {
-                        n = n.saturating_add(self.stmt_claims(s, &mut env)?);
-                    }
-                    n = n.saturating_add(match &block.term {
-                        Term::If(c, _, _) => self.claims_of(c, &mut env)?,
-                        Term::Match(head, _) => self.claims_of(head, &mut env)?,
-                        Term::Become { target, .. } => self.claims_of(target, &mut env)?,
-                        _ => 0,
-                    });
-                }
+                let n = self
+                    .block_counts(b, given)?
+                    .into_iter()
+                    .fold(0u32, u32::saturating_add);
                 most = most.max(n);
             }
         }
         Ok(most.saturating_add(1))
     }
 
+    /// Per block of `b`, made with the arguments `given`: the claims its
+    /// statements and terminator begin, or the report changes they
+    /// commit. A `let` known in one block stays known in the later ones.
+    pub(crate) fn block_counts(
+        &mut self,
+        b: &Behavior,
+        given: &[Option<i64>],
+    ) -> Result<Vec<u32>, ForBound> {
+        let mut env = given.to_vec();
+        env.resize(b.local_types.len().max(env.len()), None);
+        let mut out = Vec::with_capacity(b.blocks.len());
+        for block in &b.blocks {
+            let mut n = 0u32;
+            for s in &block.stmts {
+                n = n.saturating_add(self.stmt_claims(s, &mut env)?);
+            }
+            n = n.saturating_add(match &block.term {
+                Term::If(c, _, _) => self.claims_of(c, &mut env)?,
+                Term::Match(head, _) => self.claims_of(head, &mut env)?,
+                Term::Become { target, .. } => self.claims_of(target, &mut env)?,
+                _ => 0,
+            });
+            out.push(n);
+        }
+        Ok(out)
+    }
+
     /// A statement's claims. A `let` of an integer the analysis can
     /// evaluate makes its slot known; any other write makes it unknown.
     fn stmt_claims(&mut self, s: &Stmt, env: &mut Vec<Option<i64>>) -> Result<u32, ForBound> {
         Ok(match s {
-            Stmt::Claim(e) => self.claims_of(e, env)?.saturating_add(1),
+            Stmt::Claim(e) => {
+                let n = if self.changes { 2 } else { 1 };
+                self.claims_of(e, env)?.saturating_add(n)
+            }
             Stmt::Let(slot, e) | Stmt::Assign(slot, e) => {
                 let n = self.claims_of(e, env)?;
                 let known = match s {
@@ -503,6 +535,8 @@ impl<'p> Analysis<'p> {
                 }
                 n
             }
+            Stmt::End(e) if self.changes => self.claims_of(e, env)?.saturating_add(1),
+            Stmt::Tap(e) if self.changes => self.claims_of(e, env)?.saturating_add(3),
             Stmt::End(e)
             | Stmt::Tap(e)
             | Stmt::Write(_, e)
@@ -521,10 +555,12 @@ impl<'p> Analysis<'p> {
         Ok(n)
     }
 
-    /// The claims evaluating `e` can begin. A `for` loop counts its body
-    /// once per iteration; any other loop once, since Rule 5.17 lets a
-    /// loop not bounded at compile time carry no claim into its next
-    /// iteration. `env` holds the integers each slot is known to hold:
+    /// The claims evaluating `e` can begin, or the report changes it
+    /// commits. A `for` loop counts its body once per iteration; any
+    /// other loop once, since Rule 5.17 lets a loop not bounded at
+    /// compile time carry no claim into its next iteration, and such a
+    /// loop passes an `await` (Rule 7.16), so a burst sees one iteration
+    /// of it (Rule 7.23). `env` holds the integers each slot is known to hold:
     /// the parameters the caller gave, and `let`s of constants.
     fn claims_of(&mut self, e: &Expr, env: &mut Vec<Option<i64>>) -> Result<u32, ForBound> {
         Ok(match &e.kind {
@@ -645,17 +681,25 @@ impl<'p> Analysis<'p> {
     }
 }
 
-/// For each behavior, the integer arguments it is made with: at each
-/// construction, and in each constant that holds it. An argument not
-/// known there is `None`.
-fn made_with(p: &Program) -> HashMap<u32, Vec<Vec<Option<i64>>>> {
+/// For each behavior, the arguments it is made with, as
+/// [`constructions`] gives them, each set once.
+pub(crate) fn made_with(p: &Program) -> HashMap<u32, Vec<Vec<Option<i64>>>> {
     let mut made: HashMap<u32, Vec<Vec<Option<i64>>>> = HashMap::new();
-    let mut note = |id: u32, given: Vec<Option<i64>>| {
+    for (_, id, given) in constructions(p) {
         let list = made.entry(id).or_default();
         if !list.contains(&given) {
             list.push(given);
         }
-    };
+    }
+    made
+}
+
+/// Every construction of a behavior: its site (`None` for a value in a
+/// constant), the behavior, and the arguments known there, an integer
+/// as [`int_of`] gives it or a duration in µs as [`duration_of`] does.
+/// An argument not known there is `None`.
+pub(crate) fn constructions(p: &Program) -> Vec<(Option<u32>, u32, Vec<Option<i64>>)> {
+    let mut made = Vec::new();
     let mut exprs: Vec<&Expr> = Vec::new();
     for f in p.functions.iter().chain(&p.bindings) {
         exprs.push(&f.body);
@@ -688,8 +732,9 @@ fn made_with(p: &Program) -> HashMap<u32, Vec<Vec<Option<i64>>>> {
     let mut values: Vec<&Value> = p.states.iter().collect();
     while let Some(e) = exprs.pop() {
         match &e.kind {
-            ExprKind::Behavior { id, args, .. } => {
-                note(*id, args.iter().map(|a| int_of(a, &[])).collect());
+            ExprKind::Behavior { id, args, site } => {
+                let given = args.iter().map(|a| known_of(a, &[])).collect();
+                made.push((Some(*site), *id, given));
             }
             ExprKind::Const(v) => values.push(v),
             _ => {}
@@ -703,10 +748,11 @@ fn made_with(p: &Program) -> HashMap<u32, Vec<Vec<Option<i64>>>> {
                     .iter()
                     .map(|a| match a {
                         Value::Int(i) => Some(*i as i64),
+                        Value::Duration(d) => Some(i64::try_from(*d).unwrap_or(i64::MAX)),
                         _ => None,
                     })
                     .collect();
-                note(*id, given);
+                made.push((None, *id, given));
                 values.extend(args);
             }
             Value::Record(_, vs) | Value::Variant(_, _, vs) | Value::Set(vs) => values.extend(vs),
@@ -717,7 +763,7 @@ fn made_with(p: &Program) -> HashMap<u32, Vec<Vec<Option<i64>>>> {
     made
 }
 
-fn stmt_expr(s: &Stmt) -> Option<&Expr> {
+pub(crate) fn stmt_expr(s: &Stmt) -> Option<&Expr> {
     match s {
         Stmt::Let(_, e)
         | Stmt::Assign(_, e)
@@ -733,7 +779,7 @@ fn stmt_expr(s: &Stmt) -> Option<&Expr> {
 }
 
 /// Pushes the subexpressions of `e`.
-fn children<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
+pub(crate) fn children<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
     match &e.kind {
         ExprKind::Call { args, .. }
         | ExprKind::Record(_, args)
@@ -782,6 +828,37 @@ fn pattern_depth(p: &Pattern) -> u32 {
         _ => &[],
     };
     1 + subs.iter().map(pattern_depth).max().unwrap_or(0)
+}
+
+/// The integer or duration `e` is, from constants and the parameters in
+/// `env`.
+pub(crate) fn known_of(e: &Expr, env: &[Option<i64>]) -> Option<i64> {
+    // A duration first: `int_of` would read a sum of durations as
+    // integers, which saturate sooner.
+    duration_of(e, env).or_else(|| int_of(e, env))
+}
+
+/// The duration `e` is, in µs, from constants and the parameters in
+/// `env`: sums, differences and multiples by an integer, saturating at
+/// 0 and at `i64::MAX`.
+pub(crate) fn duration_of(e: &Expr, env: &[Option<i64>]) -> Option<i64> {
+    let clamp = |v: i128| v.clamp(0, i64::MAX as i128) as i64;
+    match &e.kind {
+        ExprKind::Const(Value::Duration(d)) => Some(i64::try_from(*d).unwrap_or(i64::MAX)),
+        ExprKind::Local(j) => env.get(*j as usize).copied().flatten(),
+        ExprKind::Binary(op @ (BinOp::Add | BinOp::Sub), l, r) => {
+            let (a, b) = (duration_of(l, env)? as i128, duration_of(r, env)? as i128);
+            Some(clamp(if *op == BinOp::Add { a + b } else { a - b }))
+        }
+        ExprKind::Binary(BinOp::Mul, l, r) => {
+            let (a, b) = match (duration_of(l, env), int_of(r, env)) {
+                (Some(a), Some(b)) => (a, b),
+                _ => (int_of(l, env)?, duration_of(r, env)?),
+            };
+            Some(clamp(a as i128 * b as i128))
+        }
+        _ => None,
+    }
 }
 
 /// The integer `e` is, from constants and the parameters in `env`.

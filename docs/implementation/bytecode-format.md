@@ -100,10 +100,10 @@ flipped bit. It does not guard against tampering.
 
 ### 1. Info
 
-Eleven words: `keys, encoders, indicators, halves, deferral_capacity,
-behavior_data, keymap, handovers, claims, stack, depth`. The first four
-fit 16 bits; `keymap` is a function index. The last four are bounds the
-compiler computes (Rule 7.27):
+Thirteen words: `keys, encoders, indicators, halves, deferral_capacity,
+behavior_data, keymap, handovers, claims, stack, depth, chain, burst`.
+The first four fit 16 bits; `keymap` is a function index. The rest are
+bounds the compiler computes (Rules 7.23, 7.27):
 
 - `handovers`: the most `become tap` hand-overs on one chain within a
   reaction (Rule 5.17), from sema's hand-over graph: a first hand-over
@@ -112,7 +112,37 @@ compiler computes (Rule 7.27):
 - `claims`: the claims one activation holds at once, a `tap`'s instant
   included (`jobo_ir::bounds`);
 - `stack`: the words of the interpreter's value stack;
-- `depth`: the deepest nesting of the interpreter's evaluation.
+- `depth`: the deepest nesting of the interpreter's evaluation;
+- `chain`: the most hand-overs of any kind (`become` or `become tap`)
+  on one chain within a reaction, counted as `handovers` is but with
+  every edge, a last hand-over to an output item, `bootloader` or
+  `reset` included;
+- `burst`: the most report changes one timestamp can commit (Rule
+  7.23), which sizes the output backlog (Rule 4.23); `u32::MAX` if a
+  `for` loop that commits them has bounds the analysis cannot evaluate.
+  It is computed in `jobo-ir`'s `burst.rs`, as the smaller of two
+  bounds. Let:
+  - *S* = `keys` + 2 × `encoders`, the activations;
+  - *E* = `jobo_boundary::events_per_scan`, the events of one scan;
+  - *N* = the deferral capacity;
+  - *H* = `chain`;
+  - *Q* = `claims`.
+
+  The two bounds are:
+  - **For every program:** (*E* + *N*) · *S* + *S* reactions, each
+    committing at most (1 + 2*H*) · (*G* + *Q*). *G* is the most changes
+    on one run of a behavior: from its entry or a wait outcome, through
+    statements and timeouts, each strongly connected component of
+    blocks counted once.
+  - **For a quiet program:** (*E* + *N*) · (1 + 2*H*) · (*G*_own + *Q*)
+    + (*S* + *E* + *N*) · (1 + 2*H*) · (*L* + *Q*).
+    - A program is quiet when no component of a behavior's blocks
+      (every wait outcome an edge) both commits a change and is entered
+      again by an outcome for another source's event, a host event or
+      `full`.
+    - *G*_own counts the runs from the entry or from outcomes of the
+      activation's own source.
+    - *L* is the longest walk from the entry through the components.
 
 `jobo_interp::Sizes::of` turns them into the length of every slice a
 run takes, which the host allocates exactly (`jobo_scenario::Buffers`)

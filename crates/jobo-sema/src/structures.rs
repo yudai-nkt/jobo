@@ -117,13 +117,17 @@ pub(crate) fn check(
         out.push(Diagnostic::new(fallback, DiagKind::ImplementationLimit));
         return false;
     }
-    let Some(handovers) = crate::handover::check(&mut f, sites, fallback, out) else {
+    let Some((handovers, chain)) = crate::handover::check(&mut f, sites, fallback, out) else {
         return false;
     };
+    if !crate::spin::check(f.p, sites, fallback, out) {
+        return false;
+    }
     let data = f.table.iter().map(|s| s.data).max().unwrap_or(0);
     program.structures = f.table;
     program.behavior_data = data;
     program.handovers = handovers;
+    program.chain = chain;
     true
 }
 

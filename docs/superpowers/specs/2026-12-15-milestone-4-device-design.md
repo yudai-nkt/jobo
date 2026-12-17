@@ -510,6 +510,26 @@ debounce to keep the old promise. Sustained input faster than *R* fills
 any finite queue, so the promise cannot be kept, and the analysis would
 cost days.
 
+*Revised when plan 5a was planned and executed (2026-12-16/17):*
+- **The burst needed a step that ends.** A loop that goes round with a
+  total timeout of zero never ends its step, so it is now an error (Rule
+  5.17, #101; TV 7.65).
+- **Catch-up counts once per loop.** Timers that catch up (Rule 5.8) can
+  repeat a timer-paced loop any number of times at one timestamp. The
+  burst counts the first iteration only, and beyond that Rule 4.23's
+  resynchronization applies (#104).
+- **The bound.** The compiler bounds the burst by the reactions of one
+  timestamp times the changes of one reaction. That grows with the
+  square of the keys. For programs whose reactions to other keys do not
+  repeat (plain keys, tap-hold, combos, layers, timer-paced repeats), it
+  also has a bound linear in the keys, and writes the smaller one:
+  `docs/implementation/bytecode-format.md` gives both.
+- **Measured.** Six keys with two tap-holds give 348 report changes,
+  against 972 for the quadratic bound. With 36 keys the linear bound is
+  888.
+- **Later.** A per-scan budget for key changes would make every
+  program's bound linear (#105). The owner left it for after the MVP.
+
 ## 7. Testing
 
 - Unit tests next to the code for the reader and encoder (round trip of
