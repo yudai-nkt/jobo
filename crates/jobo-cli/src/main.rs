@@ -3,16 +3,18 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+mod build;
 mod check;
 mod run;
 mod test;
+mod uf2;
 
 use jobo_conformance::drift::check_tree;
 use jobo_conformance::read_spec;
 use jobo_conformance::run::run_suite;
 use jobo_conformance::stdlib;
 
-const USAGE: &str = "usage: jobo check <file> [--std DIR]\n       jobo run <file> <inputs|-> [--std DIR]\n       jobo test <file> [--std DIR]\n       jobo conformance <drift|list-vectors|run> [--root DIR]";
+const USAGE: &str = "usage: jobo check <file> [--std DIR]\n       jobo build <file> [-o OUT] [--engine PATH] [--std DIR]\n       jobo run <file> <inputs|-> [--std DIR]\n       jobo test <file> [--std DIR]\n       jobo conformance <drift|list-vectors|run> [--root DIR]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -26,6 +28,12 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[String]) -> Result<ExitCode, String> {
+    if let [command, rest @ ..] = args
+        && command == "build"
+    {
+        let parsed = build::parse(rest).ok_or_else(|| USAGE.to_string())?;
+        return build::build_file(&parsed);
+    }
     match args {
         [command, file] if command == "check" => {
             return check::check_file(file, &check::StdDir::locate(None));

@@ -14,13 +14,13 @@ use jobo_syntax::{LineIndex, parse_fragment};
 
 /// Lines and columns of one file, built once: also for a file that is
 /// not UTF-8, where the column counts bytes after the last line break.
-enum Positions<'a> {
+pub enum Positions<'a> {
     Text(LineIndex),
     Bytes(&'a [u8]),
 }
 
 impl<'a> Positions<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
+    pub fn new(bytes: &'a [u8]) -> Self {
         match std::str::from_utf8(bytes) {
             Ok(src) => Positions::Text(LineIndex::new(src)),
             Err(_) => Positions::Bytes(bytes),
@@ -45,7 +45,7 @@ impl<'a> Positions<'a> {
     }
 
     /// `line:col: severity[code]: message`.
-    fn render(&self, l: &Line) -> String {
+    pub fn render(&self, l: &Line) -> String {
         let (line, col) = self.at(l.span.start);
         let severity = l.severity.as_str();
         format!("{line}:{col}: {severity}[{}]: {}", l.code, l.message)
