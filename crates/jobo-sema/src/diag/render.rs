@@ -662,6 +662,7 @@ fn feature_phrase(f: Feature) -> &'static str {
 fn expected_phrase(e: Expected) -> &'static str {
     match e {
         Expected::Mcu => "an MCU of `intrinsic.mcu` (Rule 10.10)",
+        Expected::Bootloader => "a bootloader of `intrinsic.boot` (Rule 10.10)",
         Expected::Board => "a board (Rule 4.2)",
         Expected::Connector => "a connector (Rule 4.2)",
         Expected::Hardware => "a hardware declaration (Rule 10.11)",

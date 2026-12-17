@@ -11,7 +11,7 @@ mod wiring;
 use jobo_syntax::ast::{Expr, ExprKind};
 
 pub(crate) use board::Boards;
-pub(crate) use mcu::MCUS;
+pub(crate) use mcu::{BOOTLOADERS, MCUS};
 pub(crate) use wiring::{BoardChoice, Hardware};
 
 use std::collections::HashMap;

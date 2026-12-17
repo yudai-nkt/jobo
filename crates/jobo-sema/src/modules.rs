@@ -1,9 +1,9 @@
 //! Imported modules (Rule 10.3). Their sources come from the
 //! [`Loader`](crate::Loader) the caller gives: the compiler knows nothing
 //! of the standard library's contents. The package `intrinsic` is the
-//! implementation's (Rule 10.2) and never comes from the loader: its one
-//! module, `intrinsic.mcu`, holds the MCU descriptions, which a program
-//! cannot write (Rule 10.10).
+//! implementation's (Rule 10.2) and never comes from the loader: its
+//! modules `intrinsic.mcu` and `intrinsic.boot` hold the MCU descriptions
+//! and the bootloaders, which a program cannot write (Rule 10.10).
 
 use jobo_syntax::ast::{self, DeclKind, TopItem};
 
@@ -18,6 +18,8 @@ pub(crate) const INTRINSIC: &str = "intrinsic";
 pub(crate) enum ModuleRef {
     /// `intrinsic.mcu`.
     Mcu,
+    /// `intrinsic.boot` (Rule 10.10).
+    Boot,
     /// A module the loader gave, by index into the module table's list.
     Loaded(u32),
 }

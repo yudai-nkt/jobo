@@ -69,6 +69,8 @@ pub(crate) enum Entity {
     LeftOut,
     /// An MCU description of `intrinsic.mcu`, by index into `MCUS`.
     Mcu(u32),
+    /// A bootloader of `intrinsic.boot`, by index into `BOOTLOADERS`.
+    Bootloader(u32),
     Module(ModuleRef),
     Local(LocalId),
     /// Left out (Rule 7.26), or already reported: nothing more is said.
@@ -206,6 +208,10 @@ impl ModuleTable {
                 .iter()
                 .position(|m| m.name == name)
                 .map(|i| Entity::Mcu(i as u32)),
+            Entity::Module(ModuleRef::Boot) => crate::hardware::BOOTLOADERS
+                .iter()
+                .position(|b| b.name == name)
+                .map(|i| Entity::Bootloader(i as u32)),
             Entity::Module(ModuleRef::Loaded(m)) => {
                 let module = &self.imported[m as usize];
                 let item = module.export(name)?;
@@ -406,6 +412,8 @@ fn import(
         }
         let loaded = if path == [modules::INTRINSIC, "mcu"] {
             Some(ModuleRef::Mcu)
+        } else if path == [modules::INTRINSIC, "boot"] {
+            Some(ModuleRef::Boot)
         } else if path[0] == modules::INTRINSIC {
             None
         } else {

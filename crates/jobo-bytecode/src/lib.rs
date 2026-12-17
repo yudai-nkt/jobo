@@ -18,6 +18,7 @@ mod hardware;
 mod layout;
 mod pattern;
 mod structure;
+pub mod target;
 mod types;
 mod words;
 

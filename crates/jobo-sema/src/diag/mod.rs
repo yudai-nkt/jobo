@@ -765,6 +765,8 @@ pub enum Setting {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Expected {
     Mcu,
+    /// A bootloader of `intrinsic.boot` (Rule 10.10).
+    Bootloader,
     Board,
     Connector,
     Hardware,

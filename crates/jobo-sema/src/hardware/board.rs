@@ -7,7 +7,7 @@ use jobo_syntax::Span;
 use jobo_syntax::ast::{Decl, DeclKind, Expr, ExprKind, Name, Part, PartKind, Type};
 
 use super::mcu::{McuDesc, mcu_pin};
-use super::{MCUS, entity_of, lookup};
+use super::{BOOTLOADERS, MCUS, entity_of, lookup};
 use crate::diag::{DiagKind, Diagnostic, Expected, Setting};
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
@@ -37,6 +37,9 @@ pub(crate) struct Board {
     pub reserved: Vec<u32>,
     /// On-board parts and their pins.
     pub parts: Vec<(String, u32)>,
+    /// The bootloader it names, by its number in the bytecode
+    /// (`jobo_bytecode::target`), if any (Rule 10.10).
+    pub bootloader: Option<u32>,
 }
 
 impl Board {
@@ -191,6 +194,7 @@ fn board(
         implements: Vec::new(),
         reserved: Vec::new(),
         parts: Vec::new(),
+        bootloader: None,
     };
     let mut sections: Vec<(DeclId, Vec<(String, u32)>)> = Vec::new();
     // The positions each section names, resolved or not.
@@ -221,6 +225,20 @@ fn board(
         }
         match &part.kind {
             PartKind::Setting { label, .. } if label.text == "mcu" => {}
+            PartKind::Setting { label, value } if label.text == "bootloader" => {
+                match entity_of(p, value) {
+                    Some(Entity::Bootloader(i)) => {
+                        board.bootloader = Some(BOOTLOADERS[i as usize].id);
+                    }
+                    Some(Entity::Error) => {}
+                    _ => out.push(Diagnostic::new(
+                        value.span,
+                        DiagKind::NotA {
+                            expected: Expected::Bootloader,
+                        },
+                    )),
+                }
+            }
             PartKind::Setting { label, value } if label.text == "reserved" => {
                 let ExprKind::List(pins) = &value.kind else {
                     out.push(Diagnostic::new(
