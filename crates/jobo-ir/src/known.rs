@@ -84,9 +84,7 @@ fn intent_of(v: &Value) -> Option<(Option<u8>, u8, u8)> {
         Value::HostKey(k) => Some((Some(*k), 0, 0)),
         Value::Modifier(m) => Some((None, 1 << m, 0)),
         Value::Intent { key, add, suppress }
-        | Value::Output(OutputItem::Intent { key, add, suppress }) => {
-            Some((*key, *add, *suppress))
-        }
+        | Value::Output(OutputItem::Intent { key, add, suppress }) => Some((*key, *add, *suppress)),
         _ => None,
     }
 }
@@ -566,10 +564,12 @@ pub(crate) fn behavior_locals(p: &Program, b: &Behavior, args: &[Option<Value>])
 fn merge(a: &Env, b: &Env) -> Env {
     let n = a.len().max(b.len());
     (0..n)
-        .map(|i| match (a.get(i).cloned().flatten(), b.get(i).cloned().flatten()) {
-            (Some(x), Some(y)) if x == y => Some(x),
-            _ => None,
-        })
+        .map(
+            |i| match (a.get(i).cloned().flatten(), b.get(i).cloned().flatten()) {
+                (Some(x), Some(y)) if x == y => Some(x),
+                _ => None,
+            },
+        )
         .collect()
 }
 
@@ -664,7 +664,9 @@ impl Follow<'_> {
         let eval = |es: &[Expr]| -> Env { es.iter().map(|a| evaluate(p, a, &env)).collect() };
         for e in all {
             match &e.kind {
-                ExprKind::Behavior { id, args, site } => self.behavior(Some(*site), *id, eval(args)),
+                ExprKind::Behavior { id, args, site } => {
+                    self.behavior(Some(*site), *id, eval(args))
+                }
                 ExprKind::Call { func, args } => self.function(*func, eval(args)),
                 ExprKind::CallValue { callee, args } => match evaluate(p, callee, &env) {
                     Some(Value::Function(f)) => self.function(f, eval(args)),

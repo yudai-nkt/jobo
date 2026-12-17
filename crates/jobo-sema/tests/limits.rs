@@ -53,7 +53,12 @@ fn too_many_to_list_is_an_error() {
 
 /// A behavior that claims `n` keys in a loop, made with `arg`.
 fn claim_loop(arg: &str) -> String {
-    claim_loop_with("0..n", "release(self) => ();", "", &format!("burst(n: {arg})"))
+    claim_loop_with(
+        "0..n",
+        "release(self) => ();",
+        "",
+        &format!("burst(n: {arg})"),
+    )
 }
 
 /// `burst(n)` claiming `A` for each of `range`, waiting with `arms`;

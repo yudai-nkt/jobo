@@ -13,9 +13,9 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::Program;
-use crate::known::{Env, evaluate, int};
 use crate::cfg::{Behavior, Outcome, Stmt, Subject, Term};
 use crate::expr::{BinOp, Expr, ExprKind, Pattern};
+use crate::known::{Env, evaluate, int};
 use crate::types::{Type, TypeId};
 use crate::value::{BehaviorValue, Value};
 
@@ -764,4 +764,3 @@ fn pattern_depth(p: &Pattern) -> u32 {
     };
     1 + subs.iter().map(pattern_depth).max().unwrap_or(0)
 }
-

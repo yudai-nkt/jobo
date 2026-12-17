@@ -30,7 +30,10 @@ const CASES: &[(&str, &str)] = &[
     ("Bool", "3 > 2 && 2ms <= 1ms || !false"),
     ("Int", "if 3 > 2 { 1; } else { 2; }"),
     ("Int", "match Green { Red => 1; Green => 2; _ => 3; }"),
-    ("Int", "match Paint(3) { Paint(n) if n > 2 => n * 10; _ => 0; }"),
+    (
+        "Int",
+        "match Paint(3) { Paint(n) if n > 2 => n * 10; _ => 0; }",
+    ),
     ("Int", "{ let x = 4; x * 2; }"),
     ("Int", "{ var s = 0; for i in 0..4 { s := s + i; }; s; }"),
     ("Int", "twice(n: 21)"),
