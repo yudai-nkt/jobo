@@ -102,6 +102,7 @@ pub enum Code {
     BoardNotOpen,
     BoardNotChosen,
     BoardLacksConnector,
+    DeviceCannot,
     NoBinding,
     SecondBinding,
     DuplicateSetting,
@@ -213,6 +214,7 @@ impl Code {
             Code::BoardNotOpen => "board_not_open",
             Code::BoardNotChosen => "board_not_chosen",
             Code::BoardLacksConnector => "board_lacks_connector",
+            Code::DeviceCannot => "device_cannot",
             Code::NoBinding => "no_binding",
             Code::SecondBinding => "second_binding",
             Code::DuplicateSetting => "duplicate_setting",
@@ -333,6 +335,7 @@ impl DiagKind {
             DiagKind::BoardNotOpen => Code::BoardNotOpen,
             DiagKind::BoardNotChosen => Code::BoardNotChosen,
             DiagKind::BoardLacksConnector { .. } => Code::BoardLacksConnector,
+            DiagKind::DeviceCannot { .. } => Code::DeviceCannot,
             DiagKind::NoBinding { .. } => Code::NoBinding,
             DiagKind::SecondBinding { .. } => Code::SecondBinding,
             DiagKind::DuplicateSetting { .. } => Code::DuplicateSetting,
@@ -655,6 +658,10 @@ pub enum DiagKind {
     /// `main` naming a board for hardware whose board is fixed (Rule
     /// 10.10).
     BoardNotOpen,
+    /// Something the device back end cannot build (milestone 4 design,
+    /// §2, §5.7). Only `jobo build` reports it (`Analysis::device`): it
+    /// is no verdict of the language (Rule 7.27).
+    DeviceCannot { what: DeviceLimit },
     /// `main` naming no board for hardware written against a connector
     /// (Rule 10.10): `main`'s value.
     BoardNotChosen,
@@ -758,6 +765,15 @@ pub enum Setting {
     Board,
     Debounce,
     Host,
+}
+
+/// What the device back end cannot build (milestone 4 design, §2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceLimit {
+    /// A matrix: the engine scans direct pins only.
+    Matrix,
+    /// A board whose MCU and bootloader have no prebuilt engine.
+    NoEngine,
 }
 
 /// What a place in a hardware, board or connector declaration, or in

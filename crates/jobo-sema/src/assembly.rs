@@ -88,6 +88,8 @@ pub(crate) fn check(
 pub(crate) struct MainHardware {
     pub decl: DeclId,
     pub board: Option<BoardRef>,
+    /// Where `main` names the board.
+    pub board_span: Option<Span>,
 }
 
 /// Checks `main`'s fields; the program's hardware, if it is known.
@@ -224,6 +226,7 @@ fn main(
     Some(MainHardware {
         decl: hw,
         board: board.map(|(b, _)| b),
+        board_span: board.map(|(_, s)| s),
     })
 }
 

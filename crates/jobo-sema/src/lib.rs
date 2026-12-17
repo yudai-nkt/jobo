@@ -8,6 +8,7 @@ mod builtins;
 mod closures;
 mod control;
 mod defer;
+mod device;
 mod diag;
 mod effects;
 mod eval;
@@ -30,8 +31,9 @@ mod units;
 mod walk;
 
 pub use diag::{
-    CellProblem, Code, CompileTimeSite, DiagKind, Diagnostic, Effect, EffectKind, Expected,
-    GridProblem, Immutable, PartName, Place, Reserver, Setting, StateUse, TypeDesc, Witness,
+    CellProblem, Code, CompileTimeSite, DeviceLimit, DiagKind, Diagnostic, Effect, EffectKind,
+    Expected, GridProblem, Immutable, PartName, Place, Reserver, Setting, StateUse, TypeDesc,
+    Witness,
 };
 pub use features::Feature;
 pub use jobo_diag::Severity;
@@ -57,6 +59,10 @@ pub struct Analysis {
     /// program: for an accepted module with test blocks, with or without
     /// `main`.
     pub tests: Option<jobo_ir::Tests>,
+    /// What the device back end cannot build (milestone 4 design, §2,
+    /// §5.7), for an accepted entry module: reported by `jobo build`
+    /// only, never part of the verdict (Rule 7.27).
+    pub device: Vec<Diagnostic>,
 }
 
 /// One diagnostic of an analysis, rendered.
@@ -85,6 +91,22 @@ impl Analysis {
         self.semantic
             .iter()
             .filter(|d| d.severity() == Severity::Warning)
+    }
+
+    /// The device back end's findings, rendered, in source order.
+    pub fn device_lines(&self, src: &str) -> Vec<Line> {
+        let mut out: Vec<Line> = self
+            .device
+            .iter()
+            .map(|d| Line {
+                span: d.span,
+                severity: d.severity(),
+                code: d.code(),
+                message: d.render(src),
+            })
+            .collect();
+        out.sort_by_key(|l| l.span.start);
+        out
     }
 
     /// Every diagnostic, in source order; `src` is the checked text.
@@ -153,6 +175,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
             ir: None,
             symbols: None,
             tests: None,
+            device: Vec::new(),
         };
     }
     let mut errors = Vec::new();
@@ -201,8 +224,13 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         t.program.hardware = boundary;
         t.program.target = target;
     }
+    let device = match chosen {
+        Some(m) if !has_error(errors) => device::check(&lowered, m),
+        _ => Vec::new(),
+    };
     let errors = std::mem::take(errors);
     Analysis {
+        device,
         syntax: Vec::new(),
         semantic: errors,
         symbols: lowered_ir.as_ref().map(|(_, s)| s.clone()),

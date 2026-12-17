@@ -115,6 +115,8 @@ pub(crate) struct Indicator {
 pub(crate) struct Hardware {
     pub decl: DeclId,
     pub board: Option<BoardChoice>,
+    /// Where the declaration names its board.
+    pub board_span: Option<Span>,
     pub keys: Vec<Key>,
     pub encoders: Vec<Encoder>,
     pub indicators: Vec<Indicator>,
@@ -329,6 +331,7 @@ impl Cx<'_> {
         let mut h = Hardware {
             decl,
             board: None,
+            board_span: None,
             keys: Vec::new(),
             encoders: Vec::new(),
             indicators: Vec::new(),
@@ -353,6 +356,7 @@ impl Cx<'_> {
             {
                 board_given = true;
                 h.board = self.board(value);
+                h.board_span = Some(value.span);
             }
         }
         // The board pins resolve through: its own, or the one `main`
