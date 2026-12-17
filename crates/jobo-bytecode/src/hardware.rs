@@ -2,8 +2,9 @@
 //! (Rules 4.9, 4.11, 4.13). Its words: the scan period and the delivery
 //! bound *L* (two words each, low then high, in µs), the key count, per
 //! key its press and release debounce (a mode word, then a duration in
-//! two words), the encoder count, and per encoder its resolution and
-//! whether it is reversed.
+//! two words), the encoder count, per encoder its resolution and
+//! whether it is reversed, and the host connection: remote wakeup (0 or
+//! 1) and the report capacity (0 for unlimited).
 
 use crate::format::{Bytecode, Section};
 
@@ -44,6 +45,18 @@ pub struct Timing {
     pub latency: u64,
 }
 
+/// The host connection's settings (Rules 4.21, 4.22): whether a change
+/// committed while the host is suspended asks it to resume, and the
+/// report capacity, `None` for unlimited.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct HostSetting {
+    pub remote_wakeup: bool,
+    pub capacity: Option<u16>,
+}
+
+/// The words of the host connection.
+const HOST_WORDS: u32 = 2;
+
 /// The words of a key's settings, and of an encoder's.
 const KEY_WORDS: u32 = 6;
 const ENCODER_WORDS: u32 = 2;
@@ -73,7 +86,7 @@ impl Bytecode<'_> {
             return None;
         }
         let (_, len) = self.section(Section::Hardware);
-        (len == at + 1 + encoders * ENCODER_WORDS).then_some(at)
+        (len == at + 1 + encoders * ENCODER_WORDS + HOST_WORDS).then_some(at)
     }
 
     /// The scan period and *L*; `None` if the section is ill-formed or
@@ -131,6 +144,26 @@ impl Bytecode<'_> {
         Some(EncoderSetting {
             resolution,
             reversed,
+        })
+    }
+
+    /// The host connection's settings; `None` if the section is
+    /// ill-formed or a word is out of range.
+    pub fn host(&self) -> Option<HostSetting> {
+        let base = self.hw_encoders_at()?;
+        let at = base + 1 + self.hw(base)? * ENCODER_WORDS;
+        let remote_wakeup = match self.hw(at)? {
+            0 => false,
+            1 => true,
+            _ => return None,
+        };
+        let capacity = match self.hw(at + 1)? {
+            0 => None,
+            c => Some(u16::try_from(c).ok()?),
+        };
+        Some(HostSetting {
+            remote_wakeup,
+            capacity,
         })
     }
 }

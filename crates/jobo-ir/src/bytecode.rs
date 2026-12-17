@@ -965,6 +965,10 @@ fn hardware_words(h: &Hardware) -> Vec<u32> {
     for e in &h.encoders {
         w.extend([e.resolution as u32, e.reversed as u32]);
     }
+    w.extend([
+        h.host.remote_wakeup as u32,
+        h.host.capacity.map_or(0, u32::from),
+    ]);
     w
 }
 
@@ -981,6 +985,7 @@ fn read_hardware(code: &Bytecode<'_>) -> Hardware {
             encoders: (0..info.encoders as u32)
                 .map(|e| code.encoder_setting(e))
                 .collect::<Option<_>>()?,
+            host: code.host()?,
         })
     };
     read().unwrap_or_default()

@@ -68,6 +68,7 @@ pub fn func(src: &str, name: &str) -> u32 {
         .expect("a function of that name") as u32
 }
 
+pub mod host;
 pub mod physical;
 pub mod run;
 

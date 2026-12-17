@@ -309,6 +309,26 @@ period, the boundary computes no wake-up time; idle scanning (Rule
 4.17) would need one. The settings come from the bytecode's Hardware
 section, and the holding storage is sized by `held_capacity`.
 
+*Note (2026-12-17, plan 5b):* delivery is `jobo-delivery`.
+- **The caller's order.** At each timestamp, the caller gives it:
+  1. the host's protocol events;
+  2. then `suspend` or `resume`, which also reach the runtime as host
+     events;
+  3. then every output the runtime commits;
+  4. then `settle`, the end of the timestamp.
+
+  It asks for the next report with `poll` whenever the host can take
+  one, and asks `wake` and `action` whether to wake the host and
+  whether a `bootloader` or `reset` may take effect.
+- **Restarts.** Connecting, resuming, a protocol change and an overflow
+  deliver the current reports at `settle`. Suspension discards what is
+  queued.
+- **The backlog** holds whole reports, `backlog_len(burst)` slots of
+  56 bytes. Nape's burst takes about 20 KB.
+- **The settings.** The capacity and remote wakeup come from the
+  Hardware section. The minimum interval comes from the prebuilt
+  firmware's USB code (0), since a program cannot declare one (#108).
+
 ### 5.5 The firmware
 
 A crate built with Embassy for `thumbv7em-none-eabihf`, one image per

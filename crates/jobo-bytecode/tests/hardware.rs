@@ -1,8 +1,8 @@
 //! The Hardware section: what the input boundary reads (plan 4, Task 1).
 
 use jobo_bytecode::{
-    Bytecode, Debounce, EncoderSetting, HEADER, KeySetting, MAGIC, Mode, SECTIONS, Section, Timing,
-    VERSION, seal,
+    Bytecode, Debounce, EncoderSetting, HEADER, HostSetting, KeySetting, MAGIC, Mode, SECTIONS,
+    Section, Timing, VERSION, seal,
 };
 
 /// The Hardware section of two keys and one encoder.
@@ -15,6 +15,7 @@ fn hardware() -> Vec<u32> {
         1, 5000, 0, 0, 3000, 0, // K1: deferred 5 ms, eager 3 ms
         1, // encoders
         2, 1, // E0: resolution 2, reversed
+        1, 6, // the host: remote wakeup, capacity 6
     ]
 }
 
@@ -137,4 +138,31 @@ fn a_bad_hardware_section_is_refused() {
     let hw = hardware();
     let r = read(&hw[..hw.len() - 1]);
     assert_eq!((r.0, r.3), (None, None));
+}
+
+#[test]
+fn the_host_connection_is_read() {
+    let read = |remote: u32, capacity: u32| {
+        let mut hw = hardware();
+        let n = hw.len();
+        hw[n - 2] = remote;
+        hw[n - 1] = capacity;
+        let b = bytes(&words(&hw));
+        Bytecode::new(&b).unwrap().host()
+    };
+    assert_eq!(
+        read(1, 6),
+        Some(HostSetting {
+            remote_wakeup: true,
+            capacity: Some(6)
+        })
+    );
+    assert_eq!(read(0, 0), Some(HostSetting::default()));
+    assert_eq!(read(2, 0), None);
+    assert_eq!(read(0, 1 << 16), None);
+    // Without the host's words, nothing reads.
+    let hw = hardware();
+    let b = bytes(&words(&hw[..hw.len() - 2]));
+    let code = Bytecode::new(&b).unwrap();
+    assert_eq!((code.host(), code.timing()), (None, None));
 }

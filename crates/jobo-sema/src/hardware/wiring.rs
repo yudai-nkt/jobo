@@ -129,7 +129,6 @@ pub(crate) struct Hardware {
 
 /// The host connection (Rules 4.21, 4.22).
 #[derive(Debug, Clone, Copy)]
-#[expect(dead_code, reason = "the interpreter reads it (plan 5)")]
 pub(crate) struct Host {
     pub remote_wakeup: bool,
     /// The report capacity; `None` is unlimited.
@@ -160,7 +159,8 @@ fn longest_deferred(h: &Hardware) -> u64 {
         .unwrap_or(0)
 }
 
-/// What the input boundary needs of `h` (Rules 4.9, 4.11, 4.13), on an
+/// What the input boundary and delivery need of `h` (Rules 4.9, 4.11,
+/// 4.13, 4.21, 4.22), on an
 /// MCU scanning every `scan_period` µs: each key's own debounce, or
 /// else the declaration's; the declared *L*, or else the least.
 pub(crate) fn boundary(h: &Hardware, scan_period: u64) -> jobo_ir::Hardware {
@@ -198,6 +198,12 @@ pub(crate) fn boundary(h: &Hardware, scan_period: u64) -> jobo_ir::Hardware {
                 reversed: e.reversed,
             })
             .collect(),
+        host: h
+            .host
+            .map_or_else(jobo_ir::HostSetting::default, |x| jobo_ir::HostSetting {
+                remote_wakeup: x.remote_wakeup,
+                capacity: x.capacity,
+            }),
     }
 }
 

@@ -77,11 +77,12 @@ CI builds `jobo-diag`, `jobo-syntax`, `jobo-sema`, `jobo-ir`,
 add each new compiler crate to that step when it is created.
 
 The runtime (`jobo-runtime`), the interpreter (`jobo-interp`), the
-bytecode reader (`jobo-bytecode`) and the input boundary
-(`jobo-boundary`) are linked into every firmware. They are
-`#![no_std]` without an allocator: the caller passes their storage as
-slices, sized from the program's bounds (Rule 7.27). The interpreter
-and the reader never panic, whatever the bytecode holds; the boundary
-never panics, whatever its readings. They follow
+bytecode reader (`jobo-bytecode`), the input boundary
+(`jobo-boundary`) and delivery (`jobo-delivery`) are linked into every
+firmware. They are `#![no_std]` without an allocator: the caller
+passes their storage as slices, sized from the program's bounds (Rule
+7.27). The interpreter and the reader never panic, whatever the
+bytecode holds; the boundary never panics, whatever its readings, and
+delivery whatever it is told. They follow
 the rules above as well, and CI builds them for
 `wasm32-unknown-unknown` and for `thumbv7em-none-eabihf`.

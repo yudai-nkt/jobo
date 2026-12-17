@@ -371,8 +371,9 @@ Info instead; it stays empty.
 
 ### 12. Hardware
 
-What the input boundary (`jobo-boundary`) needs of `main`'s hardware
-declaration (Rules 4.9, 4.11, 4.13). A duration is in µs, in two words,
+What the input boundary (`jobo-boundary`) and delivery
+(`jobo-delivery`) need of `main`'s hardware declaration (Rules 4.9,
+4.11, 4.13, 4.21, 4.22). A duration is in µs, in two words,
 low then high.
 
 | words | content |
@@ -383,11 +384,12 @@ low then high.
 | 6 per key | the press's mode (0 eager, 1 deferred) and duration, then the release's; a key's own `debounce`, or else the declaration's |
 | 1 | the number of encoders, as Info's `encoders` |
 | 2 per encoder | its resolution (1, 2 or 4), and 1 if it is reversed, else 0 |
+| 2 | the host connection: 1 if it declares `remote_wakeup: true`, else 0; its `capacity`, or 0 for unlimited |
 
-`Bytecode::timing`, `key_setting` and `encoder_setting` give `None` for
-a section whose counts differ from Info's or that is not exactly as
-long as they make it, and for a mode, resolution or reversal word out
-of range or a scan period of 0. A program built by hand may have a
-section that does not read; `jobo_ir::from_bytecode` reads it back as
-empty, and nothing but the boundary reads it. Pins and indicators join
-this section in plan 6.
+`Bytecode::timing`, `key_setting`, `encoder_setting` and `host` give
+`None` for a section whose counts differ from Info's or that is not
+exactly as long as they make it, and for a mode, resolution, reversal
+or wakeup word out of range, a capacity over 65535 or a scan period of
+0. A program built by hand may have a section that does not read;
+`jobo_ir::from_bytecode` reads it back as empty, and only the boundary
+and delivery read it. Pins and indicators join this section in plan 6.

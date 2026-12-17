@@ -58,6 +58,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "jobo-delivery"
+version = "0.1.0"
+dependencies = [
+ "jobo-bytecode",
+ "jobo-runtime",
+]
+
+[[package]]
 name = "jobo-diag"
 version = "0.1.0"
 
@@ -87,6 +95,7 @@ version = "0.1.0"
 dependencies = [
  "jobo-boundary",
  "jobo-bytecode",
+ "jobo-delivery",
  "jobo-interp",
  "jobo-ir",
  "jobo-runtime",

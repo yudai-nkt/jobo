@@ -598,3 +598,31 @@ fn the_hardware_reaches_the_ir() {
     let h = hardware(&program("latency: 20ms;"));
     assert_eq!(h.timing.latency, 20000);
 }
+
+/// The host connection's settings reach the IR (plan 5b, Task 1).
+#[test]
+fn the_host_connection_reaches_the_ir() {
+    use jobo_ir::HostSetting;
+    let program = |host: &str| {
+        format!(
+            "import intrinsic.mcu;\n\
+             board Bd {{ mcu: mcu.Virtual; pins {{ D0 = P0; }}; }}\n\
+             hardware Pad {{ board: Bd; keys {{ K0 = direct(D0, active: Low); }}; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: {host}; }}\n\
+             keymap keys {{ _ => A; }}\n\
+             main = Firmware {{ hardware: Pad, keymap: keys }};\n"
+        )
+    };
+    let host = |src: &str| {
+        let a = check(src);
+        assert!(a.is_accepted(), "{:?}", a.lines(src));
+        a.ir.expect("lowered").hardware.host
+    };
+    assert_eq!(
+        host(&program("usb(remote_wakeup: true, capacity: 6)")),
+        HostSetting {
+            remote_wakeup: true,
+            capacity: Some(6)
+        }
+    );
+    assert_eq!(host(&program("usb()")), HostSetting::default());
+}

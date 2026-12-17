@@ -22,7 +22,7 @@ pub use bytecode::{from_bytecode, to_bytecode};
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 pub use expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
 pub use jobo_bytecode::arith;
-pub use jobo_bytecode::{Debounce, EncoderSetting, KeySetting, Mode, Timing};
+pub use jobo_bytecode::{Debounce, EncoderSetting, HostSetting, KeySetting, Mode, Timing};
 pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
 pub use spin::{Spin, spinning};
 pub use test::{Assertion, Test, TestKind, Tests};
@@ -81,6 +81,8 @@ pub struct Hardware {
     pub timing: Timing,
     pub keys: Vec<KeySetting>,
     pub encoders: Vec<EncoderSetting>,
+    /// The host connection (Rules 4.21, 4.22).
+    pub host: HostSetting,
 }
 
 impl Default for Program {
