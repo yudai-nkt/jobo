@@ -42,6 +42,8 @@ The burst moved from plan 3 to plan 5 when plan 3 was planned (2026-12-16): only
 
 Plan 5 was split into 5a (the compiler's side: the zero-timeout error, the burst) and 5b (delivery) when it was planned (2026-12-16), after the owner settled #101 and #104; the total stays about two days.
 
+Plan 5b (2026-12-17) made delivery the `no_std` crate `jobo-delivery`. Its backlog holds `backlog_len(burst)` whole reports of 56 bytes each, so plan 6 must fit it in the firmware's RAM beside the other slices, and decide what `jobo build` does when it does not fit.
+
 The bytecode's Hardware section is split between plans 4 and 6 (decided when plan 4 was planned, 2026-12-16): plan 4 writes the timing the input boundary reads (the scan period, *L*, each key's debounce and each encoder's resolution and reversal); plan 6 adds pins and indicators with the `nRF52840` description. Plan 4 also changed the specification's definition of deferred debounce (ch. 4, Concepts): the switch is read once, a debounce duration after its first change, which the least *L* of Rule 4.13 requires.
 
 If late, cut in design §9's order. Encoders and indicators on the
