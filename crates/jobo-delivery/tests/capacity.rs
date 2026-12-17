@@ -80,3 +80,21 @@ fn an_unlimited_capacity_delivers_every_item() {
     d.settle(MS);
     assert_eq!(drain(&mut d, MS), [kb_out(0, &keys)]);
 }
+
+#[test]
+fn the_boot_protocol_leaves_consumer_controls_as_declared() {
+    // Rule 4.22: the boot protocol limits host keys to six; consumer
+    // controls have no boot format and keep the declared capacity.
+    let mut q = queue();
+    let mut d = connected(settings(None), &mut q);
+    d.protocol(MS, jobo_delivery::Protocol::Boot);
+    let keys: Vec<u8> = (4..11).collect();
+    let controls: Vec<u16> = (0..7).collect();
+    d.commit(MS, kb(0, &keys));
+    d.commit(MS, cc(&controls));
+    d.settle(MS);
+    assert_eq!(
+        drain(&mut d, MS),
+        [kb_out(0, &keys[..6]), cc_out(&controls)]
+    );
+}
