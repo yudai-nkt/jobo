@@ -16,6 +16,9 @@ fn hardware() -> Vec<u32> {
         1, // encoders
         2, 1, // E0: resolution 2, reversed
         1, 6, // the host: remote wakeup, capacity 6
+        0, 2, 0, // K0: direct on pin 2, active low
+        1, 0, 0, // K1: another scan method
+        3, 4, // E0: pins 3 and 4
     ]
 }
 
@@ -144,7 +147,8 @@ fn a_bad_hardware_section_is_refused() {
 fn the_host_connection_is_read() {
     let read = |remote: u32, capacity: u32| {
         let mut hw = hardware();
-        let n = hw.len();
+        // The host's two words come before the wiring's eight.
+        let n = hw.len() - 8;
         hw[n - 2] = remote;
         hw[n - 1] = capacity;
         let b = bytes(&words(&hw));
@@ -162,7 +166,35 @@ fn the_host_connection_is_read() {
     assert_eq!(read(0, 1 << 16), None);
     // Without the host's words, nothing reads.
     let hw = hardware();
-    let b = bytes(&words(&hw[..hw.len() - 2]));
+    let b = bytes(&words(&hw[..hw.len() - 10]));
     let code = Bytecode::new(&b).unwrap();
     assert_eq!((code.host(), code.timing()), (None, None));
+}
+
+#[test]
+fn the_wiring_is_read() {
+    use jobo_bytecode::{EncoderPins, KeyWiring};
+    let b = bytes(&words(&hardware()));
+    let code = Bytecode::new(&b).unwrap();
+    assert_eq!(
+        code.key_wiring(0),
+        Some(KeyWiring::Direct {
+            pin: 2,
+            active_high: false
+        })
+    );
+    assert_eq!(code.key_wiring(1), Some(KeyWiring::Other));
+    assert_eq!(code.encoder_pins(0), Some(EncoderPins { a: 3, b: 4 }));
+    assert_eq!(code.indicator_pin(0), None);
+    // A kind or a level out of range reads as nothing.
+    let mut hw = hardware();
+    let at = hw.len() - 8;
+    hw[at] = 2;
+    let b = bytes(&words(&hw));
+    assert_eq!(Bytecode::new(&b).unwrap().key_wiring(0), None);
+    let mut hw = hardware();
+    let at = hw.len() - 6;
+    hw[at] = 2;
+    let b = bytes(&words(&hw));
+    assert_eq!(Bytecode::new(&b).unwrap().key_wiring(0), None);
 }

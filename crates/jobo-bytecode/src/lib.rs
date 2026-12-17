@@ -31,7 +31,10 @@ pub use format::{
     MAX_DEPTH, MAX_NESTING, MAX_STRUCTURES, MAX_TYPE_NODES, MODIFIERS, NONE, SECTIONS, Section,
     VERSION, seal,
 };
-pub use hardware::{Debounce, EncoderSetting, HostSetting, KeySetting, Mode, Timing};
+pub use hardware::{
+    Debounce, EncoderPins, EncoderSetting, HostSetting, IndicatorPin, KeySetting, KeyWiring, Mode,
+    Timing,
+};
 pub use layout::Layout;
 pub use pattern::Pattern;
 pub use structure::{StructureKind, StructureView};

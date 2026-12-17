@@ -3,8 +3,9 @@
 //! bound *L* (two words each, low then high, in µs), the key count, per
 //! key its press and release debounce (a mode word, then a duration in
 //! two words), the encoder count, per encoder its resolution and
-//! whether it is reversed, and the host connection: remote wakeup (0 or
-//! 1) and the report capacity (0 for unlimited).
+//! whether it is reversed, the host connection (remote wakeup, 0 or 1,
+//! and the report capacity, 0 for unlimited), then each key's wiring,
+//! each encoder's pins and each indicator's pin.
 
 use crate::format::{Bytecode, Section};
 
@@ -54,8 +55,36 @@ pub struct HostSetting {
     pub capacity: Option<u16>,
 }
 
+/// How a key is wired, for the engine (milestone 4 design, §5.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KeyWiring {
+    /// A direct pin: its MCU pin, and whether pressed reads high.
+    Direct { pin: u32, active_high: bool },
+    /// Another scan method, such as a matrix, which no engine scans yet.
+    #[default]
+    Other,
+}
+
+/// An encoder's MCU pins, of phases A and B.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct EncoderPins {
+    pub a: u32,
+    pub b: u32,
+}
+
+/// An indicator's MCU pin, and whether it is lit when driven high.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct IndicatorPin {
+    pub pin: u32,
+    pub lit_high: bool,
+}
+
 /// The words of the host connection.
 const HOST_WORDS: u32 = 2;
+/// The words of a key's wiring, an encoder's pins and an indicator's pin.
+const WIRING_WORDS: u32 = 3;
+const PINS_WORDS: u32 = 2;
+const INDICATOR_WORDS: u32 = 2;
 
 /// The words of a key's settings, and of an encoder's.
 const KEY_WORDS: u32 = 6;
@@ -86,7 +115,13 @@ impl Bytecode<'_> {
             return None;
         }
         let (_, len) = self.section(Section::Hardware);
-        (len == at + 1 + encoders * ENCODER_WORDS + HOST_WORDS).then_some(at)
+        let need = (at as u64)
+            + 1
+            + (encoders as u64) * u64::from(ENCODER_WORDS + PINS_WORDS)
+            + u64::from(HOST_WORDS)
+            + (keys as u64) * u64::from(WIRING_WORDS)
+            + (info.indicators as u64) * u64::from(INDICATOR_WORDS);
+        (u64::from(len) == need).then_some(at)
     }
 
     /// The scan period and *L*; `None` if the section is ill-formed or
@@ -164,6 +199,67 @@ impl Bytecode<'_> {
         Some(HostSetting {
             remote_wakeup,
             capacity,
+        })
+    }
+
+    /// Where the wiring begins: after the host connection.
+    fn hw_wiring_at(&self) -> Option<u32> {
+        let base = self.hw_encoders_at()?;
+        Some(base + 1 + self.hw(base)? * ENCODER_WORDS + HOST_WORDS)
+    }
+
+    fn level(&self, at: u32) -> Option<bool> {
+        match self.hw(at)? {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Key `k`'s wiring.
+    pub fn key_wiring(&self, k: u32) -> Option<KeyWiring> {
+        let base = self.hw_wiring_at()?;
+        if k >= self.hw(KEYS_AT)? {
+            return None;
+        }
+        let at = base + k * WIRING_WORDS;
+        match self.hw(at)? {
+            0 => Some(KeyWiring::Direct {
+                pin: self.hw(at + 1)?,
+                active_high: self.level(at + 2)?,
+            }),
+            1 if self.hw(at + 1)? == 0 && self.hw(at + 2)? == 0 => Some(KeyWiring::Other),
+            _ => None,
+        }
+    }
+
+    /// Encoder `e`'s pins.
+    pub fn encoder_pins(&self, e: u32) -> Option<EncoderPins> {
+        let base = self.hw_encoders_at()?;
+        let encoders = self.hw(base)?;
+        if e >= encoders {
+            return None;
+        }
+        let at = self.hw_wiring_at()? + self.hw(KEYS_AT)? * WIRING_WORDS + e * PINS_WORDS;
+        Some(EncoderPins {
+            a: self.hw(at)?,
+            b: self.hw(at + 1)?,
+        })
+    }
+
+    /// Indicator `i`'s pin.
+    pub fn indicator_pin(&self, i: u32) -> Option<IndicatorPin> {
+        let base = self.hw_encoders_at()?;
+        if i >= u32::from(self.info()?.indicators) {
+            return None;
+        }
+        let at = self.hw_wiring_at()?
+            + self.hw(KEYS_AT)? * WIRING_WORDS
+            + self.hw(base)? * PINS_WORDS
+            + i * INDICATOR_WORDS;
+        Some(IndicatorPin {
+            pin: self.hw(at)?,
+            lit_high: self.level(at + 1)?,
         })
     }
 }

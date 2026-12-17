@@ -167,3 +167,76 @@ fn an_imported_board_chosen_in_main() {
     assert_eq!(codes[0].0, "reserved_pin", "{codes:?}");
     assert_eq!(codes[0].1, "Two.b", "{codes:?}");
 }
+
+#[test]
+fn pins_and_the_target_are_lowered() {
+    use jobo_ir::{IndicatorPin, KeyWiring};
+    let ir = check(NAPE).ir.expect("lowered");
+    assert_eq!(ir.target, (2, 1));
+    // D0–D5 are P0_02, P0_03, P0_28, P0_29, P0_04, P0_05.
+    let pins: Vec<KeyWiring> = [2, 3, 28, 29, 4, 5]
+        .into_iter()
+        .map(|pin| KeyWiring::Direct {
+            pin,
+            active_high: false,
+        })
+        .collect();
+    assert_eq!(ir.hardware.keys_wiring, pins);
+    assert_eq!(
+        ir.hardware.indicators,
+        [IndicatorPin {
+            pin: 26,
+            lit_high: false
+        }]
+    );
+    let virt = check(
+        &nrf("P1_11", "")
+            .replace("mcu.nRF52840", "mcu.Virtual")
+            .replace("P0_02", "P2")
+            .replace("P1_11", "P3"),
+    )
+    .ir
+    .expect("lowered");
+    assert_eq!(virt.target, (1, 0));
+    assert_eq!(
+        virt.hardware.keys_wiring,
+        [KeyWiring::Direct {
+            pin: 3,
+            active_high: false
+        }]
+    );
+}
+
+#[test]
+fn pins_through_a_board_chosen_in_main() {
+    use jobo_ir::KeyWiring;
+    let mut modules: Vec<(&str, &str)> = common::STD.to_vec();
+    let parts = PARTS.replace("b = P0_20; };\\n", "b = P1_03; };\\n");
+    let parts = parts.replace("Two { a = D0; b = P0_20; };", "Two { a = D0; b = P1_03; };");
+    modules.push(("std.parts", &parts));
+    let src = "import std.parts.{Two, TwoBoard};\n\
+        hardware Pad {\n\
+          board: AnyBoardWith(Two);\n\
+          keys { K0 = direct(Two.b, active: High); K1 = direct(Two.a, active: Low); };\n\
+          debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
+          host: usb();\n\
+        }\n\
+        keymap keys { K0 => A; K1 => B; }\n\
+        main = Firmware { hardware: Pad, keymap: keys, board: TwoBoard };\n";
+    let a = jobo_sema::check(src, &jobo_sema::Modules(&modules));
+    let ir = a.ir.expect("lowered");
+    assert_eq!(ir.target, (2, 0));
+    assert_eq!(
+        ir.hardware.keys_wiring,
+        [
+            KeyWiring::Direct {
+                pin: 35,
+                active_high: true
+            },
+            KeyWiring::Direct {
+                pin: 2,
+                active_high: false
+            }
+        ]
+    );
+}

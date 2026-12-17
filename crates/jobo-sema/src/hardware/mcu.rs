@@ -26,7 +26,6 @@ pub(crate) struct McuDesc {
     /// assume, with a clock that has no error.
     pub scan_period: u64,
     /// Its number in the bytecode (`jobo_bytecode::target`).
-    #[expect(dead_code, reason = "plan 6a, Task 4 writes it into the bytecode")]
     pub id: u32,
 }
 

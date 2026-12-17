@@ -23,7 +23,10 @@ pub use bytecode::{from_bytecode, to_bytecode};
 pub use cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm};
 pub use expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
 pub use jobo_bytecode::arith;
-pub use jobo_bytecode::{Debounce, EncoderSetting, HostSetting, KeySetting, Mode, Timing};
+pub use jobo_bytecode::{
+    Debounce, EncoderPins, EncoderSetting, HostSetting, IndicatorPin, KeySetting, KeyWiring, Mode,
+    Timing,
+};
 pub use known::{Env, evaluate};
 pub use scenario::{Expected, Scenario, ScenarioInput, ScenarioLine};
 pub use spin::{Spin, spinning};
@@ -74,6 +77,9 @@ pub struct Program {
     /// What the input boundary needs of `main`'s hardware (Rules 4.9,
     /// 4.11, 4.13).
     pub hardware: Hardware,
+    /// The MCU and bootloader the program is built for
+    /// (`jobo_bytecode::target`): those of the board `main` runs on.
+    pub target: (u32, u32),
 }
 
 /// The hardware's timing, each key's debounce settings and each
@@ -85,6 +91,11 @@ pub struct Hardware {
     pub encoders: Vec<EncoderSetting>,
     /// The host connection (Rules 4.21, 4.22).
     pub host: HostSetting,
+    /// Each key's wiring, each encoder's pins and each indicator's pin,
+    /// in declaration order, as MCU pins (milestone 4 design, §5.5).
+    pub keys_wiring: Vec<KeyWiring>,
+    pub encoder_pins: Vec<EncoderPins>,
+    pub indicators: Vec<IndicatorPin>,
 }
 
 impl Default for Program {
@@ -107,6 +118,7 @@ impl Default for Program {
             handovers: 0,
             chain: 0,
             hardware: Hardware::default(),
+            target: (0, 0),
         }
     }
 }

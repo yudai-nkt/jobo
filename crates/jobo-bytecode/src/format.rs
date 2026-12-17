@@ -170,6 +170,29 @@ impl<'a> Bytecode<'a> {
         Ok(code)
     }
 
+    /// Opens the bytecode at the start of a flash region: the length word
+    /// says how much of the region it is, and the rest (erased flash, or
+    /// what a longer bytecode left) is ignored. A region too short for
+    /// the length word, or for the length it gives, is
+    /// `BytecodeError::Length`.
+    pub fn in_region(region: &'a [u8]) -> Result<Bytecode<'a>, BytecodeError> {
+        let words = region
+            .get(8..12)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .ok_or(BytecodeError::Length)?;
+        let len = usize::try_from(words)
+            .ok()
+            .and_then(|w| w.checked_mul(4))
+            .ok_or(BytecodeError::Length)?;
+        Bytecode::new(region.get(..len).ok_or(BytecodeError::Length)?)
+    }
+
+    /// The target the bytecode was built for: its MCU and its bootloader
+    /// (header words 4 and 5; `crate::target`).
+    pub fn target(&self) -> (u32, u32) {
+        (self.word(4).unwrap_or(0), self.word(5).unwrap_or(0))
+    }
+
     /// The word at `at`.
     pub fn word(&self, at: u32) -> Option<u32> {
         let i = (at as usize).checked_mul(4)?;

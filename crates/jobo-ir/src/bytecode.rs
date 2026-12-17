@@ -15,7 +15,7 @@ use crate::cfg::{Behavior, Block, Outcome, Stmt, Subject, Term, Timeout, WaitArm
 use crate::expr::{Arm, BinOp, CoerceKind, Expr, ExprKind, Function, HostRead, Pattern, UnOp};
 use crate::types::{Type, TypeId, Types, output_words, words_output};
 use crate::value::{BehaviorValue, Shape, Structure, Value};
-use crate::{Debounce, Hardware, Mode, Program};
+use crate::{Debounce, Hardware, KeyWiring, Mode, Program};
 
 const UNOPS: [UnOp; 4] = [UnOp::Neg, UnOp::Not, UnOp::Size, UnOp::SourceOfKey];
 const BINOPS: [BinOp; 16] = [
@@ -563,7 +563,7 @@ pub fn to_bytecode(p: &Program) -> Result<Vec<u8>, Limit> {
         states,
         structures,
     ];
-    let mut w = vec![MAGIC, VERSION, 0, 0, 0, 0, SECTIONS, 0];
+    let mut w = vec![MAGIC, VERSION, 0, 0, p.target.0, p.target.1, SECTIONS, 0];
     let mut at = HEADER + 2 * SECTIONS;
     for s in &sections {
         w.extend([at, s.len() as u32]);
@@ -971,6 +971,19 @@ fn hardware_words(h: &Hardware) -> Vec<u32> {
         h.host.remote_wakeup as u32,
         h.host.capacity.map_or(0, u32::from),
     ]);
+    for k in 0..h.keys.len() {
+        w.extend(match h.keys_wiring.get(k).copied().unwrap_or_default() {
+            KeyWiring::Direct { pin, active_high } => [0, pin, active_high as u32],
+            KeyWiring::Other => [1, 0, 0],
+        });
+    }
+    for e in 0..h.encoders.len() {
+        let pins = h.encoder_pins.get(e).copied().unwrap_or_default();
+        w.extend([pins.a, pins.b]);
+    }
+    for i in &h.indicators {
+        w.extend([i.pin, i.lit_high as u32]);
+    }
     w
 }
 
@@ -988,6 +1001,15 @@ fn read_hardware(code: &Bytecode<'_>) -> Hardware {
                 .map(|e| code.encoder_setting(e))
                 .collect::<Option<_>>()?,
             host: code.host()?,
+            keys_wiring: (0..info.keys as u32)
+                .map(|k| code.key_wiring(k))
+                .collect::<Option<_>>()?,
+            encoder_pins: (0..info.encoders as u32)
+                .map(|e| code.encoder_pins(e))
+                .collect::<Option<_>>()?,
+            indicators: (0..info.indicators as u32)
+                .map(|i| code.indicator_pin(i))
+                .collect::<Option<_>>()?,
         })
     };
     read().unwrap_or_default()
@@ -1030,6 +1052,7 @@ pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
             handovers: info.handovers,
             chain: info.chain,
             hardware: read_hardware(code),
+            target: code.target(),
             types,
             ..Program::default()
         },

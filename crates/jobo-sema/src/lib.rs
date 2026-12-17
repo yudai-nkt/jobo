@@ -171,8 +171,8 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     let lowered = hardware::check(program, &units, &consts, errors);
     let chosen = assembly::check(program, &lowered, &consts, errors);
     // What the input boundary needs of the hardware goes with the IR.
-    let boundary = chosen
-        .and_then(|m| hardware::boundary(&lowered, m.decl, m.board))
+    let (boundary, target) = chosen
+        .and_then(|m| hardware::boundary(program, &lowered, &consts, m.decl, m.board))
         .unwrap_or_default();
     patterns::check(program, &consts, errors);
     control::check(program, errors);
@@ -195,9 +195,11 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     }
     if let Some((p, _)) = &mut lowered_ir {
         p.hardware = boundary.clone();
+        p.target = target;
     }
     if let Some(t) = &mut tests {
         t.program.hardware = boundary;
+        t.program.target = target;
     }
     let errors = std::mem::take(errors);
     Analysis {

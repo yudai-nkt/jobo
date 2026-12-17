@@ -84,16 +84,16 @@ pub(crate) struct Matrix {
 }
 
 #[derive(Debug, Clone)]
-#[expect(dead_code, reason = "the interpreter reads it (plan 5)")]
 pub(crate) struct Key {
+    #[expect(dead_code, reason = "kept for diagnostics that name it")]
     pub name: Name,
     pub wiring: Wiring,
     pub debounce: Option<Debounce>,
 }
 
 #[derive(Debug, Clone)]
-#[expect(dead_code, reason = "the interpreter reads it (plan 5)")]
 pub(crate) struct Encoder {
+    #[expect(dead_code, reason = "kept for diagnostics that name it")]
     pub name: Name,
     pub a: u32,
     pub b: u32,
@@ -102,8 +102,8 @@ pub(crate) struct Encoder {
 }
 
 #[derive(Debug, Clone)]
-#[expect(dead_code, reason = "the interpreter reads it (plan 5)")]
 pub(crate) struct Indicator {
+    #[expect(dead_code, reason = "kept for diagnostics that name it")]
     pub name: Name,
     pub pin: u32,
     pub lit: Level,
@@ -204,6 +204,30 @@ pub(crate) fn boundary(h: &Hardware, scan_period: u64) -> jobo_ir::Hardware {
                 remote_wakeup: x.remote_wakeup,
                 capacity: x.capacity,
             }),
+        keys_wiring: h
+            .keys
+            .iter()
+            .map(|k| match k.wiring {
+                Wiring::Direct { pin, active } => jobo_ir::KeyWiring::Direct {
+                    pin,
+                    active_high: active == Level::High,
+                },
+                Wiring::Matrix { .. } => jobo_ir::KeyWiring::Other,
+            })
+            .collect(),
+        encoder_pins: h
+            .encoders
+            .iter()
+            .map(|e| jobo_ir::EncoderPins { a: e.a, b: e.b })
+            .collect(),
+        indicators: h
+            .indicators
+            .iter()
+            .map(|i| jobo_ir::IndicatorPin {
+                pin: i.pin,
+                lit_high: i.lit == Level::High,
+            })
+            .collect(),
     }
 }
 
@@ -244,11 +268,14 @@ pub(crate) fn on_board(
     decl: DeclId,
     board: BoardRef,
     out: &mut Vec<Diagnostic>,
-) {
-    if let Some(Decl {
+) -> Option<Hardware> {
+    let Some(Decl {
         kind: DeclKind::Hardware { name, parts, .. },
         ..
     }) = p.checked(decl.0 as usize)
+    else {
+        return None;
+    };
     {
         let mut cx = Cx {
             p,
@@ -258,7 +285,7 @@ pub(crate) fn on_board(
             uses: Vec::new(),
             crossings: Vec::new(),
         };
-        cx.hardware(decl, name, parts, Some(board));
+        Some(cx.hardware(decl, name, parts, Some(board)))
     }
 }
 
