@@ -10,12 +10,13 @@
 The specification also gains three clarifying notes (Rules 4.11, 4.22, 4.23).
 
 **Architecture:**
-- **A compile-time evaluator over the IR** (`jobo-ir`, new `known.rs`). It evaluates a pure expression, given what is known of the locals. It replaces `int_of`, `duration_of` and `known_of`, which handle `+`, `-` and `*` only.
+- **One arithmetic for every evaluator.** `jobo-bytecode`'s `arith` already gives the interpreter its saturating operators (Rules 7.8, 7.9). It gains variants that also say whether they saturated, and sema's compile-time evaluator uses them in place of its own. Every operator's meaning then lives in one file.
+- **A compile-time evaluator over the IR** (`jobo-ir`, new `known.rs`). It evaluates a pure expression, given what is known of the locals, with `arith` for every operator. It replaces `int_of`, `duration_of` and `known_of`, which handle `+`, `-` and `*` only. A table test checks that sema's evaluator and this one agree.
 - **Uses, followed through the program** (same file). Each behavior and function gets the sets of known arguments it is used with. Each set is followed from the keymap, bindings and constants through every construction and call, so an argument handed on stays known. Both analyses read the result: the zero-timeout check (`spin.rs`) and the claim count (`bounds.rs`).
 - **The claim count reports the loop.** IR `for` loops carry a site, as constructions do, and sema maps it to the loop's span.
 - **Delivery** applies the boot capacity to the keyboard report only.
 
-**Tech Stack:** Rust; `jobo-ir`, `jobo-sema`, `jobo-delivery`.
+**Tech Stack:** Rust; `jobo-bytecode`, `jobo-ir`, `jobo-sema`, `jobo-delivery`.
 
 **Spec:**
 - `docs/spec/`: Rules 4.11, 4.22, 4.23, 5.17, 7.10, 7.16, 7.26, 7.27.
@@ -26,10 +27,11 @@ The specification also gains three clarifying notes (Rules 4.11, 4.22, 4.23).
 
 ## The owner decides (Claude's calls in this plan)
 
-1. **The IR gets its own compile-time evaluator; sema's is not reused.**
+1. **The IR gets its own compile-time evaluator, and the arithmetic is shared** (the owner chose this on 2026-12-17, to avoid drift).
    - Sema's evaluator works on the syntax tree, while the analyses run on the IR after lowering.
    - The alternative was to have the lowering fold every compile-time argument into a constant. That handles `size(#{A, B})` written at a use, but not a bound computed inside the behavior from its parameters (`0..n / 2`, `0..half(n)`), which Rule 7.10 also allows.
-   - Cost: two evaluators that must agree. Task 2's tests pin each operator against Rules 7.8 and 7.9.
+   - What drifts most easily is each operator's meaning: saturation, rounding of `/`, the sign of `%`, Duration times Int. That lives in `arith` alone (Task 2), used by sema, the IR evaluator and the interpreter.
+   - What stays duplicated is walking the expressions: `if`, `match`, blocks, `for`. Task 3's table test runs the same expressions through sema's evaluator and the IR's.
    - What a user sees: nothing, unless the two disagree.
 2. **A behavior or function is followed with at most 64 sets of arguments.**
    - Beyond 64, its sets are merged: an argument on which they differ becomes unknown.
@@ -53,20 +55,20 @@ The specification also gains three clarifying notes (Rules 4.11, 4.22, 4.23).
 1. **A construction reached by two paths with different arguments.**
    - Example: `idle_for(d: 150ms)` and `idle_for(d: 0ms)` both hand `d` on to `idle`.
    - Expected: only the zero path spins. The report is at `idle(d: d)` inside `idle_for`, the site that makes the spinning behavior.
-   - Task 3 tests it.
+   - Task 4 tests it.
 2. **A function called from a behavior, making a behavior from its parameter.**
    - Example: `fn mk(d) -> Behavior { idle(d: d); }`.
    - Expected: the function's sets come from its calls, never from an "all unknown" entry. Otherwise every helper would spin.
-   - Task 3 tests it.
+   - Task 4 tests it.
 3. **A cycle of hand-overs that changes an argument** (`become grow(n: n + 1)`).
    - Expected: the follow-through ends, and the program is refused at the loop.
-   - Tasks 3 and 4 test it.
+   - Tasks 4 and 5 test it.
 4. **Saturation and division during evaluation.**
    - Expected: `i32::MAX + 1` and Duration overflow saturate, as at run time (Rules 7.8, 7.9). Division follows Rule 7.8.
-   - Task 2 tests them.
+   - Tasks 2 and 3 test them.
 5. **The boot protocol with an unlimited capacity and seven consumer controls.**
    - Expected: all seven are delivered. Host keys are still cut to six.
-   - Task 5 tests it.
+   - Task 6 tests it.
 
 ---
 
@@ -88,7 +90,40 @@ git add docs/spec/04-hardware-layer.md docs/spec/05-behavior-semantics.md
 git commit -m "docs(spec): retrospective notes, and Rule 5.17's known durations follow Rule 7.10"
 ```
 
-### Task 2: A compile-time evaluator over the IR
+### Task 2: Sema's evaluator uses the shared arithmetic
+
+**Files:**
+- Modify: `crates/jobo-bytecode/src/arith.rs`
+- Modify: `crates/jobo-sema/src/eval/machine.rs` (and wherever it computes an operator)
+- Test: `crates/jobo-ir/tests/arith.rs`
+
+**Interfaces:**
+- Produces, in `jobo_bytecode::arith` (re-exported as `jobo_ir::arith`): for each operator, a variant returning the result and whether it saturated:
+  - `add_sat`, `sub_sat`, `mul_sat`, `div_sat`, `rem_sat` and `neg_sat`, each `-> (i32, bool)`;
+  - `duration_add_sat`, `duration_sub_sat` and `duration_mul_sat`, each `-> (u64, bool)`.
+- The existing `add`, `sub` and the rest return the first of the pair.
+
+- [ ] **Step 1: Write the failing tests** in `crates/jobo-ir/tests/arith.rs`.
+  - `saturation_is_reported`:
+    - `add_sat(i32::MAX, 1) == (i32::MAX, true)`;
+    - `add_sat(1, 2) == (3, false)`;
+    - `neg_sat(i32::MIN) == (i32::MAX, true)`;
+    - `duration_sub_sat(1, 2) == (0, true)`;
+    - `duration_mul_sat(DURATION_MAX, 2) == (DURATION_MAX, true)`.
+  - `division_is_not_saturation`: `div_sat(7, 2) == (3, false)` and `rem_sat(-7, 2) == (-1, false)`; `div_sat(i32::MIN, -1) == (i32::MAX, true)`.
+- [ ] **Step 2: Run them to verify they fail.**
+  Run: `cargo test -p jobo-ir --test arith`
+  Expected: FAIL to compile, `add_sat` not found.
+- [ ] **Step 3: Implement.**
+  - Each `_sat` function holds the arithmetic, and the plain function returns its first part.
+  - In sema's `Machine`, every operator calls `arith`'s `_sat` function and sets `found.saturated` from it.
+  - `Machine::int` and `Machine::duration` go, unless something other than an operator still uses them. In that case, they become a call of the matching `_sat` function.
+- [ ] **Step 4: Run the tests.**
+  Run: `cargo test -p jobo-ir --test arith && cargo test -p jobo-sema && cargo test -p jobo-conformance`
+  Expected: PASS. Every saturation warning (`constant_saturation`) the suites expect is still given.
+- [ ] **Step 5: Commit** `crates/jobo-bytecode/src/arith.rs`, `crates/jobo-ir/tests/arith.rs` and the sema files, with the message "refactor: sema's evaluator computes operators with the shared arithmetic".
+
+### Task 3: A compile-time evaluator over the IR
 
 **Files:**
 - Create: `crates/jobo-ir/src/known.rs`
@@ -96,6 +131,7 @@ git commit -m "docs(spec): retrospective notes, and Rule 5.17's known durations 
 - Test: `crates/jobo-ir/tests/known.rs`
 
 **Interfaces:**
+- Consumes: Task 2's `arith`.
 - Produces:
   - `pub type Env = Vec<Option<Value>>`: what is known of each local slot;
   - `pub fn evaluate(p: &Program, e: &Expr, env: &[Option<Value>]) -> Option<Value>`, exported from `jobo_ir`;
@@ -103,7 +139,7 @@ git commit -m "docs(spec): retrospective notes, and Rule 5.17's known durations 
 
 - [ ] **Step 1: Write the failing tests** in `crates/jobo-ir/tests/known.rs`. Build the expressions by hand, as `tests/bounds.rs` does.
   - `arithmetic_saturates`: `Int(i32::MAX) + 1` gives `Int(i32::MAX)`; `Duration(u64::MAX >> 1) + Duration(1)` gives the Duration maximum (Rule 7.9).
-  - `division_follows_rule_7_8`: `7 / 2` gives 3 and `-7 % 2` gives the value Rule 7.8 gives. Read the rule, and check the same pair against `jobo-interp`'s `binary` (`crates/jobo-interp/src/machine.rs`).
+  - `division_follows_rule_7_8`: `7 / 2` gives 3, and `-7 % 2` gives -1 (the sign of the left operand).
   - `size_of_a_set`: `Unary(Size, Set[A, B])` gives `Int(2)`.
   - `a_call_of_a_function`: function 0 is `n / 2` over its parameter; `Call { func: 0, args: [6] }` gives 3.
   - `branches_lets_and_ranges`: `If(true, 1, 2)` gives 1. A `Block` with `Let(0, 4)` and tail `Local(0) * 2` gives 8. A `For` summing `0..4` into an assigned local gives 6.
@@ -115,15 +151,26 @@ git commit -m "docs(spec): retrospective notes, and Rule 5.17's known durations 
 - [ ] **Step 3: Implement `evaluate`.**
   - It interprets the pure expressions: `Const`, `Local`, `Call`, `CallValue` on a known `Function`, `Unary`, `Binary`, `Field`, `Record`, `Variant`, `Set`, `If`, `Match`, `Block` (with `Let`, `Assign` and `Eval`), `For`, `Coerce`, `Intent` and `Return`.
   - Everything else gives `None`, the whole evaluation stopping: `State`, `Host`, `SelfSource`, `BaseValue`, `While`, `Behavior`, and any statement that claims, taps or writes.
-  - Each operator computes what the interpreter computes (Rules 7.8, 7.9). Read `jobo-interp`'s `unary` and `binary` for the cases the rules leave to the reader, such as the sign of `%`, but do not depend on that crate.
+  - Every arithmetic operator calls `crate::arith`. Comparisons, set operators and key intents follow the interpreter's `unary` and `binary` (`crates/jobo-interp/src/machine.rs`): read them, but do not depend on that crate.
   - Fuel: 100,000 steps per call of `evaluate`, and 64 nested calls; running out gives `None`.
   - Pattern matching follows `Pattern` as the interpreter does.
 - [ ] **Step 4: Run the tests.**
   Run: `cargo test -p jobo-ir --test known`
   Expected: PASS.
-- [ ] **Step 5: Commit** `crates/jobo-ir/src/known.rs`, `crates/jobo-ir/src/lib.rs` and `crates/jobo-ir/tests/known.rs`, with the message "feat(ir): a compile-time evaluator over the IR (Rule 7.10)".
+- [ ] **Step 5: Write the agreement test** `sema_and_the_ir_agree` in `crates/jobo-sema/tests/known.rs`.
+  - For each expression in a table, compile `fn f() -> T { <e>; }` with `const X: T = f();` used in the keymap. Compare the constant the lowering emits for `X` (sema's evaluator) with `jobo_ir::evaluate` of `f`'s body (the IR's).
+  - The table holds at least one case of each:
+    - integer and Duration arithmetic at both saturation limits;
+    - `/` and `%` with negative operands;
+    - `size`, `in`, `|`, `&` and `-` on sets;
+    - `if`, `match` on a variant, a `let` block, a `for` sum;
+    - a call of another function;
+    - a key intent sum.
+  Run: `cargo test -p jobo-sema --test known`
+  Expected: PASS. A difference is a bug in one of the two: fix it, and keep the case.
+- [ ] **Step 6: Commit** `crates/jobo-ir/src/known.rs`, `crates/jobo-ir/src/lib.rs`, `crates/jobo-ir/tests/known.rs` and `crates/jobo-sema/tests/known.rs`, with the message "feat(ir): a compile-time evaluator over the IR (Rule 7.10)".
 
-### Task 3: Uses followed through the program; durations handed on are known
+### Task 4: Uses followed through the program; durations handed on are known
 
 **Files:**
 - Modify: `crates/jobo-ir/src/known.rs` (`Uses`, `uses`)
@@ -135,7 +182,7 @@ git commit -m "docs(spec): retrospective notes, and Rule 5.17's known durations 
 - Test: `crates/jobo-ir/tests/spin.rs`, `crates/jobo-sema/tests/spin.rs`
 
 **Interfaces:**
-- Consumes: Task 2's `Env`, `evaluate`, `int`, `micros`.
+- Consumes: Task 3's `Env`, `evaluate`, `int`, `micros`.
 - Produces:
 
 ```rust
@@ -183,7 +230,7 @@ pub(crate) fn known_locals_of(...) -> Env;
   Expected: PASS. The 6-key and 36-key burst figures (348, 888) do not change.
 - [ ] **Step 5: Commit** the files above, with the message "fix(ir): arguments handed on stay known (Rules 5.17, 7.10, #106)".
 
-### Task 4: Claim loops counted with the evaluator, reported at the loop
+### Task 5: Claim loops counted with the evaluator, reported at the loop
 
 **Files:**
 - Modify: `crates/jobo-ir/src/expr.rs`: `ExprKind::For` gains `site: u32`, numbering the program's `for` loops.
@@ -194,7 +241,7 @@ pub(crate) fn known_locals_of(...) -> Env;
 - Test: `crates/jobo-sema/tests/limits.rs`, `crates/jobo-ir/tests/bounds.rs`
 
 **Interfaces:**
-- Consumes: Task 3's `Uses`; Task 2's `evaluate`.
+- Consumes: Task 4's `Uses`; Task 3's `evaluate`.
 - Produces: `pub struct ForBound { pub site: u32 }`.
 
 - [ ] **Step 1: Write the failing tests** in `crates/jobo-sema/tests/limits.rs`, using `claim_loop(arg)` and variants of it.
@@ -214,7 +261,7 @@ pub(crate) fn known_locals_of(...) -> Env;
   Expected: PASS, no warnings.
 - [ ] **Step 5: Commit** with the message "fix: claim loops are counted as Rule 7.10 evaluates, and reported at the loop".
 
-### Task 5: The boot protocol limits host keys only
+### Task 6: The boot protocol limits host keys only
 
 **Files:**
 - Modify: `crates/jobo-delivery/src/delivery.rs`:
