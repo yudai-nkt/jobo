@@ -422,6 +422,7 @@ impl<'p> Check<'p> {
                 start,
                 end,
                 body,
+                ..
             } => {
                 self.local(*var, start.ty)?;
                 self.expr(start)?;

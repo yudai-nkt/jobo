@@ -85,6 +85,7 @@ fn claim_loop(var: u32, start: Expr, end: Expr) -> Expr {
             start: Box::new(start),
             end: Box::new(end),
             body: Box::new(e(UNIT, ExprKind::Block(vec![Stmt::Claim(key(4))], None))),
+            site: 0,
         },
     )
 }
@@ -176,7 +177,7 @@ fn a_bound_the_analysis_cannot_see_is_refused() {
         claim_loop(0, int(0), e(INT, ExprKind::State(0))),
     ));
     calls(&mut p, vec![]);
-    assert_eq!(bounds(&p).map(|b| b.claims), Err(ForBound));
+    assert_eq!(bounds(&p).map(|b| b.claims), Err(ForBound { site: 0 }));
 }
 
 #[test]
@@ -231,7 +232,9 @@ fn a_bound_held_by_a_let_is_seen() {
 fn a_bound_given_where_a_behavior_is_made_is_seen() {
     let mut p = program();
     // `behavior b(n: Int) { for i in 0..n { claim A; } wait }`, made as
-    // `b(n: 3)` by the keymap and `b(n: 6)` in a constant.
+    // `b(n: 3)` by the keymap and `b(n: 6)` in a state's initial value.
+    // (A constant in a function nobody calls is never followed: it never
+    // runs.)
     p.functions[0].body = e(
         3,
         ExprKind::Behavior {
@@ -240,18 +243,11 @@ fn a_bound_given_where_a_behavior_is_made_is_seen() {
             site: 0,
         },
     );
-    p.functions.push(function(
-        vec![],
-        0,
-        e(
-            3,
-            ExprKind::Const(Value::Behavior(jobo_ir::BehaviorValue::Decl {
-                id: 0,
-                args: vec![Value::Int(6)],
-            })),
-        ),
-    ));
-    p.functions[1].result = 3;
+    p.state_types.push(3);
+    p.states.push(Value::Behavior(jobo_ir::BehaviorValue::Decl {
+        id: 0,
+        args: vec![Value::Int(6)],
+    }));
     p.behaviors.push(Behavior {
         params: 1,
         locals: 2,

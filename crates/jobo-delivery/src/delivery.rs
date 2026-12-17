@@ -68,7 +68,8 @@ pub fn backlog_len(burst: u32) -> usize {
         .saturating_add(2)
 }
 
-/// The capacity in force in the boot protocol: six host keys.
+/// The host keys the boot protocol allows (Rule 4.22). Consumer
+/// controls have no boot format; their capacity stays as declared.
 const BOOT_CAPACITY: u16 = 6;
 
 /// Delivery over the caller's backlog.
@@ -137,7 +138,9 @@ impl<'s> Delivery<'s> {
         Some(Delivery::new(settings, queue))
     }
 
-    fn capacity(&self) -> Option<u16> {
+    /// The keyboard report's capacity in force: six host keys in the
+    /// boot protocol, else as declared.
+    fn keyboard_capacity(&self) -> Option<u16> {
         match self.protocol {
             Protocol::Boot => Some(BOOT_CAPACITY),
             Protocol::Report => self.settings.capacity,
@@ -186,7 +189,7 @@ impl<'s> Delivery<'s> {
                 self.kb = r;
                 self.order.enter_keyboard(&r);
                 self.changed();
-                let limited = self.order.keyboard(r.mods, self.capacity());
+                let limited = self.order.keyboard(r.mods, self.keyboard_capacity());
                 if self.deliverable() && !self.restart && limited != self.queued_kb {
                     self.queued_kb = limited;
                     self.queue_report(at, Report::Keyboard(limited));
@@ -195,7 +198,7 @@ impl<'s> Delivery<'s> {
             Output::Consumer(r) => {
                 self.order.enter_consumer(&r);
                 self.changed();
-                let limited = self.order.consumer(self.capacity());
+                let limited = self.order.consumer(self.settings.capacity);
                 if self.deliverable() && !self.restart && limited != self.queued_cc {
                     self.queued_cc = limited;
                     self.queue_report(at, Report::Consumer(limited));
@@ -231,9 +234,8 @@ impl<'s> Delivery<'s> {
             return;
         }
         self.clear();
-        let capacity = self.capacity();
-        self.queued_kb = self.order.keyboard(self.kb.mods, capacity);
-        self.queued_cc = self.order.consumer(capacity);
+        self.queued_kb = self.order.keyboard(self.kb.mods, self.keyboard_capacity());
+        self.queued_cc = self.order.consumer(self.settings.capacity);
         self.push(at, Report::Keyboard(self.queued_kb));
         self.push(at, Report::Consumer(self.queued_cc));
         // An action of this timestamp comes after these reports.

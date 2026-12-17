@@ -371,8 +371,11 @@ releases, each a mode (eager or deferred) and a duration, as a default for
 the whole keyboard; any physical key may override either. Debounce
 settings apply to physical keys, not to encoders.
 
-*Consequences:* a noisy key, such as one at the end of a long cable, can
-get deferred debounce without slowing down the others. By Rule 4.12
+*Consequences:* a key whose contacts bounce for longer than the
+others', such as a worn switch, can get a longer duration or deferred
+debounce without slowing down the others. Debounce filters contact
+bounce, as Rule 4.12's contract describes it, not electrical noise on a
+line (#112). By Rule 4.12
 (below), these settings change how late events arrive, never their
 timestamps, so changing them never changes what a program means.
 
@@ -683,7 +686,10 @@ the limit, which would happen if the newest items were kept instead.
 The committed output, and so the meaning of the program, does not depend
 on the capacity. A computer that starts in the boot protocol before its
 operating system and then switches to the report protocol gets every
-held key once it switches (TV 4.43).
+held key once it switches (TV 4.43). Consumer controls have no boot
+format, and a host in the boot protocol, such as a computer before its
+operating system starts, normally reads no consumer report at all; the
+boot protocol leaves their capacity as declared.
 
 ### Rule 4.23: Output backlog
 
@@ -708,7 +714,11 @@ taps may be lost, but the host
 always ends up with the correct set of held keys: no key is left stuck,
 which would happen if the newest changes were dropped (a dropped release
 leaves its key held at the host), and the keyboard never stops
-responding.
+responding. An overflow discards everything queued, including report
+changes of the same timestamp committed before the one that
+overflowed: a tap-hold decided as a tap, whose decision lets a
+timer-paced loop behind it catch up far enough to overflow, can
+therefore lose that tap (#111).
 
 ### Rule 4.24: Host state
 
@@ -1739,6 +1749,14 @@ Decided with the owner:
   least *L* to twice the debounce duration, which doubles the latency
   of every keyboard using deferred debounce for little gain, since the
   contract already assumes the bouncing has stopped by then.
+- *Revised in the retrospective of milestone 4 (2026-12-17):* notes
+  only, decided with the owner. Rule 4.11's Consequences no longer
+  offer debounce for electrical noise, which reading the switch once
+  after the debounce duration filters less well than waiting for it to
+  stay changed (#112); Rule 4.22's say that the boot protocol leaves the
+  consumer report's capacity as declared; Rule 4.23's say that an
+  overflow also loses the changes of its own timestamp committed before
+  it (#111). No rule's meaning changes, and no test vector changes.
 
 ## Open questions left
 

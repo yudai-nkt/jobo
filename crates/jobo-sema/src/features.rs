@@ -32,6 +32,9 @@ pub enum Feature {
     Imported,
     /// A construct this implementation checks but cannot run yet.
     NotRun,
+    /// A `for` loop that claims, whose bound the memory bound cannot
+    /// count at some use (Rule 7.27).
+    ClaimLoopBound,
     /// `@expect`, `@promote` (Rule 7.25).
     Annotation,
     /// A `keyset` declaration (Rules 10.6, 10.7).

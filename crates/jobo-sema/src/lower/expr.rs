@@ -1077,6 +1077,7 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                         start: Box::new(s),
                         end: Box::new(t),
                         body: Box::new(b),
+                        site: n.site(e.span),
                     },
                 )
             }

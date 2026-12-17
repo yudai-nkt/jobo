@@ -648,6 +648,9 @@ fn feature_phrase(f: Feature) -> &'static str {
         Feature::UserImport => "importing a module outside the standard library (Rule 10.3)",
         Feature::Imported => "what this import brings in",
         Feature::NotRun => "running this construct",
+        Feature::ClaimLoopBound => {
+            "a claim loop whose bound this implementation cannot count (Rule 7.27)"
+        }
         Feature::Annotation => "an annotation (Rule 7.25)",
         Feature::Keyset => "a keyset declaration (Rules 10.6, 10.7)",
         Feature::ClaimChange => "a claim-change outcome, `began` or `ended` (Rule 5.15)",

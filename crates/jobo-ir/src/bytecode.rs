@@ -245,6 +245,7 @@ impl Writer<'_> {
                 start,
                 end,
                 body,
+                ..
             } => {
                 let (s, en, b) = (self.expr(start), self.expr(end), self.expr(body));
                 vec![14, e.ty, *var, s, en, b]
@@ -755,6 +756,7 @@ impl Reader<'_, '_> {
                 start: x(start)?,
                 end: x(end)?,
                 body: x(body)?,
+                site: 0,
             },
             E::Coerce(k, a) => ExprKind::Coerce(*COERCIONS.get(k as usize)?, x(a)?),
             E::Host(code) => ExprKind::Host(match code {

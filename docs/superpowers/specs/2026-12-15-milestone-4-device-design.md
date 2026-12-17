@@ -348,8 +348,10 @@ At start-up it:
    since Jobo has no pull setting and the common wiring (a switch to
    ground) needs it;
 3. carves the arena into the slices of §5.3;
-4. starts USB HID (keyboard with boot protocol support, consumer
-   control) and the run.
+4. starts USB HID (keyboard with boot protocol support, and consumer
+   control on an interface of its own, without one: the boot protocol
+   limits host keys only, Rule 4.22, decided in the retrospective of
+   2026-12-17) and the run.
 
 Its loop: scan the direct-pin keys and encoder phases every scan period
 (*Claude's call:* 1 ms, the `scan_period` of the `nRF52840`
