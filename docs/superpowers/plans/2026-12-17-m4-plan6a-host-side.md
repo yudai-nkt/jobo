@@ -69,7 +69,7 @@
    - The descriptor states each pool's capacity, and `jobo build` compares counts, which mean the same on both machines.
    - Cost: one pool cannot borrow from another. A program with many claims and few activations is refused, even if the RAM would be enough in total. The capacities are set generously in plan 6b; RAM is 256 KB.
    - A user who hits a limit sees: `needs 300 claims; the engine has 256`.
-3. **In the report protocol, the keyboard report's format follows the declared capacity (recommended).**
+3. **In the report protocol, the keyboard report's format follows the declared capacity.** *Decided: the owner chose this on 2026-12-17.*
    - Unlimited (`None`): a bitmap of every host key, one bit each, 28 bytes after the modifier byte. Any number of keys can be held.
    - A declared capacity *n*: the usual array of *n* key codes after the modifier byte and a reserved byte.
    - The boot protocol: always the 8-byte boot report of HID 1.11, Appendix B.
