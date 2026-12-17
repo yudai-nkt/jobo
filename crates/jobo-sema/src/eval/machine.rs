@@ -3,6 +3,7 @@
 //! intents formed at compile time (Rule 3.12).
 
 use super::*;
+use jobo_bytecode::arith;
 
 pub(super) fn int_of(v: &Value) -> Option<i64> {
     match v {
@@ -71,6 +72,7 @@ impl<'a, 'p> Machine<'a, 'p> {
         Ok(())
     }
 
+    /// An integer literal, saturating if it does not fit (Rule 7.8).
     pub(super) fn int(&mut self, n: i64) -> Value {
         let clamped = n.clamp(i64::from(i32::MIN), i64::from(i32::MAX));
         if clamped != n {
@@ -79,12 +81,10 @@ impl<'a, 'p> Machine<'a, 'p> {
         Value::Int(clamped as i32)
     }
 
-    pub(super) fn duration(&mut self, n: i128) -> Value {
-        let clamped = n.clamp(0, i128::from(DURATION_MAX));
-        if clamped != n {
-            self.found.saturated = true;
-        }
-        Value::Duration(clamped as u64)
+    /// The result of an operator of `arith`, noting saturation.
+    fn noted<T>(&mut self, (v, saturated): (T, bool)) -> T {
+        self.found.saturated |= saturated;
+        v
     }
 
     /// A key intent formed here (Rule 3.12): problems are noted, and the
@@ -163,7 +163,7 @@ impl<'a, 'p> Machine<'a, 'p> {
                 }
             }
             ExprKind::Prefix { op, expr } => match (op, self.expr(expr)?) {
-                (PrefixOp::Neg, Value::Int(n)) => Ok(self.int(-i64::from(n))),
+                (PrefixOp::Neg, Value::Int(n)) => Ok(Value::Int(self.noted(arith::neg_sat(n)))),
                 (PrefixOp::Not, Value::Bool(b)) => Ok(Value::Bool(!b)),
                 _ => Err(Stop::NotConstant),
             },
@@ -360,28 +360,35 @@ impl<'a, 'p> Machine<'a, 'p> {
                 Value::Set(a.iter().filter(|x| !b.contains(x)).cloned().collect())
             }
             (Add | Sub | Mul, Value::Int(a), Value::Int(b)) => {
-                let (a, b) = (i64::from(*a), i64::from(*b));
-                self.int(match op {
-                    Add => a + b,
-                    Sub => a - b,
-                    _ => a * b,
-                })
+                let r = match op {
+                    Add => arith::add_sat(*a, *b),
+                    Sub => arith::sub_sat(*a, *b),
+                    _ => arith::mul_sat(*a, *b),
+                };
+                Value::Int(self.noted(r))
             }
             (Div | Rem, Value::Int(a), Value::Int(b)) => {
-                let (a, b) = (i64::from(*a), i64::from(*b));
-                if b == 0 {
+                // A zero divisor is reported where it is written.
+                if *b == 0 {
                     return Err(Stop::NotConstant);
                 }
-                // Truncating toward zero; the remainder has the sign of
-                // the left operand (Rule 7.8).
-                self.int(if op == Div { a / b } else { a % b })
+                let r = if op == Div {
+                    arith::div_sat(*a, *b)
+                } else {
+                    arith::rem_sat(*a, *b)
+                };
+                Value::Int(self.noted(r))
             }
             (Add | Sub, Value::Duration(a), Value::Duration(b)) => {
-                let (a, b) = (i128::from(*a), i128::from(*b));
-                self.duration(if op == Add { a + b } else { a - b })
+                let r = if op == Add {
+                    arith::duration_add_sat(*a, *b)
+                } else {
+                    arith::duration_sub_sat(*a, *b)
+                };
+                Value::Duration(self.noted(r))
             }
             (Mul, Value::Duration(d), Value::Int(n)) | (Mul, Value::Int(n), Value::Duration(d)) => {
-                self.duration(i128::from(*d) * i128::from(*n))
+                Value::Duration(self.noted(arith::duration_mul_sat(*d, *n)))
             }
             (Add, _, _) => {
                 let (Some((kx, ax, sx)), Some((ky, ay, sy))) = (intent_of(&l), intent_of(&r))

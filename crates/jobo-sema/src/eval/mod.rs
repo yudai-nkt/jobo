@@ -40,7 +40,7 @@ use context::anonymous_functions;
 use dep::Dep;
 
 /// `Duration.MAX`, in microseconds (Rule 7.9).
-const DURATION_MAX: u64 = (1 << 63) - 1;
+use jobo_bytecode::arith::DURATION_MAX;
 /// Steps one context may take: a `for` loop over a large range gives up
 /// rather than run for long. A context that gives up is not reported.
 const FUEL: u32 = 1_000_000;
