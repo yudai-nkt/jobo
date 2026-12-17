@@ -114,6 +114,8 @@ pub(crate) struct Analysis<'p> {
     /// Each function's need when called, once known.
     needs: HashMap<u32, Need>,
     visiting: HashSet<u32>,
+    /// The functions a call of an unknown function value may call.
+    taken: Vec<u32>,
     /// Each function's claims, by the integer arguments known.
     claims: HashMap<(u32, Env), u32>,
     claiming: HashSet<(u32, Env)>,
@@ -126,6 +128,7 @@ impl<'p> Analysis<'p> {
             changes,
             needs: HashMap::new(),
             visiting: HashSet::new(),
+            taken: crate::known::taken(p),
             claims: HashMap::new(),
             claiming: HashSet::new(),
         }
@@ -483,14 +486,9 @@ impl<'p> Analysis<'p> {
         let made = crate::known::uses(p).behaviors;
         let mut most = 1u32;
         for (id, b) in p.behaviors.iter().enumerate() {
-            // Once for each set of integer arguments it is made with; with
-            // none known if it is made with none.
-            let unknown = vec![Vec::new()];
-            let envs = match made.get(id) {
-                Some(list) if !list.is_empty() => list,
-                _ => &unknown,
-            };
-            for given in envs {
+            // Once for each set of arguments it is made with; a behavior
+            // never made never runs.
+            for given in made.get(id).into_iter().flatten() {
                 let n = self
                     .block_counts(b, given)?
                     .into_iter()
@@ -637,9 +635,15 @@ impl<'p> Analysis<'p> {
                 let mut refs: Vec<&Expr> = args.iter().collect();
                 refs.push(callee);
                 let a = self.claims_all(&refs, env)?;
+                let given: Env = args.iter().map(|x| evaluate(self.p, x, env)).collect();
+                // The function called, or any whose value is taken.
+                let called = match evaluate(self.p, callee, env) {
+                    Some(Value::Function(f)) => vec![f],
+                    _ => self.taken.clone(),
+                };
                 let mut most = 0u32;
-                for f in 0..self.p.functions.len() as u32 {
-                    most = most.max(self.function_claims(f, Vec::new())?);
+                for f in called {
+                    most = most.max(self.function_claims(f, given.clone())?);
                 }
                 a.saturating_add(most)
             }

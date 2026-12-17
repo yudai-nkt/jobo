@@ -180,3 +180,38 @@ fn a_duration_assigned_in_the_loop_is_unknown() {
         [(line_of(&src, "K0 => b()"), "zero_timeout_loop")]
     );
 }
+
+/// `idle` without the shared state of `IDLE`: it waits for `after(d)`.
+const PLAIN_IDLE: &str = "behavior idle(d: Duration) {\n\
+       loop { tap A; match await { release(self) => become nothing(); after(d) => (); }; };\n\
+     }\n";
+
+#[test]
+fn a_function_nobody_calls_is_not_checked() {
+    // It never runs, so nothing it would make can spin (final review).
+    let src = source(
+        "",
+        &format!(
+            "{PLAIN_IDLE}fn mk(d: Duration) -> Behavior {{ idle(d: d); }}\n\
+             keymap keys {{ K0 => idle(d: 5ms); _ => nothing(); }}"
+        ),
+    );
+    assert_eq!(found(&src), []);
+}
+
+#[test]
+fn a_call_through_a_function_value_keeps_its_arguments() {
+    let src = source(
+        "",
+        &format!(
+            "state s: Bool = false;\n{PLAIN_IDLE}\
+             fn mk(d: Duration) -> Behavior {{ idle(d: d); }}\n\
+             fn mk2(d: Duration) -> Behavior {{ idle(d: d + 1ms); }}\n\
+             behavior user() {{\n\
+               match await {{ release(self) => {{ let f = if s {{ mk; }} else {{ mk2; }}; become f(150ms); }}; }};\n\
+             }}\n\
+             keymap keys {{ K0 => user(); _ => nothing(); }}"
+        ),
+    );
+    assert_eq!(found(&src), []);
+}

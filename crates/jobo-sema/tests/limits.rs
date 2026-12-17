@@ -139,3 +139,41 @@ fn a_claim_loop_sized_by_size_is_counted() {
     let ir = a.ir.expect("lowered");
     assert_eq!(jobo_ir::bounds(&ir).map(|b| b.claims), Ok(3));
 }
+
+/// `rest` on a keyboard of two keys, with `main`.
+fn program(rest: &str) -> String {
+    let mut src = keyboard(2);
+    src.push_str(rest);
+    src.push_str("main = Firmware { hardware: Pad, keymap: keys };\n");
+    src
+}
+
+#[test]
+fn a_behavior_never_made_is_not_counted() {
+    let src = program(
+        "behavior nothing() { }\n\
+         behavior hold(n: Int) { for i in 0..n { claim A; }; match await { release(self) => (); }; }\n\
+         keymap keys { K0 => nothing(); _ => nothing(); }\n",
+    );
+    // The least count: one held item, and one for a tap's instant.
+    assert_eq!(claims_of(&src), 2);
+}
+
+#[test]
+fn a_call_through_a_function_value_counts_what_it_calls() {
+    // `claims` is called by name with 2; `f(3)` calls `twice`, which
+    // claims nothing.
+    let src = program(
+        "behavior nothing() { }\n\
+         fn claims(n: Int) -> () { for i in 0..n { claim A; }; }\n\
+         fn twice(x: Int) -> Int { x * 2; }\n\
+         behavior user() {\n\
+           claims(n: 2);\n\
+           let f = twice;\n\
+           let m = f(3);\n\
+           match await { release(self) => (); };\n\
+         }\n\
+         keymap keys { K0 => user(); _ => nothing(); }\n",
+    );
+    assert_eq!(claims_of(&src), 3);
+}

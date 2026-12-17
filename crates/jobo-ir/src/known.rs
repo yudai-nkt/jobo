@@ -669,8 +669,9 @@ impl Follow<'_> {
                 ExprKind::CallValue { callee, args } => match evaluate(p, callee, &env) {
                     Some(Value::Function(f)) => self.function(f, eval(args)),
                     _ => {
+                        let args = eval(args);
                         for f in self.taken.clone() {
-                            self.function(f, Vec::new());
+                            self.function(f, args.clone());
                         }
                     }
                 },
@@ -681,23 +682,17 @@ impl Follow<'_> {
     }
 }
 
-/// The functions called by name, and those whose value is taken.
-fn called_and_taken(p: &Program) -> (Vec<bool>, Vec<u32>) {
-    let mut called = vec![false; p.functions.len()];
+/// The functions whose value is taken somewhere in the program: those
+/// a call of a function value not known at compile time may call.
+pub(crate) fn taken(p: &Program) -> Vec<u32> {
     let mut taken = Vec::new();
     let mut bodies: Vec<Body<'_>> = p.behaviors.iter().map(behavior_body).collect();
     bodies.extend(p.functions.iter().chain(&p.bindings).map(function_body));
     let mut values: Vec<&Value> = p.states.iter().collect();
     for body in &bodies {
         for e in every_expr(body) {
-            match &e.kind {
-                ExprKind::Call { func, .. } => {
-                    if let Some(c) = called.get_mut(*func as usize) {
-                        *c = true;
-                    }
-                }
-                ExprKind::Const(v) => values.push(v),
-                _ => {}
+            if let ExprKind::Const(v) = &e.kind {
+                values.push(v);
             }
         }
     }
@@ -716,14 +711,15 @@ fn called_and_taken(p: &Program) -> (Vec<bool>, Vec<u32>) {
             _ => {}
         }
     }
-    (called, taken)
+    taken
 }
 
-/// Follows every use from the program's roots: the functions no one
-/// calls or takes the value of (the keymap among them), the bindings,
-/// and the behavior values of states' initial values.
+/// Follows every use from the program's roots: the keymap, the
+/// bindings, and the behavior values of states' initial values. Nothing
+/// calls the keymap (Rule 10.12), so its parameters are unknown; a
+/// function or behavior that no root reaches never runs.
 pub(crate) fn uses(p: &Program) -> Uses {
-    let (called, taken) = called_and_taken(p);
+    let taken = taken(p);
     let mut f = Follow {
         p,
         uses: Uses {
@@ -734,13 +730,9 @@ pub(crate) fn uses(p: &Program) -> Uses {
         merged_b: vec![false; p.behaviors.len()],
         merged_f: vec![false; p.functions.len()],
         work: Vec::new(),
-        taken: taken.clone(),
+        taken,
     };
-    for (i, c) in called.iter().enumerate() {
-        if !c && !taken.contains(&(i as u32)) {
-            f.function(i as u32, Vec::new());
-        }
-    }
+    f.function(p.keymap, Vec::new());
     for i in 0..p.bindings.len() {
         f.work.push((Ctx::Binding(i as u32), Vec::new()));
     }
