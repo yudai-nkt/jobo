@@ -22,6 +22,7 @@ jobo-runtime = { path = "crates/jobo-runtime" }
 jobo-bytecode = { path = "crates/jobo-bytecode" }
 jobo-boundary = { path = "crates/jobo-boundary" }
 jobo-delivery = { path = "crates/jobo-delivery" }
+jobo-device = { path = "crates/jobo-device" }
 
 [workspace.lints.clippy]
 all = "warn"

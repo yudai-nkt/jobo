@@ -1,0 +1,17 @@
+[package]
+name = "jobo-usb"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+jobo-delivery.workspace = true
+jobo-runtime.workspace = true
+
+[dev-dependencies]
+jobo-ir.workspace = true
+
+[lints]
+workspace = true

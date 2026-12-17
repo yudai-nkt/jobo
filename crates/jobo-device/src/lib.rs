@@ -1,0 +1,20 @@
+//! The engine's logic, apart from the hardware (milestone 4 design,
+//! §5.3, §5.5): its storage as pools and what a program needs of each,
+//! the descriptor `jobo build` reads, and [`Keyboard`], the main loop
+//! that joins the input boundary, the runtime with the interpreter, and
+//! delivery. The engine (plan 6b) only reads pins, talks USB and waits.
+//!
+//! It is linked into every firmware, so it uses no `std` and no
+//! allocator, has no `unsafe`, and never panics, whatever the bytecode
+//! or the descriptor holds.
+#![no_std]
+
+mod descriptor;
+mod keyboard;
+mod pools;
+
+pub use descriptor::{
+    DESCRIPTOR_MAGIC, DESCRIPTOR_VERSION, DESCRIPTOR_WORDS, Descriptor, DescriptorError,
+};
+pub use keyboard::{Keyboard, MAX_STEPS, Start};
+pub use pools::{Capacity, NeedError, Pool, Pools, Shortfall, need};
