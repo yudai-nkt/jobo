@@ -65,6 +65,13 @@ Opening a bytecode checks, in order: at least 8 words; the magic; the
 version; that the bytes are exactly as long as word 2 says; the checksum;
 that word 6 is 12; and that every section lies inside the bytecode.
 
+The numbers in words 4 and 5 are those of `jobo_bytecode::target`'s
+`Mcu` and `Bootloader`, where each variant's number is written out, not
+left to declaration order. A number is never changed or reused: a new
+MCU or bootloader takes the next unused number. A reader keeps the
+words as they are, so a number it does not know only fails to match an
+engine's.
+
 The version stays 0 until Jobo's first release. Until then the format
 changes without a new version, so a firmware and a bytecode must come
 from the same build of Jobo.
