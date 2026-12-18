@@ -55,7 +55,7 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
 | 1 | `VERSION = 0` (see below) |
 | 2 | the length of the bytecode in words |
 | 3 | CRC-32 (IEEE 802.3, as zlib's) of the bytes of words 4 to the end |
-| 4 | target MCU: 0 none, 1 `Virtual`, 2 `nRF52840` (`jobo_bytecode::target`) |
+| 4 | target MCU: 0 `Virtual`, 1 `nRF52840` (`jobo_bytecode::target`) |
 | 5 | target bootloader: 0 none, 1 `adafruit_nrf52` |
 | 6 | the number of sections, `SECTIONS = 12` |
 | 7 | reserved, 0 |
@@ -68,7 +68,10 @@ that word 6 is 12; and that every section lies inside the bytecode.
 The numbers in words 4 and 5 are those of `jobo_bytecode::target`'s
 `Mcu` and `Bootloader`, where each variant's number is written out, not
 left to declaration order. A number is never changed or reused: a new
-MCU or bootloader takes the next unused number. A reader keeps the
+MCU or bootloader takes the next unused number. Every program has an
+MCU, since every program that runs has a board (Rule 10.10); `Virtual`,
+the MCU of no device, is 0, and is also the target of a program
+without a board, such as a test. A reader keeps the
 words as they are, so a number it does not know only fails to match an
 engine's.
 
