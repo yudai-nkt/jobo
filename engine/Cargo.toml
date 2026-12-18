@@ -1,0 +1,53 @@
+# The engine: the prebuilt executable for nRF52840 with the Adafruit
+# nRF52 bootloader (docs/implementation/engine.md). A workspace of its
+# own, so that the compiler's `cargo test` does not build Embassy.
+[workspace]
+members = ["."]
+resolver = "3"
+
+[package]
+name = "jobo-engine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "jobo-engine"
+test = false
+bench = false
+
+[dependencies]
+jobo-boundary = { path = "../crates/jobo-boundary" }
+jobo-bytecode = { path = "../crates/jobo-bytecode" }
+jobo-delivery = { path = "../crates/jobo-delivery" }
+jobo-device = { path = "../crates/jobo-device" }
+jobo-interp = { path = "../crates/jobo-interp" }
+jobo-runtime = { path = "../crates/jobo-runtime" }
+
+cortex-m = { version = "0.7.7", features = ["critical-section-single-core"] }
+cortex-m-rt = { version = "0.7.7", features = ["paint-stack"] }
+embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread"] }
+embassy-nrf = { version = "0.11", features = ["nrf52840", "time-driver-rtc1", "gpiote", "time"] }
+embassy-sync = "0.8"
+embassy-time = "0.5"
+embassy-usb = "0.6"
+static_cell = "2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = true
+panic = "abort"
+
+[profile.dev]
+panic = "abort"
+opt-level = "s"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = "warn"
