@@ -24,11 +24,29 @@ pub struct Debounce {
     pub duration: u64,
 }
 
+impl Debounce {
+    /// The empty value, for `const` and `static` arrays; the same as
+    /// `Default`.
+    pub const EMPTY: Debounce = Debounce {
+        mode: Mode::Eager,
+        duration: 0,
+    };
+}
+
 /// A key's debounce settings for presses and for releases.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct KeySetting {
     pub press: Debounce,
     pub release: Debounce,
+}
+
+impl KeySetting {
+    /// The empty value, for `const` and `static` arrays; the same as
+    /// `Default`.
+    pub const EMPTY: KeySetting = KeySetting {
+        press: Debounce::EMPTY,
+        release: Debounce::EMPTY,
+    };
 }
 
 /// An encoder's resolution (1, 2 or 4 phase changes per detent) and

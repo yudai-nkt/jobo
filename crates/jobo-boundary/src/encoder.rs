@@ -22,6 +22,19 @@ pub struct EncoderState {
 }
 
 impl EncoderState {
+    /// The state of an encoder of resolution 1, for `const` and
+    /// `static` arrays.
+    pub const EMPTY: EncoderState = EncoderState {
+        setting: EncoderSetting {
+            resolution: 1,
+            reversed: false,
+        },
+        at: None,
+        count: 0,
+    };
+}
+
+impl EncoderState {
     pub fn new(setting: EncoderSetting) -> EncoderState {
         EncoderState {
             setting,
