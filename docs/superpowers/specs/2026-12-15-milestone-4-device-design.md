@@ -1,7 +1,7 @@
 # Milestone 4 — Running Jobo on a Keyboard
 
 Date: 2026-12-15
-Status: approved (PR #93); updated 2026-12-15: the program's "image" is now called its **bytecode**, so that "image" means only a firmware image
+Status: approved (PR #93); updated 2026-12-15: the program's "image" is now called its **bytecode**, so that "image" means only a firmware image; updated 2026-12-17 (plan 6a): the prebuilt executable is called the **engine**, and a **firmware** is the engine plus one program's bytecode, written as a UF2 file
 
 This document designs milestone 4: the device back end, and everything
 a program accepted by the compiler needs to run on a real keyboard. It
@@ -77,8 +77,8 @@ after the MVP, with pointer output.
 - **After the MVP (owner's decision):** kani (#91), and full
   conformance coverage of the input boundary's and delivery's vectors.
   Both components get unit tests in this milestone.
-- Packaging releases with the prebuilt firmware inside the `jobo`
-  executable. In this milestone `jobo build` finds the prebuilt firmware
+- Packaging releases with the prebuilt engine inside the `jobo`
+  executable. In this milestone `jobo build` finds the prebuilt engine
   in the repository's build output (§5.6).
 
 ### Anti-goals
@@ -125,7 +125,7 @@ after the MVP, with pointer output.
 
 | Considered | Trade-off | Decision |
 |---|---|---|
-| **Prebuilt firmware per MCU and bootloader, plus the program's bytecode** | `jobo build` needs no Rust toolchain; the firmware reads pin assignments and storage sizes from the bytecode at start-up. Needs a binary format for it and a reserved flash region. | **Chosen by the owner** |
+| **Prebuilt firmware per MCU and bootloader, plus the program's bytecode** (the prebuilt part is now called the engine) | `jobo build` needs no Rust toolchain; the firmware reads pin assignments and storage sizes from the bytecode at start-up. Needs a binary format for it and a reserved flash region. | **Chosen by the owner** |
 | Build the firmware with `cargo` per program, the IR as Rust constants | Simplest; pin setup as plain Rust. Needs Rust on every user's machine. | Rejected: the owner's wish |
 
 ### 4.3 Responsibilities (decided with the owner)
@@ -263,9 +263,13 @@ today. On the host the scenario driver allocates the slices from these
 sizes; it no longer sizes generously (compiler design §5.2), so the
 host exercises the bounds.
 
-The prebuilt firmware reserves a **fixed arena** in RAM. `jobo build`
-adds the sizes up and rejects a program that does not fit, naming how
-much it needs and how much there is. This replaces "found when the
+The prebuilt engine reserves its storage in RAM, as one pool per kind
+of slot and one pool of words (the owner's choice in plan 6a,
+2026-12-17: no `unsafe`, and counts mean the same on the development
+machine and the MCU). `jobo build` compares the program's needs with
+each pool and rejects a program that does not fit, naming the pool, how
+much it needs and how much there is; the engine checks again at
+start-up. This replaces "found when the
 firmware is linked" in `order.md` and Rule 7.27's Consequences, which
 say "normally"; `order.md` is updated, and the specification needs no
 change.
@@ -329,11 +333,15 @@ section, and the holding storage is sized by `held_capacity`.
   Hardware section. The minimum interval comes from the prebuilt
   firmware's USB code (0), since a program cannot declare one (#108).
 
-### 5.5 The firmware
+### 5.5 The engine
+
+A firmware is the engine plus one program's bytecode. The engine is
+the prebuilt part, the same for every program.
+
 
 A crate built with Embassy for `thumbv7em-none-eabihf`, one image per
 pair of MCU and bootloader (now one: `nRF52840` and `adafruit_nrf52`).
-*Claude's call:* it lives in its own Cargo workspace under `firmware/`,
+*Claude's call:* it lives in its own Cargo workspace under `engine/`,
 outside the main workspace, so that `cargo test` on the compiler does
 not build Embassy; `cargo-deny` and CI cover it too.
 
@@ -375,17 +383,17 @@ board setting is needed for clocks (§6.4).
 `jobo build <file> [-o out.uf2]`:
 1. checks the program (as `jobo check`) and lowers it;
 2. rejects features the device back end leaves out (§2), and boards
-   whose MCU and bootloader pair has no prebuilt firmware;
-3. computes the bounds and checks them against the firmware's arena;
+   whose MCU and bootloader pair has no prebuilt engine;
+3. computes the bounds and checks them against the engine's pools;
 4. encodes the bytecode;
-5. writes a UF2 file with the prebuilt firmware's blocks and the
+5. writes a UF2 file with the prebuilt engine's blocks and the
    bytecode's blocks at the bytecode region's address, with the nRF52840
    family ID, so a UF2 bootloader of another chip family refuses it.
 
-*Claude's call:* the prebuilt firmware carries a small descriptor the
-CLI reads (MCU, bootloader, bytecode region, arena size), so the CLI does
+*Claude's call:* the prebuilt engine carries a small descriptor the
+CLI reads (MCU, bootloader, bytecode region, pool capacities), so the CLI does
 not hard-code addresses. In this milestone the CLI finds the prebuilt
-firmware under `firmware/target/…` or by a `--firmware` option; shipping
+engine under `engine/target/…` or by an `--engine` option; shipping
 it inside release builds of `jobo` comes later (§2).
 
 ### 5.7 Which commands accept what (Claude's call)
@@ -396,7 +404,7 @@ it inside release builds of `jobo` comes later (§2).
   real XIAO program and its test blocks run on the host before flashing.
 - `jobo build` additionally rejects what the device back end cannot do
   (§2: matrices, halves, power settings, boot keys) and boards without
-  prebuilt firmware, as it rejects a program too large for the arena.
+  a prebuilt engine, as it rejects a program too large for the engine's pools.
   These are limits of one back end, reported by the command that uses
   it, and they keep Rule 7.27's "no verdict depends on the board" true
   for `jobo check`. The documentation lists them, as Rule 7.26 asks.
@@ -564,7 +572,7 @@ cost days.
   decision), except those the unit tests make cheap to enable.
 - CI builds `jobo-interp`, the bytecode reader and the two new crates for
   `wasm32-unknown-unknown` and `thumbv7em-none-eabihf`, and builds the
-  firmware workspace.
+  engine workspace.
 - On the device: the step-1 timeline of `order.md` by hand, and the
   checklist of §8.
 
@@ -618,6 +626,6 @@ six-key limit applied always is *not* an acceptable cut: Rule 7.26).
 - Settled here: #59, #61, #83 (closed by §6.5), #37 in part.
 - After the MVP: #91 (kani), the boundary's and delivery's conformance
   coverage.
-- #92 (miri) if `unsafe` appears outside the firmware crate; the
-  firmware's pin-by-number setup is `unsafe` in `embassy-nrf` and is
-  kept in the firmware crate.
+- #92 (miri) if `unsafe` appears outside the engine crate; the
+  engine's pin-by-number setup is `unsafe` in `embassy-nrf` and is
+  kept in the engine crate.

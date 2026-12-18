@@ -109,6 +109,9 @@ fn hardware_round_trips() {
             remote_wakeup: true,
             capacity: Some(6),
         },
+        keys_wiring: vec![jobo_ir::KeyWiring::Other; 2],
+        encoder_pins: vec![jobo_ir::EncoderPins::default()],
+        indicators: Vec::new(),
     };
     round_trips(&p);
 }
@@ -817,4 +820,122 @@ fn info_carries_the_bounds() {
     assert_eq!(info.burst, b.burst);
     // The IR round trip keeps the chain.
     assert_eq!(from_bytecode(&code).map(|q| q.chain), Some(3));
+}
+
+#[test]
+fn pins_round_trip() {
+    use jobo_ir::{
+        Debounce, EncoderPins, EncoderSetting, Hardware, IndicatorPin, KeySetting, KeyWiring, Mode,
+        Timing,
+    };
+    let mut p = minimal();
+    p.keys = 3;
+    p.encoders = 1;
+    p.indicators = 2;
+    p.target = jobo_bytecode::target::Target {
+        mcu: jobo_bytecode::target::Mcu::Nrf52840,
+        bootloader: Some(jobo_bytecode::target::Bootloader::AdafruitNrf52),
+    };
+    let eager = Debounce {
+        mode: Mode::Eager,
+        duration: 5000,
+    };
+    let key = KeySetting {
+        press: eager,
+        release: eager,
+    };
+    p.hardware = Hardware {
+        timing: Timing {
+            scan_period: 1000,
+            latency: 1000,
+        },
+        keys: vec![key; 3],
+        encoders: vec![EncoderSetting {
+            resolution: 4,
+            reversed: false,
+        }],
+        host: jobo_ir::HostSetting::default(),
+        keys_wiring: vec![
+            KeyWiring::Direct {
+                pin: 2,
+                active_high: false,
+            },
+            KeyWiring::Direct {
+                pin: 45,
+                active_high: true,
+            },
+            KeyWiring::Other,
+        ],
+        encoder_pins: vec![EncoderPins { a: 3, b: 28 }],
+        indicators: vec![
+            IndicatorPin {
+                pin: 26,
+                lit_high: false,
+            },
+            IndicatorPin {
+                pin: 6,
+                lit_high: true,
+            },
+        ],
+    };
+    round_trips(&p);
+    let bytes = to_bytecode(&p).unwrap();
+    let code = Bytecode::new(&bytes).unwrap();
+    assert_eq!(code.target(), (1, 1));
+    assert_eq!(
+        code.key_wiring(1),
+        Some(KeyWiring::Direct {
+            pin: 45,
+            active_high: true
+        })
+    );
+    assert_eq!(code.key_wiring(2), Some(KeyWiring::Other));
+    assert_eq!(code.key_wiring(3), None);
+    assert_eq!(code.encoder_pins(0), Some(EncoderPins { a: 3, b: 28 }));
+    assert_eq!(
+        code.indicator_pin(0),
+        Some(IndicatorPin {
+            pin: 26,
+            lit_high: false
+        })
+    );
+    assert_eq!(code.indicator_pin(2), None);
+}
+
+#[test]
+fn a_region_holds_one_bytecode() {
+    let bytes = to_bytecode(&minimal()).unwrap();
+    let mut region = bytes.clone();
+    region.extend([0xFF; 100]);
+    let code = Bytecode::in_region(&region).unwrap();
+    assert_eq!(
+        from_bytecode(&code),
+        from_bytecode(&Bytecode::new(&bytes).unwrap())
+    );
+    // The length word passes the region's end.
+    assert_eq!(
+        Bytecode::in_region(&bytes[..bytes.len() - 4]).err(),
+        Some(jobo_bytecode::BytecodeError::Length)
+    );
+    assert_eq!(
+        Bytecode::in_region(&[0, 1, 2]).err(),
+        Some(jobo_bytecode::BytecodeError::Length)
+    );
+}
+
+/// A target number this compiler does not know is read as it is by the
+/// reader, but no IR names it.
+#[test]
+fn an_unknown_target_is_not_a_program() {
+    let bytes = to_bytecode(&minimal()).unwrap();
+    let mut w: Vec<u32> = bytes
+        .chunks(4)
+        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+        .collect();
+    w[4] = 99;
+    jobo_bytecode::seal(&mut w);
+    let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+    let code = Bytecode::new(&bytes).unwrap();
+    assert_eq!(code.target(), (99, 0));
+    assert_eq!(from_bytecode(&code), None);
 }

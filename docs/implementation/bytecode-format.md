@@ -55,8 +55,8 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
 | 1 | `VERSION = 0` (see below) |
 | 2 | the length of the bytecode in words |
 | 3 | CRC-32 (IEEE 802.3, as zlib's) of the bytes of words 4 to the end |
-| 4 | target MCU (0: none) |
-| 5 | target bootloader (0: none) |
+| 4 | target MCU: 0 `Virtual`, 1 `nRF52840` (`jobo_bytecode::target`) |
+| 5 | target bootloader: 0 none, 1 `adafruit_nrf52` |
 | 6 | the number of sections, `SECTIONS = 12` |
 | 7 | reserved, 0 |
 | 8 … 31 | per section, in the order below: its first word and its length in words |
@@ -64,6 +64,16 @@ The bytecode holds only what a run needs: no names, scenarios or tests.
 Opening a bytecode checks, in order: at least 8 words; the magic; the
 version; that the bytes are exactly as long as word 2 says; the checksum;
 that word 6 is 12; and that every section lies inside the bytecode.
+
+The numbers in words 4 and 5 are those of `jobo_bytecode::target`'s
+`Mcu` and `Bootloader`, where each variant's number is written out, not
+left to declaration order. A number is never changed or reused: a new
+MCU or bootloader takes the next unused number. Every program has an
+MCU, since every program that runs has a board (Rule 10.10); `Virtual`,
+the MCU of no device, is 0, and is also the target of a program
+without a board, such as a test. A reader keeps the
+words as they are, so a number it does not know only fails to match an
+engine's.
 
 The version stays 0 until Jobo's first release. Until then the format
 changes without a new version, so a firmware and a bytecode must come
@@ -385,6 +395,9 @@ low then high.
 | 1 | the number of encoders, as Info's `encoders` |
 | 2 per encoder | its resolution (1, 2 or 4), and 1 if it is reversed, else 0 |
 | 2 | the host connection: 1 if it declares `remote_wakeup: true`, else 0; its `capacity`, or 0 for unlimited |
+| 3 per key | its wiring: kind (0 direct pin, 1 other, such as a matrix), MCU pin, active level (0 low, 1 high); pin and level are 0 for kind 1 |
+| 2 per encoder | the MCU pins of its phases A and B |
+| 2 per indicator | its MCU pin, and its lit level (0 low, 1 high); as many as Info's `indicators` |
 
 `Bytecode::timing`, `key_setting`, `encoder_setting` and `host` give
 `None` for a section whose counts differ from Info's or that is not
@@ -392,4 +405,8 @@ exactly as long as they make it, and for a mode, resolution, reversal
 or wakeup word out of range, a capacity over 65535 or a scan period of
 0. A program built by hand may have a section that does not read;
 `jobo_ir::from_bytecode` reads it back as empty, and only the boundary
-and delivery read it. Pins and indicators join this section in plan 6.
+and delivery read it. `key_wiring`, `encoder_pins` and `indicator_pin`
+give `None` likewise, and for a kind or level out of range. An MCU pin
+is the MCU description's index: `P7` is 7 on `Virtual`, and `P1_03` is
+32 × 1 + 3 = 35 on `nRF52840`, which is also how `embassy-nrf` numbers
+it.

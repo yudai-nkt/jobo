@@ -26,8 +26,9 @@ example below uses direct-pin keys and an encoder.
 
 The language bounds the memory a program needs at compile time (Rule
 7.27). Whether a program fits the device is found by `jobo build`,
-which adds the program's image to prebuilt firmware and checks the
-memory the program needs against what the firmware reserves
+which adds the program's bytecode to a prebuilt engine and checks the
+memory the program needs against what the engine reserves; the engine
+checks it again at start-up
 ([milestone 4 design](../superpowers/specs/2026-12-15-milestone-4-device-design.md),
 §5.3).
 

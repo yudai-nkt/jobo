@@ -78,11 +78,14 @@ add each new compiler crate to that step when it is created.
 
 The runtime (`jobo-runtime`), the interpreter (`jobo-interp`), the
 bytecode reader (`jobo-bytecode`), the input boundary
-(`jobo-boundary`) and delivery (`jobo-delivery`) are linked into every
-firmware. They are `#![no_std]` without an allocator: the caller
+(`jobo-boundary`), delivery (`jobo-delivery`), USB HID (`jobo-usb`) and
+the engine's main loop (`jobo-device`) are linked into the engine, the
+prebuilt part of every firmware (`docs/implementation/engine.md`). They are `#![no_std]` without an allocator: the caller
 passes their storage as slices, sized from the program's bounds (Rule
 7.27). The interpreter and the reader never panic, whatever the
-bytecode holds; the boundary never panics, whatever its readings, and
-delivery whatever it is told. They follow
+bytecode holds; the boundary never panics, whatever its readings,
+delivery whatever it is told, and `jobo-usb` and `jobo-device` whatever
+the bytecode or the engine binary holds. The runtime still panics when a
+bytecode's bounds are too small for its program (#114). They follow
 the rules above as well, and CI builds them for
 `wasm32-unknown-unknown` and for `thumbv7em-none-eabihf`.

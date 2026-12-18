@@ -10,8 +10,7 @@ mod wiring;
 
 use jobo_syntax::ast::{Expr, ExprKind};
 
-pub(crate) use board::Boards;
-pub(crate) use mcu::MCUS;
+pub(crate) use board::{Board, BoardRef, Boards, boards};
 pub(crate) use wiring::{BoardChoice, Hardware};
 
 use std::collections::HashMap;
@@ -30,27 +29,44 @@ pub(crate) struct Lowered {
 /// Checks the module's boards, connectors and hardware declarations.
 pub(crate) fn check(
     p: &Program,
+    units: &crate::units::Units,
     consts: &HashMap<u32, Value>,
     out: &mut Vec<Diagnostic>,
 ) -> Lowered {
-    let boards = board::boards(p, out);
+    let boards = board::boards(p, units, out);
     let hardware = wiring::hardware_decls(p, &boards, consts, out);
     Lowered { boards, hardware }
 }
 
-/// What the input boundary needs of `main`'s hardware declaration
-/// `decl` (Rules 4.9, 4.11, 4.13), scanned by the MCU of `board`, the
-/// board `main` chooses, or else of the declaration's own board.
+/// What the input boundary, delivery and the engine need of `main`'s
+/// hardware declaration `decl` (Rules 4.9, 4.11, 4.13), on `board`, the
+/// board `main` chooses, or else the declaration's own board; and the
+/// target that board names (`jobo_bytecode::target`). A declaration
+/// written against a connector is lowered again on the chosen board, so
+/// that its pins are that board's MCU pins; its diagnostics were given.
 pub(crate) fn boundary(
+    p: &Program,
     lowered: &Lowered,
+    consts: &HashMap<u32, Value>,
     decl: crate::names::DeclId,
-    board: Option<crate::names::DeclId>,
-) -> Option<jobo_ir::Hardware> {
+    board: Option<BoardRef>,
+) -> Option<(jobo_ir::Hardware, jobo_bytecode::target::Target)> {
     let h = lowered.hardware.iter().find(|h| h.decl == decl)?;
-    let scan_period = board
-        .and_then(|b| lowered.boards.boards.get(&b))
-        .map_or(h.scan_period, |b| b.mcu.scan_period);
-    Some(wiring::boundary(h, scan_period))
+    let on_board = match (h.board, board) {
+        (Some(BoardChoice::Open(_)), Some(b)) => {
+            wiring::on_board(p, &lowered.boards, consts, decl, b, &mut Vec::new())
+        }
+        _ => None,
+    };
+    let h = on_board.as_ref().unwrap_or(h);
+    let chosen = board.or(match h.board {
+        Some(BoardChoice::Fixed(b)) => Some(b),
+        _ => None,
+    });
+    let b = chosen.and_then(|b| lowered.boards.boards.get(&b));
+    let scan_period = b.map_or(h.scan_period, |b| mcu::desc(b.mcu).scan_period);
+    let target = b.map(Board::target).unwrap_or_default();
+    Some((wiring::boundary(h, scan_period), target))
 }
 
 /// Checks the hardware declaration `decl`, written against a connector,
@@ -62,7 +78,7 @@ pub(crate) fn check_on_board(
     lowered: &Lowered,
     consts: &HashMap<u32, Value>,
     decl: crate::names::DeclId,
-    board: crate::names::DeclId,
+    board: BoardRef,
     out: &mut Vec<Diagnostic>,
 ) {
     let mut found = Vec::new();

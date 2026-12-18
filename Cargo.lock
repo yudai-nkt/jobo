@@ -66,6 +66,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "jobo-device"
+version = "0.1.0"
+dependencies = [
+ "jobo-boundary",
+ "jobo-bytecode",
+ "jobo-delivery",
+ "jobo-interp",
+ "jobo-ir",
+ "jobo-runtime",
+ "jobo-sema",
+]
+
+[[package]]
 name = "jobo-diag"
 version = "0.1.0"
 
@@ -117,6 +130,15 @@ name = "jobo-syntax"
 version = "0.1.0"
 dependencies = [
  "jobo-diag",
+]
+
+[[package]]
+name = "jobo-usb"
+version = "0.1.0"
+dependencies = [
+ "jobo-delivery",
+ "jobo-ir",
+ "jobo-runtime",
 ]
 
 [[package]]

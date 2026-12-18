@@ -19,6 +19,10 @@ pub const STD: &[(&str, &str)] = &[
     ),
     ("std.us", include_str!("../../../../std/us.jobo")),
     ("std.jis", include_str!("../../../../std/jis.jobo")),
+    (
+        "std.boards.xiao_nrf52840",
+        include_str!("../../../../std/boards/xiao_nrf52840.jobo"),
+    ),
 ];
 
 /// Checks `src` with the standard library available.

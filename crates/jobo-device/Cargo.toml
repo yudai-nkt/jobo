@@ -1,0 +1,21 @@
+[package]
+name = "jobo-device"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+jobo-boundary.workspace = true
+jobo-bytecode.workspace = true
+jobo-delivery.workspace = true
+jobo-interp.workspace = true
+jobo-runtime.workspace = true
+
+[dev-dependencies]
+jobo-ir.workspace = true
+jobo-sema.workspace = true
+
+[lints]
+workspace = true

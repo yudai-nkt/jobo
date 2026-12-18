@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 jobo-bytecode.workspace = true
 jobo-conformance.workspace = true
+jobo-device.workspace = true
 jobo-runtime.workspace = true
 jobo-scenario.workspace = true
 jobo-ir.workspace = true

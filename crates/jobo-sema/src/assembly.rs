@@ -9,7 +9,7 @@ use jobo_syntax::ast::{DeclKind, Expr, ExprKind, KeymapForm, TopItem};
 
 use crate::diag::{DiagKind, Diagnostic, Expected};
 use crate::eval::Value;
-use crate::hardware::{self, BoardChoice, Lowered};
+use crate::hardware::{self, BoardChoice, BoardRef, Lowered};
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
 use crate::types::Ty;
@@ -87,7 +87,9 @@ pub(crate) fn check(
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MainHardware {
     pub decl: DeclId,
-    pub board: Option<DeclId>,
+    pub board: Option<BoardRef>,
+    /// Where `main` names the board.
+    pub board_span: Option<Span>,
 }
 
 /// Checks `main`'s fields; the program's hardware, if it is known.
@@ -114,7 +116,7 @@ fn main(
     };
     let mut seen: Vec<(&str, Span)> = Vec::new();
     let mut hw: Option<DeclId> = None;
-    let mut board: Option<(DeclId, Span)> = None;
+    let mut board: Option<(BoardRef, Span)> = None;
     let mut keymap_seen = false;
     let mut broken = false;
     let not_a = |e: &Expr, expected, out: &mut Vec<Diagnostic>| {
@@ -141,7 +143,9 @@ fn main(
                     out.push(Diagnostic::new(e.span, DiagKind::KeymapSource));
                 }
             }
-            ("board", Some(Entity::Board(d))) => board = Some((d, e.span)),
+            ("board", Some(b)) if lowered.boards.board_of(b).is_some() => {
+                board = lowered.boards.board_of(b).map(|r| (r, e.span));
+            }
             // Already reported by naming, or a name of nothing.
             ("hardware", Some(Entity::Error) | None) => {
                 // With no hardware, naming leaves upper names unreported
@@ -202,13 +206,12 @@ fn main(
             if implements {
                 hardware::check_on_board(p, lowered, consts, hw, b, out);
             } else if lowered.boards.boards.contains_key(&b) {
-                let connector = match &p.module.items[c.0 as usize] {
-                    TopItem::Decl(d) => match &d.kind {
-                        DeclKind::Connector { name, .. } => name.text.clone(),
-                        _ => String::new(),
-                    },
-                    _ => String::new(),
-                };
+                let connector = lowered
+                    .boards
+                    .connectors
+                    .get(&c)
+                    .map(|c| c.name.clone())
+                    .unwrap_or_default();
                 out.push(Diagnostic::new(
                     span,
                     DiagKind::BoardLacksConnector { connector },
@@ -223,6 +226,7 @@ fn main(
     Some(MainHardware {
         decl: hw,
         board: board.map(|(b, _)| b),
+        board_span: board.map(|(_, s)| s),
     })
 }
 

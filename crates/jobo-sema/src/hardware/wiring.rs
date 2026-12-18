@@ -5,9 +5,9 @@
 use jobo_syntax::Span;
 use jobo_syntax::ast::{Arg, Cell, Decl, DeclKind, Expr, ExprKind, Name, Part, PartKind};
 
-use super::board::{Board, Boards, PositionKind};
+use super::board::{Board, BoardRef, Boards, PositionKind};
 use super::layout::{Layout, duplicate_names, layouts};
-use super::mcu::VIRTUAL;
+use super::mcu::{VIRTUAL, desc};
 use super::{entity_of, lookup};
 use crate::diag::{DiagKind, Diagnostic, Expected, Reserver, Setting};
 use crate::eval::Value;
@@ -37,9 +37,9 @@ pub(crate) struct Debounce {
 /// The board of a hardware declaration that is not split (Rule 10.10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BoardChoice {
-    Fixed(DeclId),
+    Fixed(BoardRef),
     /// Written against a connector: `main` chooses the board.
-    Open(DeclId),
+    Open(BoardRef),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,16 +84,16 @@ pub(crate) struct Matrix {
 }
 
 #[derive(Debug, Clone)]
-#[expect(dead_code, reason = "the interpreter reads it (plan 5)")]
 pub(crate) struct Key {
+    #[expect(dead_code, reason = "kept for diagnostics that name it")]
     pub name: Name,
     pub wiring: Wiring,
     pub debounce: Option<Debounce>,
 }
 
 #[derive(Debug, Clone)]
-#[expect(dead_code, reason = "the interpreter reads it (plan 5)")]
 pub(crate) struct Encoder {
+    #[expect(dead_code, reason = "kept for diagnostics that name it")]
     pub name: Name,
     pub a: u32,
     pub b: u32,
@@ -102,8 +102,8 @@ pub(crate) struct Encoder {
 }
 
 #[derive(Debug, Clone)]
-#[expect(dead_code, reason = "the interpreter reads it (plan 5)")]
 pub(crate) struct Indicator {
+    #[expect(dead_code, reason = "kept for diagnostics that name it")]
     pub name: Name,
     pub pin: u32,
     pub lit: Level,
@@ -115,6 +115,8 @@ pub(crate) struct Indicator {
 pub(crate) struct Hardware {
     pub decl: DeclId,
     pub board: Option<BoardChoice>,
+    /// Where the declaration names its board.
+    pub board_span: Option<Span>,
     pub keys: Vec<Key>,
     pub encoders: Vec<Encoder>,
     pub indicators: Vec<Indicator>,
@@ -204,6 +206,30 @@ pub(crate) fn boundary(h: &Hardware, scan_period: u64) -> jobo_ir::Hardware {
                 remote_wakeup: x.remote_wakeup,
                 capacity: x.capacity,
             }),
+        keys_wiring: h
+            .keys
+            .iter()
+            .map(|k| match k.wiring {
+                Wiring::Direct { pin, active } => jobo_ir::KeyWiring::Direct {
+                    pin,
+                    active_high: active == Level::High,
+                },
+                Wiring::Matrix { .. } => jobo_ir::KeyWiring::Other,
+            })
+            .collect(),
+        encoder_pins: h
+            .encoders
+            .iter()
+            .map(|e| jobo_ir::EncoderPins { a: e.a, b: e.b })
+            .collect(),
+        indicators: h
+            .indicators
+            .iter()
+            .map(|i| jobo_ir::IndicatorPin {
+                pin: i.pin,
+                lit_high: i.lit == Level::High,
+            })
+            .collect(),
     }
 }
 
@@ -242,13 +268,16 @@ pub(crate) fn on_board(
     boards: &Boards,
     consts: &HashMap<u32, Value>,
     decl: DeclId,
-    board: DeclId,
+    board: BoardRef,
     out: &mut Vec<Diagnostic>,
-) {
-    if let Some(Decl {
+) -> Option<Hardware> {
+    let Some(Decl {
         kind: DeclKind::Hardware { name, parts, .. },
         ..
     }) = p.checked(decl.0 as usize)
+    else {
+        return None;
+    };
     {
         let mut cx = Cx {
             p,
@@ -258,7 +287,7 @@ pub(crate) fn on_board(
             uses: Vec::new(),
             crossings: Vec::new(),
         };
-        cx.hardware(decl, name, parts, Some(board));
+        Some(cx.hardware(decl, name, parts, Some(board)))
     }
 }
 
@@ -268,7 +297,7 @@ type Crossing = (u32, u32, u32, Option<Dir>);
 /// Where pin references resolve.
 enum Pins<'b> {
     Board(&'b Board),
-    Connector(DeclId),
+    Connector(BoardRef),
     /// The board is missing or wrong, already reported: pins are not
     /// checked.
     None,
@@ -297,11 +326,12 @@ impl Cx<'_> {
         decl: DeclId,
         name: &Name,
         parts: &[Part],
-        chosen: Option<DeclId>,
+        chosen: Option<BoardRef>,
     ) -> Hardware {
         let mut h = Hardware {
             decl,
             board: None,
+            board_span: None,
             keys: Vec::new(),
             encoders: Vec::new(),
             indicators: Vec::new(),
@@ -326,6 +356,7 @@ impl Cx<'_> {
             {
                 board_given = true;
                 h.board = self.board(value);
+                h.board_span = Some(value.span);
             }
         }
         // The board pins resolve through: its own, or the one `main`
@@ -337,7 +368,7 @@ impl Cx<'_> {
         let pins = match (board, h.board) {
             (Some(b), _) => match self.boards.boards.get(&b) {
                 Some(board) => {
-                    h.scan_period = board.mcu.scan_period;
+                    h.scan_period = desc(board.mcu).scan_period;
                     Pins::Board(board)
                 }
                 None => Pins::None,
@@ -486,7 +517,9 @@ impl Cx<'_> {
                 return None;
             };
             return match entity_of(self.p, c) {
-                Some(Entity::Connector(id)) => Some(BoardChoice::Open(id)),
+                Some(e) if self.boards.connector_of(e).is_some() => {
+                    self.boards.connector_of(e).map(BoardChoice::Open)
+                }
                 Some(Entity::Error) => None,
                 None if matches!(c.kind, ExprKind::Name(_)) => {
                     self.report(c.span, DiagKind::UnknownName);
@@ -504,7 +537,9 @@ impl Cx<'_> {
             };
         }
         match entity_of(self.p, value) {
-            Some(Entity::Board(id)) => Some(BoardChoice::Fixed(id)),
+            Some(e) if self.boards.board_of(e).is_some() => {
+                self.boards.board_of(e).map(BoardChoice::Fixed)
+            }
             Some(Entity::Error) => None,
             None if matches!(value.kind, ExprKind::Name(_)) => {
                 self.report(value.span, DiagKind::UnknownName);
@@ -535,13 +570,14 @@ impl Cx<'_> {
                 found
             }
             (ExprKind::Field { expr, name }, _) => {
-                let connector = match entity_of(self.p, expr) {
-                    Some(Entity::Connector(id)) => id,
-                    _ => {
-                        self.report(e.span, DiagKind::UnknownPin);
-                        return None;
-                    }
-                };
+                let connector =
+                    match entity_of(self.p, expr).and_then(|e| self.boards.connector_of(e)) {
+                        Some(id) => id,
+                        _ => {
+                            self.report(e.span, DiagKind::UnknownPin);
+                            return None;
+                        }
+                    };
                 let c = self.boards.connectors.get(&connector)?;
                 let Some(index) = c.positions.iter().position(|(n, _)| *n == name.text) else {
                     self.report(e.span, DiagKind::UnknownPin);
@@ -586,7 +622,7 @@ impl Cx<'_> {
     /// an on-board part (only for a key).
     fn use_pin(&mut self, pins: &Pins, pin: u32, span: Span, key: bool) {
         if let Pins::Board(b) = pins {
-            if b.mcu.reserved.contains(&pin) {
+            if desc(b.mcu).reserved.contains(&pin) {
                 self.report(span, DiagKind::ReservedPin { by: Reserver::Mcu });
                 return;
             }

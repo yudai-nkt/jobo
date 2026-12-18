@@ -67,8 +67,10 @@ pub(crate) enum Entity {
     /// An imported declaration of a later step (Rule 7.26), not yet
     /// reported where it is used.
     LeftOut,
-    /// An MCU description of `intrinsic.mcu`, by index into `MCUS`.
-    Mcu(u32),
+    /// An MCU of `intrinsic.mcu`.
+    Mcu(jobo_bytecode::target::Mcu),
+    /// A bootloader of `intrinsic.boot`.
+    Bootloader(jobo_bytecode::target::Bootloader),
     Module(ModuleRef),
     Local(LocalId),
     /// Left out (Rule 7.26), or already reported: nothing more is said.
@@ -202,10 +204,12 @@ impl ModuleTable {
                 Some(Entity::Variant(t, i as u32))
             }
             Entity::Keyset(k) => self.keysets[k.0 as usize].member(k, name),
-            Entity::Module(ModuleRef::Mcu) => crate::hardware::MCUS
-                .iter()
-                .position(|m| m.name == name)
-                .map(|i| Entity::Mcu(i as u32)),
+            Entity::Module(ModuleRef::Mcu) => {
+                jobo_bytecode::target::Mcu::from_name(name).map(Entity::Mcu)
+            }
+            Entity::Module(ModuleRef::Boot) => {
+                jobo_bytecode::target::Bootloader::from_name(name).map(Entity::Bootloader)
+            }
             Entity::Module(ModuleRef::Loaded(m)) => {
                 let module = &self.imported[m as usize];
                 let item = module.export(name)?;
@@ -406,6 +410,8 @@ fn import(
         }
         let loaded = if path == [modules::INTRINSIC, "mcu"] {
             Some(ModuleRef::Mcu)
+        } else if path == [modules::INTRINSIC, "boot"] {
+            Some(ModuleRef::Boot)
         } else if path[0] == modules::INTRINSIC {
             None
         } else {

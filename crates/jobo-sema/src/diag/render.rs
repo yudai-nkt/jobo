@@ -4,8 +4,8 @@ use jobo_diag::Span;
 use jobo_diag::text::{quoted, slice};
 
 use super::{
-    CellProblem, CompileTimeSite, DiagKind, Effect, EffectKind, Expected, GridProblem, Immutable,
-    PartName, Place, Reserver, SetSite, Setting, StateUse, TypeDesc, Witness,
+    CellProblem, CompileTimeSite, DeviceLimit, DiagKind, Effect, EffectKind, Expected, GridProblem,
+    Immutable, PartName, Place, Reserver, SetSite, Setting, StateUse, TypeDesc, Witness,
 };
 use crate::features::Feature;
 
@@ -457,6 +457,16 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(" has parameters after its input source, so it cannot be the program's keymap (Rule 10.12)");
         }
+        DiagKind::DeviceCannot { what } => match what {
+            DeviceLimit::Matrix => {
+                quoted(out, own);
+                out.push_str(" is a matrix: the engine scans only direct-pin keys so far, so `jobo build` cannot build this program (milestone 4 design, §2)");
+            }
+            DeviceLimit::NoEngine => {
+                quoted(out, own);
+                out.push_str(" has no prebuilt engine for its MCU and bootloader; `jobo build` has one for `mcu.nRF52840` with `boot.adafruit_nrf52`");
+            }
+        },
         DiagKind::BoardNotOpen => {
             out.push_str("the hardware names its board, so `main` cannot choose one (Rule 10.10)");
         }
@@ -662,6 +672,7 @@ fn feature_phrase(f: Feature) -> &'static str {
 fn expected_phrase(e: Expected) -> &'static str {
     match e {
         Expected::Mcu => "an MCU of `intrinsic.mcu` (Rule 10.10)",
+        Expected::Bootloader => "a bootloader of `intrinsic.boot` (Rule 10.10)",
         Expected::Board => "a board (Rule 4.2)",
         Expected::Connector => "a connector (Rule 4.2)",
         Expected::Hardware => "a hardware declaration (Rule 10.11)",
