@@ -44,7 +44,10 @@ static made by `jobo_device::Descriptor::to_words`.
 | 5 | the application's address: where the engine binary's first byte is flashed |
 | 6 | the bytecode region's address |
 | 7 | the bytecode region's length in bytes |
-| 8… | the capacity of each pool, in the order of `jobo_device::Capacity`'s fields |
+| 8–18 | the capacity of each pool, in the order of `jobo_device::Capacity`'s fields |
+| 19 | the nesting levels the engine's stack holds (`Capacity::depth`) |
+
+The descriptor is 20 words (`jobo_device::DESCRIPTOR_WORDS`).
 
 ## Storage
 
@@ -65,6 +68,15 @@ what a program needs of each pool, which is exactly what
 descriptor's capacities, and the engine compares it again at start-up.
 Either way, a pool that is too small is named, with its need and its
 capacity. No `unsafe` is needed, and one pool cannot lend to another.
+
+The interpreter evaluates each nesting level of an expression with a
+native call, so the engine's stack bounds how deep a program may nest.
+The format allows 1024 levels, which may not fit in the RAM. The
+descriptor therefore states `depth`, the levels the engine's stack
+holds, and it is compared with the program's `Info.depth` like any
+pool; its shortfall is named "nesting levels". The engine reserves a
+96 KiB stack, and `depth` starts at 128, to be measured at bring-up.
+An interpreter that does not recurse on the native stack is #118.
 
 ## Flash layout (`adafruit_nrf52`)
 
