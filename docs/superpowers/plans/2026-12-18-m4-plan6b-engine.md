@@ -289,10 +289,9 @@ The owner accepted all seven on 2026-12-18, with the notes marked **Owner:** bel
 
 **Files:**
 - Create:
-  - `engine/src/usb.rs`;
   - `crates/jobo-device/src/link.rs` (the messages, host-testable);
   - `crates/jobo-device/tests/link.rs`.
-- Modify: `engine/src/main.rs`, `engine/src/scan.rs`.
+- Modify: `engine/src/usb.rs` (from Task 4), `engine/src/main.rs`, `engine/src/scan.rs`.
 
 **Interfaces:**
 - Produces (in `jobo-device`):
@@ -302,7 +301,7 @@ The owner accepted all seven on 2026-12-18, with the notes marked **Owner:** bel
   - `Builder` with VID/PID from item 6, `supports_remote_wakeup` from the bytecode's host setting;
   - a keyboard HID interface (`HidSubclass::Boot`, `HidBootProtocol::Keyboard`, report descriptor from `jobo_usb::keyboard_descriptor(KeyboardFormat::of(capacity, Protocol::Report))`, `poll_ms: 1`);
   - a consumer HID interface (`jobo_usb::consumer_descriptor()`, no boot);
-  - a CDC-ACM interface.
+  - the CDC-ACM interface (from Task 4).
   - A `RequestHandler` sends `Protocol` and `Leds` (from `set_report` and the OUT endpoint).
   - A device `Handler` sends `Configured`, `Deconfigured`, `Suspended` and `Resumed`.
   - Reports come from the loop on a channel: they are encoded with `encode_keyboard` (format from the current protocol) and `encode_consumer`, then written.
