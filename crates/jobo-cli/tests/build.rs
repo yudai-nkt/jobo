@@ -190,7 +190,11 @@ fn engine_for_another_pair() {
     desc.bootloader = 7;
     let (o, out) = build(&d, &nape(), &engine(Some(desc)));
     assert!(!o.status.success());
-    assert!(stderr(&o).contains("bootloader"), "{}", stderr(&o));
+    let e = stderr(&o);
+    assert!(
+        e.contains("the engine is for nRF52840 with bootloader 7, but the program is for nRF52840 with bootloader adafruit_nrf52"),
+        "{e}"
+    );
     assert!(!out.exists());
 }
 

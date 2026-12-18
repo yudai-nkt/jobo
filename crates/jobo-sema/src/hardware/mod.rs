@@ -8,10 +8,10 @@ mod layout;
 mod mcu;
 mod wiring;
 
+use jobo_bytecode::target::NONE;
 use jobo_syntax::ast::{Expr, ExprKind};
 
 pub(crate) use board::{BoardRef, Boards, boards};
-pub(crate) use mcu::{BOOTLOADERS, MCUS};
 pub(crate) use wiring::{BoardChoice, Hardware};
 
 use std::collections::HashMap;
@@ -65,8 +65,8 @@ pub(crate) fn boundary(
         _ => None,
     });
     let b = chosen.and_then(|b| lowered.boards.boards.get(&b));
-    let scan_period = b.map_or(h.scan_period, |b| b.mcu.scan_period);
-    let target = b.map_or((0, 0), |b| (b.mcu.id, b.bootloader.unwrap_or(0)));
+    let scan_period = b.map_or(h.scan_period, |b| mcu::desc(b.mcu).scan_period);
+    let target = b.map_or((NONE, NONE), |b| b.target().words());
     Some((wiring::boundary(h, scan_period), target))
 }
 

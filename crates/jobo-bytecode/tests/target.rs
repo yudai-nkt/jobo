@@ -1,0 +1,57 @@
+//! The numbers of the target MCU and bootloader (header words 4 and 5).
+
+use jobo_bytecode::target::{Bootloader, Mcu, NONE, Target};
+
+/// The numbers are part of the format: an engine built earlier reads
+/// them, so they never change.
+#[test]
+fn the_numbers_are_fixed() {
+    assert_eq!(NONE, 0);
+    assert_eq!(Mcu::Virtual.word(), 1);
+    assert_eq!(Mcu::Nrf52840.word(), 2);
+    assert_eq!(Bootloader::AdafruitNrf52.word(), 1);
+}
+
+#[test]
+fn every_mcu_is_found_by_its_word_and_its_name() {
+    for m in Mcu::ALL {
+        assert_eq!(Mcu::from_word(m.word()), Some(m));
+        assert_eq!(Mcu::from_name(m.name()), Some(m));
+    }
+    assert_eq!(Mcu::from_name("nRF52840"), Some(Mcu::Nrf52840));
+    assert_eq!(Mcu::from_word(NONE), None);
+    assert_eq!(Mcu::from_word(99), None);
+    assert_eq!(Mcu::from_name("Absent"), None);
+}
+
+#[test]
+fn every_bootloader_is_found_by_its_word_and_its_name() {
+    for b in Bootloader::ALL {
+        assert_eq!(Bootloader::from_word(b.word()), Some(b));
+        assert_eq!(Bootloader::from_name(b.name()), Some(b));
+    }
+    assert_eq!(
+        Bootloader::from_name("adafruit_nrf52"),
+        Some(Bootloader::AdafruitNrf52)
+    );
+    assert_eq!(Bootloader::from_word(NONE), None);
+    assert_eq!(Bootloader::from_word(99), None);
+}
+
+#[test]
+fn a_target_is_two_words() {
+    let t = Target {
+        mcu: Mcu::Nrf52840,
+        bootloader: Some(Bootloader::AdafruitNrf52),
+    };
+    assert_eq!(t.words(), (2, 1));
+    assert_eq!(Target::from_words(2, 1), Some(t));
+    let bare = Target {
+        mcu: Mcu::Virtual,
+        bootloader: None,
+    };
+    assert_eq!(bare.words(), (1, 0));
+    assert_eq!(Target::from_words(1, 0), Some(bare));
+    assert_eq!(Target::from_words(0, 0), None);
+    assert_eq!(Target::from_words(2, 99), None);
+}

@@ -3,14 +3,17 @@
 //! language (Rule 7.27): `jobo check` accepts the program, and only
 //! `jobo build` reports them.
 
-use jobo_bytecode::target;
+use jobo_bytecode::target::{Bootloader, Mcu, Target};
 
 use crate::assembly::MainHardware;
 use crate::diag::{DeviceLimit, DiagKind, Diagnostic};
 use crate::hardware::{BoardChoice, Lowered};
 
 /// The pairs of MCU and bootloader that have a prebuilt engine.
-const ENGINES: [(u32, u32); 1] = [(target::MCU_NRF52840, target::BOOT_ADAFRUIT_NRF52)];
+const ENGINES: [Target; 1] = [Target {
+    mcu: Mcu::Nrf52840,
+    bootloader: Some(Bootloader::AdafruitNrf52),
+}];
 
 /// The device back end's findings for `main`'s hardware.
 pub(crate) fn check(lowered: &Lowered, main: MainHardware) -> Vec<Diagnostic> {
@@ -36,16 +39,15 @@ pub(crate) fn check(lowered: &Lowered, main: MainHardware) -> Vec<Diagnostic> {
         (None, Some(b)) => (Some(b), h.board_span),
         (None, None) => (None, None),
     };
-    if let (Some(b), Some(span)) = (board.and_then(|b| lowered.boards.boards.get(&b)), span) {
-        let pair = (b.mcu.id, b.bootloader.unwrap_or(target::NONE));
-        if !ENGINES.contains(&pair) {
-            out.push(Diagnostic::new(
-                span,
-                DiagKind::DeviceCannot {
-                    what: DeviceLimit::NoEngine,
-                },
-            ));
-        }
+    if let (Some(b), Some(span)) = (board.and_then(|b| lowered.boards.boards.get(&b)), span)
+        && !ENGINES.contains(&b.target())
+    {
+        out.push(Diagnostic::new(
+            span,
+            DiagKind::DeviceCannot {
+                what: DeviceLimit::NoEngine,
+            },
+        ));
     }
     out
 }

@@ -6,8 +6,10 @@ use std::collections::HashMap;
 use jobo_syntax::Span;
 use jobo_syntax::ast::{Decl, DeclKind, Expr, ExprKind, Name, Part, PartKind, Type};
 
-use super::mcu::{McuDesc, mcu_pin};
-use super::{BOOTLOADERS, MCUS, entity_of, lookup};
+use jobo_bytecode::target::{Bootloader, Mcu, Target};
+
+use super::mcu::{desc, mcu_pin};
+use super::{entity_of, lookup};
 use crate::diag::{DiagKind, Diagnostic, Expected, Setting};
 use crate::names::{DeclId, Entity};
 use crate::program::Program;
@@ -37,7 +39,7 @@ pub(crate) struct Connector {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Board {
-    pub mcu: &'static McuDesc,
+    pub mcu: Mcu,
     /// The names the board prints, with their MCU pins.
     pub printed: Vec<(String, u32)>,
     /// Each connector the board implements, with its general-purpose
@@ -47,15 +49,22 @@ pub(crate) struct Board {
     pub reserved: Vec<u32>,
     /// On-board parts and their pins.
     pub parts: Vec<(String, u32)>,
-    /// The bootloader it names, by its number in the bytecode
-    /// (`jobo_bytecode::target`), if any (Rule 10.10).
-    pub bootloader: Option<u32>,
+    /// The bootloader it names, if any (Rule 10.10).
+    pub bootloader: Option<Bootloader>,
 }
 
 impl Board {
+    /// The MCU and the bootloader the board runs programs on.
+    pub(crate) fn target(&self) -> Target {
+        Target {
+            mcu: self.mcu,
+            bootloader: self.bootloader,
+        }
+    }
+
     /// The MCU pin a printed name or an MCU pin name denotes.
     pub(crate) fn pin(&self, name: &str) -> Option<u32> {
-        mcu_pin(self.mcu, name).or_else(|| {
+        mcu_pin(desc(self.mcu), name).or_else(|| {
             self.printed
                 .iter()
                 .find(|(n, _)| n == name)
@@ -247,7 +256,7 @@ fn board(
         {
             mcu_given = true;
             match entity_of(p, value) {
-                Some(Entity::Mcu(i)) => mcu = Some(MCUS[i as usize]),
+                Some(Entity::Mcu(m)) => mcu = Some(m),
                 Some(Entity::Error) => {}
                 _ => out.push(Diagnostic::new(
                     value.span,
@@ -303,9 +312,7 @@ fn board(
             PartKind::Setting { label, .. } if label.text == "mcu" => {}
             PartKind::Setting { label, value } if label.text == "bootloader" => {
                 match entity_of(p, value) {
-                    Some(Entity::Bootloader(i)) => {
-                        board.bootloader = Some(BOOTLOADERS[i as usize].id);
-                    }
+                    Some(Entity::Bootloader(b)) => board.bootloader = Some(b),
                     Some(Entity::Error) => {}
                     _ => out.push(Diagnostic::new(
                         value.span,
@@ -342,7 +349,7 @@ fn board(
                         continue;
                     };
                     if section.text == "pins" {
-                        if mcu_pin(board.mcu, &name.text).is_some() {
+                        if mcu_pin(desc(board.mcu), &name.text).is_some() {
                             out.push(Diagnostic::new(name.span, DiagKind::ShadowsPin));
                             continue;
                         }

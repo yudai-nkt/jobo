@@ -1,5 +1,9 @@
-//! The MCU descriptions of `intrinsic.mcu` and the bootloaders of
-//! `intrinsic.boot` (Rule 10.10), as data.
+//! The MCU descriptions of `intrinsic.mcu` (Rule 10.10), as data. The
+//! MCUs themselves, their names and their numbers in the bytecode, are
+//! `jobo_bytecode::target::Mcu`; so are the bootloaders of
+//! `intrinsic.boot` (`Bootloader`).
+
+use jobo_bytecode::target::Mcu;
 
 /// How an MCU's pins are named.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,7 +19,6 @@ pub(crate) enum PinNaming {
 /// One MCU description.
 #[derive(Debug)]
 pub(crate) struct McuDesc {
-    pub name: &'static str,
     pub naming: PinNaming,
     /// The number of pins: their indices are `0..pins`.
     pub pins: u32,
@@ -25,19 +28,15 @@ pub(crate) struct McuDesc {
     /// fixes no value (ch. 4); `Virtual`'s is the one ch. 4's vectors
     /// assume, with a clock that has no error.
     pub scan_period: u64,
-    /// Its number in the bytecode (`jobo_bytecode::target`).
-    pub id: u32,
 }
 
 /// The MCU every implementation provides: pins `P0`–`P29`, of which
 /// `P24` and `P25` are reserved for USB (Rule 10.10; design §5.4).
 pub(crate) const VIRTUAL: McuDesc = McuDesc {
-    name: "Virtual",
     naming: PinNaming::Flat,
     pins: 30,
     reserved: &[24, 25],
     scan_period: 1_000,
-    id: jobo_bytecode::target::MCU_VIRTUAL,
 };
 
 /// Nordic's nRF52840 (aQFN73): pins `P0_00`–`P0_31` and `P1_00`–`P1_15`.
@@ -46,30 +45,19 @@ pub(crate) const VIRTUAL: McuDesc = McuDesc {
 /// is rewritten, which the engine does not do. USB has pins of its own.
 /// The scan period is 1 ms (milestone 4 design, §5.5).
 pub(crate) const NRF52840: McuDesc = McuDesc {
-    name: "nRF52840",
     naming: PinNaming::Port { per_port: 32 },
     pins: 48,
     reserved: &[9, 10, 18],
     scan_period: 1_000,
-    id: jobo_bytecode::target::MCU_NRF52840,
 };
 
-/// The MCU descriptions of `intrinsic.mcu`, by index (`Entity::Mcu`).
-pub(crate) const MCUS: [&McuDesc; 2] = [&VIRTUAL, &NRF52840];
-
-/// A bootloader of `intrinsic.boot`: its name, and its number in the
-/// bytecode (`jobo_bytecode::target`).
-#[derive(Debug)]
-pub(crate) struct Bootloader {
-    pub name: &'static str,
-    pub id: u32,
+/// The description of `mcu`.
+pub(crate) const fn desc(mcu: Mcu) -> &'static McuDesc {
+    match mcu {
+        Mcu::Virtual => &VIRTUAL,
+        Mcu::Nrf52840 => &NRF52840,
+    }
 }
-
-/// The bootloaders of `intrinsic.boot`, by index (`Entity::Bootloader`).
-pub(crate) const BOOTLOADERS: [Bootloader; 1] = [Bootloader {
-    name: "adafruit_nrf52",
-    id: jobo_bytecode::target::BOOT_ADAFRUIT_NRF52,
-}];
 
 /// A number written in decimal digits only, without a leading zero
 /// unless it is 0 itself.

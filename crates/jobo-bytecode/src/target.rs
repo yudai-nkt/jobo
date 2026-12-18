@@ -1,12 +1,117 @@
 //! The numbers of the target MCU and bootloader, in header words 4 and 5
 //! (`docs/implementation/bytecode-format.md`). The compiler writes them,
 //! and the engine and `jobo build` compare them with the engine's own.
+//!
+//! The numbers are part of the format: an engine built by an earlier
+//! compiler reads them. Each variant's number is written out, never left
+//! to declaration order. A number is never changed or reused; a new MCU
+//! or bootloader takes the next unused number and is appended to `ALL`.
+//! The header holds the words, not these types, so a number this
+//! compiler does not know is read as it is and only fails to match.
 
-/// No MCU or no bootloader named.
+/// The word for no MCU or no bootloader named.
 pub const NONE: u32 = 0;
-/// The MCU `Virtual` (Rule 10.10), which has no engine.
-pub const MCU_VIRTUAL: u32 = 1;
-/// The MCU `nRF52840`.
-pub const MCU_NRF52840: u32 = 2;
-/// The bootloader `adafruit_nrf52`: UF2, the SoftDevice S140 kept.
-pub const BOOT_ADAFRUIT_NRF52: u32 = 1;
+
+/// An MCU of `intrinsic.mcu` (Rule 10.10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum Mcu {
+    /// `Virtual`, which has no engine.
+    Virtual = 1,
+    /// `nRF52840`.
+    Nrf52840 = 2,
+}
+
+impl Mcu {
+    /// Every MCU, in the order of their numbers.
+    pub const ALL: [Mcu; 2] = [Mcu::Virtual, Mcu::Nrf52840];
+
+    /// Its number in the header.
+    pub const fn word(self) -> u32 {
+        self as u32
+    }
+
+    /// Its name in `intrinsic.mcu`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Mcu::Virtual => "Virtual",
+            Mcu::Nrf52840 => "nRF52840",
+        }
+    }
+
+    /// The MCU numbered `word`, if any.
+    pub fn from_word(word: u32) -> Option<Mcu> {
+        Self::ALL.into_iter().find(|m| m.word() == word)
+    }
+
+    /// The MCU named `name` in `intrinsic.mcu`, if any.
+    pub fn from_name(name: &str) -> Option<Mcu> {
+        Self::ALL.into_iter().find(|m| m.name() == name)
+    }
+}
+
+/// A bootloader of `intrinsic.boot` (Rule 10.10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum Bootloader {
+    /// `adafruit_nrf52`: UF2, the SoftDevice S140 kept.
+    AdafruitNrf52 = 1,
+}
+
+impl Bootloader {
+    /// Every bootloader, in the order of their numbers.
+    pub const ALL: [Bootloader; 1] = [Bootloader::AdafruitNrf52];
+
+    /// Its number in the header.
+    pub const fn word(self) -> u32 {
+        self as u32
+    }
+
+    /// Its name in `intrinsic.boot`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Bootloader::AdafruitNrf52 => "adafruit_nrf52",
+        }
+    }
+
+    /// The bootloader numbered `word`, if any.
+    pub fn from_word(word: u32) -> Option<Bootloader> {
+        Self::ALL.into_iter().find(|b| b.word() == word)
+    }
+
+    /// The bootloader named `name` in `intrinsic.boot`, if any.
+    pub fn from_name(name: &str) -> Option<Bootloader> {
+        Self::ALL.into_iter().find(|b| b.name() == name)
+    }
+}
+
+/// An MCU and the bootloader on it, if one is named.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Target {
+    pub mcu: Mcu,
+    pub bootloader: Option<Bootloader>,
+}
+
+impl Target {
+    /// Header words 4 and 5.
+    pub const fn words(self) -> (u32, u32) {
+        let boot = match self.bootloader {
+            Some(b) => b.word(),
+            None => NONE,
+        };
+        (self.mcu.word(), boot)
+    }
+
+    /// The target of header words 4 and 5; `None` if either number is
+    /// unknown, or no MCU is named.
+    pub fn from_words(mcu: u32, bootloader: u32) -> Option<Target> {
+        let bootloader = match bootloader {
+            NONE => None,
+            w => Some(Bootloader::from_word(w)?),
+        };
+        Some(Target {
+            mcu: Mcu::from_word(mcu)?,
+            bootloader,
+        })
+    }
+}

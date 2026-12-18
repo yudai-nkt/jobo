@@ -7,7 +7,7 @@ use jobo_syntax::ast::{Arg, Cell, Decl, DeclKind, Expr, ExprKind, Name, Part, Pa
 
 use super::board::{Board, BoardRef, Boards, PositionKind};
 use super::layout::{Layout, duplicate_names, layouts};
-use super::mcu::VIRTUAL;
+use super::mcu::{VIRTUAL, desc};
 use super::{entity_of, lookup};
 use crate::diag::{DiagKind, Diagnostic, Expected, Reserver, Setting};
 use crate::eval::Value;
@@ -368,7 +368,7 @@ impl Cx<'_> {
         let pins = match (board, h.board) {
             (Some(b), _) => match self.boards.boards.get(&b) {
                 Some(board) => {
-                    h.scan_period = board.mcu.scan_period;
+                    h.scan_period = desc(board.mcu).scan_period;
                     Pins::Board(board)
                 }
                 None => Pins::None,
@@ -622,7 +622,7 @@ impl Cx<'_> {
     /// an on-board part (only for a key).
     fn use_pin(&mut self, pins: &Pins, pin: u32, span: Span, key: bool) {
         if let Pins::Board(b) = pins {
-            if b.mcu.reserved.contains(&pin) {
+            if desc(b.mcu).reserved.contains(&pin) {
                 self.report(span, DiagKind::ReservedPin { by: Reserver::Mcu });
                 return;
             }

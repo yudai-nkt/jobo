@@ -68,16 +68,18 @@ fn pool_name(p: Pool) -> &'static str {
     }
 }
 
+/// Header words 4 and 5 as names, or as numbers this compiler does not
+/// know.
 fn target_name(mcu: u32, bootloader: u32) -> String {
-    let mcu = match mcu {
-        jobo_bytecode::target::MCU_VIRTUAL => "Virtual".to_string(),
-        jobo_bytecode::target::MCU_NRF52840 => "nRF52840".to_string(),
-        n => format!("MCU {n}"),
+    use jobo_bytecode::target::{Bootloader, Mcu, NONE};
+    let mcu = match Mcu::from_word(mcu) {
+        Some(m) => m.name().to_string(),
+        None => format!("MCU {mcu}"),
     };
-    let boot = match bootloader {
-        jobo_bytecode::target::NONE => "no bootloader".to_string(),
-        jobo_bytecode::target::BOOT_ADAFRUIT_NRF52 => "bootloader adafruit_nrf52".to_string(),
-        n => format!("bootloader {n}"),
+    let boot = match (bootloader, Bootloader::from_word(bootloader)) {
+        (NONE, _) => "no bootloader".to_string(),
+        (_, Some(b)) => format!("bootloader {}", b.name()),
+        (n, None) => format!("bootloader {n}"),
     };
     format!("{mcu} with {boot}")
 }
