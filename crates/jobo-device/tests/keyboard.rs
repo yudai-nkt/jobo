@@ -255,7 +255,7 @@ fn bootloader_waits_for_delivery() {
 #[test]
 fn descriptor_round_trip() {
     let d = Descriptor {
-        mcu: 2,
+        mcu: 1,
         bootloader: 1,
         app_address: 0x27000,
         bytecode_address: 0xDD000,

@@ -70,14 +70,14 @@ fn pool_name(p: Pool) -> &'static str {
 
 /// Header words 4 and 5 as names, or as numbers this compiler does not
 /// know.
-fn target_name(mcu: u32, bootloader: u32) -> String {
-    use jobo_bytecode::target::{Bootloader, Mcu, NONE};
+fn target_name((mcu, bootloader): (u32, u32)) -> String {
+    use jobo_bytecode::target::{Bootloader, Mcu, NO_BOOTLOADER};
     let mcu = match Mcu::from_word(mcu) {
         Some(m) => m.name().to_string(),
         None => format!("MCU {mcu}"),
     };
     let boot = match (bootloader, Bootloader::from_word(bootloader)) {
-        (NONE, _) => "no bootloader".to_string(),
+        (NO_BOOTLOADER, _) => "no bootloader".to_string(),
         (_, Some(b)) => format!("bootloader {}", b.name()),
         (n, None) => format!("bootloader {n}"),
     };
@@ -153,12 +153,12 @@ pub fn build_file(args: &Args) -> Result<ExitCode, String> {
             ));
         }
     }
-    if ir.target != (d.mcu, d.bootloader) {
+    if ir.target.words() != (d.mcu, d.bootloader) {
         return Err(format!(
             "{}: the engine is for {}, but the program is for {}",
             engine_path.display(),
-            target_name(d.mcu, d.bootloader),
-            target_name(ir.target.0, ir.target.1)
+            target_name((d.mcu, d.bootloader)),
+            target_name(ir.target.words())
         ));
     }
     let code_bytes = match jobo_ir::to_bytecode(ir) {

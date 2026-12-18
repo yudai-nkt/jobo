@@ -9,17 +9,21 @@
 //! The header holds the words, not these types, so a number this
 //! compiler does not know is read as it is and only fails to match.
 
-/// The word for no MCU or no bootloader named.
-pub const NONE: u32 = 0;
+/// The word for no bootloader named. Every program has an MCU, since
+/// every program that runs has a board (Rule 10.10).
+pub const NO_BOOTLOADER: u32 = 0;
 
-/// An MCU of `intrinsic.mcu` (Rule 10.10).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// An MCU of `intrinsic.mcu` (Rule 10.10). `Virtual` is 0 and the
+/// default: the MCU of no device, which programs without a board, such
+/// as tests, run on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[repr(u32)]
 pub enum Mcu {
     /// `Virtual`, which has no engine.
-    Virtual = 1,
+    #[default]
+    Virtual = 0,
     /// `nRF52840`.
-    Nrf52840 = 2,
+    Nrf52840 = 1,
 }
 
 impl Mcu {
@@ -86,7 +90,7 @@ impl Bootloader {
 }
 
 /// An MCU and the bootloader on it, if one is named.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Target {
     pub mcu: Mcu,
     pub bootloader: Option<Bootloader>,
@@ -97,16 +101,16 @@ impl Target {
     pub const fn words(self) -> (u32, u32) {
         let boot = match self.bootloader {
             Some(b) => b.word(),
-            None => NONE,
+            None => NO_BOOTLOADER,
         };
         (self.mcu.word(), boot)
     }
 
     /// The target of header words 4 and 5; `None` if either number is
-    /// unknown, or no MCU is named.
+    /// unknown.
     pub fn from_words(mcu: u32, bootloader: u32) -> Option<Target> {
         let bootloader = match bootloader {
-            NONE => None,
+            NO_BOOTLOADER => None,
             w => Some(Bootloader::from_word(w)?),
         };
         Some(Target {

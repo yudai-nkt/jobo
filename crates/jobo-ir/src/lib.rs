@@ -77,9 +77,9 @@ pub struct Program {
     /// What the input boundary needs of `main`'s hardware (Rules 4.9,
     /// 4.11, 4.13).
     pub hardware: Hardware,
-    /// The MCU and bootloader the program is built for
-    /// (`jobo_bytecode::target`): those of the board `main` runs on.
-    pub target: (u32, u32),
+    /// The MCU and bootloader the program is built for: those of the
+    /// board `main` runs on, `Virtual` without one.
+    pub target: jobo_bytecode::target::Target,
 }
 
 /// The hardware's timing, each key's debounce settings and each
@@ -118,7 +118,7 @@ impl Default for Program {
             handovers: 0,
             chain: 0,
             hardware: Hardware::default(),
-            target: (0, 0),
+            target: jobo_bytecode::target::Target::default(),
         }
     }
 }

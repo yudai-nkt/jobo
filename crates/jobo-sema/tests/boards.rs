@@ -172,7 +172,7 @@ fn an_imported_board_chosen_in_main() {
 fn pins_and_the_target_are_lowered() {
     use jobo_ir::{IndicatorPin, KeyWiring};
     let ir = check(NAPE).ir.expect("lowered");
-    assert_eq!(ir.target, (2, 1));
+    assert_eq!(ir.target.words(), (1, 1));
     // D0–D5 are P0_02, P0_03, P0_28, P0_29, P0_04, P0_05.
     let pins: Vec<KeyWiring> = [2, 3, 28, 29, 4, 5]
         .into_iter()
@@ -197,7 +197,7 @@ fn pins_and_the_target_are_lowered() {
     )
     .ir
     .expect("lowered");
-    assert_eq!(virt.target, (1, 0));
+    assert_eq!(virt.target.words(), (0, 0));
     assert_eq!(
         virt.hardware.keys_wiring,
         [KeyWiring::Direct {
@@ -225,7 +225,7 @@ fn pins_through_a_board_chosen_in_main() {
         main = Firmware { hardware: Pad, keymap: keys, board: TwoBoard };\n";
     let a = jobo_sema::check(src, &jobo_sema::Modules(&modules));
     let ir = a.ir.expect("lowered");
-    assert_eq!(ir.target, (2, 0));
+    assert_eq!(ir.target.words(), (1, 0));
     assert_eq!(
         ir.hardware.keys_wiring,
         [

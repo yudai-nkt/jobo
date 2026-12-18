@@ -47,7 +47,7 @@ fn generous() -> Capacity {
 
 fn descriptor(capacity: Capacity) -> Descriptor {
     Descriptor {
-        mcu: 2,
+        mcu: 1,
         bootloader: 1,
         app_address: APP,
         bytecode_address: REGION,
@@ -132,7 +132,7 @@ fn builds_a_uf2() {
     }
     assert_eq!(&app[..eng.len()], &eng[..]);
     let code = Bytecode::in_region(&region).unwrap();
-    assert_eq!(code.target(), (2, 1));
+    assert_eq!(code.target(), (1, 1));
 }
 
 #[test]

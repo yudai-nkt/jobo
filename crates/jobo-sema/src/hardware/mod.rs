@@ -8,10 +8,9 @@ mod layout;
 mod mcu;
 mod wiring;
 
-use jobo_bytecode::target::NONE;
 use jobo_syntax::ast::{Expr, ExprKind};
 
-pub(crate) use board::{BoardRef, Boards, boards};
+pub(crate) use board::{Board, BoardRef, Boards, boards};
 pub(crate) use wiring::{BoardChoice, Hardware};
 
 use std::collections::HashMap;
@@ -51,7 +50,7 @@ pub(crate) fn boundary(
     consts: &HashMap<u32, Value>,
     decl: crate::names::DeclId,
     board: Option<BoardRef>,
-) -> Option<(jobo_ir::Hardware, (u32, u32))> {
+) -> Option<(jobo_ir::Hardware, jobo_bytecode::target::Target)> {
     let h = lowered.hardware.iter().find(|h| h.decl == decl)?;
     let on_board = match (h.board, board) {
         (Some(BoardChoice::Open(_)), Some(b)) => {
@@ -66,7 +65,7 @@ pub(crate) fn boundary(
     });
     let b = chosen.and_then(|b| lowered.boards.boards.get(&b));
     let scan_period = b.map_or(h.scan_period, |b| mcu::desc(b.mcu).scan_period);
-    let target = b.map_or((NONE, NONE), |b| b.target().words());
+    let target = b.map(Board::target).unwrap_or_default();
     Some((wiring::boundary(h, scan_period), target))
 }
 

@@ -832,7 +832,10 @@ fn pins_round_trip() {
     p.keys = 3;
     p.encoders = 1;
     p.indicators = 2;
-    p.target = (2, 1);
+    p.target = jobo_bytecode::target::Target {
+        mcu: jobo_bytecode::target::Mcu::Nrf52840,
+        bootloader: Some(jobo_bytecode::target::Bootloader::AdafruitNrf52),
+    };
     let eager = Debounce {
         mode: Mode::Eager,
         duration: 5000,
@@ -878,7 +881,7 @@ fn pins_round_trip() {
     round_trips(&p);
     let bytes = to_bytecode(&p).unwrap();
     let code = Bytecode::new(&bytes).unwrap();
-    assert_eq!(code.target(), (2, 1));
+    assert_eq!(code.target(), (1, 1));
     assert_eq!(
         code.key_wiring(1),
         Some(KeyWiring::Direct {
@@ -918,4 +921,21 @@ fn a_region_holds_one_bytecode() {
         Bytecode::in_region(&[0, 1, 2]).err(),
         Some(jobo_bytecode::BytecodeError::Length)
     );
+}
+
+/// A target number this compiler does not know is read as it is by the
+/// reader, but no IR names it.
+#[test]
+fn an_unknown_target_is_not_a_program() {
+    let bytes = to_bytecode(&minimal()).unwrap();
+    let mut w: Vec<u32> = bytes
+        .chunks(4)
+        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+        .collect();
+    w[4] = 99;
+    jobo_bytecode::seal(&mut w);
+    let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_le_bytes()).collect();
+    let code = Bytecode::new(&bytes).unwrap();
+    assert_eq!(code.target(), (99, 0));
+    assert_eq!(from_bytecode(&code), None);
 }

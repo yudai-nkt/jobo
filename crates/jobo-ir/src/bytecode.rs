@@ -563,7 +563,8 @@ pub fn to_bytecode(p: &Program) -> Result<Vec<u8>, Limit> {
         states,
         structures,
     ];
-    let mut w = vec![MAGIC, VERSION, 0, 0, p.target.0, p.target.1, SECTIONS, 0];
+    let (mcu, bootloader) = p.target.words();
+    let mut w = vec![MAGIC, VERSION, 0, 0, mcu, bootloader, SECTIONS, 0];
     let mut at = HEADER + 2 * SECTIONS;
     for s in &sections {
         w.extend([at, s.len() as u32]);
@@ -1052,7 +1053,10 @@ pub fn from_bytecode(code: &Bytecode<'_>) -> Option<Program> {
             handovers: info.handovers,
             chain: info.chain,
             hardware: read_hardware(code),
-            target: code.target(),
+            target: {
+                let (mcu, bootloader) = code.target();
+                jobo_bytecode::target::Target::from_words(mcu, bootloader)?
+            },
             types,
             ..Program::default()
         },
