@@ -46,6 +46,8 @@
 
 ## The owner decides (Claude's calls in this plan)
 
+The owner accepted all seven on 2026-12-18, with the notes marked **Owner:** below.
+
 1. **Start-up failures are reported over USB, not by blinking an on-board LED.**
    - Design §5.5 says the engine blinks "an on-board LED (the board's own)". But the engine is per MCU and bootloader, not per board, so it cannot know which pin is an LED. On another nRF52840 board, driving the XIAO's LED pin could drive a pin that is wired to a switch.
    - Instead, the engine always enumerates on USB. When it cannot start a run, it sends no keys, and its diagnostics interface (item 2) says why: no bytecode, wrong target, a pool too small (named, with need and capacity), or the interpreter refusing the bytecode.
@@ -57,11 +59,13 @@
    - The interface is present in the build the owner assembles with too, because problems found at assembly need it most.
    - Alternative: only in a debug build. That saves one interface and a few KB, but leaves the shipped device opaque.
    - Cost: two more endpoints. The nRF52840 has 8 each way.
+   - **Owner:** if flash or RAM runs short later, the interface is a candidate to drop.
 
 3. **A runtime panic (#114) marks itself and resets; the next start reports it and does not run.**
    - The panic handler writes a marker to `GPREGRET2`, which survives a reset but not a power cycle, and resets the MCU.
    - At start, the engine reads and clears the marker. If it was set, the engine enumerates with diagnostics ("the last run panicked") and runs nothing until the device is unplugged. This avoids a reset loop.
    - Unplugging and replugging gives an ordinary start.
+   - **Owner:** what to do on each diagnostic, this one included, is written down for users (Task 8, `engine.md`), until a documentation site exists.
    - Alternatives:
      - halt, which is silent;
      - enter the bootloader, which is confusing, since the drive appears on its own.
@@ -77,11 +81,13 @@
    - `Capacity` gains `depth`: the nesting levels the engine's stack holds. `need` gives the program's `Info.depth`. `jobo build` and the engine compare them like any pool, and name the shortfall "nesting levels".
    - The engine reserves a stack of 96 KiB and starts with `depth: 128`, a guess of 750 bytes a level. Bring-up runs a deeply nested program, reads the high-water mark (item 4b), and sets the real figure.
    - The Nape program needs 6.
+   - **Owner:** an interpreter that does not recurse on the native stack is #118, after the MVP.
 
-6. **USB VID/PID: pid.codes' test pair `0x1209:0x0001` for the MVP, and an issue to get a real PID before release.**
+6. **USB VID/PID: pid.codes' test pair `0x1209:0x0001` for the MVP; a real PID before release is #119.**
    - pid.codes gives free PIDs to open-source hardware, but a request takes days.
    - The test PIDs may collide with other people's test devices, and that is acceptable for one owner's keyboard.
    - Product string: "Jobo keyboard". Manufacturer: "Jobo".
+   - **Owner:** #119 also covers per-keyboard overrides and a note that products use their own IDs. A shared free ID (V-USB's, as keyberon uses) was considered and rejected.
 
 7. **The pools' capacities: about 127 KiB of the RAM.**
    - The capacities, with each slot's size measured on the host (alignment matches `thumbv7em`):
@@ -99,6 +105,7 @@
      - depth 128.
    - The Nape program needs at most 118 of any pool (its backlog).
    - With the 96 KiB stack and USB's buffers, this leaves roughly 25 KiB free. The figures can be tuned after bring-up without touching any program.
+   - **Owner:** accepted for now.
 
 ## Global Constraints
 
@@ -228,7 +235,8 @@
   - `engine/build.sh` (`cargo build --release`, then the sysroot's `llvm-objcopy -O binary` to `target/thumbv7em-none-eabihf/release/jobo-engine.bin`);
   - `engine/src/main.rs`;
   - `engine/src/flash.rs`;
-  - `engine/src/pools.rs`.
+  - `engine/src/pools.rs`;
+  - `engine/src/usb.rs`, with only the CDC-ACM interface for now (Task 6 adds the HID interfaces, Task 7 the full diagnostics).
 - Modify: `rust-toolchain.toml` (add the `llvm-tools` component).
 
 **Interfaces:**
@@ -238,11 +246,17 @@
   - `flash::region() -> &'static [u8]`;
   - `pools::take() -> Pools<'static>` (the `ConstStaticCell`s of Task 1, called once; `depth` from `CAPACITY`).
 
-- [ ] **Step 1:** Write the files. `main` initialises `embassy_nrf` (LF RC, HF crystal), takes the pools, calls `jobo_device::open` and `Keyboard::new`, and stores the resulting `Status`. Tasks 5–7 add scanning and USB.
+- [ ] **Step 1:** Write the files. `main` initialises `embassy_nrf` (LF RC, HF crystal), takes the pools, calls `jobo_device::open` and `Keyboard::new`, and stores the resulting `Status`. It starts USB with the CDC-ACM interface alone (VID/PID and strings of item 6) and, while DTR is set, writes the status line every second through `jobo_device::describe`. Tasks 5–7 add scanning, the HID interfaces and the rest of the diagnostics.
 - [ ] **Step 2:** `cd engine && ./build.sh`. Expected: builds. The `.bin` exists and is smaller than `0xDD000 - 0x27000` bytes.
 - [ ] **Step 3:** `cargo run -p jobo-cli -- build crates/jobo-cli/tests/programs/nape.jobo -o /tmp/nape.uf2`. Expected: exit 0. This is the first time `jobo build` reads a real engine.
 - [ ] **Step 4:** clippy on `engine/` with `-D warnings`, and `cargo deny --manifest-path engine/Cargo.toml check --config deny.toml`. Expected: clean.
 - [ ] **Step 5: Commit** `feat(engine): the engine workspace, its descriptor and start-up`.
+- [ ] **Step 6: The first check on hardware (the owner).** Without a probe, a wrong clock, memory layout or vector table shows nothing at all, so it is caught here, before Tasks 5–7 build on it. Push the branch and ask the owner to:
+  1. double-tap reset on the bare XIAO and read `INFO_UF2.TXT`;
+  2. copy `/tmp/nape.uf2` to the drive;
+  3. run `screen /dev/tty.usbmodem*`.
+
+  Expected: the port appears and prints `running` every second. Execution waits for the result. If nothing appears, debug this before Task 5.
 
 ### Task 5: Pins and the scan loop
 
@@ -339,7 +353,7 @@
 - Modify:
   - `.github/workflows/ci.yml`: a job `engine` that installs the toolchain (with `llvm-tools`), runs `engine/build.sh`, clippy on `engine/`, `cargo deny --manifest-path engine/Cargo.toml check --config deny.toml`, then `jobo build` of `crates/jobo-cli/tests/programs/nape.jobo` with that engine, expecting exit 0;
   - `CLAUDE.md` (the engine workspace; `unsafe` allowed only in `engine/src/{flash,stack}.rs`);
-  - `docs/implementation/engine.md` (building the engine, diagnostics, the panic marker).
+  - `docs/implementation/engine.md` (building the engine, diagnostics, the panic marker). It ends with a table for users: every status line `describe` writes, what it means, and what to do. For "the last run panicked": unplug and replug; if it happens again, open an issue with the program and what was pressed.
 - Create: `docs/implementation/bring-up.md`.
 
 **The bring-up procedure (the document's steps):**
