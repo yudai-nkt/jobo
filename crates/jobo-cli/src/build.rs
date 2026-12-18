@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use jobo_bytecode::{Bytecode, Layout};
-use jobo_device::{Descriptor, DescriptorError, Pool, need};
+use jobo_device::{Descriptor, DescriptorError, need};
 
 use crate::check::{Positions, StdDir, report};
 use crate::uf2;
@@ -50,23 +50,6 @@ pub fn parse(rest: &[String]) -> Option<Args> {
 fn default_engine() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../engine/target/thumbv7em-none-eabihf/release/jobo-engine.bin")
-}
-
-fn pool_name(p: Pool) -> &'static str {
-    match p {
-        Pool::Words => "words",
-        Pool::Activations => "activations",
-        Pool::Claims => "claims",
-        Pool::Deferred => "deferred-event slots",
-        Pool::Scoped => "scoped-write slots",
-        Pool::Slots => "interpreter slots",
-        Pool::Layouts => "type layouts",
-        Pool::Keys => "keys",
-        Pool::Encoders => "encoders",
-        Pool::Held => "held input events",
-        Pool::Backlog => "backlog report slots",
-        Pool::Depth => "nesting levels",
-    }
 }
 
 /// Header words 4 and 5 as names, or as numbers this compiler does not
@@ -176,7 +159,7 @@ pub fn build_file(args: &Args) -> Result<ExitCode, String> {
         eprintln!(
             "{file}: the program needs {} {}; the engine has {}",
             s.need,
-            pool_name(s.pool),
+            s.pool.name(),
             s.have
         );
         return Ok(ExitCode::from(1));

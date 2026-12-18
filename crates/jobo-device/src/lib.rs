@@ -14,9 +14,11 @@
 mod descriptor;
 mod keyboard;
 mod pools;
+mod status;
 
 pub use descriptor::{
     DESCRIPTOR_MAGIC, DESCRIPTOR_VERSION, DESCRIPTOR_WORDS, Descriptor, DescriptorError,
 };
 pub use keyboard::{Keyboard, MAX_STEPS, Start};
 pub use pools::{Capacity, NeedError, Pool, Pools, Shortfall, need};
+pub use status::{Status, describe, open};

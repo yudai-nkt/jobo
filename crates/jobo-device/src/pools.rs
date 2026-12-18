@@ -35,6 +35,27 @@ pub enum Pool {
     Depth,
 }
 
+impl Pool {
+    /// The pool's name in messages, the same for `jobo build` and the
+    /// engine's diagnostics.
+    pub fn name(self) -> &'static str {
+        match self {
+            Pool::Words => "words",
+            Pool::Activations => "activations",
+            Pool::Claims => "claims",
+            Pool::Deferred => "deferred-event slots",
+            Pool::Scoped => "scoped-write slots",
+            Pool::Slots => "interpreter slots",
+            Pool::Layouts => "type layouts",
+            Pool::Keys => "keys",
+            Pool::Encoders => "encoders",
+            Pool::Held => "held input events",
+            Pool::Backlog => "backlog report slots",
+            Pool::Depth => "nesting levels",
+        }
+    }
+}
+
 /// The size of each pool, in its elements: what an engine has, or what
 /// a program needs. Its fields are in the descriptor's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
