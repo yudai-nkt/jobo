@@ -18,7 +18,19 @@ use jobo_runtime::{
 const STD: &[(&str, &str)] = &[
     ("std.behaviors", include_str!("../../../std/behaviors.jobo")),
     ("std.tap_hold", include_str!("../../../std/tap_hold.jobo")),
+    (
+        "std.boards.xiao_nrf52840",
+        include_str!("../../../std/boards/xiao_nrf52840.jobo"),
+    ),
 ];
+
+/// The owner's Nape, as `jobo build` compiles it.
+fn nape() -> Vec<u8> {
+    let src = include_str!("../../jobo-cli/tests/programs/nape.jobo");
+    let a = jobo_sema::check(src, &jobo_sema::Modules(STD));
+    let ir = a.ir.clone().unwrap_or_else(|| panic!("{:?}", a.lines(src)));
+    jobo_ir::to_bytecode(&ir).unwrap()
+}
 
 /// A keyboard of `keys` direct keys `K0`, … on `Virtual`, eager
 /// debounce of 5 ms, and an indicator bound to Caps Lock, then `rest`.
@@ -59,6 +71,7 @@ struct Owned {
     stamps: Vec<Time>,
     inputs: Vec<Input>,
     backlog: Vec<(Time, Report)>,
+    depth: u32,
 }
 
 impl Owned {
@@ -83,6 +96,7 @@ impl Owned {
             stamps: vec![0; n(cap.held)],
             inputs: vec![Input::Host(HostEvent::Suspend); n(cap.held)],
             backlog: vec![(0, Report::default()); n(cap.backlog)],
+            depth: cap.depth,
         }
     }
 
@@ -100,6 +114,7 @@ impl Owned {
             stamps: &mut self.stamps,
             inputs: &mut self.inputs,
             backlog: &mut self.backlog,
+            depth: self.depth,
         }
     }
 }
@@ -110,7 +125,7 @@ fn need_of(bytes: &[u8]) -> Capacity {
     need(&code, &mut layouts).unwrap()
 }
 
-const POOLS: [Pool; 11] = [
+const POOLS: [Pool; 12] = [
     Pool::Words,
     Pool::Activations,
     Pool::Claims,
@@ -122,6 +137,7 @@ const POOLS: [Pool; 11] = [
     Pool::Encoders,
     Pool::Held,
     Pool::Backlog,
+    Pool::Depth,
 ];
 
 #[test]
@@ -272,9 +288,12 @@ fn descriptor_round_trip() {
             encoders: 8,
             held: 512,
             backlog: 512,
+            depth: 128,
         },
     };
     let words = d.to_words();
+    assert_eq!(DESCRIPTOR_WORDS, 20);
+    assert_eq!(words[19], 128);
     assert_eq!(words.len(), DESCRIPTOR_WORDS);
     let mut bin = vec![0xAAu8; 0x400];
     bin.extend(words.iter().flat_map(|w| w.to_le_bytes()));
@@ -311,4 +330,28 @@ fn a_suspend_the_scan_cannot_take_is_given_again() {
     kb.scan(2_000, &mut |_| false);
     assert!(kb.suspend(2_000));
     assert!(kb.resume(3_000));
+}
+
+#[test]
+fn the_need_includes_depth() {
+    assert_eq!(need_of(&nape()).depth, 6);
+}
+
+#[test]
+fn a_shallow_stack_is_short() {
+    let bytes = nape();
+    let mut cap = need_of(&bytes);
+    cap.depth = 5;
+    let mut owned = Owned::new(&cap);
+    match Keyboard::new(Bytecode::new(&bytes).unwrap(), owned.pools(), 0) {
+        Err(Start::Short(s)) => assert_eq!(
+            s,
+            Shortfall {
+                pool: Pool::Depth,
+                need: 6,
+                have: 5
+            }
+        ),
+        other => panic!("{:?}", other.err()),
+    }
 }

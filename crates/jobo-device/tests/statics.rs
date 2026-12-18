@@ -41,6 +41,7 @@ fn pools_from_consts() {
         stamps: &mut stamps,
         inputs: &mut inputs,
         backlog: &mut backlog,
+        depth: 7,
     };
     let n = N as u32;
     assert_eq!(
@@ -57,6 +58,7 @@ fn pools_from_consts() {
             encoders: n,
             held: n,
             backlog: n,
+            depth: 7,
         }
     );
 }

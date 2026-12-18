@@ -65,6 +65,7 @@ fn pool_name(p: Pool) -> &'static str {
         Pool::Encoders => "encoders",
         Pool::Held => "held input events",
         Pool::Backlog => "backlog report slots",
+        Pool::Depth => "nesting levels",
     }
 }
 
