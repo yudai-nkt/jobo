@@ -8,7 +8,9 @@ use common::nape;
 
 use jobo_bytecode::target::Mcu;
 use jobo_bytecode::{Bytecode, Section, seal};
-use jobo_device::{Capacity, Descriptor, Pool, Shortfall, Start, Status, describe, open};
+use jobo_device::{
+    Capacity, Descriptor, Pool, Shortfall, Start, Status, describe, describe_stack, open, start_run,
+};
 
 /// The XIAO's engine: nRF52840 with adafruit_nrf52.
 fn xiao() -> Descriptor {
@@ -203,4 +205,29 @@ fn running_is_described() {
 fn every_pool_has_the_name_jobo_build_uses() {
     assert_eq!(Pool::Depth.name(), "nesting levels");
     assert_eq!(Pool::Words.name(), "words");
+}
+
+#[test]
+fn a_marked_start_reports_the_panic_and_runs_nothing() {
+    let mut ran = false;
+    let r: Result<(), Status> = start_run(true, || {
+        ran = true;
+        Ok(())
+    });
+    assert_eq!(r, Err(Status::Panicked));
+    assert!(!ran, "nothing runs after a panic");
+}
+
+#[test]
+fn an_unmarked_start_runs() {
+    assert_eq!(start_run(false, || Ok(7)), Ok(7));
+    let bad = Status::Start(Start::Bytecode);
+    assert_eq!(start_run::<()>(false, || Err(bad)), Err(bad));
+}
+
+#[test]
+fn the_stack_is_described() {
+    let mut out = String::new();
+    describe_stack(4_096, 98_304, &mut |s| out.push_str(s));
+    assert_eq!(out, "stack: 4096 of 98304 bytes used at most");
 }

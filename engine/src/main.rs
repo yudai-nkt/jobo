@@ -5,10 +5,13 @@
 #![no_std]
 #![no_main]
 
+mod diag;
+mod fault;
 mod flash;
 mod pins;
 mod pools;
 mod scan;
+mod stack;
 mod usb;
 
 use core::cell::Cell;
@@ -20,6 +23,7 @@ use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_time::{Duration, Instant, Ticker, Timer};
 use jobo_bytecode::HostSetting;
 use jobo_bytecode::target::{Bootloader, Mcu};
+use jobo_delivery::Action;
 use jobo_device::{DESCRIPTOR_WORDS, Descriptor, Keyboard, Start, Status, UsbEvent, deliver};
 
 /// What this engine is, for `jobo build` and for the start-up check.
@@ -62,7 +66,8 @@ async fn main(spawner: Spawner) {
     config.debug = Debug::NotConfigured;
     let p = embassy_nrf::init(config);
     let (mut pins, usbd) = pins::split(p);
-    let run = start(&mut pins);
+    // After a panic nothing runs until the keyboard starts again.
+    let run = jobo_device::start_run(fault::take_mark(), || start(&mut pins));
     // Without a program, USB still starts, for the diagnostics.
     let host = run.as_ref().map(|r| r.host).unwrap_or_default();
     usb::start(spawner, usbd, host);
@@ -129,8 +134,7 @@ impl Run {
                 }
             }
             let wiring = &mut self.wiring;
-            // Task 7 acts on `reset` and `bootloader`.
-            let _action = self.kb.step(now, &mut |i, on| wiring.indicate(i, on));
+            let action = self.kb.step(now, &mut |i, on| wiring.indicate(i, on));
             // Delivery gives nothing while the host is away or asleep.
             while !usb::REPORTS.is_full() {
                 let Some(r) = self.kb.poll(now) else { break };
@@ -139,15 +143,17 @@ impl Run {
             if self.kb.wake() {
                 usb::WAKE.signal(());
             }
+            if let Some(f) = self.kb.fault() {
+                set_status(Status::Fault(f));
+            }
+            if let Some(action) = action {
+                usb::flush().await;
+                match action {
+                    Action::Reset => fault::reset(),
+                    Action::Bootloader => fault::enter_bootloader(),
+                }
+            }
             ticker.next().await;
         }
-    }
-}
-
-/// Stops. Task 7 replaces this with the panic marker and a reset.
-#[panic_handler]
-fn panic(_: &core::panic::PanicInfo) -> ! {
-    loop {
-        cortex_m::asm::wfi();
     }
 }

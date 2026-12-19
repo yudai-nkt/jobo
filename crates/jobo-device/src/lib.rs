@@ -24,4 +24,4 @@ pub use descriptor::{
 pub use keyboard::{Keyboard, MAX_STEPS, Start};
 pub use link::{UsbEvent, deliver};
 pub use pools::{Capacity, NeedError, Pool, Pools, Shortfall, need};
-pub use status::{Status, describe, open};
+pub use status::{Status, describe, describe_stack, open, start_run};

@@ -52,6 +52,9 @@ pub static REPORTS: Channel<CriticalSectionRawMutex, Report, 4> = Channel::new()
 /// Set by the main loop when delivery asks a suspended host to resume.
 pub static WAKE: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
+/// Whether a report taken from [`REPORTS`] is still being written.
+static WRITING: AtomicBool = AtomicBool::new(false);
+
 /// Whether the host chose the boot protocol (Rule 4.22).
 static BOOT: AtomicBool = AtomicBool::new(false);
 
@@ -228,7 +231,9 @@ async fn input_reports(
 ) -> ! {
     let mut buf = [0u8; MAX_KEYBOARD_REPORT];
     loop {
-        match REPORTS.receive().await {
+        let report = REPORTS.receive().await;
+        WRITING.store(true, Ordering::Relaxed);
+        match report {
             Report::Keyboard(r) => {
                 let protocol = if BOOT.load(Ordering::Relaxed) {
                     Protocol::Boot
@@ -249,19 +254,36 @@ async fn input_reports(
                 }
             }
         }
+        WRITING.store(false, Ordering::Relaxed);
     }
 }
 
-/// One line of text, cut short if it does not fit.
+/// Waits until every report handed to USB is on the bus, so that
+/// `reset` or `bootloader` comes after them (Rule 6.9). A host that
+/// stopped reading is waited for at most 100 ms: delivery gave the
+/// action because the reports cannot go.
+pub async fn flush() {
+    for _ in 0..100 {
+        if REPORTS.is_empty() && !WRITING.load(Ordering::Relaxed) {
+            break;
+        }
+        Timer::after_millis(1).await;
+    }
+    // The last report sits in the endpoint until the host polls it,
+    // within its polling interval of 1 ms.
+    Timer::after_millis(2).await;
+}
+
+/// The diagnostics' text, cut short if it does not fit.
 struct Line {
-    bytes: [u8; 192],
+    bytes: [u8; 512],
     len: usize,
 }
 
 impl Line {
     fn new() -> Line {
         Line {
-            bytes: [0; 192],
+            bytes: [0; 512],
             len: 0,
         }
     }
@@ -277,16 +299,15 @@ impl Line {
     }
 }
 
-/// Writes the status every second while the host holds the port open
-/// (DTR set).
+/// Writes the diagnostics every second while the host holds the port
+/// open (DTR set).
 #[embassy_executor::task]
 async fn diagnostics(mut serial: CdcAcmClass<'static, UsbDriver>) -> ! {
     loop {
         serial.wait_connection().await;
         while serial.dtr() {
             let mut line = Line::new();
-            jobo_device::describe(&crate::status(), &mut |s| line.push(s));
-            line.push("\r\n");
+            crate::diag::report(&mut |s| line.push(s));
             if write(&mut serial, &line.bytes[..line.len]).await.is_err() {
                 break;
             }

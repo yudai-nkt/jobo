@@ -52,6 +52,28 @@ pub fn open<'a>(region: &'a [u8], d: &Descriptor) -> Result<Bytecode<'a>, Status
     Ok(code)
 }
 
+/// The run `start` makes, unless the last run panicked (`marked`, the
+/// engine's panic marker, #114): then nothing starts, and the status
+/// says so until the keyboard starts again (owner's decision 3).
+pub fn start_run<T>(marked: bool, start: impl FnOnce() -> Result<T, Status>) -> Result<T, Status> {
+    if marked {
+        return Err(Status::Panicked);
+    }
+    start()
+}
+
+/// The stack's high-water mark, `used` of `size` bytes, as one line of
+/// text, without its line end. It measures the nesting levels the
+/// engine's stack holds (`depth`, owner's decision 5).
+pub fn describe_stack(used: u32, size: u32, out: &mut dyn FnMut(&str)) {
+    let mut buf = [0u8; 20];
+    out("stack: ");
+    out(decimal(u64::from(used), &mut buf));
+    out(" of ");
+    out(decimal(u64::from(size), &mut buf));
+    out(" bytes used at most");
+}
+
 /// `s` as one line of text, without its line end, given to `out` in
 /// pieces.
 pub fn describe(s: &Status, out: &mut dyn FnMut(&str)) {

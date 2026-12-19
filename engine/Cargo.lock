@@ -601,6 +601,7 @@ dependencies = [
  "jobo-interp",
  "jobo-runtime",
  "jobo-usb",
+ "nrf-pac",
  "static_cell",
 ]
 
