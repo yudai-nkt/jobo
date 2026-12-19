@@ -1,17 +1,34 @@
 //! USB: everything the engine says to the host goes through here, so
 //! that another driver can replace the nRF one (#117).
 //!
-//! For now the diagnostics interface alone: a CDC-ACM serial port that
-//! writes the engine's status every second while the host holds it open
-//! (plan 6b, owner's decision 2).
+//! Three interfaces (milestone 4 design, §5.5): the keyboard, with boot
+//! protocol support; consumer control, without; and the diagnostics
+//! serial port (CDC-ACM, owner's decision 2). What the host does comes
+//! to the main loop on [`EVENTS`], in order; reports go out on
+//! [`REPORTS`].
+
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use embassy_executor::Spawner;
+use embassy_futures::select::{Either, select};
 use embassy_nrf::usb::Driver;
 use embassy_nrf::usb::vbus_detect::HardwareVbusDetect;
 use embassy_nrf::{Peri, bind_interrupts, peripherals, usb};
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+use embassy_sync::channel::Channel;
+use embassy_sync::signal::Signal;
 use embassy_time::Timer;
 use embassy_usb::class::cdc_acm::{self, CdcAcmClass};
-use embassy_usb::{Builder, UsbDevice};
+use embassy_usb::class::hid::{
+    self, HidBootProtocol, HidProtocolMode, HidReader, HidReaderWriter, HidSubclass, HidWriter,
+    ReportId, RequestHandler,
+};
+use embassy_usb::control::OutResponse;
+use embassy_usb::{Builder, Handler, UsbDevice};
+use jobo_bytecode::HostSetting;
+use jobo_delivery::{Protocol, Report};
+use jobo_device::UsbEvent;
+use jobo_usb::{KeyboardFormat, MAX_KEYBOARD_DESCRIPTOR, MAX_KEYBOARD_REPORT};
 use static_cell::{ConstStaticCell, StaticCell};
 
 bind_interrupts!(struct Irqs {
@@ -25,19 +42,112 @@ type UsbDriver = Driver<'static, HardwareVbusDetect>;
 const VID: u16 = 0x1209;
 const PID: u16 = 0x0001;
 
+/// What the host did, in order, for the main loop. The loop takes them
+/// every scan, so a handful between two scans is the most there are.
+pub static EVENTS: Channel<CriticalSectionRawMutex, UsbEvent, 16> = Channel::new();
+
+/// Reports for the host, from the main loop.
+pub static REPORTS: Channel<CriticalSectionRawMutex, Report, 4> = Channel::new();
+
+/// Set by the main loop when delivery asks a suspended host to resume.
+pub static WAKE: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+
+/// Whether the host chose the boot protocol (Rule 4.22).
+static BOOT: AtomicBool = AtomicBool::new(false);
+
 static CONFIG_DESCRIPTOR: ConstStaticCell<[u8; 256]> = ConstStaticCell::new([0; 256]);
 static BOS_DESCRIPTOR: ConstStaticCell<[u8; 256]> = ConstStaticCell::new([0; 256]);
 static MSOS_DESCRIPTOR: ConstStaticCell<[u8; 0]> = ConstStaticCell::new([0; 0]);
 static CONTROL: ConstStaticCell<[u8; 64]> = ConstStaticCell::new([0; 64]);
+static KEYBOARD_DESCRIPTOR: ConstStaticCell<[u8; MAX_KEYBOARD_DESCRIPTOR]> =
+    ConstStaticCell::new([0; MAX_KEYBOARD_DESCRIPTOR]);
+static KEYBOARD: StaticCell<hid::State<'static>> = StaticCell::new();
+static CONSUMER: StaticCell<hid::State<'static>> = StaticCell::new();
 static CDC: StaticCell<cdc_acm::State<'static>> = StaticCell::new();
+static DEVICE_HANDLER: StaticCell<Host> = StaticCell::new();
+static CONTROL_HANDLER: StaticCell<Host> = StaticCell::new();
 
-/// Starts USB on `usbd`, with its tasks on `spawner`.
-pub fn start(spawner: Spawner, usbd: Peri<'static, peripherals::USBD>) {
+/// Sends `e` to the main loop. A full channel means the loop has
+/// stopped (no program runs), so nothing is waiting for it.
+fn send(e: UsbEvent) {
+    let _ = EVENTS.try_send(e);
+}
+
+/// The host's requests and the bus's state, as events.
+struct Host;
+
+impl Handler for Host {
+    fn enabled(&mut self, enabled: bool) {
+        if !enabled {
+            send(UsbEvent::Deconfigured);
+        }
+    }
+
+    fn reset(&mut self) {
+        // A reset returns the keyboard to the report protocol (HID 1.11,
+        // 7.2.6).
+        if BOOT.swap(false, Ordering::Relaxed) {
+            send(UsbEvent::Protocol(Protocol::Report));
+        }
+    }
+
+    fn configured(&mut self, configured: bool) {
+        send(if configured {
+            UsbEvent::Configured
+        } else {
+            UsbEvent::Deconfigured
+        });
+    }
+
+    fn suspended(&mut self, suspended: bool) {
+        send(if suspended {
+            UsbEvent::Suspended
+        } else {
+            UsbEvent::Resumed
+        });
+    }
+}
+
+impl RequestHandler for Host {
+    fn set_report(&mut self, id: ReportId, data: &[u8]) -> OutResponse {
+        match (id, data.first()) {
+            (ReportId::Out(0), Some(&leds)) => {
+                send(UsbEvent::Leds(leds));
+                OutResponse::Accepted
+            }
+            _ => OutResponse::Rejected,
+        }
+    }
+
+    fn get_protocol(&self) -> HidProtocolMode {
+        if BOOT.load(Ordering::Relaxed) {
+            HidProtocolMode::Boot
+        } else {
+            HidProtocolMode::Report
+        }
+    }
+
+    fn set_protocol(&mut self, mode: HidProtocolMode) -> OutResponse {
+        let boot = mode == HidProtocolMode::Boot;
+        BOOT.store(boot, Ordering::Relaxed);
+        send(UsbEvent::Protocol(if boot {
+            Protocol::Boot
+        } else {
+            Protocol::Report
+        }));
+        OutResponse::Accepted
+    }
+}
+
+/// Starts USB on `usbd` for a program with the host setting `host`,
+/// with its tasks on `spawner`.
+pub fn start(spawner: Spawner, usbd: Peri<'static, peripherals::USBD>, host: HostSetting) {
     let driver = Driver::new(usbd, Irqs, HardwareVbusDetect::new(Irqs));
     let mut config = embassy_usb::Config::new(VID, PID);
     config.manufacturer = Some("Jobo");
     config.product = Some("Jobo keyboard");
     config.max_power = 100;
+    config.supports_remote_wakeup = host.remote_wakeup;
     let mut builder = Builder::new(
         driver,
         config,
@@ -46,15 +156,100 @@ pub fn start(spawner: Spawner, usbd: Peri<'static, peripherals::USBD>) {
         MSOS_DESCRIPTOR.take(),
         CONTROL.take(),
     );
+    builder.handler(DEVICE_HANDLER.init(Host));
+
+    // The keyboard: its descriptor is the report protocol's format; in
+    // the boot protocol the host reads the boot format whatever the
+    // descriptor says.
+    let descriptor = KEYBOARD_DESCRIPTOR.take();
+    let format = KeyboardFormat::of(host.capacity, Protocol::Report);
+    let len = jobo_usb::keyboard_descriptor(format, descriptor).unwrap_or(0);
+    let keyboard = HidReaderWriter::<_, 1, MAX_KEYBOARD_REPORT>::new(
+        &mut builder,
+        KEYBOARD.init(hid::State::new()),
+        hid::Config {
+            report_descriptor: &descriptor[..len],
+            request_handler: Some(CONTROL_HANDLER.init(Host)),
+            poll_ms: 1,
+            max_packet_size: 64,
+            hid_subclass: HidSubclass::Boot,
+            hid_boot_protocol: HidBootProtocol::Keyboard,
+        },
+    );
+    let consumer = HidWriter::<_, 3>::new(
+        &mut builder,
+        CONSUMER.init(hid::State::new()),
+        hid::Config {
+            report_descriptor: jobo_usb::consumer_descriptor(),
+            request_handler: None,
+            poll_ms: 1,
+            max_packet_size: 8,
+            hid_subclass: HidSubclass::No,
+            hid_boot_protocol: HidBootProtocol::None,
+        },
+    );
     let serial = CdcAcmClass::new(&mut builder, CDC.init(cdc_acm::State::new()), 64);
     let device = builder.build();
+    let (leds, keyboard) = keyboard.split();
     spawner.spawn(run(device).expect("one USB task"));
+    spawner.spawn(output_reports(leds).expect("one LED task"));
+    spawner.spawn(input_reports(keyboard, consumer, host.capacity).expect("one report task"));
     spawner.spawn(diagnostics(serial).expect("one diagnostics task"));
 }
 
+/// Runs the device; while the bus is suspended, asks the host to resume
+/// when the main loop says so (Rule 4.21).
 #[embassy_executor::task]
 async fn run(mut device: UsbDevice<'static, UsbDriver>) -> ! {
-    device.run().await
+    loop {
+        device.run_until_suspend().await;
+        // A request from before the suspension is not one for it.
+        WAKE.reset();
+        if let Either::Second(()) = select(device.wait_resume(), WAKE.wait()).await {
+            // Refused if the host has not enabled remote wakeup.
+            let _ = device.remote_wakeup().await;
+        }
+    }
+}
+
+/// The host's LED output reports, from the keyboard's OUT endpoint.
+#[embassy_executor::task]
+async fn output_reports(reader: HidReader<'static, UsbDriver, 1>) -> ! {
+    reader.run(false, &mut Host).await
+}
+
+/// Writes each report from the main loop, in the format of the protocol
+/// the host chose.
+#[embassy_executor::task]
+async fn input_reports(
+    mut keyboard: HidWriter<'static, UsbDriver, MAX_KEYBOARD_REPORT>,
+    mut consumer: HidWriter<'static, UsbDriver, 3>,
+    capacity: Option<u16>,
+) -> ! {
+    let mut buf = [0u8; MAX_KEYBOARD_REPORT];
+    loop {
+        match REPORTS.receive().await {
+            Report::Keyboard(r) => {
+                let protocol = if BOOT.load(Ordering::Relaxed) {
+                    Protocol::Boot
+                } else {
+                    Protocol::Report
+                };
+                let format = KeyboardFormat::of(capacity, protocol);
+                if let Some(n) = jobo_usb::encode_keyboard(&r, format, &mut buf) {
+                    // A report the bus could not take is lost with the
+                    // connection; delivery sends the current ones again
+                    // when the host comes back (Rule 4.21).
+                    let _ = keyboard.write(&buf[..n]).await;
+                }
+            }
+            Report::Consumer(r) => {
+                if let Some(n) = jobo_usb::encode_consumer(&r, &mut buf) {
+                    let _ = consumer.write(&buf[..n]).await;
+                }
+            }
+        }
+    }
 }
 
 /// One line of text, cut short if it does not fit.

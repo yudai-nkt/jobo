@@ -579,6 +579,7 @@ dependencies = [
  "jobo-delivery",
  "jobo-interp",
  "jobo-runtime",
+ "jobo-usb",
 ]
 
 [[package]]
@@ -588,6 +589,7 @@ dependencies = [
  "cortex-m",
  "cortex-m-rt",
  "embassy-executor",
+ "embassy-futures",
  "embassy-nrf",
  "embassy-sync",
  "embassy-time",
@@ -598,6 +600,7 @@ dependencies = [
  "jobo-device",
  "jobo-interp",
  "jobo-runtime",
+ "jobo-usb",
  "static_cell",
 ]
 
@@ -612,6 +615,14 @@ dependencies = [
 [[package]]
 name = "jobo-runtime"
 version = "0.1.0"
+
+[[package]]
+name = "jobo-usb"
+version = "0.1.0"
+dependencies = [
+ "jobo-delivery",
+ "jobo-runtime",
+]
 
 [[package]]
 name = "lazy_static"

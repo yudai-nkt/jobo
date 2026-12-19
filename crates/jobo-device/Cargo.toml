@@ -12,6 +12,7 @@ jobo-bytecode.workspace = true
 jobo-delivery.workspace = true
 jobo-interp.workspace = true
 jobo-runtime.workspace = true
+jobo-usb.workspace = true
 
 [dev-dependencies]
 jobo-ir.workspace = true

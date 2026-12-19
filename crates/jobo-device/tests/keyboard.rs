@@ -2,35 +2,16 @@
 //! machine (plan 6a, Task 6).
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
-use jobo_boundary::{EncoderState, KeyState};
-use jobo_bytecode::{Bytecode, Layout};
+mod common;
+
+use common::{Owned, STD, nape, need_of};
+
+use jobo_bytecode::Bytecode;
 use jobo_delivery::{Action, Report};
 use jobo_device::{
-    Capacity, DESCRIPTOR_WORDS, Descriptor, DescriptorError, Keyboard, Pool, Pools, Shortfall,
-    Start, need,
+    Capacity, DESCRIPTOR_WORDS, Descriptor, DescriptorError, Keyboard, Pool, Shortfall, Start,
 };
-use jobo_interp::ActSlot;
-use jobo_runtime::{
-    ActivationSlot, ClaimSlot, DeferredSlot, HostEvent, HostLed, Input, KeyboardReport, ScopedSlot,
-    Time,
-};
-
-const STD: &[(&str, &str)] = &[
-    ("std.behaviors", include_str!("../../../std/behaviors.jobo")),
-    ("std.tap_hold", include_str!("../../../std/tap_hold.jobo")),
-    (
-        "std.boards.xiao_nrf52840",
-        include_str!("../../../std/boards/xiao_nrf52840.jobo"),
-    ),
-];
-
-/// The owner's Nape, as `jobo build` compiles it.
-fn nape() -> Vec<u8> {
-    let src = include_str!("../../jobo-cli/tests/programs/nape.jobo");
-    let a = jobo_sema::check(src, &jobo_sema::Modules(STD));
-    let ir = a.ir.clone().unwrap_or_else(|| panic!("{:?}", a.lines(src)));
-    jobo_ir::to_bytecode(&ir).unwrap()
-}
+use jobo_runtime::{HostEvent, HostLed, KeyboardReport, Time};
 
 /// A keyboard of `keys` direct keys `K0`, … on `Virtual`, eager
 /// debounce of 5 ms, and an indicator bound to Caps Lock, then `rest`.
@@ -55,74 +36,6 @@ fn program(keys: usize, rest: &str) -> Vec<u8> {
         a.ir.clone()
             .unwrap_or_else(|| panic!("{:?}", a.lines(&src)));
     jobo_ir::to_bytecode(&ir).unwrap()
-}
-
-/// Owned storage for `Pools`, `extra` elements beyond `cap` in each.
-struct Owned {
-    words: Vec<u32>,
-    acts: Vec<ActivationSlot>,
-    claims: Vec<ClaimSlot>,
-    deferred: Vec<DeferredSlot>,
-    scoped: Vec<ScopedSlot>,
-    slots: Vec<ActSlot>,
-    layouts: Vec<Layout>,
-    keys: Vec<KeyState>,
-    encoders: Vec<EncoderState>,
-    stamps: Vec<Time>,
-    inputs: Vec<Input>,
-    backlog: Vec<(Time, Report)>,
-    depth: u32,
-}
-
-impl Owned {
-    fn new(cap: &Capacity) -> Owned {
-        let n = |x: u32| x as usize;
-        Owned {
-            words: vec![0; n(cap.words)],
-            acts: vec![ActivationSlot::default(); n(cap.activations)],
-            claims: vec![ClaimSlot::default(); n(cap.claims)],
-            deferred: vec![DeferredSlot::default(); n(cap.deferred)],
-            scoped: vec![ScopedSlot::default(); n(cap.scoped)],
-            slots: vec![ActSlot::default(); n(cap.slots)],
-            layouts: vec![Layout::default(); n(cap.layouts)],
-            keys: vec![KeyState::default(); n(cap.keys)],
-            encoders: vec![
-                EncoderState::new(jobo_bytecode::EncoderSetting {
-                    resolution: 1,
-                    reversed: false
-                });
-                n(cap.encoders)
-            ],
-            stamps: vec![0; n(cap.held)],
-            inputs: vec![Input::Host(HostEvent::Suspend); n(cap.held)],
-            backlog: vec![(0, Report::default()); n(cap.backlog)],
-            depth: cap.depth,
-        }
-    }
-
-    fn pools(&mut self) -> Pools<'_> {
-        Pools {
-            words: &mut self.words,
-            acts: &mut self.acts,
-            claims: &mut self.claims,
-            deferred: &mut self.deferred,
-            scoped: &mut self.scoped,
-            slots: &mut self.slots,
-            layouts: &mut self.layouts,
-            keys: &mut self.keys,
-            encoders: &mut self.encoders,
-            stamps: &mut self.stamps,
-            inputs: &mut self.inputs,
-            backlog: &mut self.backlog,
-            depth: self.depth,
-        }
-    }
-}
-
-fn need_of(bytes: &[u8]) -> Capacity {
-    let code = Bytecode::new(bytes).unwrap();
-    let mut layouts = vec![Layout::default(); code.types_len() as usize];
-    need(&code, &mut layouts).unwrap()
 }
 
 const POOLS: [Pool; 12] = [

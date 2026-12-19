@@ -186,3 +186,17 @@ fn led_changes() {
         ]
     );
 }
+
+#[test]
+fn every_keyboard_format_fits_the_maxima() {
+    use jobo_usb::{MAX_KEYBOARD_DESCRIPTOR, MAX_KEYBOARD_REPORT};
+    let mut formats = vec![KeyboardFormat::Boot, KeyboardFormat::Bitmap];
+    formats.extend((0..=255).map(KeyboardFormat::Array));
+    let mut longest = (0, 0);
+    for f in formats {
+        let mut out = [0u8; MAX_KEYBOARD_DESCRIPTOR];
+        let n = keyboard_descriptor(f, &mut out).unwrap_or_else(|| panic!("{f:?}"));
+        longest = (longest.0.max(n), longest.1.max(f.report_len()));
+    }
+    assert_eq!(longest, (MAX_KEYBOARD_DESCRIPTOR, MAX_KEYBOARD_REPORT));
+}

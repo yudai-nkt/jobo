@@ -2,26 +2,13 @@
 //! 6b, Task 3).
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
+mod common;
+
+use common::nape;
+
 use jobo_bytecode::target::Mcu;
 use jobo_bytecode::{Bytecode, Section, seal};
 use jobo_device::{Capacity, Descriptor, Pool, Shortfall, Start, Status, describe, open};
-
-const STD: &[(&str, &str)] = &[
-    ("std.behaviors", include_str!("../../../std/behaviors.jobo")),
-    ("std.tap_hold", include_str!("../../../std/tap_hold.jobo")),
-    (
-        "std.boards.xiao_nrf52840",
-        include_str!("../../../std/boards/xiao_nrf52840.jobo"),
-    ),
-];
-
-/// The owner's Nape, as `jobo build` compiles it.
-fn nape() -> Vec<u8> {
-    let src = include_str!("../../jobo-cli/tests/programs/nape.jobo");
-    let a = jobo_sema::check(src, &jobo_sema::Modules(STD));
-    let ir = a.ir.clone().unwrap_or_else(|| panic!("{:?}", a.lines(src)));
-    jobo_ir::to_bytecode(&ir).unwrap()
-}
 
 /// The XIAO's engine: nRF52840 with adafruit_nrf52.
 fn xiao() -> Descriptor {

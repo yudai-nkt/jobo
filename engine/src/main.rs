@@ -18,8 +18,9 @@ use embassy_nrf::config::{Config, Debug, HfclkSource, LfclkSource};
 use embassy_sync::blocking_mutex::Mutex;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_time::{Duration, Instant, Ticker, Timer};
+use jobo_bytecode::HostSetting;
 use jobo_bytecode::target::{Bootloader, Mcu};
-use jobo_device::{DESCRIPTOR_WORDS, Descriptor, Keyboard, Start, Status};
+use jobo_device::{DESCRIPTOR_WORDS, Descriptor, Keyboard, Start, Status, UsbEvent, deliver};
 
 /// What this engine is, for `jobo build` and for the start-up check.
 const ENGINE: Descriptor = Descriptor {
@@ -61,8 +62,11 @@ async fn main(spawner: Spawner) {
     config.debug = Debug::NotConfigured;
     let p = embassy_nrf::init(config);
     let (mut pins, usbd) = pins::split(p);
-    usb::start(spawner, usbd);
-    match start(&mut pins) {
+    let run = start(&mut pins);
+    // Without a program, USB still starts, for the diagnostics.
+    let host = run.as_ref().map(|r| r.host).unwrap_or_default();
+    usb::start(spawner, usbd, host);
+    match run {
         Ok(run) => {
             set_status(Status::Running);
             run.go().await
@@ -77,11 +81,13 @@ async fn main(spawner: Spawner) {
     }
 }
 
-/// A run: the keyboard, its wiring, and how often to scan.
+/// A run: the keyboard, its wiring, how often to scan, and the host
+/// connection's settings.
 struct Run {
     kb: Keyboard<'static>,
     wiring: scan::Wiring,
     period: Duration,
+    host: HostSetting,
 }
 
 /// The run of the program in flash, or why there is none.
@@ -89,21 +95,50 @@ fn start(pins: &mut pins::Pins) -> Result<Run, Status> {
     let code = jobo_device::open(flash::region(), &ENGINE)?;
     let bad = Status::Start(Start::Bytecode);
     let period = Duration::from_micros(code.timing().ok_or(bad)?.scan_period);
+    let host = code.host().ok_or(bad)?;
     let wiring = scan::Wiring::new(&code, pins).ok_or(bad)?;
     let kb = Keyboard::new(code, pools::take(), MIN_INTERVAL).map_err(Status::Start)?;
-    Ok(Run { kb, wiring, period })
+    Ok(Run {
+        kb,
+        wiring,
+        period,
+        host,
+    })
 }
 
 impl Run {
-    /// Scans every period, and processes what the scan let through.
+    /// Every scan period: reads the pins, gives the USB events that
+    /// arrived since the last scan, processes what the boundary lets
+    /// through, and hands reports to USB (`jobo-delivery`'s caller
+    /// order).
     async fn go(mut self) -> ! {
         let mut ticker = Ticker::every(self.period);
+        // The LED report the program has seen, and a USB event the last
+        // scan could not take.
+        let mut leds = 0u8;
+        let mut waiting: Option<UsbEvent> = None;
         loop {
             let now = Instant::now().as_micros();
             self.wiring.scan(&mut self.kb, now);
+            // An event arrived at this scan, as far as the program can
+            // tell: the boundary's time never goes back (Rule 4.12).
+            while let Some(e) = waiting.take().or_else(|| usb::EVENTS.try_receive().ok()) {
+                if !deliver(&mut self.kb, now, e, &mut leds) {
+                    waiting = Some(e);
+                    break;
+                }
+            }
             let wiring = &mut self.wiring;
             // Task 7 acts on `reset` and `bootloader`.
             let _action = self.kb.step(now, &mut |i, on| wiring.indicate(i, on));
+            // Delivery gives nothing while the host is away or asleep.
+            while !usb::REPORTS.is_full() {
+                let Some(r) = self.kb.poll(now) else { break };
+                let _ = usb::REPORTS.try_send(r);
+            }
+            if self.kb.wake() {
+                usb::WAKE.signal(());
+            }
             ticker.next().await;
         }
     }
