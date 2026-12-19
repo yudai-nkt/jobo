@@ -11,5 +11,8 @@ kdl.workspace = true
 serde.workspace = true
 toml.workspace = true
 
+[dev-dependencies]
+jobo-syntax.workspace = true
+
 [lints]
 workspace = true

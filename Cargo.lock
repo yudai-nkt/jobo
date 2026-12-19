@@ -65,6 +65,7 @@ dependencies = [
 name = "jobo-conformance"
 version = "0.1.0"
 dependencies = [
+ "jobo-syntax",
  "kdl",
  "serde",
  "toml",
