@@ -2,10 +2,10 @@
 
 Checks on hardware before the keyboard is assembled (milestone 4
 design, §8). The owner has no debug probe, so every check reads the
-engine's diagnostics serial port over USB.
+engine's diagnostics serial port over USB (`engine.md`, Diagnostics).
 
-Plan 6b, Task 8 extends this document into the full procedure. Until
-then it holds the first check, which waits for the owner.
+Do the checks in order: each one relies on the ones before it. Record
+each result at its end.
 
 ## Before each check
 
@@ -17,24 +17,44 @@ engine/build.sh
 cargo run -p jobo-cli -- build crates/jobo-cli/tests/programs/nape.jobo -o engine/target/nape.uf2
 ```
 
-## 1. The engine starts and enumerates (plan 6b, Task 4)
+To flash a UF2: connect the XIAO and double-tap its reset button. A
+USB drive appears. Copy the UF2 to it; the drive disappears when the
+copy is done.
+
+Flashing cannot brick the board. A double tap on reset always returns
+to the bootloader. To restore the firmware the board had before, copy
+its UF2 the same way.
+
+To read the diagnostics: run `ls /dev/tty.usbmodem*`, then open the
+port it shows with `screen /dev/tty.usbmodem… 115200`. To quit
+`screen`, press `Ctrl-a`, then `k`, then `y`.
+
+The keys are tested without switches: a key is pressed while its pin
+is connected to GND with a wire (the Nape's keys are active low).
+
+## 1. The bootloader
+
+Double-tap reset and read `INFO_UF2.TXT` on the drive. Record the
+bootloader version and the SoftDevice. Compare them with the flash
+layout in `engine.md`: the engine starts at `0x27000`, after the
+SoftDevice S140 v7.
+
+Result: not yet run.
+
+## 2. The engine starts and enumerates
 
 This check catches what shows nothing at all without a probe: a wrong
-clock, memory layout or vector table. At this stage the engine has
-only its diagnostics serial port. It scans no keys and sends no
-reports.
+clock, memory layout or vector table.
 
-1. Connect the XIAO and double-tap its reset button. A USB drive
-   appears.
-2. Read `INFO_UF2.TXT` on the drive. Record the bootloader version and
-   the SoftDevice. Compare them with the flash layout in `engine.md`.
-3. Copy `engine/target/nape.uf2` to the drive. The drive disappears
-   when the copy is done.
-4. Run `ls /dev/tty.usbmodem*`. Open the port it shows with
-   `screen /dev/tty.usbmodem… 115200`. To quit `screen`, press
-   `Ctrl-a`, then `k`, then `y`.
+Flash `engine/target/nape.uf2`, then open the diagnostics.
 
-Expected: `running`, once a second.
+Expected, once a second:
+
+```text
+jobo engine 0.1.0
+running
+stack: <n> of <size> bytes used at most
+```
 
 If nothing appears, record the following and debug before going on:
 - the output of `ls /dev/tty.usbmodem*`;
@@ -42,8 +62,85 @@ If nothing appears, record the following and debug before going on:
   with which vendor and product ID (expected `0x1209:0x0001`, "Jobo
   keyboard").
 
-Flashing cannot brick the board. A double tap on reset always returns
-to the bootloader. To restore the firmware the board had before, copy
-its UF2 the same way.
+If a status other than `running` appears, `engine.md`'s table of
+status lines says what it means.
+
+If this check fails on the full engine, flash the engine of commit
+`d7476bb`, which has only the diagnostics port, to tell the start-up
+apart from the rest.
+
+Result: not yet run.
+
+## 3. Keys and the indicator
+
+With the Nape flashed and a text editor focused on the host:
+1. Connect `D0` to GND. Expected: `a` is typed once, without repeats
+   beyond the host's own key repeat.
+2. The same for `D1`–`D5`. Expected: `b`–`f`.
+3. Turn Caps Lock on and off on the host's own keyboard. Expected: the
+   XIAO's red LED lights and goes out with it.
+
+Result: not yet run.
+
+## 4. `reset` and `bootloader`
+
+Build and flash `engine/bring-up/actions.jobo`: the Nape with `reset`
+on `K4` (`D4`) and `bootloader` on `K5` (`D5`).
+
+```sh
+cargo run -p jobo-cli -- build engine/bring-up/actions.jobo -o engine/target/actions.uf2
+```
+
+1. Connect `D4` to GND. Expected: the diagnostics port disappears and
+   comes back, and the status is `running` again.
+2. Connect `D5` to GND. Expected: the bootloader's drive appears.
+
+Result: not yet run.
+
+## 5. Sizing `depth`
+
+The engine's `depth` (`engine/src/pools.rs`) starts at 128. This check
+measures what one nesting level costs on the stack, and sets `depth`
+from it.
+
+1. Flash the Nape (`Info.depth` 6). Press each key once. Record the
+   stack line's `<n>`: *H*₆.
+2. Build and flash `engine/bring-up/deep.jobo`: the Nape with `K0`
+   calling a chain of 40 functions, 121 nesting levels. Connect `D0` to
+   GND. Expected: `a` is typed. Record `<n>`: *H*₁₂₁.
+3. One level costs *c* = (*H*₁₂₁ − *H*₆) / 115 bytes. The stack's base,
+   used whatever the program, is *b* = *H*₆ − 6*c*.
+4. Set `depth` to ⌊(96 KiB − *b*) / *c* × 0.8⌋: the engine reserves
+   96 KiB of stack (owner's decision 5), with a fifth kept as margin.
+   Commit the new value with the measurements.
+
+```sh
+cargo run -p jobo-cli -- build engine/bring-up/deep.jobo -o engine/target/deep.uf2
+```
+
+A program deeper than `depth` is refused by `jobo build` ("the program
+needs … nesting levels"); the CLI's tests cover that.
+
+Result: not yet run.
+
+## 6. A panic
+
+Build the engine with the bring-up feature `panic-on-reset`, in which
+`reset` panics instead, then `actions.jobo` with it:
+
+```sh
+engine/build.sh --features panic-on-reset
+cargo run -p jobo-cli -- build engine/bring-up/actions.jobo -o engine/target/actions-panic.uf2
+```
+
+1. Flash it and open the diagnostics. Connect `D4` to GND. Expected:
+   the port disappears and comes back, and the status is `the last run
+   panicked; unplug the keyboard to start again`. The keys type
+   nothing.
+2. Unplug the XIAO and plug it in again. Expected: `running`, and the
+   keys type again.
+
+Then rebuild the engine without the feature (`engine/build.sh`) and
+flash the Nape again.
 
 Result: not yet run.
