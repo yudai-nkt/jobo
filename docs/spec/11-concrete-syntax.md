@@ -1077,11 +1077,20 @@ main = Firmware { hardware: Pad, keymap: keys };
 **A test.**
 
 ```
-test hold_for_shift {
-  0ms    press K2;
-  50ms   press K0      expect kb{LShift}, kb{LShift, A};
-  80ms   release K0    expect kb{LShift};
-  100ms  release K2    expect kb{};
+scenario hold_for_shift {
+  at 0 { press K2 }
+  at 50 {
+    press K0
+    expect { kb LShift; kb LShift A }
+  }
+  at 80 {
+    release K0
+    expect { kb LShift }
+  }
+  at 100 {
+    release K2
+    expect { kb }
+  }
 }
 ```
 
@@ -1363,7 +1372,13 @@ Expected: **error** in `g`; `f` is accepted. Follows from: Rule 11.14.
 ### TV 11.22 — Test names are identifiers *(static)*
 
 ```
-test tap_quickly { 0ms press K1; 120ms release K1 expect kb{A}, kb{}; }
+scenario tap_quickly {
+  at 0 { press K1 }
+  at 120 {
+    release K1
+    expect { kb A; kb }
+  }
+}
 test tap_quickly { assert true; }
 ```
 

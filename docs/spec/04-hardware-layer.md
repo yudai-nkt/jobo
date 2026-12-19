@@ -1212,10 +1212,13 @@ Follows from: Rules 3.9, 4.14. (Host event, releases, steps, presses.)
 Setup: `E0.cw => VolumeUp`. The encoder turns two detents clockwise
 between two scans.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| 20     | step(E0, cw) | cc{VolumeUp}, cc{} |
-| 20     | step(E0, cw) | cc{VolumeUp}, cc{} |
+```kdl
+at 20 {
+    step E0 cw
+    step E0 cw
+    expect { cc VolumeUp; cc; cc VolumeUp; cc }
+}
+```
 
 Follows from: Rules 4.14, 4.15.
 
@@ -1350,14 +1353,32 @@ released. Follows from: Rules 4.20, 4.23.
 
 Setup: `bind CapsInd = host.caps_lock`; `K0 => CapsLock`.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| 0      | press K0             | kb{CapsLock}        |
-| 10     | release K0           | kb{}                |
-| 12     | led(Caps, on)        | ind(CapsInd, on)    |
-| 100    | press K0             | kb{CapsLock}        |
-| 110    | release K0           | kb{}                |
-| 112    | led(Caps, off)       | ind(CapsInd, off)   |
+```kdl
+at 0 {
+    press K0
+    expect { kb CapsLock }
+}
+at 10 {
+    release K0
+    expect { kb }
+}
+at 12 {
+    led Caps on
+    expect { ind CapsInd on }
+}
+at 100 {
+    press K0
+    expect { kb CapsLock }
+}
+at 110 {
+    release K0
+    expect { kb }
+}
+at 112 {
+    led Caps off
+    expect { ind CapsInd off }
+}
+```
 
 Follows from: Rules 3.5, 4.24, 4.25. (The indicator follows the host's
 report of its state, not the key.)
@@ -1369,14 +1390,20 @@ activated, K1's behavior sets `lower` to true; K2's sets `lower` to
 false and then to true at once; K3's sets `lower` to false. Each then
 finishes.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| 0      | press K1   | ind(LowerInd, on)  |
-| 10     | release K1 | —                  |
-| 50     | press K2   | —                  |
-| 60     | release K2 | —                  |
-| 100    | press K3   | ind(LowerInd, off) |
-| 110    | release K3 | —                  |
+```kdl
+at 0 {
+    press K1
+    expect { ind LowerInd on }
+}
+at 10 { release K1 }
+at 50 { press K2 }
+at 60 { release K2 }
+at 100 {
+    press K3
+    expect { ind LowerInd off }
+}
+at 110 { release K3 }
+```
 
 Follows from: Rule 4.25. (At 50, `lower` changes twice while one event is
 processed and ends where it started, so no indicator change is output.)
@@ -1386,9 +1413,9 @@ processed and ends where it started, so no indicator change is output.)
 Setup: the small macropad of TV 4.1, `bind CapsInd = host.caps_lock`, no
 resident behaviors.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| —      | —     | —               |
+```kdl
+// no input, no output
+```
 
 Follows from: Rules 4.24 (host state starts false), 4.25 (indicators
 count as off), 3.15. (An indicator bound to `!host.caps_lock` would
@@ -1402,12 +1429,20 @@ Setup: `state lower: Bool = false;`, `bind LowerInd = lower;`,
 ch. 3's first example (`lower` is true while its key is held). At 100 ms
 one scan sees K1 released and K3 pressed.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| 0      | press K1   | ind(LowerInd, on)  |
-| 100    | release K1 | —                  |
-| 100    | press K3   | —                  |
-| 150    | release K3 | ind(LowerInd, off) |
+```kdl
+at 0 {
+    press K1
+    expect { ind LowerInd on }
+}
+at 100 {
+    release K1
+    press K3
+}
+at 150 {
+    release K3
+    expect { ind LowerInd off }
+}
+```
 
 Follows from: Rules 4.14, 4.25. (`lower` is false after the release and
 true again after the press; bindings are evaluated once timestamp 100 is

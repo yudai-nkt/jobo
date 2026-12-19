@@ -919,9 +919,9 @@ large enough not to be reached.
 
 Setup: `K0 => A`.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| —      | —     | —               |
+```kdl
+// no input, no output
+```
 
 Follows from: Rules 5.2, 5.4, 3.15 (no claim change, no report change).
 
@@ -929,12 +929,21 @@ Follows from: Rules 5.2, 5.4, 3.15 (no claim change, no report change).
 
 Setup: `K0 => A`, `K1 => B`.
 
-| t (ms) | input                 | expected output        |
-|-------:|-----------------------|------------------------|
-| 10     | press K0              | kb{A}                  |
-| 10     | press K1              | kb{A, B}               |
-| 50     | release K0            | kb{B}                  |
-| 60     | release K1            | kb{}                   |
+```kdl
+at 10 {
+    press K0
+    press K1
+    expect { kb A; kb A B }
+}
+at 50 {
+    release K0
+    expect { kb B }
+}
+at 60 {
+    release K1
+    expect { kb }
+}
+```
 
 The boundary delivers both presses at 10 in declaration order (Rule
 4.14), so K0's press is processed first whatever the physical order.
@@ -944,18 +953,24 @@ Follows from: Rules 4.14, 5.4, 5.5.
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`.
 
-| t (ms) | input      | expected output       |
-|-------:|------------|-----------------------|
-| 0      | press K0   | —                     |
-| 200    | release K0 | kb{A}, kb{}       |
+```kdl
+at 0 { press K0 }
+at 200 {
+    release K0
+    expect { kb A; kb }
+}
+```
 
 Then, separately:
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 200    | (timer)    | kb{LCtrl}       |
-| 201    | release K0 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 200 { expect { kb LCtrl } }   // timer
+at 201 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 5.3, 5.4 (the release comes before the timer at 200),
 5.10.
@@ -965,12 +980,18 @@ Follows from: Rules 5.3, 5.4 (the release comes before the timer at 200),
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`,
 `K1 => tap_or_hold(tap: S, hold: LAlt, term: 200ms)`.
 
-| t (ms) | input      | expected output                 |
-|-------:|------------|---------------------------------|
-| 0      | press K0   | —                               |
-| 50     | press K1   | — (deferred by K0)              |
-| 80     | release K0 | kb{A}, kb{}                 |
-| 130    | release K1 | kb{S}, kb{}                 |
+```kdl
+at 0 { press K0 }
+at 50 { press K1 }   // deferred by K0
+at 80 {
+    release K0
+    expect { kb A; kb }
+}
+at 130 {
+    release K1
+    expect { kb S; kb }
+}
+```
 
 At 80, K0 taps and finishes; the deferred press of K1 is let through, reaches
 the end of the queue and starts K1's tap-hold, with event time 50, so its
@@ -982,12 +1003,18 @@ it through at 130, to no effect. Follows from: Rules 5.5, 5.6, 5.7, 5.9,
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
-| t (ms) | input      | expected output                    |
-|-------:|------------|------------------------------------|
-| 0      | press K0   | —                                  |
-| 50     | press K1   | —                                  |
-| 120    | release K0 | kb{A}, kb{}, kb{B}                 |
-| 150    | release K1 | kb{}                               |
+```kdl
+at 0 { press K0 }
+at 50 { press K1 }
+at 120 {
+    release K0
+    expect { kb A; kb; kb B }
+}
+at 150 {
+    release K1
+    expect { kb }
+}
+```
 
 Follows from: Rules 5.6, 5.7, 5.10, 5.12.
 
@@ -995,12 +1022,18 @@ Follows from: Rules 5.6, 5.7, 5.10, 5.12.
 
 Setup: `K0 => permissive(tap: A, hold: LShift, term: 200ms)`, `K1 => B`.
 
-| t (ms) | input      | expected output                          |
-|-------:|------------|------------------------------------------|
-| 0      | press K0   | —                                        |
-| 50     | press K1   | —                                        |
-| 70     | release K1 | kb{LShift}, kb{LShift, B}, kb{LShift}    |
-| 120    | release K0 | kb{}                                     |
+```kdl
+at 0 { press K0 }
+at 50 { press K1 }
+at 70 {
+    release K1
+    expect { kb LShift; kb LShift B; kb LShift }
+}
+at 120 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 5.5, 5.6, 5.7, 5.10. (The walk-through in Examples
 traces this vector.)
@@ -1010,12 +1043,18 @@ traces this vector.)
 Setup: `K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms)`,
 `K1 => tap_or_hold(tap: S, hold: LCtrl, term: 100ms)`.
 
-| t (ms) | input      | expected output                    |
-|-------:|------------|------------------------------------|
-| 0      | press K0   | —                                  |
-| 50     | press K1   | —                                  |
-| 180    | release K0 | kb{A}, kb{}, kb{LCtrl}             |
-| 250    | release K1 | kb{}                               |
+```kdl
+at 0 { press K0 }
+at 50 { press K1 }
+at 180 {
+    release K0
+    expect { kb A; kb; kb LCtrl }
+}
+at 250 {
+    release K1
+    expect { kb }
+}
+```
 
 At 180, K0 taps and finishes. The press of K1 is replayed with event time
 50, so K1's term ends at 150; that timer is before the step time 180, so
@@ -1031,13 +1070,16 @@ Setup: `type Layer = Nav;`, `state layers: Set<Layer> = #{};`,
 `K1 => if Nav in layers { Down; } else { J; }`. (`momentary` as in
 ch. 8.)
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 50     | press K1   | —               |
-| 200    | (timer)    | kb{Down}        |
-| 260    | release K1 | kb{}            |
-| 300    | release K0 | —               |
+```kdl
+at 0 { press K0 }
+at 50 { press K1 }
+at 200 { expect { kb Down } }   // timer
+at 260 {
+    release K1
+    expect { kb }
+}
+at 300 { release K0 }
+```
 
 At 200, K0 becomes `momentary(Nav)`, which adds `Nav` to `layers` on
 receiving the press; the deferred press of K1 is then let through and the keymap, applied
@@ -1049,12 +1091,18 @@ Setup: `K0 => combo2(second: K1, result: Escape, window: 30ms,
 otherwise: tap_or_hold(tap: A, hold: LCtrl, term: 200ms))`;
 `K1 => combo2(second: K0, result: Escape, window: 30ms, otherwise: B)`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 20     | press K1   | kb{Escape}      |
-| 90     | release K1 | —               |
-| 100    | release K0 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 20 {
+    press K1
+    expect { kb Escape }
+}
+at 90 { release K1 }
+at 100 {
+    release K0
+    expect { kb }
+}
+```
 
 K0's activation takes K1's press and becomes `Escape`, which claims `Escape`
 and ends the claim at the release of its own key, K0. K1's release
@@ -1067,12 +1115,18 @@ from: Rules 5.5, 5.10, 3.7.
 
 Setup: as TV 5.9.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 30     | press K1   | kb{Escape}      |
-| 100    | release K0 | kb{}            |
-| 110    | release K1 | —               |
+```kdl
+at 0 { press K0 }
+at 30 {
+    press K1
+    expect { kb Escape }
+}
+at 100 {
+    release K0
+    expect { kb }
+}
+at 110 { release K1 }
+```
 
 Follows from: Rule 5.4 (the press comes before the timer at 30).
 
@@ -1080,21 +1134,27 @@ Follows from: Rule 5.4 (the press comes before the timer at 30).
 
 Setup: as TV 5.9.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 30     | (timer)    | —               |
-| 200    | (timer)    | kb{LCtrl}       |
-| 210    | release K0 | kb{}            |
+```kdl
+at 0 { press K0 }
+// at 30: timer
+at 200 { expect { kb LCtrl } }   // timer
+at 210 {
+    release K0
+    expect { kb }
+}
+```
 
 Then, separately:
 
-| t (ms) | input      | expected output              |
-|-------:|------------|------------------------------|
-| 0      | press K0   | —                            |
-| 60     | press K1   | —                            |
-| 100    | release K1 | —                            |
-| 150    | release K0 | kb{A}, kb{}, kb{B}, kb{}     |
+```kdl
+at 0 { press K0 }
+at 60 { press K1 }
+at 100 { release K1 }
+at 150 {
+    release K0
+    expect { kb A; kb; kb B; kb }
+}
+```
 
 At 30 the combo gives up and becomes the tap-hold, which receives K0's
 press with its original timestamp 0, so its term ends at 200, not 230. In
@@ -1109,18 +1169,24 @@ Follows from: Rules 5.6, 5.7, 5.10.
 Setup: `K0 => tap_or_hold(tap: A, term: 200ms,
 hold: tap_or_hold(tap: B, hold: C, term: 500ms))`.
 
-| t (ms) | input      | expected output   |
-|-------:|------------|-------------------|
-| 0      | press K0   | —                 |
-| 350    | release K0 | kb{B}, kb{}   |
+```kdl
+at 0 { press K0 }
+at 350 {
+    release K0
+    expect { kb B; kb }
+}
+```
 
 Then, separately:
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 500    | (timer)    | kb{C}           |
-| 600    | release K0 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 500 { expect { kb C } }   // timer
+at 600 {
+    release K0
+    expect { kb }
+}
+```
 
 At 200 the outer tap-hold becomes the inner one, which receives the press
 at 0; its term ends at 500. Follows from: Rules 5.8, 5.10.
@@ -1129,24 +1195,39 @@ at 0; its term ends at 500. Follows from: Rules 5.8, 5.10.
 
 Setup: `K0 => bspc_ctrl()`.
 
-| t (ms) | input      | expected output          |
-|-------:|------------|--------------------------|
-| 0      | press K0   | —                        |
-| 100    | release K0 | kb{Backspace}, kb{}  |
-| 180    | press K0   | kb{Backspace}            |
-| 900    | release K0 | kb{}                     |
+```kdl
+at 0 { press K0 }
+at 100 {
+    release K0
+    expect { kb Backspace; kb }
+}
+at 180 {
+    press K0
+    expect { kb Backspace }
+}
+at 900 {
+    release K0
+    expect { kb }
+}
+```
 
 Then, separately, a press after the quick-tap window starts a new
 activation:
 
-| t (ms) | input      | expected output          |
-|-------:|------------|--------------------------|
-| 0      | press K0   | —                        |
-| 100    | release K0 | kb{Backspace}, kb{}  |
-| 250    | (timer)    | —                        |
-| 400    | press K0   | —                        |
-| 600    | (timer)    | kb{LCtrl}                |
-| 650    | release K0 | kb{}                     |
+```kdl
+at 0 { press K0 }
+at 100 {
+    release K0
+    expect { kb Backspace; kb }
+}
+// at 250: timer
+at 400 { press K0 }
+at 600 { expect { kb LCtrl } }   // timer
+at 650 {
+    release K0
+    expect { kb }
+}
+```
 
 At 250 the quick-tap window ends and the first activation finishes. The
 press at 400 starts a new one, whose term ends at 600. Follows from:
@@ -1156,14 +1237,29 @@ Rules 5.5, 5.10, 5.12, 5.14.
 
 Setup: `K0 => bspc_ctrl()`, `K1 => B`.
 
-| t (ms) | input      | expected output    |
-|-------:|------------|--------------------|
-| 0      | press K0   | —                  |
-| 100    | release K0 | kb{Backspace}, kb{} |
-| 120    | press K1   | kb{B}              |
-| 140    | press K0   | kb{B, Backspace}   |
-| 160    | release K1 | kb{Backspace}      |
-| 200    | release K0 | kb{}               |
+```kdl
+at 0 { press K0 }
+at 100 {
+    release K0
+    expect { kb Backspace; kb }
+}
+at 120 {
+    press K1
+    expect { kb B }
+}
+at 140 {
+    press K0
+    expect { kb B Backspace }
+}
+at 160 {
+    release K1
+    expect { kb Backspace }
+}
+at 200 {
+    release K0
+    expect { kb }
+}
+```
 
 After its tap, K0's activation waits without deferring, so K1's events pass
 it. At 140 it takes K0's press: no second activation of K0 starts.
@@ -1175,13 +1271,19 @@ Setup: deferral capacity 2;
 `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`; `K1 => B`,
 `K2 => C`, `K3 => D`.
 
-| t (ms) | input      | expected output                                   |
-|-------:|------------|---------------------------------------------------|
-| 0      | press K0   | —                                                 |
-| 10     | press K1   | —                                                 |
-| 20     | press K2   | —                                                 |
-| 30     | press K3   | kb{LCtrl}, kb{LCtrl, B}, kb{LCtrl, B, C}, kb{LCtrl, B, C, D} |
-| 100    | release K0 | kb{B, C, D}                                       |
+```kdl
+at 0 { press K0 }
+at 10 { press K1 }
+at 20 { press K2 }
+at 30 {
+    press K3
+    expect { kb LCtrl; kb LCtrl B; kb LCtrl B C; kb LCtrl B C D }
+}
+at 100 {
+    release K0
+    expect { kb B C D }
+}
+```
 
 At 30 K0 defers 2 events and K3's press would be a third, so K0 receives
 `full` and becomes `LCtrl`; the deferred presses are let through, then K3's
@@ -1191,14 +1293,26 @@ press passes. Follows from: Rules 5.10, 5.13.
 
 Setup: `K0 => bspc_shift()`, `K1 => B`.
 
-| t (ms) | input      | expected output                |
-|-------:|------------|--------------------------------|
-| 0      | press K0   | —                              |
-| 100    | release K0 | kb{Backspace}, kb{}        |
-| 300    | press K0   | —                              |
-| 350    | press K1   | kb{LShift}, kb{LShift, B}      |
-| 380    | release K1 | kb{LShift}                     |
-| 400    | release K0 | kb{}                           |
+```kdl
+at 0 { press K0 }
+at 100 {
+    release K0
+    expect { kb Backspace; kb }
+}
+at 300 { press K0 }
+at 350 {
+    press K1
+    expect { kb LShift; kb LShift B }
+}
+at 380 {
+    release K1
+    expect { kb LShift }
+}
+at 400 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 5.3, 5.5, 5.10.
 
@@ -1206,13 +1320,22 @@ Follows from: Rules 5.3, 5.5, 5.10.
 
 Setup: as TV 5.16.
 
-| t (ms) | input      | expected output                          |
-|-------:|------------|------------------------------------------|
-| 0      | press K0   | —                                        |
-| 200    | (timer)    | kb{Backspace}                            |
-| 500    | press K1   | kb{}, kb{LShift}, kb{LShift, B}          |
-| 550    | release K1 | kb{LShift}                               |
-| 600    | release K0 | kb{}                                     |
+```kdl
+at 0 { press K0 }
+at 200 { expect { kb Backspace } }   // timer
+at 500 {
+    press K1
+    expect { kb; kb LShift; kb LShift B }
+}
+at 550 {
+    release K1
+    expect { kb LShift }
+}
+at 600 {
+    release K0
+    expect { kb }
+}
+```
 
 From 200 to 500 the host repeats Backspace (not part of the program's
 meaning, Rule 3.5). At 500 the activation ends its claim, becomes
@@ -1223,13 +1346,19 @@ meaning, Rule 3.5). At 500 the activation ends its claim, becomes
 Setup: `K0 =>` a behavior that claims `A` 100 ms after its press and ends
 the claim at its release; `K1 =>` the same with `B` and 50 ms.
 
-| t (ms) | input      | expected output       |
-|-------:|------------|-----------------------|
-| 0      | press K0   | —                     |
-| 50     | press K1   | —                     |
-| 100    | (timer)    | kb{A}, kb{A, B}   |
-| 150    | release K0 | kb{B}                 |
-| 160    | release K1 | kb{}                  |
+```kdl
+at 0 { press K0 }
+at 50 { press K1 }
+at 100 { expect { kb A; kb A B } }   // timer
+at 150 {
+    release K0
+    expect { kb B }
+}
+at 160 {
+    release K1
+    expect { kb }
+}
+```
 
 Both timers are due at 100; K0's activation is ahead of K1's. Follows
 from: Rule 5.4.
@@ -1240,16 +1369,22 @@ Setup: `state locked: Bool = false;`; a resident behavior that, for every
 press: if it is a press of `K9`, flips `locked` and takes it; otherwise, if
 `locked`, takes it; otherwise lets it pass. `K0 => B`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K9   | —               |
-| 20     | release K9 | —               |
-| 100    | press K0   | —               |
-| 150    | release K0 | —               |
-| 200    | press K9   | —               |
-| 220    | release K9 | —               |
-| 300    | press K0   | kb{B}           |
-| 350    | release K0 | kb{}            |
+```kdl
+at 0 { press K9 }
+at 20 { release K9 }
+at 100 { press K0 }
+at 150 { release K0 }
+at 200 { press K9 }
+at 220 { release K9 }
+at 300 {
+    press K0
+    expect { kb B }
+}
+at 350 {
+    release K0
+    expect { kb }
+}
+```
 
 The resident activation is at the front of the queue. Releases of taken
 presses reach it and pass; they reach no other activation. Follows from:
@@ -1259,13 +1394,22 @@ Rules 3.10, 5.2, 5.5.
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K1   | kb{B}           |
-| 10     | press K0   | —               |
-| 50     | release K1 | kb{}            |
-| 210    | (timer)    | kb{LCtrl}       |
-| 260    | release K0 | kb{}            |
+```kdl
+at 0 {
+    press K1
+    expect { kb B }
+}
+at 10 { press K0 }
+at 50 {
+    release K1
+    expect { kb }
+}
+at 210 { expect { kb LCtrl } }   // timer
+at 260 {
+    release K0
+    expect { kb }
+}
+```
 
 K1's activation started before K0's, so it is ahead in the queue: K1's
 release reaches it and ends its claim at once, although K0 is pending.
@@ -1277,13 +1421,16 @@ at 210 it is let through and has no further effect. Follows from: Rules
 
 Setup: `K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`, `K1 => B`.
 
-| t (ms) | input      | expected output                    |
-|-------:|------------|------------------------------------|
-| 0      | press K0   | —                                  |
-| 20     | press K1   | —                                  |
-| 40     | release K1 | —                                  |
-| 200    | (timer)    | kb{LCtrl}, kb{LCtrl, B}, kb{LCtrl} |
-| 220    | release K0 | kb{}                               |
+```kdl
+at 0 { press K0 }
+at 20 { press K1 }
+at 40 { release K1 }
+at 200 { expect { kb LCtrl; kb LCtrl B; kb LCtrl } }   // timer
+at 220 {
+    release K0
+    expect { kb }
+}
+```
 
 K1's press and release are deferred together and replayed in order: its
 activation starts and then receives its release, both at step time 200.
@@ -1295,12 +1442,12 @@ Setup: a split keyboard; `K0` (left) `=> tap_or_hold(tap: A, hold:
 LCtrl, term: 200ms)`, `K1` (right) `=> B`. The link is lost at 100 with
 both keys held, and the right half's keys are released (Rule 4.19).
 
-| t (ms) | input                 | expected output        |
-|-------:|-----------------------|------------------------|
-| 0      | press K0              | —                      |
-| 50     | press K1              | —                      |
-| 100    | release K1 (made up)  | —                      |
-| 200    | (timer)               | kb{LCtrl}, kb{LCtrl, B}, kb{LCtrl} |
+```kdl
+at 0 { press K0 }
+at 50 { press K1 }
+at 100 { release K1 }   // made up
+at 200 { expect { kb LCtrl; kb LCtrl B; kb LCtrl } }   // timer
+```
 
 Follows from: Rules 4.19, 5.18, 5.6, 5.7.
 
@@ -1310,11 +1457,14 @@ Setup: deep sleep is declared with a duration of 1000 ms (Rule 4.18).
 `K1 =>` a behavior that, when its key is released, claims `LShift` and
 waits for any other press (a one-shot Shift).
 
-| t (ms) | input           | expected output |
-|-------:|-----------------|-----------------|
-| 0      | press K1        | —               |
-| 10     | release K1      | kb{LShift}      |
-| 1010   | (deep sleep)    | kb{}            |
+```kdl
+at 0 { press K1 }
+at 10 {
+    release K1
+    expect { kb LShift }
+}
+at 1010 { expect { kb } }   // deep sleep
+```
 
 At 1010, no key is pressed and 1000 ms have passed since the last input
 event, so the keyboard sleeps; the claim of `LShift` ends and its report
@@ -1327,16 +1477,34 @@ change is output first, so the host is not left with Shift held. Had
 Setup: the Caps Word example; `K9 =>` a behavior that sets `caps_word` to
 true and finishes; `K0 => H`, `K1 => Space`.
 
-| t (ms) | input      | expected output     |
-|-------:|------------|---------------------|
-| 0      | press K9   | —                   |
-| 10     | release K9 | —                   |
-| 100    | press K0   | kb{LShift, H}       |
-| 150    | release K0 | kb{}                |
-| 200    | press K1   | kb{Space}           |
-| 250    | release K1 | kb{}                |
-| 300    | press K0   | kb{H}               |
-| 350    | release K0 | kb{}                |
+```kdl
+at 0 { press K9 }
+at 10 { release K9 }
+at 100 {
+    press K0
+    expect { kb LShift H }
+}
+at 150 {
+    release K0
+    expect { kb }
+}
+at 200 {
+    press K1
+    expect { kb Space }
+}
+at 250 {
+    release K1
+    expect { kb }
+}
+at 300 {
+    press K0
+    expect { kb H }
+}
+at 350 {
+    release K0
+    expect { kb }
+}
+```
 
 At 200 the claim of `Space` produces `began(Space)`, delivered after the
 press's delivery; the resident sets `caps_word` to false, the mapping is
@@ -1346,12 +1514,24 @@ recomputed and the report does not change. Follows from: Rules 5.15, 5.16.
 
 Setup: the key override example; `K0 => LShift`, `K1 => Backspace`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | kb{LShift}      |
-| 50     | press K1   | kb{Delete}      |
-| 120    | release K0 | kb{Backspace}   |
-| 300    | release K1 | kb{}            |
+```kdl
+at 0 {
+    press K0
+    expect { kb LShift }
+}
+at 50 {
+    press K1
+    expect { kb Delete }
+}
+at 120 {
+    release K0
+    expect { kb Backspace }
+}
+at 300 {
+    release K1
+    expect { kb }
+}
+```
 
 At 50 the report's modifiers include `LShift`, so the mapping replaces
 `Backspace`, and the mapped list is `LShift`, then `Delete` suppressing
@@ -1485,14 +1665,17 @@ Rule 5.16.
 Setup: as TV 5.24, and `K5 => tap_or_hold(tap: A, hold: LCtrl, term:
 200ms)`.
 
-| t (ms) | input      | expected output                               |
-|-------:|------------|-----------------------------------------------|
-| 0      | press K9   | —                                             |
-| 10     | release K9 | —                                             |
-| 100    | press K5   | —                                             |
-| 110    | press K1   | —                                             |
-| 120    | press K0   | —                                             |
-| 150    | release K5 | kb{LShift, A}, kb{}, kb{Space}, kb{Space, H}  |
+```kdl
+at 0 { press K9 }
+at 10 { release K9 }
+at 100 { press K5 }
+at 110 { press K1 }
+at 120 { press K0 }
+at 150 {
+    release K5
+    expect { kb LShift A; kb; kb Space; kb Space H }
+}
+```
 
 At 150, K5 taps and finishes, and K1's press is replayed: `Space` is
 claimed and `began(Space)` is delivered at once, so `caps_word` is false
@@ -1545,12 +1728,18 @@ behavior echo() {
 
 `K0 => echo()`, `K1 => B`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K1   | kb{A}, kb{A, B} |
-| 20     | release K1 | kb{B}, kb{}     |
-| 30     | release K0 | —               |
+```kdl
+at 0 { press K0 }
+at 10 {
+    press K1
+    expect { kb A; kb A B }
+}
+at 20 {
+    release K1
+    expect { kb B; kb }
+}
+at 30 { release K0 }
+```
 
 Expected: **accepted**, with the output shown. Every path through the
 loop body ends the claim it began or becomes another behavior, so the
@@ -1575,11 +1764,17 @@ behavior twice() {
 
 `K0 => twice()`, `K1 => noop()`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | kb{A}, kb{}, kb{A} |
-| 10     | press K1   | —               |
-| 20     | release K0 | kb{}            |
+```kdl
+at 0 {
+    press K0
+    expect { kb A; kb; kb A }
+}
+at 10 { press K1 }
+at 20 {
+    release K0
+    expect { kb }
+}
+```
 
 At 0 the second claim of `A` begins while `A` is reported, so `A` is
 released and reported again (Rule 3.16), as for claims of two

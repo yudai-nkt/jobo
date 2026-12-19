@@ -581,9 +581,12 @@ keymap keys {
   K1 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms);
 }
 
-test tap_quickly {
-  0ms    press K1;
-  120ms  release K1   expect kb{A}, kb{};
+scenario tap_quickly {
+  at 0 { press K1 }
+  at 120 {
+    release K1
+    expect { kb A; kb }
+  }
 }
 
 test letters {
@@ -864,16 +867,28 @@ from: Rules 6.8, 3.2 (compare TV 3.28).
 
 Setup: `K0 => momentary(Nav)`, `K1 => momentary(Sym)`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K1   | —               |
-| 20     | release K0 | —               |
-| 30     | press K2   | kb{C}           |
-| 40     | release K2 | kb{}            |
-| 50     | release K1 | —               |
-| 60     | press K2   | kb{A}           |
-| 70     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 { press K1 }
+at 20 { release K0 }
+at 30 {
+    press K2
+    expect { kb C }
+}
+at 40 {
+    release K2
+    expect { kb }
+}
+at 50 { release K1 }
+at 60 {
+    press K2
+    expect { kb A }
+}
+at 70 {
+    release K2
+    expect { kb }
+}
+```
 
 At 20, K0's scoped write ends, but K1's, the latest, is still live, so
 `layer` stays `Sym`. At 50 no scoped write is live, and `layer` is its
@@ -883,16 +898,28 @@ base value, `Base`. Follows from: Rule 6.7.
 
 Setup: `K0 => momentary(Nav)`, `K3 => momentary(Nav)`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K3   | —               |
-| 20     | release K0 | —               |
-| 30     | press K2   | kb{B}           |
-| 40     | release K2 | kb{}            |
-| 50     | release K3 | —               |
-| 60     | press K2   | kb{A}           |
-| 70     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 { press K3 }
+at 20 { release K0 }
+at 30 {
+    press K2
+    expect { kb B }
+}
+at 40 {
+    release K2
+    expect { kb }
+}
+at 50 { release K3 }
+at 60 {
+    press K2
+    expect { kb A }
+}
+at 70 {
+    release K2
+    expect { kb }
+}
+```
 
 Each key's scoped write is its own; releasing K0 ends only K0's.
 Follows from: Rule 6.7.
@@ -901,14 +928,29 @@ Follows from: Rule 6.7.
 
 Setup: `K0 => layer_tap(Nav, tap: Space, term: 200ms)`.
 
-| t (ms) | input      | expected output     |
-|-------:|------------|---------------------|
-| 0      | press K0   | —                   |
-| 50     | press K2   | kb{B}               |
-| 60     | release K2 | kb{}                |
-| 100    | release K0 | kb{Space}, kb{} |
-| 150    | press K2   | kb{A}               |
-| 160    | release K2 | kb{}                |
+```kdl
+at 0 { press K0 }
+at 50 {
+    press K2
+    expect { kb B }
+}
+at 60 {
+    release K2
+    expect { kb }
+}
+at 100 {
+    release K0
+    expect { kb Space; kb }
+}
+at 150 {
+    press K2
+    expect { kb A }
+}
+at 160 {
+    release K2
+    expect { kb }
+}
+```
 
 At 50, `layer` is `Nav`. At 100, `become tap t` with `Space` replaces
 `layer_tap`'s behavior (Rule 5.10), which ends its scoped write before
@@ -919,16 +961,28 @@ At 50, `layer` is `Nav`. At 100, `become tap t` with `Space` replaces
 
 Setup: `K0 => momentary(Nav)`, `K1 => toggle(Sym)`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K1   | —               |
-| 20     | release K1 | —               |
-| 30     | press K2   | kb{B}           |
-| 40     | release K2 | kb{}            |
-| 50     | release K0 | —               |
-| 60     | press K2   | kb{C}           |
-| 70     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 { press K1 }
+at 20 { release K1 }
+at 30 {
+    press K2
+    expect { kb B }
+}
+at 40 {
+    release K2
+    expect { kb }
+}
+at 50 { release K0 }
+at 60 {
+    press K2
+    expect { kb C }
+}
+at 70 {
+    release K2
+    expect { kb }
+}
+```
 
 At 10, `toggle` reads `Nav`, which is not `Sym`, and its plain write
 sets the base value to `Sym`; K0's scoped write is live, so `layer`
@@ -939,14 +993,20 @@ still reads `Nav`. At 50 it ends and `layer` reads its base value,
 
 Setup: `K0 => momentary(Nav)`, `K1 => lock(Nav)`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K1   | —               |
-| 20     | release K1 | —               |
-| 30     | release K0 | —               |
-| 40     | press K2   | kb{B}           |
-| 50     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 { press K1 }
+at 20 { release K1 }
+at 30 { release K0 }
+at 40 {
+    press K2
+    expect { kb B }
+}
+at 50 {
+    release K2
+    expect { kb }
+}
+```
 
 At 10, `lock` reads the base value, `Base`, not the visible `Nav`, and
 sets the base value to `Nav`, so the layer stays when K0 is released.
@@ -969,12 +1029,18 @@ behavior preview(l: Layer, tap t: Behavior) involves await, writes, t {
 
 `K0 => preview(Nav, tap: Space)`.
 
-| t (ms) | input      | expected output               |
-|-------:|------------|-------------------------------|
-| 0      | press K0   | —                             |
-| 50     | press K2   | —                             |
-| 100    | release K0 | kb{Space}, kb{}, kb{A} |
-| 120    | release K2 | kb{}                          |
+```kdl
+at 0 { press K0 }
+at 50 { press K2 }
+at 100 {
+    release K0
+    expect { kb Space; kb; kb A }
+}
+at 120 {
+    release K2
+    expect { kb }
+}
+```
 
 At 50, `preview` defers K2's press. At 100 it taps `Space`: its scoped
 write ends, then `Space` receives its made-up press and release, and
@@ -985,12 +1051,18 @@ where `layer` is `Base`. Follows from: Rules 6.7, 5.7, 5.10.
 
 Setup: `K0 => momentary(Nav)`.
 
-| t (ms) | input                   | expected output |
-|-------:|-------------------------|-----------------|
-| 0      | press K0                | —               |
-| 100    | release K0              | —               |
-| 100    | press K2                | kb{A}           |
-| 150    | release K2              | kb{}            |
+```kdl
+at 0 { press K0 }
+at 100 {
+    release K0
+    press K2
+    expect { kb A }
+}
+at 150 {
+    release K2
+    expect { kb }
+}
+```
 
 At 100, the release comes first (Rule 4.14), so K0's scoped write ends
 before K2's press is looked up. Follows from: Rules 6.7, 4.14.
@@ -1011,17 +1083,35 @@ behavior two_step() involves await, writes {
 
 `K0 => two_step()`, `K1 => momentary(Base)`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 50     | press K1   | —               |
-| 70     | press K2   | kb{A}           |
-| 80     | release K2 | kb{}            |
-| 150    | press K2   | kb{C}           |
-| 160    | release K2 | kb{}            |
-| 200    | release K0 | —               |
-| 210    | press K2   | kb{A}           |
-| 220    | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 50 { press K1 }
+at 70 {
+    press K2
+    expect { kb A }
+}
+at 80 {
+    release K2
+    expect { kb }
+}
+at 150 {
+    press K2
+    expect { kb C }
+}
+at 160 {
+    release K2
+    expect { kb }
+}
+at 200 { release K0 }
+at 210 {
+    press K2
+    expect { kb A }
+}
+at 220 {
+    release K2
+    expect { kb }
+}
+```
 
 At 50 K1's write of `Base` is the latest. At 100 `two_step`'s second
 scoped write replaces its first and becomes the latest, so `layer` is
@@ -1046,12 +1136,24 @@ mapping swap(c, mods) {
 
 `K0 => LCtrl`, `K1 => mac_mode()`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | kb{LCtrl}       |
-| 10     | press K1   | kb{LGui}        |
-| 20     | release K1 | kb{LCtrl}       |
-| 30     | release K0 | kb{}            |
+```kdl
+at 0 {
+    press K0
+    expect { kb LCtrl }
+}
+at 10 {
+    press K1
+    expect { kb LGui }
+}
+at 20 {
+    release K1
+    expect { kb LCtrl }
+}
+at 30 {
+    release K0
+    expect { kb }
+}
+```
 
 At 10 and at 20 the value of `os` changes, which counts as a write of a
 variable the mapping reads, so the reports are recomputed. Follows from:
@@ -1061,17 +1163,29 @@ Rules 6.7, 5.16.
 
 Setup: `K0 => hold_levels(short: A, medium: B, long: C)`.
 
-| t (ms) | input      | expected output   |
-|-------:|------------|-------------------|
-| 0      | press K0   | —                 |
-| 200    | release K0 | kb{A}, kb{}   |
-| 1000   | press K0   | —                 |
-| 1350   | release K0 | kb{B}, kb{}   |
-| 2000   | press K0   | —                 |
-| 2500   | release K0 | kb{B}, kb{}   |
-| 3000   | press K0   | —                 |
-| 3500   | (timer)    | kb{C}             |
-| 3600   | release K0 | kb{}              |
+```kdl
+at 0 { press K0 }
+at 200 {
+    release K0
+    expect { kb A; kb }
+}
+at 1000 { press K0 }
+at 1350 {
+    release K0
+    expect { kb B; kb }
+}
+at 2000 { press K0 }
+at 2500 {
+    release K0
+    expect { kb B; kb }
+}
+at 3000 { press K0 }
+at 3500 { expect { kb C } }   // timer
+at 3600 {
+    release K0
+    expect { kb }
+}
+```
 
 A release exactly at a timeout comes before it (Rule 5.4): a hold of
 exactly 200 ms is short, and one of exactly 500 ms is medium. At 3500
@@ -1089,11 +1203,17 @@ behavior tap_then_boot() involves claim, system { tap A; bootloader(); }
 
 `K0 => tap_then_boot()`, `K1 => B`.
 
-| t (ms) | input      | expected output                          |
-|-------:|------------|------------------------------------------|
-| 0      | press K1   | kb{B}                                    |
-| 10     | press K0   | kb{B, A}, kb{B}, bootloader      |
-| 20     | release K1 | —                                        |
+```kdl
+at 0 {
+    press K1
+    expect { kb B }
+}
+at 10 {
+    press K0
+    expect { kb B A; kb B; bootloader }
+}
+at 20 { release K1 }
+```
 
 The report changes of `tap A` were output before `bootloader()` and
 stay output; `bootloader` takes effect once they are delivered. The run
@@ -1103,16 +1223,31 @@ then ends, and nothing is processed after it. Follows from: Rule 6.9.
 
 Setup: `K0 => toggle(Nav)`, `K1 => reset()`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | release K0 | —               |
-| 20     | press K2   | kb{B}           |
-| 30     | release K2 | kb{}            |
-| 40     | press K1   | reset           |
-| 50     | release K1 | —               |
-| 60     | press K2   | kb{A}           |
-| 70     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 { release K0 }
+at 20 {
+    press K2
+    expect { kb B }
+}
+at 30 {
+    release K2
+    expect { kb }
+}
+at 40 {
+    press K1
+    expect { reset }
+}
+at 50 { release K1 }
+at 60 {
+    press K2
+    expect { kb A }
+}
+at 70 {
+    release K2
+    expect { kb }
+}
+```
 
 After the reset a new run starts, with `layer` at its initial value.
 (Times in the new run are shown on the same scale for readability.)
@@ -1127,11 +1262,17 @@ the last message from the right half reaches the left half at 10.
 `LA => bootloader(RightHalf)` on the left half, `RA => LShift` on the right
 half.
 
-| t (ms) | input      | expected output       |
-|-------:|------------|-----------------------|
-| 0      | press RA   | kb{LShift}            |
-| 10     | press LA   | bootloader(RightHalf) |
-| 110    | —          | kb{}                  |
+```kdl
+at 0 {
+    press RA
+    expect { kb LShift }
+}
+at 10 {
+    press LA
+    expect { bootloader RightHalf }
+}
+at 110 { expect { kb } }
+```
 
 The run goes on. The right half enters its bootloader at 10 and sends
 nothing more; at 110 the host half finds the link lost and releases RA
@@ -1152,10 +1293,13 @@ semantic time begins.) Follows from: Rule 6.11.
 Setup: `K1 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`.
 
 ```
-test hold {
-  0ms    press K1;
-  200ms               expect kb{LCtrl};
-  300ms  release K1   expect kb{};
+scenario hold {
+  at 0 { press K1 }
+  at 200 { expect { kb LCtrl } }
+  at 300 {
+    release K1
+    expect { kb }
+  }
 }
 ```
 
@@ -1167,9 +1311,12 @@ Expected: the test passes: the output events are exactly `kb{LCtrl}` at
 Setup: as TV 6.36.
 
 ```
-test missing_release {
-  0ms    press K1;
-  120ms  release K1   expect kb{A};
+scenario missing_release {
+  at 0 { press K1 }
+  at 120 {
+    release K1
+    expect { kb A }
+  }
 }
 ```
 
@@ -1181,7 +1328,7 @@ Expected: the test fails: the run outputs `kb{A}` and then `kb{}` at
 Setup: the hardware declares one key, `K0`.
 
 ```
-test nothing_happens {
+scenario nothing_happens {
   keymap { K0 => A; };
 }
 ```
@@ -1205,10 +1352,10 @@ assertion. Follows from: Rule 6.12.
 ### TV 6.40 — A scenario presses a key twice *(static)*
 
 ```
-test double_press {
-  0ms   press K0;
-  10ms  press K0;
-  20ms  release K0;
+scenario double_press {
+  at 0 { press K0 }
+  at 10 { press K0 }
+  at 20 { release K0 }
 }
 ```
 
@@ -1218,10 +1365,12 @@ Expected: **error** — the presses and releases of `K0` do not alternate
 ### TV 6.41 — A scenario breaks the same-timestamp order *(static)*
 
 ```
-test press_before_release {
-  0ms   press K0;
-  50ms  press K1;
-  50ms  release K0;
+scenario press_before_release {
+  at 0 { press K0 }
+  at 50 {
+    press K1
+    release K0
+  }
 }
 ```
 

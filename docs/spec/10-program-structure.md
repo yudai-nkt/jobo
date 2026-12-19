@@ -896,12 +896,15 @@ added to the import from `std.tap_hold` at the top:
 ```
 keymap plain(src: Ortho3x10_6.InputSource) = keys(src, by_term);
 
-test home_row_ctrl_held {
+scenario home_row_ctrl_held {
   keyset Ortho3x10_6;
   keymap plain;
-  0ms    press L10;
-  200ms                expect kb{LCtrl};
-  250ms  release L10   expect kb{};
+  at 0 { press L10 }
+  at 200 { expect { kb LCtrl } }
+  at 250 {
+    release L10
+    expect { kb }
+  }
 }
 ```
 
@@ -1387,10 +1390,16 @@ main = Firmware { hardware: HwO, keymap: keys };
 `p.b`, `p.e`, so `ra` starts before `rb` and is ahead of it in the
 queue.
 
-| t (ms) | input      | expected output              |
-|-------:|------------|------------------------------|
-| 0      | press L0   | kb{A}, ind(Ind, on)     |
-| 30     | release L0 | kb{}                         |
+```kdl
+at 0 {
+    press L0
+    expect { kb A; ind Ind on }
+}
+at 30 {
+    release L0
+    expect { kb }
+}
+```
 
 With the two imports of `p.e` swapped, the module order is `p.s`, `p.b`,
 `p.a`, `p.e`; at 0, `rb` writes 2 and then `ra` writes 1, so the output
@@ -1414,10 +1423,16 @@ keymap keys { _ => A; }
 main = Firmware { hardware: HwO, keymap: keys };
 ```
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press L0   | kb{C}           |
-| 30     | release L0 | kb{}            |
+```kdl
+at 0 {
+    press L0
+    expect { kb C }
+}
+at 30 {
+    release L0
+    expect { kb }
+}
+```
 
 `to_b` applies first and gives `B`, which `to_c` rewrites to `C`. With
 the imports swapped, `to_c` sees `A` and leaves it, and `to_b` gives
@@ -1430,11 +1445,17 @@ Follows from: Rules 10.13, 5.16.
 In `p.shared` of TV 10.1:
 
 ```
-test grid_scenario {
+scenario grid_scenario {
   keyset Ortho;
   keymap keys;
-  0ms   press R0     expect kb{C};
-  20ms  release R0   expect kb{};
+  at 0 {
+    press R0
+    expect { kb C }
+  }
+  at 20 {
+    release R0
+    expect { kb }
+  }
 }
 ```
 
@@ -1469,8 +1490,11 @@ Follows from: Rules 10.15, 10.4, 10.5.
 In `p.shared` of TV 10.1:
 
 ```
-test no_keyset {
-  0ms   press R0     expect kb{C};
+scenario no_keyset {
+  at 0 {
+    press R0
+    expect { kb C }
+  }
 }
 ```
 
@@ -1486,15 +1510,16 @@ tap-hold behaviors that defer (Rule 9.6, term 200 ms, `decide:
 by_term`, hold `LCtrl`) and `R0`, `R1` the intents `C` and `D`:
 
 ```
-test capacity_1 {
+scenario capacity_1 {
   keyset Ortho;
   keymap keys;
   deferral_capacity 1;
-  0ms   press L0;
-  10ms  press R0;
-  20ms  press R1   expect kb{LCtrl};
-  20ms             expect kb{LCtrl, C};
-  20ms             expect kb{LCtrl, C, D};
+  at 0 { press L0 }
+  at 10 { press R0 }
+  at 20 {
+    press R1
+    expect { kb LCtrl; kb LCtrl C; kb LCtrl C D }
+  }
 }
 ```
 
