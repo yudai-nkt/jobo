@@ -146,9 +146,13 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             out.push(')');
         }
         DiagKind::DuplicateTest => {
-            out.push_str("a test block named ");
+            out.push_str("a test block or scenario named ");
             quoted(out, own);
             out.push_str(" is already in this module");
+        }
+        DiagKind::PartAfterTimeline => {
+            quoted(out, own);
+            out.push_str(" is a part of the scenario; its parts come before its timeline");
         }
         DiagKind::NodeEnd => {
             out.push_str("expected `;` or a line break before ");
@@ -265,18 +269,10 @@ fn push_what(out: &mut String, what: What) {
             "an outcome (`press`, `release`, `after`, `full`, `began`, `ended`, `led`, `suspend`, `resume`)",
         ),
         What::IntLiteral => out.push_str("an integer literal"),
-        What::TestLine => out.push_str(
-            "a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`)",
-        ),
-        What::TestInput => out.push_str(
-            "an input (`press`, `release`, `step`, `led`, `suspend`, `resume`) or `expect`",
-        ),
+        What::Assertion => out.push_str("`assert` (a test block holds assertions)"),
         What::Node => out.push_str("a node"),
         What::NodeValue => out.push_str("an argument (a name or a time)"),
         What::Time => out.push_str("a time (milliseconds, such as `200` or `25.001`)"),
-        What::TestOutput => {
-            out.push_str("an output (`kb{…}`, `cc{…}`, `ind(…)`, `bootloader`, `reset`)")
-        }
     }
 }
 
@@ -308,6 +304,7 @@ fn role_phrase(role: NameRole) -> &'static str {
         NameRole::Resident => "a resident",
         NameRole::SharedState => "a shared state variable",
         NameRole::TestBlock => "a test block",
+        NameRole::Scenario => "a scenario",
         NameRole::Type => "a type",
         NameRole::Variable => "a variable",
         NameRole::Variant => "a variant",

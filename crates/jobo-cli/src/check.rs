@@ -10,7 +10,7 @@ use jobo_conformance::Verdict;
 use jobo_conformance::examples::ExampleBlock;
 use jobo_conformance::run::{CheckOutcome, Checker, DynamicOutcome, TestBlockOutcome};
 use jobo_sema::{Line, Severity};
-use jobo_syntax::{LineIndex, parse_fragment};
+use jobo_syntax::{LineIndex, TimelineMode, parse_fragment};
 
 /// Lines and columns of one file, built once: also for a file that is
 /// not UTF-8, where the column counts bytes after the last line break.
@@ -250,13 +250,20 @@ impl Checker for FrontEndChecker {
         }
     }
 
-    /// TV 11.1: each block is read as a fragment (`parse_fragment`); any
-    /// block that no reading accepts fails the case, with a note naming
-    /// it and its first diagnostic.
+    /// TV 11.1: each block is read as a fragment (`parse_fragment`), or,
+    /// marked `kdl`, as a timeline with the vector notation; any block
+    /// that is not accepted fails the case, with a note naming it and its
+    /// first diagnostic.
     fn check_examples(&self, blocks: &[ExampleBlock]) -> CheckOutcome {
         let mut notes = Vec::new();
         for b in blocks {
-            if let Err(diagnostics) = parse_fragment(&b.text) {
+            let read = if b.kdl {
+                let d = jobo_syntax::parse_timeline(&b.text, TimelineMode::Vector).diagnostics;
+                if d.is_empty() { Ok(()) } else { Err(d) }
+            } else {
+                parse_fragment(&b.text).map(|_| ())
+            };
+            if let Err(diagnostics) = read {
                 let vector = b.vector.map(|v| format!(" (TV {v})")).unwrap_or_default();
                 let first = diagnostics.first().map_or(String::from("no reading"), |d| {
                     let (line, col) = Positions::new(b.text.as_bytes()).at(d.span.start);

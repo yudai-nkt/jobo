@@ -59,8 +59,10 @@ pub enum Code {
     LetInBranch,
     /// A row directly in a hardware, keyset, board or connector declaration (Rule 11.20).
     RowOutsideSection,
-    /// Two test blocks of one name in a module (Rule 11.21).
+    /// Two test or scenario blocks of one name in a module (Rule 11.21).
     DuplicateTest,
+    /// A scenario part after the start of the timeline (Rule 11.21).
+    PartAfterTimeline,
     /// Two nodes of a timeline without an end between them (Rule 11.21).
     NodeEnd,
     /// A property with a space around its `=` (Rule 11.21).
@@ -106,6 +108,7 @@ impl Code {
             Code::LetInBranch => "let_in_branch",
             Code::RowOutsideSection => "row_outside_section",
             Code::DuplicateTest => "duplicate_test",
+            Code::PartAfterTimeline => "part_after_timeline",
             Code::NodeEnd => "node_end",
             Code::PropertySpace => "property_space",
             Code::BadTime => "bad_time",
@@ -157,6 +160,7 @@ impl DiagKind {
             DiagKind::LetInBranch => Code::LetInBranch,
             DiagKind::RowOutsideSection => Code::RowOutsideSection,
             DiagKind::DuplicateTest => Code::DuplicateTest,
+            DiagKind::PartAfterTimeline => Code::PartAfterTimeline,
             DiagKind::NodeEnd => Code::NodeEnd,
             DiagKind::PropertySpace => Code::PropertySpace,
             DiagKind::BadTime => Code::BadTime,
@@ -266,8 +270,11 @@ pub enum DiagKind {
         cell: Span,
         row: Span,
     },
-    /// A second test block of a name: the name is the span.
+    /// A second test or scenario block of a name: the name is the span.
     DuplicateTest,
+    /// `keyset`, `keymap` or `deferral_capacity` in a scenario block after
+    /// its timeline started: the word is the span.
+    PartAfterTimeline,
     /// A node of a timeline that starts on the line of the node before it,
     /// with no `;` between them: the start of the second is the span.
     NodeEnd,
@@ -366,9 +373,8 @@ pub enum What {
     LedState,
     Outcome,
     IntLiteral,
-    TestLine,
-    TestInput,
-    TestOutput,
+    /// `assert`, the start of a test block's item.
+    Assertion,
     /// A node of a timeline.
     Node,
     /// An argument of a node: a name or a time.
@@ -406,6 +412,7 @@ pub enum NameRole {
     Resident,
     SharedState,
     TestBlock,
+    Scenario,
     Type,
     Variable,
     Variant,

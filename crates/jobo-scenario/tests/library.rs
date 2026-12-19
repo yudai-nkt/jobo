@@ -26,7 +26,7 @@ fn noop_does_nothing() {
         "import std.behaviors.{noop};\n",
         "keymap keys { K0 => noop(); K1 => A; }\n",
         &[("std.behaviors", "export behavior noop() { }\n")],
-        "0ms press K0;\n10ms release K0;\n20ms press K1 expect kb{A};\n30ms release K1 expect kb{};",
+        "at 0 { press K0 }\nat 10 { release K0 }\nat 20 { press K1; expect { kb A } }\nat 30 { release K1; expect { kb } }",
     );
 }
 
@@ -40,7 +40,7 @@ fn a_library_function_runs() {
             "export fn twice(k: HostKey) -> KeyIntent { shifted(k); }\n\
              fn shifted(k: HostKey) -> KeyIntent { LShift + k; }\n",
         )],
-        "0ms press K0 expect kb{LShift, A};",
+        "at 0 { press K0; expect { kb LShift A } }",
     );
 }
 
@@ -56,7 +56,7 @@ fn a_library_may_import_a_library() {
             ),
             ("std.b", "export fn g() -> HostKey { B; }\n"),
         ],
-        "0ms press K0 expect kb{B};",
+        "at 0 { press K0; expect { kb B } }",
     );
 }
 
@@ -66,7 +66,7 @@ fn a_library_constant_is_a_value() {
         "import std.k;\n",
         "keymap keys { K0 => k.Hot; K1 => A; }\n",
         &[("std.k", "export const Hot: HostKey = B;\n")],
-        "0ms press K0 expect kb{B};",
+        "at 0 { press K0; expect { kb B } }",
     );
 }
 
@@ -80,15 +80,15 @@ fn a_return_inside_an_expression_ends_the_behavior() {
     for (keymap, lines) in [
         (
             "keymap keys { K0 => b(1); K1 => b(9); }\n",
-            "0ms press K0;\n10ms release K0;\n20ms press K1 expect kb{A};\n30ms release K1 expect kb{};",
+            "at 0 { press K0 }\nat 10 { release K0 }\nat 20 { press K1; expect { kb A } }\nat 30 { release K1; expect { kb } }",
         ),
         (
             "keymap keys { K0 => c(true); K1 => c(false); }\n",
-            "0ms press K0;\n10ms release K0;\n20ms press K1 expect kb{B};\n30ms release K1 expect kb{};",
+            "at 0 { press K0 }\nat 10 { release K0 }\nat 20 { press K1; expect { kb B } }\nat 30 { release K1; expect { kb } }",
         ),
         (
             "keymap keys { K0 => d(true); K1 => d(false); }\n",
-            "0ms press K0;\n10ms release K0;\n20ms press K1 expect kb{C};\n30ms release K1 expect kb{};",
+            "at 0 { press K0 }\nat 10 { release K0 }\nat 20 { press K1; expect { kb C } }\nat 30 { release K1; expect { kb } }",
         ),
     ] {
         runs("", &format!("{behaviors}{keymap}"), &[], lines);

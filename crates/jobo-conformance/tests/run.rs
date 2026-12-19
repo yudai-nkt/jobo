@@ -42,7 +42,7 @@ impl Checker for Fake {
     }
 }
 
-const PASS: &str = "0us press K0 expect kb{A};\n30000us release K0 expect kb{};\n";
+const PASS: &str = "at 0 { press K0; expect { kb A } }\nat 30 { release K0; expect { kb } }\n";
 
 fn error_at(line: u32) -> CheckOutcome {
     CheckOutcome {
@@ -215,13 +215,16 @@ fn row_times_in_microseconds() {
     // Review Focus 1: milliseconds with fractions, read exactly.
     let row = |t: &str| Row {
         t: t.into(),
-        input: None,
+        input: Some("press K0".into()),
         outputs: vec![],
     };
     let run = Run {
-        rows: vec![row("60.5"), row("0.001"), row("200")],
+        rows: vec![row("60.5"), row("0.001"), row("200"), row("1.250")],
     };
-    assert_eq!(scenario_of(&run).unwrap(), "60500us;\n1us;\n200000us;\n");
+    assert_eq!(
+        scenario_of(&run).unwrap(),
+        "at 60.5 { press K0 }\nat 0.001 { press K0 }\nat 200 { press K0 }\nat 1.25 { press K0 }\n"
+    );
 }
 
 fn load_error(name: &str, files: &[(&str, &str)]) -> String {
@@ -339,7 +342,15 @@ fn rows_at_the_start_and_rows_of_nothing() {
     let run = Run {
         rows: vec![row("—", vec![]), row("start", vec!["kb{}".into()])],
     };
-    assert_eq!(scenario_of(&run).unwrap(), "0us expect kb{};\n");
+    assert_eq!(scenario_of(&run).unwrap(), "at 0 { expect { kb } }\n");
+    // TV 5.11's row `30 | — | —`: nothing happens at 30.
+    let run = Run {
+        rows: vec![row("30", vec![]), row("200", vec!["kb{LCtrl}".into()])],
+    };
+    assert_eq!(
+        scenario_of(&run).unwrap(),
+        "at 200 { expect { kb LCtrl } }\n"
+    );
 }
 
 /// A test-block case of TV 6.39 whose program is `program`.

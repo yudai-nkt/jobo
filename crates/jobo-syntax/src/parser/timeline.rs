@@ -147,14 +147,17 @@ fn choice(v: &NodeValue, choice: Choice) -> Option<bool> {
 
 impl Parser<'_> {
     /// A timeline from the current token: to the end of the input, or,
-    /// when `braced`, up to the `}` that closes the braces it stands in,
-    /// which is left unread.
+    /// when `braced`, up to the `}` that closes the scenario block it
+    /// stands in, which is left unread.
     pub(crate) fn parse_timeline(&mut self, mode: TimelineMode, braced: bool) -> Timeline {
-        let start = self.prev_span().end;
-        let nodes = self.read_nodes(braced);
+        // The text of the timeline starts after the token before it, so
+        // that comments before its first node are checked too.
+        let after = self.prev_span().end;
+        let nodes = self.read_nodes(braced, braced);
         let end = self.peek().span.start;
+        self.check_timeline_comments(Span::new(after as usize, end as usize));
+        let start = nodes.first().map_or(end, |n| n.span.start);
         let span = Span::new(start as usize, end as usize);
-        self.check_timeline_comments(span);
         let ats = match mode {
             TimelineMode::Scenario => self.check_scenario(&nodes),
             TimelineMode::Vector => {
@@ -168,8 +171,10 @@ impl Parser<'_> {
     // ---- The generic reader ----
 
     /// Nodes up to the end of the input, or, when `braced`, up to a `}`,
-    /// which is left unread.
-    fn read_nodes(&mut self, braced: bool) -> Vec<Node> {
+    /// which is left unread. In a scenario block's timeline (`block`), a
+    /// scenario part is reported as one that comes too late, and skipped as
+    /// the item it is.
+    fn read_nodes(&mut self, braced: bool, block: bool) -> Vec<Node> {
         let mut nodes = Vec::new();
         loop {
             match self.kind() {
@@ -183,6 +188,14 @@ impl Parser<'_> {
                 TokenKind::Punct(Punct::Semi) => {
                     let t = self.bump();
                     self.error(t.span, DiagKind::ExtraSemicolon);
+                    continue;
+                }
+                TokenKind::Keyword(_) | TokenKind::LowerName
+                    if block && self.at_scenario_part() =>
+                {
+                    let t = self.bump();
+                    self.error(t.span, DiagKind::PartAfterTimeline);
+                    self.recover();
                     continue;
                 }
                 _ => {}
@@ -240,7 +253,7 @@ impl Parser<'_> {
             if !self.enter() {
                 return None;
             }
-            let children = self.read_nodes(true);
+            let children = self.read_nodes(true, false);
             self.leave();
             if !self.eat(Punct::RBrace) {
                 let span = self.peek().span;

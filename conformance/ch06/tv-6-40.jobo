@@ -49,8 +49,8 @@ keymap keys {
 
 main = Firmware { hardware: Pad, keymap: keys };
 
-test double_press {
-  0ms   press K0;
-  10ms  press K0;  //~ error
-  20ms  release K0;
+scenario double_press {
+  at 0 { press K0 }
+  at 10 { press K0 }  //~ error
+  at 20 { release K0 }
 }

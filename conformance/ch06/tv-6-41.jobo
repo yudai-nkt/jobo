@@ -49,8 +49,10 @@ keymap keys {
 
 main = Firmware { hardware: Pad, keymap: keys };
 
-test press_before_release {
-  0ms   press K0;
-  50ms  press K1;
-  50ms  release K0;  //~ error
+scenario press_before_release {
+  at 0 { press K0 }
+  at 50 {
+    press K1
+    release K0  //~ error
+  }
 }

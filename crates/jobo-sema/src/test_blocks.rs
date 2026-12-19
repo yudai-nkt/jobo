@@ -1,7 +1,8 @@
-//! Test blocks (Rules 6.12, 10.15, 11.21), rewritten into hidden
-//! declarations before naming: each assertion becomes a function without
-//! parameters that returns `Bool`, and a keymap written in place a
-//! keymap declaration. The passes then check them as any declaration.
+//! Test blocks and scenario blocks (Rules 6.12, 6.13, 10.15, 11.21),
+//! rewritten into hidden declarations before naming: each assertion
+//! becomes a function without parameters that returns `Bool`, and a
+//! scenario's keymap written in place a keymap declaration. The passes
+//! then check them as any declaration.
 //!
 //! A hidden declaration's name is `test#…`, which the lexer cannot
 //! produce: no name in the source refers to one, and none clashes with
@@ -12,8 +13,8 @@ use std::collections::HashMap;
 
 use jobo_syntax::Span;
 use jobo_syntax::ast::{
-    Block, Decl, DeclKind, Expr, ExprKind, Item, KeymapForm, Module, Name, Stmt, TestItem, TopItem,
-    Type,
+    At, Block, Decl, DeclKind, Expr, ExprKind, Item, KeymapForm, Module, Name, ScenarioPart, Stmt,
+    TestItem, TopItem, Type,
 };
 
 use crate::diag::{DiagKind, Diagnostic};
@@ -39,7 +40,7 @@ pub(crate) enum KeymapRef {
     Named(u32),
 }
 
-/// One test block that was rewritten.
+/// One test block or scenario block that was rewritten.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Test {
     pub name: Name,
@@ -47,8 +48,8 @@ pub(crate) struct Test {
     /// The hidden functions of its assertions, by item index, with the
     /// span of each assertion's expression.
     pub assertions: Vec<(u32, Span)>,
-    /// `None` for a block of assertions; for a scenario, its keymap if
-    /// it states one.
+    /// `None` for a test block; for a scenario block, its parts and
+    /// timeline.
     pub scenario: Option<Scenario>,
 }
 
@@ -57,11 +58,12 @@ pub(crate) struct Test {
 pub(crate) struct Scenario {
     pub keymap: Option<KeymapRef>,
     pub deferral_capacity: Option<u32>,
-    /// Its lines, as written.
-    pub lines: Vec<TestItem>,
+    /// Its timeline's `at` nodes, as written.
+    pub ats: Vec<At>,
 }
 
-/// The module's test blocks that were rewritten, in source order.
+/// The module's test and scenario blocks that were rewritten, in source
+/// order.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct TestBlocks {
     pub blocks: Vec<Test>,
@@ -69,15 +71,15 @@ pub(crate) struct TestBlocks {
     pub hidden: HashMap<u32, Hidden>,
 }
 
-/// Rewrites the test blocks of `module`, the module being checked.
+/// Rewrites the test and scenario blocks of `module`, the module being
+/// checked.
 ///
-/// In a module with `main`, every block is rewritten. In one without, a
-/// block of assertions is, and a scenario is kept as a test item, which
-/// the gate reports as left out: outside an entry module a scenario
-/// needs a keyset (Rule 10.15). A second block of one name is a syntax
-/// error already (Rule 11.21). A block with both assertions and a
-/// scenario, a keyset in the entry module
-/// and a keymap name that is not a keymap are reported here.
+/// A test block is always rewritten. In a module with `main`, a scenario
+/// block is too; in one without, it is kept as a top-level item, which the
+/// gate reports as left out: outside an entry module a scenario needs a
+/// keyset (Rule 10.15). A second block of one name is a syntax error
+/// already (Rule 11.21). A keyset in the entry module and a keymap name
+/// that is not a keymap are reported here.
 pub(crate) fn rewrite(mut module: Module, out: &mut Vec<Diagnostic>) -> (Module, TestBlocks) {
     let entry = module
         .items
@@ -85,88 +87,87 @@ pub(crate) fn rewrite(mut module: Module, out: &mut Vec<Diagnostic>) -> (Module,
         .any(|i| matches!(i, TopItem::Decl(d) if matches!(d.kind, DeclKind::Main { .. })));
     let items = std::mem::take(&mut module.items);
     let mut tests = Vec::new();
+    let mut kept = Vec::new();
     for item in items {
         match item {
-            TopItem::Test(t) => tests.push(t),
+            TopItem::Test(_) => tests.push(item),
+            TopItem::Scenario(_) if entry => tests.push(item),
+            TopItem::Scenario(_) => kept.push(item),
             other => module.items.push(other),
         }
     }
     let mut blocks = TestBlocks::default();
-    let mut kept = Vec::new();
     let mut hidden_items = Vec::new();
     let first = module.items.len() as u32;
-    for (b, t) in tests.iter().enumerate() {
-        let asserts: Vec<&Expr> = t
-            .items
-            .iter()
-            .filter_map(|i| match i {
-                TestItem::Assert(e) => Some(e),
-                _ => None,
-            })
-            .collect();
-        let scenario_parts = t
-            .items
-            .iter()
-            .any(|i| !matches!(i, TestItem::Assert(_) | TestItem::Elided));
-        if !asserts.is_empty() && scenario_parts {
-            out.push(Diagnostic::new(t.name.span, DiagKind::MixedTest));
-            continue;
-        }
-        if asserts.is_empty() && !entry {
-            kept.push(TopItem::Test(t.clone()));
-            continue;
-        }
-        let mut block = Test {
-            name: t.name.clone(),
-            span: t.span,
-            assertions: Vec::new(),
-            scenario: None,
-        };
-        if !asserts.is_empty() {
-            for (n, e) in asserts.into_iter().enumerate() {
-                let at = first + hidden_items.len() as u32;
-                hidden_items.push(assertion(b, n, e));
-                blocks.hidden.insert(at, Hidden::Assertion);
-                block.assertions.push((at, e.span));
-            }
-            blocks.blocks.push(block);
-            continue;
-        }
-        let mut s = Scenario::default();
-        let mut ok = true;
-        for i in &t.items {
-            match i {
-                TestItem::Keyset(ty) => {
-                    out.push(Diagnostic::new(type_span(ty), DiagKind::KeysetInEntryTest));
-                    ok = false;
-                }
-                TestItem::KeymapName(e) => match named_keymap(&module, e) {
-                    Some(k) => s.keymap = Some(KeymapRef::Named(k)),
-                    None => {
-                        out.push(Diagnostic::new(e.span, DiagKind::NotAKeymap));
-                        ok = false;
-                    }
-                },
-                TestItem::KeymapBody(body) => {
+    for (b, item) in tests.iter().enumerate() {
+        match item {
+            TopItem::Test(t) => {
+                let mut block = Test {
+                    name: t.name.clone(),
+                    span: t.span,
+                    assertions: Vec::new(),
+                    scenario: None,
+                };
+                let asserts = t.items.iter().filter_map(|i| match i {
+                    TestItem::Assert(e) => Some(e),
+                    TestItem::Elided => None,
+                });
+                for (n, e) in asserts.enumerate() {
                     let at = first + hidden_items.len() as u32;
-                    hidden_items.push(keymap(b, body.clone(), t.span));
-                    blocks.hidden.insert(at, Hidden::Keymap);
-                    s.keymap = Some(KeymapRef::Hidden(at));
+                    hidden_items.push(assertion(b, n, e));
+                    blocks.hidden.insert(at, Hidden::Assertion);
+                    block.assertions.push((at, e.span));
                 }
-                TestItem::DeferralCapacity(c) => match u32::try_from(*c) {
-                    Ok(c) if c >= 1 => s.deferral_capacity = Some(c),
-                    _ => {
-                        out.push(Diagnostic::new(t.name.span, DiagKind::BadDeferralCapacity));
-                        ok = false;
-                    }
-                },
-                TestItem::Line { .. } => s.lines.push(i.clone()),
-                TestItem::Assert(_) | TestItem::Elided => {}
+                blocks.blocks.push(block);
             }
-        }
-        if ok {
-            block.scenario = Some(s);
-            blocks.blocks.push(block);
+            TopItem::Scenario(sc) => {
+                let mut s = Scenario {
+                    ats: sc.timeline.ats.clone(),
+                    ..Scenario::default()
+                };
+                let mut ok = true;
+                for part in &sc.parts {
+                    match part {
+                        ScenarioPart::Keyset(ty) => {
+                            out.push(Diagnostic::new(type_span(ty), DiagKind::KeysetInEntryTest));
+                            ok = false;
+                        }
+                        ScenarioPart::KeymapName(e) => match named_keymap(&module, e) {
+                            Some(k) => s.keymap = Some(KeymapRef::Named(k)),
+                            None => {
+                                out.push(Diagnostic::new(e.span, DiagKind::NotAKeymap));
+                                ok = false;
+                            }
+                        },
+                        ScenarioPart::KeymapBody(body) => {
+                            let at = first + hidden_items.len() as u32;
+                            hidden_items.push(keymap(b, body.clone(), sc.span));
+                            blocks.hidden.insert(at, Hidden::Keymap);
+                            s.keymap = Some(KeymapRef::Hidden(at));
+                        }
+                        ScenarioPart::DeferralCapacity(c) => match u32::try_from(*c) {
+                            Ok(c) if c >= 1 => s.deferral_capacity = Some(c),
+                            _ => {
+                                out.push(Diagnostic::new(
+                                    sc.name.span,
+                                    DiagKind::BadDeferralCapacity,
+                                ));
+                                ok = false;
+                            }
+                        },
+                        ScenarioPart::Elided => {}
+                    }
+                }
+                if ok {
+                    blocks.blocks.push(Test {
+                        name: sc.name.clone(),
+                        span: sc.span,
+                        assertions: Vec::new(),
+                        scenario: Some(s),
+                    });
+                }
+            }
+            TopItem::Decl(_) | TopItem::Elided(_) => {}
         }
     }
     module.items.extend(hidden_items);

@@ -40,19 +40,6 @@ pub fn parse_expr(src: &str) -> Parse<ast::Expr> {
     })
 }
 
-/// Parses scenario lines: the items of a test block (Rule 11.21),
-/// without the block around them.
-pub fn parse_scenario(src: &str) -> Parse<Vec<ast::TestItem>> {
-    parser::on_parser_stack(|| {
-        let mut p = Parser::new(src, LexOptions::default());
-        let tree = p.parse_scenario();
-        Parse {
-            tree,
-            diagnostics: p.finish(),
-        }
-    })
-}
-
 /// Parses a timeline (Rule 11.21), the whole of `src`. In scenario mode
 /// its `at` nodes are checked into events; in vector mode the nodes of
 /// ch. 2's vector notation are read too, and only the nodes are kept.

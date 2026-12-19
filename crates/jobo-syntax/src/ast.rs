@@ -41,6 +41,7 @@ pub struct Import {
 pub enum TopItem {
     Decl(Box<Decl>),
     Test(TestBlock),
+    Scenario(ScenarioBlock),
     Elided(Span),
 }
 
@@ -569,6 +570,9 @@ pub struct Timeline {
     pub nodes: Vec<Node>,
     /// The `at` nodes, checked into events; filled in scenario mode only.
     pub ats: Vec<At>,
+    /// From the first node to the end of the timeline: the `}` of its
+    /// scenario block, or the end of the text. Empty, at that end, for a
+    /// timeline without nodes.
     pub span: Span,
 }
 
@@ -623,16 +627,26 @@ pub struct TestBlock {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TestItem {
     Assert(Expr),
+    Elided,
+}
+
+/// `scenario name { parts; timeline }`
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScenarioBlock {
+    pub name: Name,
+    /// The parts before the timeline, in order.
+    pub parts: Vec<ScenarioPart>,
+    pub timeline: Timeline,
+    pub span: Span,
+}
+
+/// A part of a scenario block before its timeline.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ScenarioPart {
     Keyset(Type),
     KeymapName(Expr),
     KeymapBody(MatchBody),
     DeferralCapacity(u64),
-    Line {
-        /// In microseconds.
-        time: u64,
-        input: Option<TestInput>,
-        expect: Vec<Expected>,
-    },
     Elided,
 }
 

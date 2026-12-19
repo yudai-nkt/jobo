@@ -1,5 +1,5 @@
-//! `jobo run`: a program on the runtime, over scenario lines (Rule
-//! 11.21), printing its outputs in the same syntax.
+//! `jobo run`: a program on the runtime, over a timeline (Rule 11.21),
+//! printing its outputs.
 
 use std::io::Read;
 use std::process::ExitCode;
@@ -10,10 +10,10 @@ use jobo_scenario::{compare, observed, run_scenario};
 
 use crate::check::{StdDir, report};
 
-/// `jobo run <program> <inputs>`: `inputs` is a file of scenario lines,
+/// `jobo run <program> <inputs>`: `inputs` is a file holding a timeline,
 /// or `-` for standard input. The outputs go to stdout; diagnostics and a
 /// mismatch go to stderr. Exit 0 when the program ran and every
-/// expectation the lines state held; 1 for errors or a mismatch.
+/// expectation the timeline states held; 1 for errors or a mismatch.
 pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCode, String> {
     let src = std::fs::read_to_string(program).map_err(|e| format!("{program}: {e}"))?;
     let analysis = jobo_sema::check(&src, std_dir);

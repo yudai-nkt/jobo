@@ -7,7 +7,7 @@ pub(crate) mod fragment;
 mod item;
 mod parts;
 mod pattern;
-mod test_block;
+mod tests_and_scenarios;
 pub(crate) mod timeline;
 
 use crate::ast::Name;

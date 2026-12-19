@@ -74,7 +74,7 @@ pub(crate) fn lower(
     lower_with(p, consts, units, false, out).map(|(program, symbols, _)| (program, symbols))
 }
 
-/// The module's tests (Rule 6.12): the program with the test blocks'
+/// The module's tests (Rules 6.12, 6.13): the program with the test blocks'
 /// hidden declarations, and each block. A module without `main` gives
 /// one too: its blocks are assertions, which need no keymap.
 pub(crate) fn lower_tests(
@@ -109,7 +109,7 @@ pub(crate) fn lower_tests(
                     None => program.keymap,
                 };
                 let mut found = Vec::new();
-                let lines = crate::scenario::lines(&symbols, &s.lines, b.name.span, &mut found);
+                let lines = crate::scenario::lines(&symbols, &s.ats, &mut found);
                 if !found.is_empty() {
                     out.append(&mut found);
                     ok = false;

@@ -111,7 +111,6 @@ pub enum Code {
     ShadowsPin,
     EmptyMatrix,
     TimeOrder,
-    MixedTest,
     KeysetInEntryTest,
     NotAKeymap,
     SameTimeOrder,
@@ -223,7 +222,6 @@ impl Code {
             Code::ShadowsPin => "shadows_pin",
             Code::EmptyMatrix => "empty_matrix",
             Code::TimeOrder => "time_order",
-            Code::MixedTest => "mixed_test",
             Code::KeysetInEntryTest => "keyset_in_entry_test",
             Code::NotAKeymap => "not_a_keymap",
             Code::SameTimeOrder => "same_time_order",
@@ -344,7 +342,6 @@ impl DiagKind {
             DiagKind::ShadowsPin => Code::ShadowsPin,
             DiagKind::EmptyMatrix => Code::EmptyMatrix,
             DiagKind::TimeOrder => Code::TimeOrder,
-            DiagKind::MixedTest => Code::MixedTest,
             DiagKind::KeysetInEntryTest => Code::KeysetInEntryTest,
             DiagKind::NotAKeymap => Code::NotAKeymap,
             DiagKind::SameTimeOrder => Code::SameTimeOrder,
@@ -686,26 +683,24 @@ pub enum DiagKind {
     ShadowsPin,
     /// A matrix without row pins or without column pins (Rule 4.6).
     EmptyMatrix,
-    /// A scenario line earlier than the line before it (Rule 6.12).
+    /// An `at` time of a timeline not later than the one before it
+    /// (Rule 6.13): the time.
     TimeOrder,
     /// A key, encoder or indicator name, or a layout name, declared
     /// again in one declaration (Rules 4.4, 4.8).
     DuplicatePart { first: Span, part: PartName },
     /// A second `main` in one module (Rule 10.11): the declaration.
     SecondMain { first: Span },
-    /// A test block with both assertions and a scenario (Rule 6.12): the
-    /// block's name.
-    MixedTest,
     /// A scenario of the entry module that states a keyset (Rule 10.15).
     KeysetInEntryTest,
     /// A scenario's keymap by name that is not a keymap declaration with
     /// no further parameters (Rule 10.15).
     NotAKeymap,
-    /// A scenario line at the same time as the line before it, in an
+    /// An input of a timeline after another at the same time, in an
     /// order Rule 4.14 does not give them: the input's source.
     SameTimeOrder,
     /// A press of an input source already pressed, or a release of one
-    /// not pressed (Rules 3.4, 6.12): the input's source.
+    /// not pressed (Rules 3.4, 6.13): the input's source.
     InputAlternation { press: bool },
     /// A name imported by name (form 2 of Rule 10.3) whose declaration
     /// shadows a built-in constant (Rule 7.17): the name; `module` is the

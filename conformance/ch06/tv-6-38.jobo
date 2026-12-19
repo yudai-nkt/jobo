@@ -17,6 +17,6 @@ keymap keys { K0 => B; }
 
 main = Firmware { hardware: Pad, keymap: keys };
 
-test nothing_happens {
+scenario nothing_happens {
   keymap { K0 => A; };
 }

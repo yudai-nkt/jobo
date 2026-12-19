@@ -63,8 +63,8 @@ pub trait Checker {
     fn check_program(&self, program: &str) -> CheckOutcome;
     /// TV 11.1: every block must be accepted by the grammar.
     fn check_examples(&self, blocks: &[ExampleBlock]) -> CheckOutcome;
-    /// Runs `program` over `scenario`, written as test-block lines (Rule
-    /// 11.21), and compares its outputs with the lines' expectations.
+    /// Runs `program` over `scenario`, a timeline (Rule 11.21), and
+    /// compares its outputs with the timeline's expectations.
     fn run_dynamic(&self, program: &str, scenario: &str) -> DynamicOutcome {
         let _ = (program, scenario);
         DynamicOutcome::Unsupported
@@ -76,29 +76,55 @@ pub trait Checker {
     }
 }
 
-/// One run's rows as scenario lines: `t` in milliseconds (fractions
-/// allowed) becomes an exact `…us` literal, then the input and `expect`
-/// with the outputs.
+/// One run's rows as a timeline (Rule 11.21): one `at` per time, holding
+/// the rows' inputs, then their outputs in one `expect`. `t` in
+/// milliseconds (fractions allowed) is written back exactly; a row with
+/// neither input nor outputs states that nothing happens then, and is left
+/// out. The rows' forms (`step(E0, cw)`, `kb{LShift, A}`) become nodes
+/// (`step E0 cw`, `kb LShift A`).
 pub fn scenario_of(run: &crate::Run) -> Result<String, Error> {
-    let mut out = String::new();
+    let mut ats: Vec<(u64, Vec<String>, Vec<String>)> = Vec::new();
     for row in &run.rows {
-        // A row with no time states that nothing happens at all.
-        if row.t == "—" && row.input.is_none() && row.outputs.is_empty() {
+        if row.input.is_none() && row.outputs.is_empty() {
             continue;
         }
         let t = if row.t == "start" { 0 } else { micros(&row.t)? };
-        out.push_str(&format!("{t}us"));
-        if let Some(input) = &row.input {
-            out.push(' ');
-            out.push_str(input);
+        if ats.last().is_none_or(|a| a.0 != t) {
+            ats.push((t, Vec::new(), Vec::new()));
         }
-        if !row.outputs.is_empty() {
-            out.push_str(" expect ");
-            out.push_str(&row.outputs.join(", "));
+        let Some(at) = ats.last_mut() else { continue };
+        at.1.extend(row.input.iter().map(|i| node(i)));
+        at.2.extend(row.outputs.iter().map(|o| node(o)));
+    }
+    let mut out = String::new();
+    for (t, inputs, outputs) in ats {
+        let mut children = inputs;
+        if !outputs.is_empty() {
+            children.push(format!("expect {{ {} }}", outputs.join("; ")));
         }
-        out.push_str(";\n");
+        out.push_str(&format!("at {} {{ {} }}\n", ms(t), children.join("; ")));
     }
     Ok(out)
+}
+
+/// A row's input or output as a node: `step(E0, cw)` is `step E0 cw`,
+/// `kb{LShift, A}` is `kb LShift A`, and `kb{}` is `kb`.
+fn node(text: &str) -> String {
+    text.split(|c: char| "{}(),".contains(c) || c.is_whitespace())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Microseconds as a timeline's time: milliseconds, with up to three
+/// decimals (`60.5`, `0.001`, `200`).
+fn ms(us: u64) -> String {
+    let (whole, frac) = (us / 1_000, us % 1_000);
+    if frac == 0 {
+        return whole.to_string();
+    }
+    let frac = format!("{frac:03}");
+    format!("{whole}.{}", frac.trim_end_matches('0'))
 }
 
 /// Milliseconds, as a decimal with up to three fraction digits, in µs.
