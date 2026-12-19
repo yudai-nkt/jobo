@@ -4,11 +4,13 @@
 use std::io::Read;
 use std::process::ExitCode;
 
-use jobo_ir::builtin_constants::{CONSUMER_CONTROLS, HOST_KEYS, MODIFIERS};
-use jobo_ir::{Expected, Symbols};
+use std::collections::BTreeMap;
+
+use jobo_ir::Expected;
 use jobo_scenario::{compare, observed, run_scenario};
 
 use crate::check::{StdDir, report};
+use crate::timeline::{input_text, ms, output_text, write_timeline};
 
 /// `jobo run <program> <inputs>`: `inputs` is a file holding a timeline,
 /// or `-` for standard input. The outputs go to stdout; diagnostics and a
@@ -64,60 +66,43 @@ pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCod
             fault(f)
         )
     })?;
-    for (t, o) in &got {
-        println!("{} {}", time(*t), expected(&symbols, &observed(o)));
+    // Per time, the inputs given and the outputs observed.
+    let mut by_time: BTreeMap<u64, (Vec<String>, Vec<String>)> = BTreeMap::new();
+    for l in &scenario.lines {
+        if let Some(i) = l.input {
+            by_time
+                .entry(l.at)
+                .or_default()
+                .0
+                .push(input_text(&symbols, i));
+        }
     }
+    for (t, o) in &got {
+        by_time
+            .entry(*t)
+            .or_default()
+            .1
+            .push(output_text(&symbols, &observed(o)));
+    }
+    let lines: Vec<_> = by_time.into_iter().map(|(t, (i, o))| (t, i, o)).collect();
+    print!("{}", write_timeline(&lines));
     let any_expectation = scenario.lines.iter().any(|l| !l.expect.is_empty());
     if any_expectation && let Some(m) = compare(&scenario, &got) {
         let show = |x: &Option<(u64, Expected)>| match x {
-            Some((t, e)) => format!("{} {}", time(*t), expected(&symbols, e)),
+            Some((t, e)) => format!("{} at {}", output_text(&symbols, e), ms(*t)),
             None => "nothing".into(),
         };
+        // The `at` node the mismatch belongs to.
+        let at = scenario.lines.get(m.line).map_or(0, |l| l.at);
         eprintln!(
-            "mismatch at line {}: expected {}, got {}",
-            m.line + 1,
+            "mismatch at {}: expected {}, got {}",
+            ms(at),
             show(&m.expected),
             show(&m.got)
         );
         return Ok(ExitCode::from(1));
     }
     Ok(ExitCode::SUCCESS)
-}
-
-/// A timestamp as a duration literal: `30ms`, or `60500us`.
-pub fn time(us: u64) -> String {
-    if us.is_multiple_of(1_000) {
-        format!("{}ms", us / 1_000)
-    } else {
-        format!("{us}us")
-    }
-}
-
-/// An output in Rule 11.21's syntax: modifiers first, then host keys.
-pub fn expected(symbols: &Symbols, e: &Expected) -> String {
-    match e {
-        Expected::Kb { mods, keys } => {
-            let names: Vec<&str> = (0..8)
-                .filter(|m| mods & (1 << m) != 0)
-                .map(|m| MODIFIERS[m])
-                .chain(keys.iter().map(|&k| HOST_KEYS[k as usize]))
-                .collect();
-            format!("kb{{{}}}", names.join(", "))
-        }
-        Expected::Cc(cs) => {
-            let names: Vec<&str> = cs.iter().map(|&c| CONSUMER_CONTROLS[c as usize]).collect();
-            format!("cc{{{}}}", names.join(", "))
-        }
-        Expected::Ind(i, on) => {
-            let name = symbols
-                .indicators
-                .get(*i as usize)
-                .map_or("?", String::as_str);
-            format!("ind({name}, {})", if *on { "on" } else { "off" })
-        }
-        Expected::Bootloader => "bootloader".into(),
-        Expected::Reset => "reset".into(),
-    }
 }
 
 /// What an interpreter fault says about the program.

@@ -234,15 +234,15 @@ impl Checker for FrontEndChecker {
             Some(m) => {
                 let show = |x: &Option<(u64, jobo_ir::Expected)>| match x {
                     Some((t, e)) => format!(
-                        "{} {}",
-                        crate::run::time(*t),
-                        crate::run::expected(&symbols, e)
+                        "{} at {}",
+                        crate::timeline::output_text(&symbols, e),
+                        crate::timeline::ms(*t)
                     ),
                     None => "nothing".into(),
                 };
                 DynamicOutcome::Mismatch(format!(
-                    "line {}: expected {}, got {}",
-                    m.line + 1,
+                    "at {}: expected {}, got {}",
+                    crate::timeline::ms(s.lines.get(m.line).map_or(0, |l| l.at)),
                     show(&m.expected),
                     show(&m.got)
                 ))

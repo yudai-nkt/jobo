@@ -7,8 +7,8 @@ use jobo_scenario::{TestResult, run_test};
 use jobo_syntax::LineIndex;
 
 use crate::check::{StdDir, report};
-use crate::run::{expected, fault};
-use crate::timeline::ms;
+use crate::run::fault;
+use crate::timeline::{ms, output_text};
 
 /// `jobo test <file>`: checks the file, then runs each test and scenario
 /// block, one line each, then a summary. Exit 0 when every test passes; 1 for a
@@ -71,7 +71,7 @@ pub fn outcome(tests: &Tests, t: &Test, src: &str) -> Result<(), String> {
         }
         Ok(TestResult::Mismatch(m)) => {
             let show = |x: &Option<(u64, jobo_ir::Expected)>| match x {
-                Some((at, e)) => format!("{} at {}", expected(&tests.symbols, e), ms(*at)),
+                Some((at, e)) => format!("{} at {}", output_text(&tests.symbols, e), ms(*at)),
                 None => "nothing".into(),
             };
             // The `at` node the mismatch belongs to.

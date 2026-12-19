@@ -125,7 +125,10 @@ fn run_prints_the_outputs() {
     let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
     assert!(out.status.success(), "{out:?}");
     let stdout = String::from_utf8(out.stdout).unwrap();
-    assert_eq!(stdout, "0ms kb{LShift, A}\n30ms kb{}\n");
+    assert_eq!(
+        stdout,
+        "at 0 {\n    press K0\n    expect { kb LShift A }\n}\nat 30 {\n    release K0\n    expect { kb }\n}\n"
+    );
 }
 
 #[test]
@@ -140,7 +143,10 @@ fn run_reports_on_stderr() {
     );
     let out = jobo(&["run", program.to_str().unwrap(), mismatch.to_str().unwrap()]);
     assert_eq!(out.status.code(), Some(1));
-    assert_eq!(String::from_utf8(out.stdout).unwrap(), "0ms kb{A}\n");
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "at 0 {\n    press K0\n    expect { kb A }\n}\n"
+    );
     assert!(String::from_utf8(out.stderr).unwrap().contains("mismatch"));
     let bad = temp_file("run_err_bad.txt", b"at 0 { press K9 }\n");
     let out = jobo(&["run", program.to_str().unwrap(), bad.to_str().unwrap()]);
@@ -397,7 +403,10 @@ fn a_mismatch_points_at_the_at_node() {
     let file = temp_file("scenario_at.jobo", src.as_bytes());
     let out = jobo(&["test", file.to_str().unwrap()]);
     let stdout = String::from_utf8(out.stdout).unwrap();
-    assert!(stdout.contains("at 120: expected kb{B} at 120"), "{stdout}");
+    assert!(
+        stdout.contains("at 120: expected kb B at 120, got kb A at 0"),
+        "{stdout}"
+    );
     assert!(!stdout.contains("scenario line"), "{stdout}");
 }
 
@@ -420,5 +429,75 @@ fn check_accepts_a_program_on_the_xiao_board() {
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// A program with one key, `K0 => A`, for the timeline tests.
+fn one_key_program(name: &str) -> PathBuf {
+    let src = "import intrinsic.mcu;\nboard Bd { mcu: mcu.Virtual; pins { D2 = P2; }; }\nhardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\nkeymap keys { K0 => A; }\nmain = Firmware { hardware: Pad, keymap: keys };\n";
+    temp_file(name, src.as_bytes())
+}
+
+const TAP_TIMELINE: &str = "at 0 {\n    press K0\n    expect { kb A }\n}\nat 120 {\n    release K0\n    expect { kb }\n}\n";
+
+#[test]
+fn run_records_a_timeline() {
+    let program = one_key_program("rec.jobo");
+    let inputs = temp_file("rec.txt", b"at 0 { press K0 }\nat 120 { release K0 }");
+    let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), TAP_TIMELINE);
+}
+
+#[test]
+fn run_output_reads_back() {
+    let program = one_key_program("back.jobo");
+    let inputs = temp_file("back.txt", TAP_TIMELINE.as_bytes());
+    let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), TAP_TIMELINE);
+}
+
+#[test]
+fn a_wrong_expect_exits_1() {
+    let program = one_key_program("wrong.jobo");
+    let inputs = temp_file("wrong.txt", b"at 0 { press K0; expect { kb B } }\n");
+    let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.contains("mismatch at 0: expected kb B at 0, got kb A at 0"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn vector_notation_is_refused() {
+    let program = one_key_program("vector.jobo");
+    let inputs = temp_file("vector.txt", b"physical 0 { closes K0 }\n");
+    let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("vector notation"), "{stderr}");
+}
+
+#[test]
+fn timer_outputs_get_their_own_at() {
+    let src = "import intrinsic.mcu;\nimport std.tap_hold.{tap_or_hold, by_term};\nboard Bd { mcu: mcu.Virtual; pins { D2 = P2; }; }\nhardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\nkeymap keys { K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms, decide: by_term); }\nmain = Firmware { hardware: Pad, keymap: keys };\n";
+    let program = temp_file("timer.jobo", src.as_bytes());
+    let inputs = temp_file("timer.txt", b"at 0 { press K0 }\nat 300 { release K0 }\n");
+    let std_dir = repo_root().join("std");
+    let out = jobo(&[
+        "run",
+        program.to_str().unwrap(),
+        inputs.to_str().unwrap(),
+        "--std",
+        std_dir.to_str().unwrap(),
+    ]);
+    let stdout = String::from_utf8(out.stdout.clone()).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(
+        stdout.contains("at 200 {\n    expect { kb LCtrl }\n}\n"),
+        "{stdout}"
     );
 }
