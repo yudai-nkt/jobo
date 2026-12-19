@@ -36,6 +36,11 @@ pub fn enter_bootloader() -> ! {
 }
 
 /// Resets the MCU: the program starts again from its initial state.
+/// With the bring-up feature `panic-on-reset`, panics instead, to check
+/// the panic marker.
 pub fn reset() -> ! {
+    #[cfg(feature = "panic-on-reset")]
+    panic!("bring-up: `reset` provokes a panic");
+    #[cfg(not(feature = "panic-on-reset"))]
     SCB::sys_reset()
 }

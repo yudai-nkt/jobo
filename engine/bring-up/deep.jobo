@@ -1,0 +1,63 @@
+// Bring-up, step 6 (docs/implementation/bring-up.md): the Nape with K0
+// calling a chain of 40 functions, about three nesting levels each, so
+// that pressing K0 takes the stack near the engine's `depth`.
+import std.boards.xiao_nrf52840.{XiaoNrf52840};
+
+hardware Nape {
+  board: XiaoNrf52840;
+  keys {
+    K0 = direct(D0, active: Low); K1 = direct(D1, active: Low); K2 = direct(D2, active: Low);
+    K3 = direct(D3, active: Low); K4 = direct(D4, active: Low); K5 = direct(D5, active: Low);
+  };
+  indicator CapsInd = led(P0_26, lit: Low);
+  debounce: debounce(press: eager(5ms), release: eager(5ms));
+  host: usb();
+}
+
+fn f0(x: Output) involves claim { tap x; }
+fn f1(x: Output) involves claim { f0(x); }
+fn f2(x: Output) involves claim { f1(x); }
+fn f3(x: Output) involves claim { f2(x); }
+fn f4(x: Output) involves claim { f3(x); }
+fn f5(x: Output) involves claim { f4(x); }
+fn f6(x: Output) involves claim { f5(x); }
+fn f7(x: Output) involves claim { f6(x); }
+fn f8(x: Output) involves claim { f7(x); }
+fn f9(x: Output) involves claim { f8(x); }
+fn f10(x: Output) involves claim { f9(x); }
+fn f11(x: Output) involves claim { f10(x); }
+fn f12(x: Output) involves claim { f11(x); }
+fn f13(x: Output) involves claim { f12(x); }
+fn f14(x: Output) involves claim { f13(x); }
+fn f15(x: Output) involves claim { f14(x); }
+fn f16(x: Output) involves claim { f15(x); }
+fn f17(x: Output) involves claim { f16(x); }
+fn f18(x: Output) involves claim { f17(x); }
+fn f19(x: Output) involves claim { f18(x); }
+fn f20(x: Output) involves claim { f19(x); }
+fn f21(x: Output) involves claim { f20(x); }
+fn f22(x: Output) involves claim { f21(x); }
+fn f23(x: Output) involves claim { f22(x); }
+fn f24(x: Output) involves claim { f23(x); }
+fn f25(x: Output) involves claim { f24(x); }
+fn f26(x: Output) involves claim { f25(x); }
+fn f27(x: Output) involves claim { f26(x); }
+fn f28(x: Output) involves claim { f27(x); }
+fn f29(x: Output) involves claim { f28(x); }
+fn f30(x: Output) involves claim { f29(x); }
+fn f31(x: Output) involves claim { f30(x); }
+fn f32(x: Output) involves claim { f31(x); }
+fn f33(x: Output) involves claim { f32(x); }
+fn f34(x: Output) involves claim { f33(x); }
+fn f35(x: Output) involves claim { f34(x); }
+fn f36(x: Output) involves claim { f35(x); }
+fn f37(x: Output) involves claim { f36(x); }
+fn f38(x: Output) involves claim { f37(x); }
+fn f39(x: Output) involves claim { f38(x); }
+behavior deep() involves claim { f39(A); }
+
+keymap keys { K0 => deep(); K1 => B; K2 => C; K3 => D; K4 => E; K5 => F; }
+
+bind CapsInd = host.caps_lock;
+
+main = Firmware { hardware: Nape, keymap: keys };

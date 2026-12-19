@@ -18,6 +18,11 @@ name = "jobo-engine"
 test = false
 bench = false
 
+[features]
+# Bring-up only (step 7): `reset` panics instead, to check the panic
+# marker. Never in a released engine.
+panic-on-reset = []
+
 [dependencies]
 jobo-boundary = { path = "../crates/jobo-boundary" }
 jobo-bytecode = { path = "../crates/jobo-bytecode" }
