@@ -85,7 +85,7 @@ Result: not yet run.
 ## 4. `reset` and `bootloader`
 
 Build and flash `engine/bring-up/actions.jobo`: the Nape with `reset`
-on `K4` (`D4`) and `bootloader` on `K5` (`D5`).
+on `K4` (`D4`), `bootloader` on `K5` (`D5`), and remote wakeup.
 
 ```sh
 cargo run -p jobo-cli -- build engine/bring-up/actions.jobo -o engine/target/actions.uf2
@@ -142,5 +142,34 @@ cargo run -p jobo-cli -- build engine/bring-up/actions.jobo -o engine/target/act
 
 Then rebuild the engine without the feature (`engine/build.sh`) and
 flash the Nape again.
+
+Result: not yet run.
+
+## 7. Sleep, wake and remote wakeup
+
+A USB controller must not be written to while the bus is suspended;
+the engine holds its reports and diagnostics until the bus wakes. Only
+hardware shows whether that holds.
+
+Flash `engine/target/actions.uf2` (step 4) and open the diagnostics.
+
+1. Put the host to sleep. Wake it with its own keyboard. Expected: the
+   diagnostics continue (reopen `screen` if macOS closed the port),
+   the status is `running`, and `D0` types `a`.
+2. Put the host to sleep again. Connect `D0` to GND. Expected: the host
+   wakes. Whether `a` is typed depends on the host.
+3. Put the host to sleep, unplug the XIAO, wake the host and plug the
+   XIAO in. Expected: `D0` types `a`, and Caps Lock lights the LED.
+
+Result: not yet run.
+
+## 8. The boot protocol (optional)
+
+If a PC with a BIOS or UEFI setup screen is at hand: plug the XIAO in
+with the Nape flashed and enter the setup screen. Expected: the keys
+type where the setup takes text, or at least the setup does not hang
+when they are pressed. The setup uses the boot protocol, and the
+keyboard's endpoint takes packets of 64 bytes, which some firmware
+does not expect.
 
 Result: not yet run.

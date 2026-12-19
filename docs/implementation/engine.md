@@ -156,7 +156,9 @@ since the last scan, step, hand reports to USB.
 ## Diagnostics
 
 The engine has a USB serial port (CDC-ACM) in every build. While a
-terminal holds it open, the engine writes three lines every second:
+terminal holds it open, the engine writes three lines every second,
+except while the host sleeps: nothing is written to a suspended bus,
+neither diagnostics nor reports (`jobo_device::Bus`).
 
 ```text
 jobo engine 0.1.0
