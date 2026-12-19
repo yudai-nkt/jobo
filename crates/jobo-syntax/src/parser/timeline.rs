@@ -10,7 +10,7 @@
 use super::Parser;
 use crate::ast::*;
 use crate::diag::{Choice, DiagKind, Shape, What};
-use crate::{Punct, Span, TokenKind};
+use crate::{Keyword, Punct, Span, TokenKind};
 
 /// The node names of the vector notation of ch. 2, which only the
 /// specification's test vectors use. In a scenario, each is reported as
@@ -33,9 +33,11 @@ pub const VECTOR_NODES: &[&str] = &[
     "outcome",
 ];
 
-/// The nodes of a scenario's timeline. An argument with one of these
-/// names, past the arguments its node takes, is read as a node missing
-/// its end (`press K0 release K1`).
+/// The nodes of a scenario's timeline. Inside a timeline their names are
+/// keywords (Rule 11.5), never value paths, so an argument with one of
+/// these names is a node missing the end before it (`press K0 release
+/// K1`, `kb A kb`). The vector notation of ch. 2 is not part of the
+/// language: its names are ordinary names in a scenario.
 const SCENARIO_NODES: &[&str] = &[
     "at",
     "expect",
@@ -51,6 +53,15 @@ const SCENARIO_NODES: &[&str] = &[
     "bootloader",
     "reset",
 ];
+
+/// The other keywords of a timeline (Rule 11.5): words in a node's
+/// fixed places, never value paths.
+const TIMELINE_WORDS: &[&str] = &["deferral_capacity", "cw", "ccw", "on", "off"];
+
+/// The words that KDL v2 does not read as an identifier: `true`,
+/// `false`, `null`, `inf` and `nan` (`-inf` starts with `-`, which no
+/// name or value of a timeline does).
+const KDL_KEYWORDS: &[&str] = &["true", "false", "null", "inf", "nan"];
 
 /// The input nodes of a scenario's `at` node.
 const INPUT_NODES: &[&str] = &["press", "release", "step", "led", "suspend", "resume"];
@@ -101,7 +112,11 @@ fn plain_word(v: &NodeValue) -> Option<&str> {
     }
 }
 
+/// A value path, which no keyword of a timeline is (Rule 11.5).
 fn word(v: &NodeValue) -> Option<Expr> {
+    if plain_word(v).is_some_and(|w| SCENARIO_NODES.contains(&w) || TIMELINE_WORDS.contains(&w)) {
+        return None;
+    }
     match v {
         NodeValue::Word(e) => Some(e.clone()),
         NodeValue::Time { .. } => None,
@@ -157,9 +172,10 @@ impl Parser<'_> {
                 }
                 _ => {}
             }
+            let start = self.pos;
             match self.read_node() {
                 Some(node) => nodes.push(node),
-                None => self.recover_node(),
+                None => self.recover_node(self.pos == start),
             }
         }
         nodes
@@ -175,6 +191,10 @@ impl Parser<'_> {
         }
         self.bump();
         let name = self.name_of(t);
+        if KDL_KEYWORDS.contains(&name.text.as_str()) {
+            self.error(name.span, DiagKind::KdlKeyword);
+            return None;
+        }
         let mut args = Vec::new();
         let mut props = Vec::new();
         while !self.at_node_part_end() {
@@ -243,6 +263,10 @@ impl Parser<'_> {
         match t.kind {
             TokenKind::Int(_) | TokenKind::Duration(_) => Some(self.read_time()),
             TokenKind::UpperName | TokenKind::LowerName => self.read_path().map(NodeValue::Word),
+            TokenKind::Keyword(Keyword::True | Keyword::False) => {
+                self.error(t.span, DiagKind::KdlKeyword);
+                None
+            }
             // A time is never negative.
             TokenKind::Punct(Punct::Minus) => {
                 self.expected(What::Time, t);
@@ -343,6 +367,13 @@ impl Parser<'_> {
         for _ in 0..levels {
             self.leave();
         }
+        // KDL reads `null.A` as an identifier, but not `null` alone.
+        if let ExprKind::Name(n) = &e.kind
+            && KDL_KEYWORDS.contains(&n.text.as_str())
+        {
+            self.error(n.span, DiagKind::KdlKeyword);
+            return None;
+        }
         ok.then_some(e)
     }
 
@@ -368,12 +399,13 @@ impl Parser<'_> {
         breaks(&self.src[at.min(to as usize)..to as usize])
     }
 
-    /// Skips the rest of a node that could not be read: at least one
-    /// token, then up to its end, keeping braces balanced. A `;` ending
-    /// it is consumed; a `}` closing the braces around it is not.
-    fn recover_node(&mut self) {
+    /// Skips the rest of a node that could not be read up to its end,
+    /// keeping braces balanced; first one token when `skip_one` (nothing
+    /// of the node was read). A `;` ending it is consumed; a `}` closing
+    /// the braces around it is not.
+    fn recover_node(&mut self, skip_one: bool) {
         let mut depth = 0u32;
-        let mut first = true;
+        let mut first = skip_one;
         loop {
             if self.at_eof() {
                 return;
@@ -450,21 +482,25 @@ impl Parser<'_> {
         self.error(span, DiagKind::NodeShape { shape });
     }
 
-    /// Reports a property, or a number of arguments outside `min..=max`;
-    /// true if the node has neither. An argument past `max` that names a
-    /// node is that node, missing the end before it.
+    /// Reports a property, an argument that names a node, or a number of
+    /// arguments outside `min..=max`; true if the node has none of them.
+    /// An argument that names a node, in any place, is that node, missing
+    /// the end before it (Rule 11.5).
     fn check_arity(&mut self, node: &Node, shape: Shape, min: usize, max: usize) -> bool {
         if let Some((key, _)) = node.props.first() {
             self.shape(key.span, Shape::Property);
             return false;
         }
-        if let Some(extra) = node.args.get(max) {
-            match plain_word(extra) {
-                Some(w) if SCENARIO_NODES.contains(&w) => {
-                    self.error(extra.span(), DiagKind::NodeEnd)
-                }
-                _ => self.shape(node.name.span, shape),
-            }
+        if let Some(next) = node
+            .args
+            .iter()
+            .find(|a| plain_word(a).is_some_and(|w| SCENARIO_NODES.contains(&w)))
+        {
+            self.error(next.span(), DiagKind::NodeEnd);
+            return false;
+        }
+        if node.args.len() > max {
+            self.shape(node.name.span, shape);
             return false;
         }
         if node.args.len() < min {

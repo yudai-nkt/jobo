@@ -189,6 +189,114 @@ fn two_nodes_on_one_line_are_an_error() {
 }
 
 #[test]
+fn a_timeline_keyword_as_an_argument_is_a_node() {
+    // Rule 11.5: inside a timeline these words are keywords, never value
+    // paths, so each of these is two nodes on one line.
+    for (src, at) in [
+        ("at 0 { expect { bootloader reset } }", "reset"),
+        ("at 0 { expect { kb A kb } }", "kb"),
+        ("at 0 { expect { kb A cc } }", "cc"),
+        ("at 0 { expect { kb A reset } }", "reset"),
+        ("at 0 { expect { cc kb } }", "kb"),
+        ("at 0 { expect { ind CapsInd on kb } }", "kb"),
+        ("at 0 { press release }", "release"),
+        ("at 0 { press at }", "at"),
+        ("at 0 { press expect }", "expect"),
+        ("at 0 { step E0 led }", "led"),
+        ("at 0 { led suspend on }", "suspend"),
+        ("at 0 { press K0 step }", "step"),
+        ("at 0 { press K0 resume }", "resume"),
+        ("at 0 { expect { kb ind } }", "ind"),
+        ("at expect { press K0 }", "expect"),
+    ] {
+        let p = scenario(src);
+        assert_eq!(
+            p.diagnostics.len(),
+            1,
+            "{src:?}: {:#?}",
+            messages(src, &p.diagnostics)
+        );
+        let d = &p.diagnostics[0];
+        assert_eq!(d.kind, DiagKind::NodeEnd, "{src:?}");
+        assert_eq!(
+            &src[d.span.start as usize..d.span.end as usize],
+            at,
+            "{src:?}"
+        );
+    }
+    // The other keywords of a timeline are not value paths either.
+    for src in [
+        "at 0 { press on }",
+        "at 0 { press cw }",
+        "at 0 { step ccw cw }",
+        "at 0 { led off on }",
+        "at 0 { expect { kb on } }",
+        "at 0 { expect { bootloader off } }",
+        "at 0 { expect { ind deferral_capacity on } }",
+    ] {
+        assert!(
+            matches!(one_error(src), DiagKind::NodeShape { .. }),
+            "{src:?}"
+        );
+    }
+    // Vector notation is not part of the language (ch. 2): its words are
+    // ordinary names in a scenario's arguments. So are paths.
+    assert_eq!(lines("at 0 { press link }"), ["0: press link | "]);
+    assert_eq!(
+        lines("at 0 { expect { kb std.kb ui.reset } }"),
+        ["0:  | kb std.kb ui.reset"]
+    );
+}
+
+#[test]
+fn kdl_keywords_are_not_names() {
+    // KDL v2 reads none of these as an identifier.
+    for src in [
+        "at 0 { press null }",
+        "at 0 { press inf }",
+        "at 0 { press nan }",
+        "at 0 { press true }",
+        "at 0 { press false }",
+        "at 0 { expect { kb A inf } }",
+        "at 0 { expect { kb nan } }",
+        "at 0 { expect { bootloader null } }",
+        "at 0 { led Caps nan }",
+        "null",
+        "inf { }",
+        "at 0 { nan }",
+        "true { }",
+        "false",
+    ] {
+        assert!(
+            matches!(one_error(src), DiagKind::KdlKeyword),
+            "{src:?}: {:#?}",
+            messages(src, &scenario(src).diagnostics)
+        );
+    }
+    for src in ["at 0 { press -inf }", "-inf"] {
+        assert_eq!(scenario(src).diagnostics.len(), 1, "{src:?}");
+    }
+    // In vector mode too.
+    for src in [
+        "nan { }",
+        "physical 0 { closes inf }",
+        "at 0 { press K0 arrives=null }",
+    ] {
+        let p = parse_timeline(src, TimelineMode::Vector);
+        assert!(
+            matches!(&p.diagnostics[..], [d] if d.kind == DiagKind::KdlKeyword),
+            "{src:?}: {:#?}",
+            messages(src, &p.diagnostics)
+        );
+    }
+    // A path is an identifier to KDL.
+    assert_eq!(
+        lines("at 0 { press null.K0; release inf.nan }"),
+        ["0: press null.K0; release inf.nan | "]
+    );
+}
+
+#[test]
 fn semicolons_and_newlines_end_nodes() {
     let one = lines("at 0 { press K0; release K1 }");
     assert_eq!(one, ["0: press K0; release K1 | "]);
@@ -516,6 +624,10 @@ fn messages_render() {
         (
             "at 0 { press K0; expect {} }",
             "node_shape: `expect` comes last in an `at` node, once, and holds at least one output: `expect { kb A }`",
+        ),
+        (
+            "at 0 { press nan }",
+            "kdl_keyword: `nan` is a keyword of KDL; a timeline cannot use it as a name",
         ),
         (
             "at 0 { press K0 } // a\u{2028}",

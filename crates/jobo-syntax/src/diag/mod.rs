@@ -71,6 +71,8 @@ pub enum Code {
     NodeShape,
     /// A character a timeline's comment cannot contain (Rule 11.21).
     CommentChar,
+    /// A word that KDL reserves, as a name in a timeline (Rule 11.21).
+    KdlKeyword,
 }
 
 impl Code {
@@ -107,6 +109,7 @@ impl Code {
             Code::UnknownNode => "unknown_node",
             Code::NodeShape => "node_shape",
             Code::CommentChar => "comment_char",
+            Code::KdlKeyword => "kdl_keyword",
         }
     }
 }
@@ -156,6 +159,7 @@ impl DiagKind {
             DiagKind::UnknownNode { .. } => Code::UnknownNode,
             DiagKind::NodeShape { .. } => Code::NodeShape,
             DiagKind::CommentChar { .. } => Code::CommentChar,
+            DiagKind::KdlKeyword => Code::KdlKeyword,
         }
     }
 }
@@ -284,6 +288,10 @@ pub enum DiagKind {
     CommentChar {
         c: char,
     },
+    /// `true`, `false`, `null`, `inf` or `nan` alone, as a node's name or
+    /// value in a timeline: KDL v2 does not read it as an identifier, so
+    /// the timeline would not be KDL (Rule 11.21). The word is the span.
+    KdlKeyword,
 }
 
 /// The form of a node of a timeline, for a node written otherwise.

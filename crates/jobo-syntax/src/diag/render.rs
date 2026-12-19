@@ -171,6 +171,10 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(shape_phrase(shape));
         }
+        DiagKind::KdlKeyword => {
+            quoted(out, own);
+            out.push_str(" is a keyword of KDL; a timeline cannot use it as a name");
+        }
         DiagKind::CommentChar { c } => {
             out.push_str("a comment in a timeline cannot contain ");
             push_code_point(out, c);
