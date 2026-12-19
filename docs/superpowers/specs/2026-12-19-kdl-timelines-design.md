@@ -50,7 +50,7 @@ is structured data that any KDL tool can read, and has one parser.
   them are written, checked as KDL and parsed, but their cases stay
   skipped with `waits_for`, as today. Driving the input boundary and
   delivery from `physical`, `delivered`, `either` and the link nodes,
-  with a model of physical time, is a separate issue. No case that runs
+  with a model of physical time, is #127. No case that runs
   today stops running.
 - No KDL elsewhere in the language.
 
