@@ -656,16 +656,37 @@ fn vector_error(src: &str) -> DiagKind {
     p.diagnostics[0].kind
 }
 
-/// The ` ```kdl ` blocks of a file's text.
-fn kdl_blocks(text: &str) -> Vec<&str> {
+/// The lines that open a ` ```kdl ` block, in any form.
+fn kdl_fences(text: &str) -> usize {
+    text.lines()
+        .filter(|l| l.trim().starts_with("```kdl"))
+        .count()
+}
+
+/// The ` ```kdl ` blocks of a file's text: fences may be indented and lines
+/// may end in CRLF. An info string after `kdl` is not supported and fails.
+fn kdl_blocks(text: &str) -> Vec<String> {
     let mut blocks = Vec::new();
-    let mut rest = text;
-    while let Some(i) = rest.find("```kdl\n") {
-        rest = &rest[i + 7..];
-        let end = rest.find("```").expect("a block is closed");
-        blocks.push(&rest[..end]);
-        rest = &rest[end + 3..];
+    let mut current: Option<String> = None;
+    for line in text.lines() {
+        let t = line.trim();
+        match &mut current {
+            None if t.starts_with("```kdl") => {
+                assert_eq!(
+                    t, "```kdl",
+                    "unsupported info string on a kdl fence: {line:?}"
+                );
+                current = Some(String::new());
+            }
+            None => {}
+            Some(_) if t == "```" => blocks.extend(current.take()),
+            Some(b) => {
+                b.push_str(line);
+                b.push('\n');
+            }
+        }
     }
+    assert!(current.is_none(), "a kdl block is not closed");
     blocks
 }
 
@@ -682,9 +703,9 @@ fn vector_block(tv: &str) -> String {
     let section = &text[start..];
     let section = &section[..section[4..].find("\n### ").map_or(section.len(), |i| i + 4)];
     kdl_blocks(section)
-        .first()
+        .into_iter()
+        .next()
         .unwrap_or_else(|| panic!("no block in {tv}"))
-        .to_string()
 }
 
 #[test]
@@ -833,6 +854,7 @@ fn no_space_around_equals() {
 #[test]
 fn every_spec_block_reads() {
     let mut count = 0;
+    let mut fences = 0;
     let mut files: Vec<_> = std::fs::read_dir(spec_dir())
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -841,16 +863,18 @@ fn every_spec_block_reads() {
     files.sort();
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap();
+        fences += kdl_fences(&text);
         for block in kdl_blocks(&text) {
             count += 1;
-            let p = vector(block);
+            let p = vector(&block);
             assert!(
                 p.diagnostics.is_empty(),
                 "{}: {block}\n{:#?}",
                 file.display(),
-                messages(block, &p.diagnostics)
+                messages(&block, &p.diagnostics)
             );
         }
     }
+    assert_eq!(count, fences, "a kdl block was lost");
     assert!(count >= 150, "only {count} kdl blocks found");
 }
