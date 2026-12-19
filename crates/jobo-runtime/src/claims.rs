@@ -27,6 +27,12 @@ pub struct ClaimSlot {
     claim: Option<Claim>,
 }
 
+impl ClaimSlot {
+    /// The empty value, for `const` and `static` arrays; the same as
+    /// `Default`.
+    pub const EMPTY: ClaimSlot = ClaimSlot { claim: None };
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Claim {
     owner: ActId,

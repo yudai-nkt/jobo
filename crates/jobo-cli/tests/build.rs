@@ -42,6 +42,7 @@ fn generous() -> Capacity {
         encoders: 8,
         held: 1024,
         backlog: 1024,
+        depth: 128,
     }
 }
 
@@ -171,6 +172,21 @@ fn a_short_pool_is_named() {
     assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
     let e = stderr(&o);
     assert!(e.contains("claims") && e.contains("has 1"), "{e}");
+    assert!(!out.exists());
+}
+
+#[test]
+fn a_deep_program_is_short_of_nesting_levels() {
+    let d = dir("depth");
+    let mut c = generous();
+    c.depth = 5;
+    let (o, out) = build(&d, &nape(), &engine(Some(descriptor(c))));
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    let e = stderr(&o);
+    assert!(
+        e.contains("nesting levels") && e.contains("needs 6") && e.contains("has 5"),
+        "{e}"
+    );
     assert!(!out.exists());
 }
 

@@ -94,6 +94,7 @@ impl<'a> Keyboard<'a> {
             stamps,
             inputs,
             backlog,
+            depth: _,
         } = pools;
         let n = needs(&code, layouts)?;
         have.fits(&n.capacity).map_err(Start::Short)?;

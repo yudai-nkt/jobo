@@ -16,6 +16,12 @@ pub struct ScopedSlot {
     w: Option<Scoped>,
 }
 
+impl ScopedSlot {
+    /// The empty value, for `const` and `static` arrays; the same as
+    /// `Default`.
+    pub const EMPTY: ScopedSlot = ScopedSlot { w: None };
+}
+
 /// Whether a slot holds a scoped write or a scoped add.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {

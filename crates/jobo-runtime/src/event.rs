@@ -63,3 +63,8 @@ pub enum Input {
     Step(Encoder, Dir),
     Host(HostEvent),
 }
+
+impl Input {
+    /// A placeholder for `const` and `static` arrays.
+    pub const EMPTY: Input = Input::Press(Key(0));
+}
