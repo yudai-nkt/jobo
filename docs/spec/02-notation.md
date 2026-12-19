@@ -756,7 +756,8 @@ Claude's calls:
     both included, and a gap is measured from the last report of the
     nearest earlier `delivered` node with reports; a `delivered` node
     may also repeat the committed reports to state when they are
-    delivered (TV 4.44); outputs at the start of a run, before any
+    delivered (TV 4.44, each within Rule 4.20's bound of the one
+    before); outputs at the start of a run, before any
     input, are an `at 0` node with only `expect`, since resident
     behaviors are activated at timestamp 0 (Rule 3.10); prose names
     inputs and outputs as nodes (`kb A`, `led Caps on`), so that the

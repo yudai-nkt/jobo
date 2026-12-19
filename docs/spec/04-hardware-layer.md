@@ -1906,21 +1906,22 @@ at 0 {
     press K0
     expect { kb H; kb; kb E; kb; kb L; kb; kb L; kb; kb O; kb }
     delivered from=0 to=1 { kb H }
-    delivered gap_from=1 gap_to=1 { kb }
-    delivered gap_from=1 gap_to=1 { kb E }
-    delivered gap_from=1 gap_to=1 { kb }
-    delivered gap_from=1 gap_to=1 { kb L }
-    delivered gap_from=1 gap_to=1 { kb }
-    delivered gap_from=1 gap_to=1 { kb L }
-    delivered gap_from=1 gap_to=1 { kb }
-    delivered gap_from=1 gap_to=1 { kb O }
-    delivered gap_from=1 gap_to=1 { kb }
+    delivered gap_from=0 gap_to=1 { kb }
+    delivered gap_from=0 gap_to=1 { kb E }
+    delivered gap_from=0 gap_to=1 { kb }
+    delivered gap_from=0 gap_to=1 { kb L }
+    delivered gap_from=0 gap_to=1 { kb }
+    delivered gap_from=0 gap_to=1 { kb L }
+    delivered gap_from=0 gap_to=1 { kb }
+    delivered gap_from=0 gap_to=1 { kb O }
+    delivered gap_from=0 gap_to=1 { kb }
 }
 at 20 { release K0 }
 ```
 
 Follows from: Rules 4.20, 4.23, 7.23. (The ten report changes at 0 are
-one burst, so the backlog holds them all, and none is lost.)
+one burst, so the backlog holds them all, and none is lost. Each is
+delivered in order, within *L_out* of the one before it.)
 
 ## Decisions and Claude's calls
 
@@ -2129,8 +2130,11 @@ Decided with the owner:
   detent is written as ending at 9 and the jump of the phases at 12,
   times the table gave as ranges; TV 4.30's taps every 0.5 ms are
   written out up to 40, the last before the release at 40.2; TV 4.44's
-  "one per millisecond" is ten `delivered` nodes, each 1 ms after the
-  one before it.
+  table said "one per millisecond", which no rule promises: its block
+  has ten `delivered` nodes, each within *L_out* = 1 ms of the one
+  before it (`gap_from=0 gap_to=1`), the bound of Rule 4.20. The rate
+  *R* in its setup, as in TV 4.30's, is information (Rule 7.24) and
+  fixes no interval.
 
 ## Open questions left
 
