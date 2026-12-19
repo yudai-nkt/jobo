@@ -2,6 +2,8 @@
 //! 6b, Task 3).
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
+use jobo_bytecode::target::Mcu;
+use jobo_bytecode::{Bytecode, Section, seal};
 use jobo_device::{Capacity, Descriptor, Pool, Shortfall, Start, Status, describe, open};
 
 const STD: &[(&str, &str)] = &[
@@ -81,6 +83,83 @@ fn the_nape_bytecode_opens() {
     let r = region(&bytes);
     let code = open(&r, &xiao()).unwrap();
     assert_eq!(code.target(), (1, 1));
+}
+
+/// Where a bytecode's wiring lies in its words: the first key's wiring,
+/// then the key and encoder counts.
+#[derive(Clone, Copy)]
+struct Wires {
+    at: usize,
+    keys: usize,
+    encoders: usize,
+}
+
+/// `bytes` with `edit` applied to its words, sealed again.
+fn rewired(bytes: &[u8], edit: &mut dyn FnMut(&mut [u32], Wires)) -> Vec<u8> {
+    let (hw, _) = Bytecode::new(bytes).unwrap().section(Section::Hardware);
+    let mut words: Vec<u32> = bytes
+        .chunks(4)
+        .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
+    let hw = hw as usize;
+    // The key count, each key's six setting words, the encoder count,
+    // each encoder's two, then the host's two (hardware.rs).
+    let keys = words[hw + 4] as usize;
+    let encoders_at = hw + 5 + keys * 6;
+    let encoders = words[encoders_at] as usize;
+    let at = encoders_at + 1 + encoders * 2 + 2;
+    edit(&mut words, Wires { at, keys, encoders });
+    seal(&mut words);
+    words.iter().flat_map(|w| w.to_le_bytes()).collect()
+}
+
+fn refused(bytes: &[u8]) -> bool {
+    let r = region(bytes);
+    open(&r, &xiao()).err() == Some(Status::Start(Start::Bytecode))
+}
+
+#[test]
+fn a_pin_the_mcu_lacks_is_refused() {
+    // Key 0's wiring: the method word, the pin, the level.
+    let bytes = rewired(&nape(), &mut |w, x| w[x.at + 1] = 48);
+    assert!(refused(&bytes));
+}
+
+#[test]
+fn a_pin_two_keys_share_is_refused() {
+    let bytes = rewired(&nape(), &mut |w, x| w[x.at + 4] = w[x.at + 1]);
+    assert!(refused(&bytes));
+}
+
+#[test]
+fn an_indicator_on_a_key_pin_is_refused() {
+    let bytes = rewired(&nape(), &mut |w, x| {
+        w[x.at + x.keys * 3 + x.encoders * 2] = w[x.at + 1];
+    });
+    assert!(refused(&bytes));
+}
+
+#[test]
+fn a_key_on_no_direct_pin_is_refused() {
+    // Another scan method, which the engine does not scan.
+    let bytes = rewired(&nape(), &mut |w, x| {
+        w[x.at] = 1;
+        w[x.at + 1] = 0;
+        w[x.at + 2] = 0;
+    });
+    assert!(refused(&bytes));
+}
+
+#[test]
+fn the_rewiring_helper_keeps_a_valid_program() {
+    let bytes = rewired(&nape(), &mut |_, _| {});
+    assert!(open(&region(&bytes), &xiao()).is_ok());
+}
+
+#[test]
+fn every_mcu_has_its_pin_count() {
+    assert_eq!(Mcu::Nrf52840.pins(), 48);
+    assert_eq!(Mcu::Virtual.pins(), 0);
 }
 
 #[test]

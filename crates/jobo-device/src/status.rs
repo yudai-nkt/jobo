@@ -9,6 +9,7 @@ use jobo_interp::Fault;
 
 use crate::descriptor::Descriptor;
 use crate::keyboard::Start;
+use crate::wiring::wired;
 
 /// The engine's state, as its diagnostics report it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,13 +35,19 @@ pub enum Status {
 }
 
 /// The bytecode in the engine's flash `region`, if it is one built for
-/// the engine `d` describes.
+/// the engine `d` describes: its target is the engine's, and its wiring
+/// one the engine can set up (`wiring.rs`).
 pub fn open<'a>(region: &'a [u8], d: &Descriptor) -> Result<Bytecode<'a>, Status> {
     let code = Bytecode::in_region(region).map_err(Status::NoBytecode)?;
     let engine = (d.mcu, d.bootloader);
     let program = code.target();
     if program != engine {
         return Err(Status::Target { engine, program });
+    }
+    // An MCU this crate does not know has no pins it may use.
+    let mcu = Mcu::from_word(d.mcu).unwrap_or_default();
+    if !wired(&code, mcu) {
+        return Err(Status::Start(Start::Bytecode));
     }
     Ok(code)
 }

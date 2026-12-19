@@ -43,6 +43,16 @@ impl Mcu {
         }
     }
 
+    /// Its GPIO pins: pin `n` is port `n / 32`, pin `n % 32`, as
+    /// `intrinsic.mcu` numbers them. `Virtual` has none. At most 64, so
+    /// an engine can mark the pins in use in one word.
+    pub const fn pins(self) -> u32 {
+        match self {
+            Mcu::Virtual => 0,
+            Mcu::Nrf52840 => 48,
+        }
+    }
+
     /// The MCU numbered `word`, if any.
     pub fn from_word(word: u32) -> Option<Mcu> {
         Self::ALL.into_iter().find(|m| m.word() == word)

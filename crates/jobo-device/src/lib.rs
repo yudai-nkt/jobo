@@ -15,6 +15,7 @@ mod descriptor;
 mod keyboard;
 mod pools;
 mod status;
+mod wiring;
 
 pub use descriptor::{
     DESCRIPTOR_MAGIC, DESCRIPTOR_VERSION, DESCRIPTOR_WORDS, Descriptor, DescriptorError,
