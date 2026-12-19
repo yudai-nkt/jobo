@@ -129,8 +129,8 @@ at 120 {
 - **`at`** — a timestamp, in milliseconds of semantic time from the
   start of the run (1 ms = 1000 µs); fractions of up to three digits
   such as `50.5` or `25.001` are allowed. Its children are the input
-  events at that timestamp, in the order they are processed, then one
-  `expect` node holding the output events at that timestamp, in order.
+  events at that timestamp, in the order they are processed, then,
+  optionally, one `expect` node holding the output events at that timestamp, in order.
   An `at` node with only `expect` is a moment where a timer expires, or
   where output comes without an input; a timestamp with neither input
   nor output is not written. Each timestamp has one `at` node, and
@@ -394,7 +394,7 @@ what each chapter is for and which chapters to read for a purpose.
 | 3 | The domain model: keys, events, time, behaviors, state, claims and reports, the keymap | 1 |
 | 4 | The hardware layer and the contract at the boundary between hardware and behavior | 3 |
 | 5 | How behaviors run: waits, deferring, the activation queue, composition, timers | 3, 4 |
-| 6 | Effects, and test blocks | 3–5 |
+| 6 | Effects, test blocks and scenarios | 3–5 |
 | 7 | Types, the core language, the static checks and their verdicts | 3–6 |
 | 8 | Keymaps and layers | 3, 5–7 |
 | 9 | The standard library, written in Jobo: tap-hold, lingering, flow tap, key overrides, host-layout constants; combos, one-shot keys and others as examples | 5–8 |

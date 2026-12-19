@@ -879,25 +879,43 @@ reads it as the same nodes.
 - **Times** are milliseconds of semantic time since the start of the
   run: a decimal integer literal without `_`, optionally followed by `.`
   and one to three digits, so that a time is a whole number of
-  microseconds (`0`, `200`, `25.001`). The `at` times of a timeline are
-  strictly increasing (Rule 6.13): everything at one time is in one
-  `at` node.
+  microseconds (`0`, `200`, `25.001`). Its integer part is at most
+  `Int.MAX`, as for any integer literal (Rule 11.6), so the latest time
+  is just under 2³¹ ms. The `at` times of a timeline are strictly
+  increasing (Rule 6.13): everything at one time is in one `at` node.
 - **Node ends.** A node ends with `;`, with a line break, or directly
   before the `}` that closes the braces it stands in; the last `at`
   node of a text that holds only a timeline also ends at the end of the
-  text. A line break is a line feed or a carriage return that is not
-  inside a block comment; a line comment ends with one. Two nodes on
-  one line without `;` between them (`press K0 release K1`) are a
-  syntax error. Timelines are the one place where a line break ends
-  something (Rule 11.7).
+  text. A **line break** is, outside a comment, a line feed, a carriage
+  return followed by a line feed (one line break), or a carriage return
+  alone; it is also the line feed that ends a line comment, with a
+  carriage return directly before it. A newline inside a block comment
+  is not a line break. A line break from a node's name up to the `{` of
+  its children, or up to its end if it has none, ends the node: so
+  `press` followed by a line break and `K0` is a syntax error, and so is
+  `at 0` followed by a line break and `{`. Anywhere else in a timeline
+  (after a `{`, after a node's end, before a `}`) a line break is
+  trivia. Two nodes on one line without `;` between them (`press K0
+  release K1`) are a syntax error. Timelines are the one place where a
+  line break ends something (Rule 11.7).
 - **Spacing.** Whitespace or a block comment separates a node's name
   and each of its arguments, as KDL requires. No trivia stands
   inside a time (`25.001`) or a value path (`std.A`), which KDL would
   read as several values.
-- **Comments** are those of Rule 11.3. KDL's other forms (strings,
-  properties, type annotations, `/-`, `#true`, raw strings) are not part
-  of a timeline, nor is the vector notation of ch. 2, which only the
-  specification's test vectors use. Any of them in a scenario block is
+- **Comments** are those of Rule 11.3, restricted so that KDL reads
+  them alike. A line comment in a timeline contains no character that
+  KDL v2 reads as a line break and Rule 11.3 does not: no vertical tab
+  (U+000B), form feed (U+000C), next line (U+0085), line separator
+  (U+2028) or paragraph separator (U+2029), and no carriage return
+  other than one directly before its closing line feed. No comment in a
+  timeline contains a code point that KDL v2 disallows in a document:
+  U+0000–U+0008, U+000E–U+001F, U+007F, U+200E–U+200F, U+202A–U+202E,
+  U+2066–U+2069 and U+FEFF. A comment that does is a syntax error,
+  although Rule 11.2 allows these characters in comments elsewhere.
+  (Surrogates, which KDL v2 also disallows, cannot occur in UTF-8
+  text.) KDL's other forms (strings, properties, type annotations, `/-`,
+  `#true`, raw strings) are not part of a timeline, nor is the vector
+  notation of ch. 2, which only the specification's test vectors use. Any of them in a scenario block is
   a syntax error; one of ch. 2's vector nodes is reported as vector
   notation.
 - **The empty timeline** has no `at` node. The scenario runs to the end

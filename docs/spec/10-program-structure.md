@@ -60,7 +60,7 @@ behavior, indicator binding, output mapping, test block, build setting,
 feature, …) are used as defined there.
 
 - **Module** — one source file: an ordered sequence of declarations,
-  imports and test blocks (Rule 10.1).
+  imports, test blocks and scenarios (Rule 10.1).
 - **Package** — a directory whose source files are the package's
   modules, with a package name (Rule 10.2).
 - **Dependency** — a package whose modules another package imports
@@ -108,11 +108,11 @@ package followed by the path of the file within the package, without the
 file's extension, with directory separators read as dots (for example,
 the file `keymaps/shared.jobo` of the package `mine` is the module
 `mine.keymaps.shared`). Every segment of a module name must be a valid
-lower name (Rule 11.4). A module consists of imports, which come first, then
-declarations and test blocks, in the order written; an import after a
-declaration or test block is an **error**. The order written is the
-**declaration order** of the module, to which Rules 3.10 and 5.16
-refer.
+lower name (Rule 11.4). A module consists of imports, which come first,
+then declarations, test blocks and scenarios, in the order written; an
+import after a declaration, test block or scenario is an **error**. The
+order written is the **declaration order** of the module, to which
+Rules 3.10 and 5.16 refer.
 
 *Reading:* one file, one module, and the file's location is its name.
 There is no declaration inside a file that names its module.
@@ -187,8 +187,8 @@ A declaration marked `export` is exported; every other declaration is
 private to its module. Types, constants, functions, behaviors, shared
 state variables, keysets, hardware declarations, boards, connectors,
 keymap declarations, and base and layer blocks can be exported. Resident behaviors, indicator
-bindings, output mappings, `main` and test blocks cannot; marking them
-is an **error**. Exporting a type exports its variants or fields;
+bindings, output mappings, `main`, test blocks and scenarios cannot;
+marking them is an **error**. Exporting a type exports its variants or fields;
 exporting a keyset exports the names of its keys, encoders, indicators,
 halves and layouts.
 
