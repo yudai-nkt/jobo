@@ -54,6 +54,7 @@ version = "0.1.0"
 dependencies = [
  "jobo-bytecode",
  "jobo-conformance",
+ "jobo-device",
  "jobo-ir",
  "jobo-runtime",
  "jobo-scenario",
