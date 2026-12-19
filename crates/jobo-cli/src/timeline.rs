@@ -111,7 +111,64 @@ pub fn ms(micros: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ms, write_timeline};
+    use super::{input_text, ms, output_text, write_timeline};
+    use jobo_ir::builtin_constants::{CONSUMER_CONTROLS, HOST_KEYS, HOST_LEDS, index};
+    use jobo_ir::{Expected, ScenarioInput, Symbols};
+
+    fn symbols() -> Symbols {
+        Symbols {
+            keys: vec!["K0".into(), "K1".into()],
+            encoders: vec!["E0".into()],
+            indicators: vec!["CapsInd".into()],
+            ..Symbols::default()
+        }
+    }
+
+    #[test]
+    fn every_input_as_node_text() {
+        let caps = index(HOST_LEDS, "Caps").unwrap() as u8;
+        let table = [
+            (ScenarioInput::Press(1), "press K1"),
+            (ScenarioInput::Release(0), "release K0"),
+            (ScenarioInput::Step(0, true), "step E0 cw"),
+            (ScenarioInput::Step(0, false), "step E0 ccw"),
+            (ScenarioInput::Led(caps, true), "led Caps on"),
+            (ScenarioInput::Led(caps, false), "led Caps off"),
+            (ScenarioInput::Suspend, "suspend"),
+            (ScenarioInput::Resume, "resume"),
+        ];
+        for (input, text) in table {
+            assert_eq!(input_text(&symbols(), input), text);
+        }
+    }
+
+    #[test]
+    fn every_output_as_node_text() {
+        let a = index(HOST_KEYS, "A").unwrap() as u8;
+        let b = index(HOST_KEYS, "B").unwrap() as u8;
+        let shift = index(jobo_ir::builtin_constants::MODIFIERS, "LShift").unwrap();
+        let ctrl = index(jobo_ir::builtin_constants::MODIFIERS, "LCtrl").unwrap();
+        let up = index(CONSUMER_CONTROLS, "VolumeUp").unwrap() as u16;
+        let mute = index(CONSUMER_CONTROLS, "Mute").unwrap() as u16;
+        let kb = |mods, keys: &[u8]| Expected::Kb {
+            mods,
+            keys: keys.to_vec(),
+        };
+        let table = [
+            (kb(0, &[]), "kb"),
+            (kb(0, &[a]), "kb A"),
+            (kb(1 << ctrl | 1 << shift, &[a, b]), "kb LCtrl LShift A B"),
+            (Expected::Cc(vec![]), "cc"),
+            (Expected::Cc(vec![up, mute]), "cc VolumeUp Mute"),
+            (Expected::Ind(0, true), "ind CapsInd on"),
+            (Expected::Ind(0, false), "ind CapsInd off"),
+            (Expected::Bootloader, "bootloader"),
+            (Expected::Reset, "reset"),
+        ];
+        for (e, text) in table {
+            assert_eq!(output_text(&symbols(), &e), text);
+        }
+    }
 
     #[test]
     fn at_nodes() {

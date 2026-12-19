@@ -501,3 +501,56 @@ fn timer_outputs_get_their_own_at() {
         "{stdout}"
     );
 }
+
+/// The program of `docs/implementation/order.md`: keys, an encoder, an
+/// indicator bound to the host's Caps Lock LED, consumer controls and a
+/// bootloader key.
+const ORDER_MD: &str = "import intrinsic.mcu;\n\
+board VirtualBoard { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6; D7 = P7; D8 = P8; D9 = P9; }; }\n\
+hardware Pad {\n\
+  board: VirtualBoard;\n\
+  keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); K2 = direct(D4, active: Low); K3 = direct(D5, active: Low); KE = direct(D8, active: Low); };\n\
+  encoder E0 = encoder(a: D6, b: D7, resolution: 4);\n\
+  indicator CapsInd = led(D9, lit: High);\n\
+  debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
+  host: usb();\n\
+}\n\
+bind CapsInd = host.caps_lock;\n\
+keymap keys { K0 => A; K1 => LCtrl + C; K2 => CapsLock; K3 => bootloader(); KE => Mute; E0.cw => VolumeUp; E0.ccw => VolumeDown; }\n\
+main = Firmware { hardware: Pad, keymap: keys };\n";
+
+#[test]
+fn every_kind_of_event_reads_back() {
+    let program = temp_file("every.jobo", ORDER_MD.as_bytes());
+    let timeline = "at 0 { press K0 }\nat 30 { release K0 }\nat 100 { press K1 }\n\
+        at 130 { release K1 }\nat 200 { step E0 cw }\nat 250 { step E0 ccw }\n\
+        at 300 { press KE }\nat 340 { release KE }\nat 400 { press K2 }\n\
+        at 405.5 { led Caps on }\nat 430.25 { release K2 }\nat 450 { suspend }\n\
+        at 460 { resume }\nat 500 { press K3 }\n";
+    let inputs = temp_file("every.txt", timeline.as_bytes());
+    let run = |input: &std::path::Path| {
+        jobo(&["run", program.to_str().unwrap(), input.to_str().unwrap()])
+    };
+    let first = run(&inputs);
+    assert_eq!(first.status.code(), Some(0), "{first:?}");
+    let written = String::from_utf8(first.stdout).unwrap();
+    for node in [
+        "step E0 cw",
+        "step E0 ccw",
+        "led Caps on",
+        "suspend",
+        "resume",
+        "cc VolumeUp",
+        "cc Mute",
+        "cc",
+        "ind CapsInd on",
+        "bootloader",
+        "at 405.5 {",
+        "at 430.25 {",
+    ] {
+        assert!(written.contains(node), "{node}: {written}");
+    }
+    let again = run(&temp_file("every_back.txt", written.as_bytes()));
+    assert_eq!(again.status.code(), Some(0), "{again:?}");
+    assert_eq!(String::from_utf8(again.stdout).unwrap(), written);
+}
