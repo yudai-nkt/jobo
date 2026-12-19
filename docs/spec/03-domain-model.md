@@ -623,7 +623,8 @@ Each is a static error; see TV 3.22–3.28, TV 3.30 and TV 3.31.
 Vectors are read as the [Notation guide](02-notation.md#test-vectors) says; the outputs in one
 `expect` are ordered, since the observable output is a sequence even
 within one timestamp (Rule 3.15). Outputs at the start of the run,
-before any input, are those of an `at 0` node with only `expect`
+before any input, are the first outputs of the `at 0` node's `expect`,
+which is an `at 0` with only `expect` when no input comes at 0
 (Rule 3.10). Timeout boundaries are not part of this chapter; they are
 covered in ch. 5.
 

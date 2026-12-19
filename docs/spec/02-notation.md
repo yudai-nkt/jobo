@@ -317,7 +317,7 @@ at 100 {
 }
 ```
 
-**`either { outcome { … } outcome { … } }`** — two or more outcomes, of
+**`either { outcome { … }; outcome { … } }`** — two or more outcomes, of
 which the run must match one, where the outcome depends on timing that
 the contract does not fix. Each `outcome` node holds a sequence of `at`
 nodes, at least one; a KDL node has one block of children, so each
@@ -758,7 +758,8 @@ Claude's calls:
     may also repeat the committed reports to state when they are
     delivered (TV 4.44, each within Rule 4.20's bound of the one
     before); outputs at the start of a run, before any
-    input, are an `at 0` node with only `expect`, since resident
+    input, are the first outputs of the `at 0` node's `expect` (an `at 0`
+    with only `expect` when no input comes at 0), since resident
     behaviors are activated at timestamp 0 (Rule 3.10); prose names
     inputs and outputs as nodes (`kb A`, `led Caps on`), so that the
     specification has one notation for them.

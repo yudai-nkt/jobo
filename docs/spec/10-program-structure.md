@@ -292,7 +292,7 @@ name — keys, encoder directions, indicators, which side a key is on, and
 pictures of the keyboard — with everything electrical left out.
 
 *Consequences:* a keymap, a function over keys (which hand presses each
-key, Rule 7.4), an indicator binding and a test (Rule 10.15) can be
+key, Rule 7.4), an indicator binding and a scenario (Rule 10.15) can be
 written against a keyset without any wiring, and they stay valid for
 every keyboard that implements it (Rule 10.9). Two keyboards of the same
 shape share one keyset; a keyboard with its own shape declares its keyset
