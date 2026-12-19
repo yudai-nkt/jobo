@@ -1,7 +1,0 @@
-id = "7.48"
-kind = "test-block"
-follows_from = ["7.12"]
-needs = ["6.12"]
-
-[test_block]
-passes = true

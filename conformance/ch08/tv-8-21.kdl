@@ -1,0 +1,6 @@
+id "8.21"
+kind static
+follows_from "8.1" "8.5" "6.5"
+needs "3.6"
+
+static verdict=error

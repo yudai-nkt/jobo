@@ -1,6 +1,0 @@
-id = "7.64"
-kind = "static"
-follows_from = ["7.10"]
-
-[static]
-verdict = "accepted"

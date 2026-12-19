@@ -9,15 +9,13 @@ pub mod num;
 pub mod run;
 pub mod spec;
 pub mod stdlib;
-pub mod table;
 
 pub use case::{
     Case, Excluded, SpecExamples, StaticExpect, TestBlockExpect, Verdict, error_markers,
     load_cases, program_path,
 };
 pub use num::{Kind, SpecNum};
-pub use spec::{SpecVector, read_spec};
-pub use table::{Row, Run, Table};
+pub use spec::{SpecTimeline, SpecVector, read_spec};
 
 use std::fmt;
 

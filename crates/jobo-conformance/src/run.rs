@@ -1,14 +1,14 @@
 //! Running the cases: selection by implemented rules (design §6.2) and
 //! comparison of the checker's outcome with each case's expectations.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::Path;
 
 use crate::case::error_markers;
 use crate::examples::{ExampleBlock, example_blocks};
 use crate::lists::{Implemented, load_lists};
-use crate::{Case, Error, Kind, SpecNum, Verdict, load_cases};
+use crate::{Case, Error, Kind, SpecNum, SpecVector, Verdict, load_cases, read_spec};
 
 /// What the implementation says about one program.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,7 +22,7 @@ pub struct CheckOutcome {
     pub notes: Vec<String>,
 }
 
-/// What running a dynamic case's program over one run's scenario gave.
+/// What running a dynamic case's program over one of its timelines gave.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DynamicOutcome {
     Passed,
@@ -30,7 +30,8 @@ pub enum DynamicOutcome {
     Mismatch(String),
     /// The program was rejected: its diagnostics, briefly.
     Rejected(Vec<String>),
-    /// The scenario's lines did not read or resolve.
+    /// The timeline did not read or resolve: vector notation (ch. 2) in
+    /// it is a syntax error, since a run takes the scenario subset.
     BadScenario(String),
     /// The program is accepted but has no `main`, so nothing runs.
     NoMain,
@@ -63,10 +64,10 @@ pub trait Checker {
     fn check_program(&self, program: &str) -> CheckOutcome;
     /// TV 11.1: every block must be accepted by the grammar.
     fn check_examples(&self, blocks: &[ExampleBlock]) -> CheckOutcome;
-    /// Runs `program` over `scenario`, a timeline (Rule 11.21), and
+    /// Runs `program` over `timeline`, a timeline (Rule 11.21), and
     /// compares its outputs with the timeline's expectations.
-    fn run_dynamic(&self, program: &str, scenario: &str) -> DynamicOutcome {
-        let _ = (program, scenario);
+    fn run_dynamic(&self, program: &str, timeline: &str) -> DynamicOutcome {
+        let _ = (program, timeline);
         DynamicOutcome::Unsupported
     }
     /// Runs the one test block of `program` (Rule 6.12).
@@ -74,77 +75,6 @@ pub trait Checker {
         let _ = program;
         TestBlockOutcome::Unsupported
     }
-}
-
-/// One run's rows as a timeline (Rule 11.21): one `at` per time, holding
-/// the rows' inputs, then their outputs in one `expect`. `t` in
-/// milliseconds (fractions allowed) is written back exactly; a row with
-/// neither input nor outputs states that nothing happens then, and is left
-/// out. The rows' forms (`step(E0, cw)`, `kb{LShift, A}`) become nodes
-/// (`step E0 cw`, `kb LShift A`).
-pub fn scenario_of(run: &crate::Run) -> Result<String, Error> {
-    let mut ats: Vec<(u64, Vec<String>, Vec<String>)> = Vec::new();
-    for row in &run.rows {
-        if row.input.is_none() && row.outputs.is_empty() {
-            continue;
-        }
-        let t = if row.t == "start" { 0 } else { micros(&row.t)? };
-        if ats.last().is_none_or(|a| a.0 != t) {
-            ats.push((t, Vec::new(), Vec::new()));
-        }
-        let Some(at) = ats.last_mut() else { continue };
-        at.1.extend(row.input.iter().map(|i| node(i)));
-        at.2.extend(row.outputs.iter().map(|o| node(o)));
-    }
-    let mut out = String::new();
-    for (t, inputs, outputs) in ats {
-        let mut children = inputs;
-        if !outputs.is_empty() {
-            children.push(format!("expect {{ {} }}", outputs.join("; ")));
-        }
-        out.push_str(&format!("at {} {{ {} }}\n", ms(t), children.join("; ")));
-    }
-    Ok(out)
-}
-
-/// A row's input or output as a node: `step(E0, cw)` is `step E0 cw`,
-/// `kb{LShift, A}` is `kb LShift A`, and `kb{}` is `kb`.
-fn node(text: &str) -> String {
-    text.split(|c: char| "{}(),".contains(c) || c.is_whitespace())
-        .filter(|w| !w.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Microseconds as a timeline's time: milliseconds, with up to three
-/// decimals (`60.5`, `0.001`, `200`).
-fn ms(us: u64) -> String {
-    let (whole, frac) = (us / 1_000, us % 1_000);
-    if frac == 0 {
-        return whole.to_string();
-    }
-    let frac = format!("{frac:03}");
-    format!("{whole}.{}", frac.trim_end_matches('0'))
-}
-
-/// Milliseconds, as a decimal with up to three fraction digits, in µs.
-fn micros(t: &str) -> Result<u64, Error> {
-    let bad = || {
-        Error::new(format!(
-            "a row's time `{t}` is not milliseconds with up to three decimals"
-        ))
-    };
-    let (whole, frac) = t.split_once('.').unwrap_or((t, ""));
-    if frac.len() > 3 || whole.is_empty() {
-        return Err(bad());
-    }
-    let whole: u64 = whole.parse().map_err(|_| bad())?;
-    let frac: u64 = if frac.is_empty() {
-        0
-    } else {
-        format!("{frac:0<3}").parse().map_err(|_| bad())?
-    };
-    Ok(whole * 1_000 + frac)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -213,13 +143,17 @@ impl fmt::Display for Report {
     }
 }
 
-/// Runs every case of the suite under `root` (the repository root).
+/// Runs every case of the suite under `root` (the repository root). A
+/// dynamic case runs its vector's timelines, read from the specification.
 pub fn run_suite(root: &Path, checker: &dyn Checker) -> Result<Report, Error> {
     let dir = root.join("conformance");
-    let (_, _, implemented) = load_lists(&dir)?;
+    let (_, implemented) = load_lists(&dir)?;
+    let spec = read_spec(&root.join("docs/spec"))?;
+    let vectors: HashMap<SpecNum, &SpecVector> = spec.iter().map(|v| (v.id, v)).collect();
     let mut report = Report::default();
     for (_, case) in load_cases(&dir)? {
-        let result = run_case(&case, &implemented, checker, root)?;
+        let vector = vectors.get(&case.id).copied();
+        let result = run_case(&case, vector, &implemented, checker, root)?;
         report.results.push((case.id, result));
     }
     report.results.sort_by_key(|(id, _)| *id);
@@ -228,6 +162,7 @@ pub fn run_suite(root: &Path, checker: &dyn Checker) -> Result<Report, Error> {
 
 fn run_case(
     case: &Case,
+    vector: Option<&SpecVector>,
     implemented: &Implemented,
     checker: &dyn Checker,
     root: &Path,
@@ -251,7 +186,7 @@ fn run_case(
         )));
     }
     let expect = match (case.kind, &case.static_expect) {
-        (Kind::Dynamic, _) => return run_dynamic(case, checker),
+        (Kind::Dynamic, _) => return Ok(run_dynamic(case, vector, checker)),
         (Kind::TestBlock, _) => return Ok(run_test_block(case, checker)),
         (Kind::Static, Some(e)) => e,
         (Kind::Static, None) => unreachable!("validated when loaded"),
@@ -311,46 +246,49 @@ fn run_test_block(case: &Case, checker: &dyn Checker) -> CaseResult {
     }
 }
 
-/// Runs each run of a dynamic case; all must pass.
-fn run_dynamic(case: &Case, checker: &dyn Checker) -> Result<CaseResult, Error> {
+/// Runs each of the vector's timelines on a dynamic case's program; all
+/// must pass. A failure names the timeline's first line in the chapter.
+fn run_dynamic(case: &Case, vector: Option<&SpecVector>, checker: &dyn Checker) -> CaseResult {
     let program = case.program.as_deref().unwrap_or("");
-    let runs = case.runs.as_deref().unwrap_or(&[]);
-    for (i, run) in runs.iter().enumerate() {
-        let which = if runs.len() > 1 {
-            format!("run {}: ", i + 1)
+    let timelines = vector.map_or(&[][..], |v| &v.timelines[..]);
+    if timelines.is_empty() {
+        return if case.outputs_in_words {
+            CaseResult::Passed
         } else {
-            String::new()
+            CaseResult::Failed(
+                "the specification gives no timeline, and the case does not say \
+                 `outputs_in_words`"
+                    .into(),
+            )
         };
-        match checker.run_dynamic(program, &scenario_of(run)?) {
+    }
+    let file = vector.map_or("", |v| v.file.as_str());
+    for t in timelines {
+        let at = format!("timeline at docs/spec/{file}:{}: ", t.line);
+        match checker.run_dynamic(program, &t.text) {
             DynamicOutcome::Passed => {}
-            DynamicOutcome::Mismatch(m) => return Ok(CaseResult::Failed(format!("{which}{m}"))),
+            DynamicOutcome::Mismatch(m) => return CaseResult::Failed(format!("{at}{m}")),
             DynamicOutcome::Rejected(notes) => {
-                return Ok(CaseResult::Failed(format!(
-                    "{which}the program is rejected\n    {}",
+                return CaseResult::Failed(format!(
+                    "the program is rejected\n    {}",
                     notes.join("\n    ")
-                )));
+                ));
             }
             DynamicOutcome::BadScenario(m) => {
-                return Ok(CaseResult::Failed(format!(
-                    "{which}its rows do not read: {m}"
-                )));
+                return CaseResult::Failed(format!("{at}the timeline does not read: {m}"));
             }
             DynamicOutcome::Unsupported => {
-                return Ok(CaseResult::Skipped("this checker runs no programs".into()));
+                return CaseResult::Skipped("this checker runs no programs".into());
             }
             DynamicOutcome::Fault(f) => {
-                return Ok(CaseResult::Failed(format!(
-                    "{which}the interpreter met ill-formed IR: {f}"
-                )));
+                return CaseResult::Failed(format!("{at}the interpreter met ill-formed IR: {f}"));
             }
             DynamicOutcome::NoMain => {
-                return Ok(CaseResult::Failed(format!(
-                    "{which}the program has no `main`"
-                )));
+                return CaseResult::Failed("the program has no `main`".into());
             }
         }
     }
-    Ok(CaseResult::Passed)
+    CaseResult::Passed
 }
 
 /// Compares an outcome with a case: the verdict, the warnings, and for an

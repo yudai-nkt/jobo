@@ -1,0 +1,5 @@
+id "11.28"
+kind static
+follows_from "11.20"
+
+static verdict=error

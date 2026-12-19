@@ -199,7 +199,10 @@ impl Checker for FrontEndChecker {
         }
     }
 
-    fn run_dynamic(&self, program: &str, scenario: &str) -> DynamicOutcome {
+    /// Runs a vector's timeline. It is read as a scenario's timeline
+    /// (`jobo_sema::scenario`), so vector notation in it is a syntax
+    /// error, reported as `BadScenario`.
+    fn run_dynamic(&self, program: &str, timeline: &str) -> DynamicOutcome {
         let analysis = jobo_sema::check(program, &self.0);
         if !analysis.is_accepted() {
             let positions = Positions::new(program.as_bytes());
@@ -215,7 +218,7 @@ impl Checker for FrontEndChecker {
         let (Some(ir), Some(symbols)) = (analysis.ir, analysis.symbols) else {
             return DynamicOutcome::NoMain;
         };
-        let s = match jobo_sema::scenario(&symbols, scenario) {
+        let s = match jobo_sema::scenario(&symbols, timeline) {
             Ok(s) => s,
             Err(errors) => {
                 let messages: Vec<String> = errors

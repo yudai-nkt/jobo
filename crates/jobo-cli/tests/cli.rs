@@ -263,10 +263,9 @@ fn broken_suite(name: &str) -> PathBuf {
     );
     put("conformance/implemented.toml", "rules = [\"3.8\"]\n");
     put("conformance/pending.toml", "vectors = []\n");
-    put("conformance/drift-allowlist.toml", "");
     put(
-        "conformance/ch03/tv-3-01.toml",
-        "id = \"3.1\"\nkind = \"static\"\nfollows_from = [\"3.8\"]\n\n[static]\nverdict = \"error\"\n",
+        "conformance/ch03/tv-3-01.kdl",
+        "id \"3.1\"\nkind static\nfollows_from \"3.8\"\n\nstatic verdict=error\n",
     );
     put("conformance/ch03/tv-3-01.jobo", "const X = 2; //~ error\n");
     put(
@@ -322,6 +321,44 @@ fn conformance_run_reports_a_failure_on_stderr() {
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(stderr.contains("total"), "{stderr}");
+}
+
+#[test]
+fn conformance_run_fails_a_case_whose_timeline_has_vector_notation() {
+    // Review Focus 4: a case that runs (no `waits_for`) and whose
+    // vector's timeline uses vector notation fails with the syntax error;
+    // it is not skipped.
+    let root = std::env::temp_dir().join(format!("jobo-cli-{}-vector-node", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let put = |path: &str, text: &str| {
+        let p = root.join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    };
+    put(
+        "docs/spec/05-a.md",
+        "# 5. A chapter\n\n## Test vectors\n\n### TV 5.1 \u{2014} Physical times *(dynamic)*\n\n\
+         ```kdl\nphysical 0 { closes K0 }\nat 0 { press K0; expect { kb A } }\n```\n\n\
+         Follows from: Rule 5.2.\n",
+    );
+    put("conformance/implemented.toml", "rules = [\"5.2\"]\n");
+    put("conformance/pending.toml", "vectors = []\n");
+    put(
+        "conformance/ch05/tv-5-01.kdl",
+        "id \"5.1\"\nkind dynamic\nfollows_from \"5.2\"\n",
+    );
+    let program = std::fs::read_to_string(repo_root().join("conformance/ch05/tv-5-01.jobo"));
+    put("conformance/ch05/tv-5-01.jobo", &program.unwrap());
+    std::fs::create_dir_all(root.join("std")).unwrap();
+    let out = jobo(&["conformance", "run", "--root", root.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.contains("TV 5.1: FAILED")
+            && stderr.contains("docs/spec/05-a.md:8")
+            && stderr.contains("vector notation"),
+        "{stderr}"
+    );
 }
 
 #[test]
