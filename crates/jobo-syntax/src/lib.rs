@@ -6,13 +6,15 @@ mod lexer;
 mod parser;
 
 pub use diag::{
-    Choice, Code, DiagKind, Diagnostic, Found, LiteralMax, NameRole, OutcomeTakes, Part, What,
+    Choice, Code, DiagKind, Diagnostic, Found, LiteralMax, NameRole, OutcomeTakes, Part, Shape,
+    What,
 };
 pub use jobo_diag::{LineIndex, Severity, Span};
 pub use lexer::token::{Comment, Keyword, Punct, Token, TokenKind};
 pub use lexer::{DURATION_MAX, INT_MAX, LexOptions, Lexed, lex};
 
 pub use parser::fragment::{FragmentKind, parse_fragment};
+pub use parser::timeline::{TimelineMode, VECTOR_NODES};
 
 use parser::Parser;
 
@@ -44,6 +46,20 @@ pub fn parse_scenario(src: &str) -> Parse<Vec<ast::TestItem>> {
     parser::on_parser_stack(|| {
         let mut p = Parser::new(src, LexOptions::default());
         let tree = p.parse_scenario();
+        Parse {
+            tree,
+            diagnostics: p.finish(),
+        }
+    })
+}
+
+/// Parses a timeline (Rule 11.21), the whole of `src`. In scenario mode
+/// its `at` nodes are checked into events; in vector mode the nodes of
+/// ch. 2's vector notation are read too, and only the nodes are kept.
+pub fn parse_timeline(src: &str, mode: TimelineMode) -> Parse<ast::Timeline> {
+    parser::on_parser_stack(|| {
+        let mut p = Parser::new(src, LexOptions::default());
+        let tree = p.parse_timeline(mode, false);
         Parse {
             tree,
             diagnostics: p.finish(),

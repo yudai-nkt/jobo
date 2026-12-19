@@ -1,0 +1,528 @@
+//! Timelines (Rule 11.21): the node reader and scenario mode.
+// Tests may format; the rule (clippy.toml) is for the library.
+#![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
+
+use jobo_syntax::ast::{At, Expected, Expr, ExprKind, NodeValue, TestInput, Timeline};
+use jobo_syntax::{DiagKind, Diagnostic, Parse, TimelineMode, VECTOR_NODES, parse_timeline};
+
+fn scenario(src: &str) -> Parse<Timeline> {
+    parse_timeline(src, TimelineMode::Scenario)
+}
+
+/// The timeline of `src`, which must have no diagnostics.
+fn ok(src: &str) -> Timeline {
+    let p = scenario(src);
+    assert!(
+        p.diagnostics.is_empty(),
+        "{src:?}: {:#?}",
+        messages(src, &p.diagnostics)
+    );
+    p.tree
+}
+
+fn messages(src: &str, d: &[Diagnostic]) -> Vec<String> {
+    d.iter()
+        .map(|d| format!("{}: {}", d.code(), d.render(src)))
+        .collect()
+}
+
+/// The single diagnostic of `src`.
+fn one_error(src: &str) -> DiagKind {
+    let p = scenario(src);
+    assert_eq!(
+        p.diagnostics.len(),
+        1,
+        "{src:?}: {:#?}",
+        messages(src, &p.diagnostics)
+    );
+    p.diagnostics[0].kind
+}
+
+fn path(e: &Expr) -> String {
+    match &e.kind {
+        ExprKind::Name(n) => n.text.clone(),
+        ExprKind::Field { expr, name } => format!("{}.{}", path(expr), name.text),
+        k => panic!("not a value path: {k:?}"),
+    }
+}
+
+fn input(i: &TestInput) -> String {
+    match i {
+        TestInput::Press(k) => format!("press {}", path(k)),
+        TestInput::Release(k) => format!("release {}", path(k)),
+        TestInput::Step { encoder, cw } => {
+            format!("step {} {}", path(encoder), if *cw { "cw" } else { "ccw" })
+        }
+        TestInput::Led { led, on } => {
+            format!("led {} {}", path(led), if *on { "on" } else { "off" })
+        }
+        TestInput::Suspend => "suspend".into(),
+        TestInput::Resume => "resume".into(),
+    }
+}
+
+fn output(e: &Expected) -> String {
+    let names = |v: &Vec<Expr>| {
+        v.iter()
+            .map(|e| format!(" {}", path(e)))
+            .collect::<String>()
+    };
+    match e {
+        Expected::Kb(v) => format!("kb{}", names(v)),
+        Expected::Cc(v) => format!("cc{}", names(v)),
+        Expected::Ind { indicator, on } => {
+            format!("ind {} {}", path(indicator), if *on { "on" } else { "off" })
+        }
+        Expected::Bootloader(None) => "bootloader".into(),
+        Expected::Bootloader(Some(h)) => format!("bootloader {}", path(h)),
+        Expected::Reset => "reset".into(),
+    }
+}
+
+/// An `at` node as one line: `<µs>: inputs | outputs`.
+fn line(at: &At) -> String {
+    let ins: Vec<String> = at.inputs.iter().map(input).collect();
+    let outs: Vec<String> = at.expect.iter().map(output).collect();
+    format!("{}: {} | {}", at.time, ins.join("; "), outs.join("; "))
+}
+
+fn lines(src: &str) -> Vec<String> {
+    ok(src).ats.iter().map(line).collect()
+}
+
+#[test]
+fn ats_inputs_and_expect() {
+    let p = scenario("at 0 { press K0 }\nat 200 {\n  release K0\n  expect { kb A; kb }\n}");
+    assert!(p.diagnostics.is_empty(), "{:#?}", p.diagnostics);
+    assert_eq!(p.tree.ats.len(), 2);
+    assert_eq!(p.tree.ats[1].time, 200_000);
+    assert_eq!(p.tree.ats[1].inputs.len(), 1);
+    assert_eq!(p.tree.ats[1].expect.len(), 2); // kb A, then the empty kb
+    assert_eq!(p.tree.nodes.len(), 2);
+    assert_eq!(
+        lines("at 0 { press K0 }\nat 200 {\n  release K0\n  expect { kb A; kb }\n}"),
+        ["0: press K0 | ", "200000: release K0 | kb A; kb"]
+    );
+}
+
+#[test]
+fn spans() {
+    let src = "at 25.001 { press K0 }";
+    let t = ok(src);
+    let at = &t.ats[0];
+    assert_eq!(
+        &src[at.time_span.start as usize..at.time_span.end as usize],
+        "25.001"
+    );
+    assert_eq!(&src[at.span.start as usize..at.span.end as usize], src);
+    let node = &t.nodes[0];
+    assert_eq!(node.name.text, "at");
+    match &node.args[..] {
+        [NodeValue::Time { micros, .. }] => assert_eq!(*micros, 25_001),
+        a => panic!("{a:?}"),
+    }
+    let children = node.children.as_ref().unwrap();
+    assert_eq!(children[0].name.text, "press");
+    assert_eq!(t.span.start, 0);
+    assert_eq!(t.span.end as usize, src.len());
+}
+
+#[test]
+fn fractional_times() {
+    assert_eq!(ok("at 0.5 { press K0 }").ats[0].time, 500);
+    assert_eq!(ok("at 25.001 { press K0 }").ats[0].time, 25_001);
+    assert_eq!(ok("at 25.05 { press K0 }").ats[0].time, 25_050);
+    assert_eq!(ok("at 7.000 { press K0 }").ats[0].time, 7_000);
+}
+
+#[test]
+fn bad_times() {
+    for src in [
+        "at 1.0001 { press K0 }",
+        "at 1_000 { press K0 }",
+        "at 1 .5 { press K0 }",
+        "at 1. 5 { press K0 }",
+        "at 1.5_0 { press K0 }",
+        "at 1. { press K0 }",
+        "at 200ms { press K0 }",
+        "at 1.5ms { press K0 }",
+    ] {
+        assert_eq!(one_error(src), DiagKind::BadTime, "{src:?}");
+    }
+    assert!(matches!(
+        one_error("at -1 { press K0 }"),
+        DiagKind::Expected {
+            what: jobo_syntax::What::Time,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn the_latest_time_is_int_max() {
+    // Int.MAX = 2147483647 (Rule 11.6).
+    assert_eq!(
+        ok("at 2147483647.999 { press K0 }").ats[0].time,
+        2_147_483_647_999
+    );
+    assert_eq!(one_error("at 2147483648 { press K0 }"), DiagKind::BadTime);
+    assert_eq!(
+        one_error("at 99999999999999999999999 { press K0 }"),
+        DiagKind::BadTime
+    );
+}
+
+#[test]
+fn two_nodes_on_one_line_are_an_error() {
+    let p = scenario("at 0 { press K0 release K1 }");
+    assert!(matches!(p.diagnostics[0].kind, DiagKind::NodeEnd));
+    assert_eq!(p.diagnostics.len(), 1, "{:#?}", p.diagnostics);
+    assert_eq!(
+        one_error("at 0 { press K0 } at 1 { press K1 }"),
+        DiagKind::NodeEnd
+    );
+    assert_eq!(one_error("at 0 { suspend resume }"), DiagKind::NodeEnd);
+    assert_eq!(
+        one_error("at 0 { expect { reset bootloader } }"),
+        DiagKind::NodeEnd
+    );
+}
+
+#[test]
+fn semicolons_and_newlines_end_nodes() {
+    let one = lines("at 0 { press K0; release K1 }");
+    assert_eq!(one, ["0: press K0; release K1 | "]);
+    assert_eq!(lines("at 0 {\n  press K0\n  release K1\n}"), one);
+    assert_eq!(lines("at 0 {\r\n  press K0\r\n  release K1\r\n}\r\n"), one);
+    // A carriage return alone is a line break (Rule 11.21).
+    assert_eq!(lines("at 0 {\r  press K0\r  release K1\r}"), one);
+    assert_eq!(lines("at 0 { press K0;\n release K1; };"), one);
+    // A line comment's line feed ends the node.
+    assert_eq!(lines("at 0 { press K0 // first\n release K1 }"), one);
+    // The last node of the text ends at its end.
+    assert_eq!(lines("at 0 { press K0 }\nat 1 { press K1 }").len(), 2);
+}
+
+#[test]
+fn a_line_break_inside_a_node_ends_it() {
+    // `press` alone, then a node `K0`.
+    let p = scenario("at 0 {\n  press\n  K0\n}");
+    assert!(!p.diagnostics.is_empty());
+    assert!(matches!(p.diagnostics[0].kind, DiagKind::NodeShape { .. }));
+    // `at 0` alone, then `{`.
+    let p = scenario("at 0\n{ press K0 }");
+    assert!(!p.diagnostics.is_empty());
+    // A newline inside a block comment is not a line break.
+    assert_eq!(lines("at 0 { press /* a\n b */ K0 }"), ["0: press K0 | "]);
+}
+
+#[test]
+fn every_input_and_output_shape() {
+    let src = "at 0 {
+    press K0
+    release ui.K2
+    step E0 cw
+    step E0 ccw
+    led Caps on
+    led Caps off
+    suspend
+    resume
+    expect {
+        cc VolumeUp
+        cc
+        ind CapsInd off
+        ind CapsInd on
+        bootloader
+        bootloader RightHalf
+        reset
+        kb std.A LShift
+        kb
+    }
+}";
+    assert_eq!(
+        lines(src),
+        [
+            "0: press K0; release ui.K2; step E0 cw; step E0 ccw; led Caps on; led Caps off; suspend; resume \
+          | cc VolumeUp; cc; ind CapsInd off; ind CapsInd on; bootloader; bootloader RightHalf; reset; kb std.A LShift; kb"
+        ]
+    );
+}
+
+#[test]
+fn wrong_shapes() {
+    for src in [
+        "at 0 { press }",
+        "at 0 { press K0 K1 }",
+        "at 0 { step E0 }",
+        "at 0 { step E0 left }",
+        "at 0 { led Caps maybe }",
+        "at 0 { press K0 { release K0 } }",
+        "at 0 { expect { ind CapsInd } }",
+        "at 0 { expect { reset K0 } }",
+        "at 0 { expect { bootloader LeftHalf RightHalf } }",
+        "at 0 { expect K0 { kb } }",
+        "at 0 1 { press K0 }",
+        "at K0 { press K0 }",
+        "at { press K0 }",
+        "at 0",
+        "at 0 { press K0 arrives=5 }",
+    ] {
+        assert!(
+            matches!(one_error(src), DiagKind::NodeShape { .. }),
+            "{src:?}"
+        );
+    }
+}
+
+#[test]
+fn expect_is_last_and_single() {
+    for src in [
+        "at 0 { expect { kb A }; press K0 }",
+        "at 0 { press K0; expect { kb A }; expect { kb } }",
+        "at 0 { press K0; expect {} }",
+        "at 0 { press K0; expect }",
+        "at 0 {}",
+        "at 0 { }",
+    ] {
+        assert!(
+            matches!(one_error(src), DiagKind::NodeShape { .. }),
+            "{src:?}"
+        );
+    }
+    // `expect` alone in an `at` node: a timer's moment.
+    assert_eq!(
+        lines("at 200 { expect { kb LCtrl } }"),
+        ["200000:  | kb LCtrl"]
+    );
+}
+
+#[test]
+fn unknown_and_vector_nodes() {
+    assert_eq!(
+        one_error("at 0 { tap K0 }"),
+        DiagKind::UnknownNode { vector: false }
+    );
+    assert_eq!(
+        one_error("press K0"),
+        DiagKind::UnknownNode { vector: false }
+    );
+    assert_eq!(
+        one_error("physical 0 { closes K0 }"),
+        DiagKind::UnknownNode { vector: true }
+    );
+    assert_eq!(
+        one_error("at 0 { connect }"),
+        DiagKind::UnknownNode { vector: true }
+    );
+    assert_eq!(
+        one_error("at 0 { press K0; expect { kb A }; delivered { kb A } }"),
+        DiagKind::UnknownNode { vector: true }
+    );
+}
+
+#[test]
+fn vector_nodes_are_ch_2s() {
+    let mut names = VECTOR_NODES.to_vec();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "closed",
+            "closes",
+            "connect",
+            "delivered",
+            "detent",
+            "discarded",
+            "disconnected",
+            "either",
+            "link",
+            "opens",
+            "outcome",
+            "physical",
+            "protocol",
+            "skips",
+            "start",
+        ]
+    );
+}
+
+#[test]
+fn vector_mode_reads_nodes_and_properties() {
+    let src = "start { closed K0 }
+physical 120.3 { closes K1 }
+at 0 { press RA arrives=5 }
+at 1 {
+    step E0 cw
+    expect { cc VolumeUp; cc }
+    delivered from=0 to=1 { cc VolumeUp }
+}";
+    let p = parse_timeline(src, TimelineMode::Vector);
+    assert!(
+        p.diagnostics.is_empty(),
+        "{:#?}",
+        messages(src, &p.diagnostics)
+    );
+    let t = p.tree;
+    assert!(t.ats.is_empty());
+    assert_eq!(t.nodes.len(), 4);
+    match &t.nodes[1].args[..] {
+        [NodeValue::Time { micros, .. }] => assert_eq!(*micros, 120_300),
+        a => panic!("{a:?}"),
+    }
+    let press = &t.nodes[2].children.as_ref().unwrap()[0];
+    assert_eq!(press.props.len(), 1);
+    assert_eq!(press.props[0].0.text, "arrives");
+    assert!(matches!(
+        press.props[0].1,
+        NodeValue::Time { micros: 5000, .. }
+    ));
+    let delivered = &t.nodes[3].children.as_ref().unwrap()[2];
+    assert_eq!(delivered.props.len(), 2);
+    assert_eq!(delivered.children.as_ref().unwrap().len(), 1);
+}
+
+#[test]
+fn empty_timeline() {
+    for src in [
+        "",
+        "   \n",
+        "// nothing\n",
+        "/* nothing */",
+        "// at the end",
+    ] {
+        let t = ok(src);
+        assert!(t.ats.is_empty() && t.nodes.is_empty(), "{src:?}");
+    }
+}
+
+#[test]
+fn comments() {
+    assert_eq!(
+        lines(
+            "// a run\nat 0 { /* first */ press K0 // pressed\n }\n/* then */ at 1 {\n  release K0 /* now */\n  expect { kb A /* a */; kb } // a tap\n}"
+        ),
+        ["0: press K0 | ", "1000: release K0 | kb A; kb"]
+    );
+    // Nested block comments (Rule 11.3) and comments in a value's spacing.
+    assert_eq!(
+        lines("at 0 { press /* a /* b */ c */ K0 }"),
+        ["0: press K0 | "]
+    );
+    // A carriage return just before the line feed that ends a line comment.
+    assert_eq!(lines("at 0 { press K0 } // x\r\n"), ["0: press K0 | "]);
+    // Non-ASCII text in comments is fine.
+    assert_eq!(lines("at 0 { press K0 } // été 日本"), ["0: press K0 | "]);
+    // Rule 11.21 forbids KDL line breaks only in line comments.
+    assert_eq!(
+        lines("at 0 { press K0 } /* a\u{0B}b\u{0C}c\u{85}d\u{2028}e\u{2029}f\rg */"),
+        ["0: press K0 | "]
+    );
+}
+
+#[test]
+fn forbidden_characters_in_comments() {
+    for (src, c) in [
+        ("at 0 { press K0 } // a\u{01}b", '\u{01}'),
+        ("at 0 { press K0 } // a\u{2028}b", '\u{2028}'),
+        ("at 0 { press K0 } // a\u{2029}b", '\u{2029}'),
+        ("at 0 { press K0 } // a\u{0B}b", '\u{0B}'),
+        ("at 0 { press K0 } // a\u{0C}b", '\u{0C}'),
+        ("at 0 { press K0 } // a\u{85}b", '\u{85}'),
+        ("at 0 { press K0 } // a\rb\n", '\r'),
+        ("at 0 { press K0 } // a\r", '\r'),
+        ("at 0 { press K0 } // a\u{7F}", '\u{7F}'),
+        ("at 0 { press K0 } // a\u{FEFF}", '\u{FEFF}'),
+        ("at 0 { press K0 } // a\u{200E}", '\u{200E}'),
+        ("at 0 { press K0 } // a\u{202A}", '\u{202A}'),
+        ("at 0 { press K0 } // a\u{2069}", '\u{2069}'),
+        ("at 0 { press K0 } /* a\u{01}b */", '\u{01}'),
+        ("at 0 { press K0 } /* a\u{1F}b */", '\u{1F}'),
+        ("at 0 { press K0 } /* a\u{00}b */", '\u{00}'),
+        ("at 0 { /* \u{08} */ press K0 }", '\u{08}'),
+    ] {
+        assert_eq!(one_error(src), DiagKind::CommentChar { c }, "{src:?}");
+        let d = &scenario(src).diagnostics[0];
+        assert_eq!(
+            src[d.span.start as usize..d.span.end as usize]
+                .chars()
+                .collect::<Vec<_>>(),
+            [c],
+            "{src:?}"
+        );
+    }
+}
+
+#[test]
+fn errors_recover_to_the_next_node() {
+    let p = scenario(
+        "at 0 { press K0 }\nat -1 { press K1 }\nat 2 { press = K2; release K0 }\nat 3 { expect { reset } }",
+    );
+    let kinds: Vec<_> = p.diagnostics.iter().map(|d| d.kind).collect();
+    assert_eq!(kinds.len(), 2, "{kinds:#?}");
+    assert_eq!(p.tree.ats.len(), 3);
+    assert_eq!(p.tree.ats[1].inputs.len(), 1); // release K0
+}
+
+#[test]
+fn stray_tokens() {
+    assert_eq!(one_error("at 0 { press K0;; }"), DiagKind::ExtraSemicolon);
+    assert!(matches!(
+        one_error("}"),
+        DiagKind::Expected {
+            what: jobo_syntax::What::Node,
+            ..
+        }
+    ));
+    assert_eq!(one_error("at 0 { press K0"), DiagKind::UnclosedBrace);
+    assert!(matches!(
+        one_error("at 0 { press std. A }"),
+        DiagKind::Expected {
+            what: jobo_syntax::What::NameAfterDot,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn deep_nesting_is_reported() {
+    let src = "at 0 ".to_owned() + &"x { ".repeat(400) + &"}".repeat(400);
+    let p = parse_timeline(&src, TimelineMode::Vector);
+    assert!(
+        p.diagnostics
+            .iter()
+            .any(|d| matches!(d.kind, DiagKind::NestingTooDeep { .. }))
+    );
+}
+
+#[test]
+fn messages_render() {
+    for (src, want) in [
+        (
+            "at 0 { press K0 release K1 }",
+            "node_end: expected `;` or a line break before `release`: each node of a timeline ends with one",
+        ),
+        (
+            "at 1.0001 { press K0 }",
+            "bad_time: `1.0001` is not a time: a time is milliseconds, a decimal integer without `_` up to `Int.MAX`, optionally followed by `.` and one to three digits, with nothing in between (`200`, `25.001`)",
+        ),
+        (
+            "physical 0 { closes K0 }",
+            "unknown_node: `physical` is vector notation (ch. 2), which only the specification's test vectors use; a scenario cannot use it",
+        ),
+        (
+            "at 0 { tap K0 }",
+            "unknown_node: `tap` is not a node here: a timeline holds `at` nodes, an `at` node holds inputs then `expect`, and `expect` holds outputs",
+        ),
+        (
+            "at 0 { press K0; expect {} }",
+            "node_shape: `expect` comes last in an `at` node, once, and holds at least one output: `expect { kb A }`",
+        ),
+        (
+            "at 0 { press K0 } // a\u{2028}",
+            "comment_char: a comment in a timeline cannot contain U+2028, which KDL reads as a line break",
+        ),
+    ] {
+        let p = scenario(src);
+        assert_eq!(messages(src, &p.diagnostics), [want], "{src:?}");
+    }
+}

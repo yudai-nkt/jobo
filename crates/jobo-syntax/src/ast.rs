@@ -559,6 +559,60 @@ pub enum PartKind {
 
 // ---- Test blocks (Rule 11.21) ----
 
+// ---- Timelines (Rule 11.21) ----
+
+/// A timeline: its nodes as read, and, in scenario mode, its `at` nodes
+/// as events.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Timeline {
+    /// Every top-level node that was read, in order.
+    pub nodes: Vec<Node>,
+    /// The `at` nodes, checked into events; filled in scenario mode only.
+    pub ats: Vec<At>,
+    pub span: Span,
+}
+
+/// A node of a timeline: `name args props { children }`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Node {
+    pub name: Name,
+    pub args: Vec<NodeValue>,
+    /// `name=value`, which only the vector notation of ch. 2 has.
+    pub props: Vec<(Name, NodeValue)>,
+    /// `None` without braces; `Some` of the nodes in braces.
+    pub children: Option<Vec<Node>>,
+    pub span: Span,
+}
+
+/// An argument or property value of a node.
+#[derive(Debug, Clone, PartialEq)]
+pub enum NodeValue {
+    /// A value path (`K0`, `std.A`) or a word (`cw`, `on`).
+    Word(Expr),
+    /// A time in milliseconds, as microseconds (`25.001` is 25001).
+    Time { micros: u64, span: Span },
+}
+
+impl NodeValue {
+    pub fn span(&self) -> Span {
+        match self {
+            NodeValue::Word(e) => e.span,
+            NodeValue::Time { span, .. } => *span,
+        }
+    }
+}
+
+/// An `at` node: the inputs at a time, then the outputs expected.
+#[derive(Debug, Clone, PartialEq)]
+pub struct At {
+    /// In microseconds.
+    pub time: u64,
+    pub time_span: Span,
+    pub inputs: Vec<TestInput>,
+    pub expect: Vec<Expected>,
+    pub span: Span,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TestBlock {
     pub name: Name,

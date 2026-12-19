@@ -4,7 +4,7 @@
 
 use jobo_diag::text::{push_char_debug, push_decimal, quoted, slice};
 
-use super::{DiagKind, Found, LiteralMax, NameRole, OutcomeTakes, Part, What};
+use super::{DiagKind, Found, LiteralMax, NameRole, OutcomeTakes, Part, Shape, What};
 use crate::{Span, TokenKind};
 
 pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
@@ -150,6 +150,72 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(" is already in this module");
         }
+        DiagKind::NodeEnd => {
+            out.push_str("expected `;` or a line break before ");
+            quoted(out, own);
+            out.push_str(": each node of a timeline ends with one");
+        }
+        DiagKind::BadTime => {
+            quoted(out, own);
+            out.push_str(" is not a time: a time is milliseconds, a decimal integer without `_` up to `Int.MAX`, optionally followed by `.` and one to three digits, with nothing in between (`200`, `25.001`)");
+        }
+        DiagKind::UnknownNode { vector } => {
+            quoted(out, own);
+            out.push_str(if vector {
+                " is vector notation (ch. 2), which only the specification's test vectors use; a scenario cannot use it"
+            } else {
+                " is not a node here: a timeline holds `at` nodes, an `at` node holds inputs then `expect`, and `expect` holds outputs"
+            });
+        }
+        DiagKind::NodeShape { shape } => {
+            quoted(out, own);
+            out.push_str(shape_phrase(shape));
+        }
+        DiagKind::CommentChar { c } => {
+            out.push_str("a comment in a timeline cannot contain ");
+            push_code_point(out, c);
+            out.push_str(if matches!(
+                c,
+                '\r' | '\u{0B}' | '\u{0C}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+            ) {
+                ", which KDL reads as a line break"
+            } else {
+                ", which KDL does not allow"
+            });
+        }
+    }
+}
+
+fn shape_phrase(shape: Shape) -> &'static str {
+    match shape {
+        Shape::At => " takes one time and, in braces, at least one event: `at 200 { press K0 }`",
+        Shape::Expect => {
+            " comes last in an `at` node, once, and holds at least one output: `expect { kb A }`"
+        }
+        Shape::Key => " takes one input source: `press K0`",
+        Shape::Step => " takes an encoder and `cw` or `ccw`: `step E0 cw`",
+        Shape::Led => " takes a host LED and `on` or `off`: `led Caps on`",
+        Shape::Report => " takes the names in the report, or none: `kb LShift A`, `kb`",
+        Shape::Ind => " takes an indicator and `on` or `off`: `ind CapsInd on`",
+        Shape::Bootloader => " takes a half, or nothing: `bootloader RightHalf`, `bootloader`",
+        Shape::Bare => " takes no arguments and no children",
+        Shape::Property => {
+            " is a property, which only the vector notation of ch. 2 has; a scenario has none"
+        }
+    }
+}
+
+/// `U+` and the code point in at least four upper-case hex digits.
+fn push_code_point(out: &mut String, c: char) {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    out.push_str("U+");
+    let n = u32::from(c);
+    let mut digits = 4;
+    while digits < 8 && n >> (4 * digits) != 0 {
+        digits += 1;
+    }
+    for i in (0..digits).rev() {
+        out.push(char::from(HEX[((n >> (4 * i)) & 0xF) as usize]));
     }
 }
 
@@ -198,6 +264,9 @@ fn push_what(out: &mut String, what: What) {
         What::TestInput => out.push_str(
             "an input (`press`, `release`, `step`, `led`, `suspend`, `resume`) or `expect`",
         ),
+        What::Node => out.push_str("a node"),
+        What::NodeValue => out.push_str("an argument (a name or a time)"),
+        What::Time => out.push_str("a time (milliseconds, such as `200` or `25.001`)"),
         What::TestOutput => {
             out.push_str("an output (`kb{…}`, `cc{…}`, `ind(…)`, `bootloader`, `reset`)")
         }

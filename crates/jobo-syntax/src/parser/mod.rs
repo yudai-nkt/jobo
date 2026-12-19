@@ -8,6 +8,7 @@ mod item;
 mod parts;
 mod pattern;
 mod test_block;
+pub(crate) mod timeline;
 
 use crate::ast::Name;
 use crate::diag::{DiagKind, Found, NameRole, Part, What};
