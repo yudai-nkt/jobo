@@ -7,8 +7,8 @@ mod common;
 
 use common::{Owned, nape, need_of};
 use jobo_bytecode::Bytecode;
-use jobo_delivery::Report;
-use jobo_device::{Keyboard, UsbEvent, deliver};
+use jobo_delivery::{Protocol, Report};
+use jobo_device::{Bus, Keyboard, UsbEvent, deliver};
 
 /// Caps Lock in the LED output report.
 const CAPS: u8 = 0b10;
@@ -116,4 +116,79 @@ fn a_full_scan_hands_the_event_back() {
     kb.scan(2_000, &mut |_| false);
     assert!(deliver(&mut kb, 2_000, UsbEvent::Leds(0b1_1111), &mut leds));
     assert_eq!(leds, 0b1_1111);
+}
+
+/// Where the bus sends its events.
+type Sink<'a> = &'a mut dyn FnMut(UsbEvent);
+
+/// The events `f` makes `bus` send.
+fn sent(bus: &mut Bus, f: &mut dyn FnMut(&mut Bus, Sink<'_>)) -> Vec<UsbEvent> {
+    let mut out = Vec::new();
+    f(bus, &mut |e| out.push(e));
+    out
+}
+
+#[test]
+fn nothing_is_written_while_suspended() {
+    let mut bus = Bus::new();
+    assert!(bus.may_write());
+    assert_eq!(
+        sent(&mut bus, &mut |b, s| b.suspended(true, s)),
+        [UsbEvent::Suspended]
+    );
+    assert!(!bus.may_write());
+    assert_eq!(
+        sent(&mut bus, &mut |b, s| b.suspended(false, s)),
+        [UsbEvent::Resumed]
+    );
+    assert!(bus.may_write());
+}
+
+#[test]
+fn a_reset_while_suspended_resumes_first() {
+    let mut bus = Bus::new();
+    sent(&mut bus, &mut |b, s| b.suspended(true, s));
+    assert_eq!(
+        sent(&mut bus, &mut |b, s| b.reset(s)),
+        [UsbEvent::Resumed, UsbEvent::Deconfigured]
+    );
+    assert!(bus.may_write());
+}
+
+#[test]
+fn unplugging_while_suspended_resumes_first() {
+    let mut bus = Bus::new();
+    sent(&mut bus, &mut |b, s| b.suspended(true, s));
+    assert_eq!(
+        sent(&mut bus, &mut |b, s| b.enabled(false, s)),
+        [UsbEvent::Resumed, UsbEvent::Deconfigured]
+    );
+}
+
+#[test]
+fn a_reset_returns_to_the_report_protocol() {
+    let mut bus = Bus::new();
+    assert_eq!(
+        sent(&mut bus, &mut |b, s| b.protocol(Protocol::Boot, s)),
+        [UsbEvent::Protocol(Protocol::Boot)]
+    );
+    assert_eq!(bus.current_protocol(), Protocol::Boot);
+    assert_eq!(
+        sent(&mut bus, &mut |b, s| b.reset(s)),
+        [UsbEvent::Deconfigured, UsbEvent::Protocol(Protocol::Report)]
+    );
+    assert_eq!(bus.current_protocol(), Protocol::Report);
+}
+
+#[test]
+fn configuring_is_an_event() {
+    let mut bus = Bus::new();
+    assert_eq!(
+        sent(&mut bus, &mut |b, s| b.configured(true, s)),
+        [UsbEvent::Configured]
+    );
+    assert_eq!(
+        sent(&mut bus, &mut |b, s| b.configured(false, s)),
+        [UsbEvent::Deconfigured]
+    );
 }

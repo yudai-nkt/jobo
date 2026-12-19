@@ -23,6 +23,93 @@ pub enum UsbEvent {
     Leds(u8),
 }
 
+/// The bus as the USB stack's callbacks see it, turned into
+/// [`UsbEvent`]s for the main loop and into whether the engine may
+/// write to the bus.
+///
+/// A suspended USB controller must not be written to (on the nRF52840 a
+/// write then waits on hardware that sleeps), so `may_write` is false
+/// from `suspended(true)` until the bus wakes. A bus reset or an unplug
+/// ends a suspension without a resume from the USB stack; the program
+/// is then told `Resumed` first, so it never believes a host that came
+/// back is still asleep (Rule 4.21).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Bus {
+    suspended: bool,
+    boot: bool,
+}
+
+impl Bus {
+    pub const fn new() -> Bus {
+        Bus {
+            suspended: false,
+            boot: false,
+        }
+    }
+
+    /// Whether the engine may write to the bus.
+    pub fn may_write(&self) -> bool {
+        !self.suspended
+    }
+
+    /// The protocol the host chose (Rule 4.22).
+    pub fn current_protocol(&self) -> Protocol {
+        if self.boot {
+            Protocol::Boot
+        } else {
+            Protocol::Report
+        }
+    }
+
+    /// Ends a suspension that ends without a resume.
+    fn wake(&mut self, send: &mut dyn FnMut(UsbEvent)) {
+        if core::mem::take(&mut self.suspended) {
+            send(UsbEvent::Resumed);
+        }
+    }
+
+    /// The controller was enabled, or disabled: the cable was pulled.
+    pub fn enabled(&mut self, enabled: bool, send: &mut dyn FnMut(UsbEvent)) {
+        if !enabled {
+            self.wake(send);
+            send(UsbEvent::Deconfigured);
+        }
+    }
+
+    /// A bus reset: the device is unconfigured, and the keyboard returns
+    /// to the report protocol (HID 1.11, 7.2.6).
+    pub fn reset(&mut self, send: &mut dyn FnMut(UsbEvent)) {
+        self.wake(send);
+        send(UsbEvent::Deconfigured);
+        if core::mem::take(&mut self.boot) {
+            send(UsbEvent::Protocol(Protocol::Report));
+        }
+    }
+
+    pub fn configured(&mut self, configured: bool, send: &mut dyn FnMut(UsbEvent)) {
+        send(if configured {
+            UsbEvent::Configured
+        } else {
+            UsbEvent::Deconfigured
+        });
+    }
+
+    pub fn suspended(&mut self, suspended: bool, send: &mut dyn FnMut(UsbEvent)) {
+        self.suspended = suspended;
+        send(if suspended {
+            UsbEvent::Suspended
+        } else {
+            UsbEvent::Resumed
+        });
+    }
+
+    /// The host chose `protocol`.
+    pub fn protocol(&mut self, protocol: Protocol, send: &mut dyn FnMut(UsbEvent)) {
+        self.boot = protocol == Protocol::Boot;
+        send(UsbEvent::Protocol(protocol));
+    }
+}
+
 /// The bit of `led` in the LED output report.
 fn bit(led: HostLed) -> u8 {
     match led {

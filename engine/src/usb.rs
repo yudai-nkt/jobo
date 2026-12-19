@@ -7,6 +7,7 @@
 //! to the main loop on [`EVENTS`], in order; reports go out on
 //! [`REPORTS`].
 
+use core::cell::RefCell;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use embassy_executor::Spawner;
@@ -14,6 +15,7 @@ use embassy_futures::select::{Either, select};
 use embassy_nrf::usb::Driver;
 use embassy_nrf::usb::vbus_detect::HardwareVbusDetect;
 use embassy_nrf::{Peri, bind_interrupts, peripherals, usb};
+use embassy_sync::blocking_mutex::Mutex;
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::channel::Channel;
 use embassy_sync::signal::Signal;
@@ -27,7 +29,7 @@ use embassy_usb::control::OutResponse;
 use embassy_usb::{Builder, Handler, UsbDevice};
 use jobo_bytecode::HostSetting;
 use jobo_delivery::{Protocol, Report};
-use jobo_device::UsbEvent;
+use jobo_device::{Bus, UsbEvent};
 use jobo_usb::{KeyboardFormat, MAX_KEYBOARD_DESCRIPTOR, MAX_KEYBOARD_REPORT};
 use static_cell::{ConstStaticCell, StaticCell};
 
@@ -55,8 +57,26 @@ pub static WAKE: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 /// Whether a report taken from [`REPORTS`] is still being written.
 static WRITING: AtomicBool = AtomicBool::new(false);
 
-/// Whether the host chose the boot protocol (Rule 4.22).
-static BOOT: AtomicBool = AtomicBool::new(false);
+/// The bus as the callbacks see it: whether it sleeps, and the protocol
+/// the host chose (`jobo_device::Bus`).
+static BUS: Mutex<CriticalSectionRawMutex, RefCell<Bus>> = Mutex::new(RefCell::new(Bus::new()));
+
+/// Whether the engine may write to the bus: never while it is suspended.
+fn may_write() -> bool {
+    BUS.lock(|b| b.borrow().may_write())
+}
+
+fn protocol() -> Protocol {
+    BUS.lock(|b| b.borrow().current_protocol())
+}
+
+/// Where the bus sends its events.
+type Sink<'a> = &'a mut dyn FnMut(UsbEvent);
+
+/// `f` on the bus, sending its events to the main loop.
+fn on_bus(f: &mut dyn FnMut(&mut Bus, Sink<'_>)) {
+    BUS.lock(|b| f(&mut b.borrow_mut(), &mut send));
+}
 
 static CONFIG_DESCRIPTOR: ConstStaticCell<[u8; 256]> = ConstStaticCell::new([0; 256]);
 static BOS_DESCRIPTOR: ConstStaticCell<[u8; 256]> = ConstStaticCell::new([0; 256]);
@@ -81,33 +101,19 @@ struct Host;
 
 impl Handler for Host {
     fn enabled(&mut self, enabled: bool) {
-        if !enabled {
-            send(UsbEvent::Deconfigured);
-        }
+        on_bus(&mut |b, s| b.enabled(enabled, s));
     }
 
     fn reset(&mut self) {
-        // A reset returns the keyboard to the report protocol (HID 1.11,
-        // 7.2.6).
-        if BOOT.swap(false, Ordering::Relaxed) {
-            send(UsbEvent::Protocol(Protocol::Report));
-        }
+        on_bus(&mut |b, s| b.reset(s));
     }
 
     fn configured(&mut self, configured: bool) {
-        send(if configured {
-            UsbEvent::Configured
-        } else {
-            UsbEvent::Deconfigured
-        });
+        on_bus(&mut |b, s| b.configured(configured, s));
     }
 
     fn suspended(&mut self, suspended: bool) {
-        send(if suspended {
-            UsbEvent::Suspended
-        } else {
-            UsbEvent::Resumed
-        });
+        on_bus(&mut |b, s| b.suspended(suspended, s));
     }
 }
 
@@ -123,21 +129,18 @@ impl RequestHandler for Host {
     }
 
     fn get_protocol(&self) -> HidProtocolMode {
-        if BOOT.load(Ordering::Relaxed) {
-            HidProtocolMode::Boot
-        } else {
-            HidProtocolMode::Report
+        match protocol() {
+            Protocol::Boot => HidProtocolMode::Boot,
+            Protocol::Report => HidProtocolMode::Report,
         }
     }
 
     fn set_protocol(&mut self, mode: HidProtocolMode) -> OutResponse {
-        let boot = mode == HidProtocolMode::Boot;
-        BOOT.store(boot, Ordering::Relaxed);
-        send(UsbEvent::Protocol(if boot {
-            Protocol::Boot
-        } else {
-            Protocol::Report
-        }));
+        let p = match mode {
+            HidProtocolMode::Boot => Protocol::Boot,
+            HidProtocolMode::Report => Protocol::Report,
+        };
+        on_bus(&mut |b, s| b.protocol(p, s));
         OutResponse::Accepted
     }
 }
@@ -232,15 +235,16 @@ async fn input_reports(
     let mut buf = [0u8; MAX_KEYBOARD_REPORT];
     loop {
         let report = REPORTS.receive().await;
+        // A suspended controller must not be written to. The report is
+        // dropped: on resume, delivery sends the current reports again
+        // (Rule 4.21).
+        if !may_write() {
+            continue;
+        }
         WRITING.store(true, Ordering::Relaxed);
         match report {
             Report::Keyboard(r) => {
-                let protocol = if BOOT.load(Ordering::Relaxed) {
-                    Protocol::Boot
-                } else {
-                    Protocol::Report
-                };
-                let format = KeyboardFormat::of(capacity, protocol);
+                let format = KeyboardFormat::of(capacity, protocol());
                 if let Some(n) = jobo_usb::encode_keyboard(&r, format, &mut buf) {
                     // A report the bus could not take is lost with the
                     // connection; delivery sends the current ones again
@@ -306,6 +310,11 @@ async fn diagnostics(mut serial: CdcAcmClass<'static, UsbDriver>) -> ! {
     loop {
         serial.wait_connection().await;
         while serial.dtr() {
+            // Nothing is written to a sleeping bus; the port stays open.
+            if !may_write() {
+                Timer::after_secs(1).await;
+                continue;
+            }
             let mut line = Line::new();
             crate::diag::report(&mut |s| line.push(s));
             if write(&mut serial, &line.bytes[..line.len]).await.is_err() {

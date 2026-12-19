@@ -86,12 +86,12 @@ async fn main(spawner: Spawner) {
     }
 }
 
-/// A run: the keyboard, its wiring, how often to scan, and the host
+/// A run: the keyboard, its wiring, the scan ticker, and the host
 /// connection's settings.
 struct Run {
     kb: Keyboard<'static>,
     wiring: scan::Wiring,
-    period: Duration,
+    ticker: Ticker,
     host: HostSetting,
 }
 
@@ -100,13 +100,15 @@ fn start(pins: &mut pins::Pins) -> Result<Run, Status> {
     let code = jobo_device::open(flash::region(), &ENGINE)?;
     let bad = Status::Start(Start::Bytecode);
     let period = Duration::from_micros(code.timing().ok_or(bad)?.scan_period);
+    // A period so long that the next tick overflows the clock is damage.
+    let ticker = Ticker::try_every(period).ok_or(bad)?;
     let host = code.host().ok_or(bad)?;
     let wiring = scan::Wiring::new(&code, pins).ok_or(bad)?;
     let kb = Keyboard::new(code, pools::take(), MIN_INTERVAL).map_err(Status::Start)?;
     Ok(Run {
         kb,
         wiring,
-        period,
+        ticker,
         host,
     })
 }
@@ -117,7 +119,6 @@ impl Run {
     /// through, and hands reports to USB (`jobo-delivery`'s caller
     /// order).
     async fn go(mut self) -> ! {
-        let mut ticker = Ticker::every(self.period);
         // The LED report the program has seen, and a USB event the last
         // scan could not take.
         let mut leds = 0u8;
@@ -153,7 +154,10 @@ impl Run {
                     Action::Bootloader => fault::enter_bootloader(),
                 }
             }
-            ticker.next().await;
+            self.ticker.next().await;
+            // A ticker that is behind does not wait, and USB runs on the
+            // same executor: let it run every scan.
+            embassy_futures::yield_now().await;
         }
     }
 }

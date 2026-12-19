@@ -19,7 +19,7 @@ test = false
 bench = false
 
 [features]
-# Bring-up only (step 7): `reset` panics instead, to check the panic
+# Bring-up only (step 6): `reset` panics instead, to check the panic
 # marker. Never in a released engine.
 panic-on-reset = []
 

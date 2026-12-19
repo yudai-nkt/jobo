@@ -1,4 +1,4 @@
-// Bring-up, step 6 (docs/implementation/bring-up.md): the Nape with K0
+// Bring-up, step 5 (docs/implementation/bring-up.md): the Nape with K0
 // calling a chain of 40 functions, about three nesting levels each, so
 // that pressing K0 takes the stack near the engine's `depth`.
 import std.boards.xiao_nrf52840.{XiaoNrf52840};
