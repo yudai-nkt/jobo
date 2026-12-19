@@ -123,6 +123,18 @@ fn word(v: &NodeValue) -> Option<Expr> {
     }
 }
 
+/// Whether ch. 2 gives this node this property: `arrives` on an input of an
+/// `at` node, a window on `delivered`.
+fn vector_property(node: &str, key: &str) -> bool {
+    match node {
+        "press" | "release" | "step" | "led" | "suspend" | "resume" | "protocol" | "connect" => {
+            key == "arrives"
+        }
+        "delivered" => matches!(key, "from" | "to" | "gap_from" | "gap_to"),
+        _ => false,
+    }
+}
+
 /// One of a choice's two words; true for the first.
 fn choice(v: &NodeValue, choice: Choice) -> Option<bool> {
     let (yes, no) = choice.words();
@@ -145,7 +157,10 @@ impl Parser<'_> {
         self.check_timeline_comments(span);
         let ats = match mode {
             TimelineMode::Scenario => self.check_scenario(&nodes),
-            TimelineMode::Vector => Vec::new(),
+            TimelineMode::Vector => {
+                self.check_vector(&nodes);
+                Vec::new()
+            }
         };
         Timeline { nodes, ats, span }
     }
@@ -200,10 +215,15 @@ impl Parser<'_> {
         while !self.at_node_part_end() {
             let t = self.peek();
             let eq = self.peek_at(1);
-            if is_name(t.kind) && eq.kind == TokenKind::Punct(Punct::Eq) && !eq.trivia_before {
+            if is_name(t.kind) && eq.kind == TokenKind::Punct(Punct::Eq) {
                 self.bump();
                 self.bump();
                 let key = self.name_of(t);
+                // No space around `=` (Rule 11.21).
+                if eq.trivia_before || self.peek().trivia_before {
+                    self.error(eq.span, DiagKind::PropertySpace);
+                    return None;
+                }
                 if self.at_node_part_end() {
                     let found = self.peek();
                     self.expected(What::NodeValue, found);
@@ -453,6 +473,50 @@ impl Parser<'_> {
                     );
                 }
             }
+        }
+    }
+
+    // ---- Vector mode ----
+
+    /// The nodes of a test vector's timeline: every name is one of a
+    /// scenario's or of the vector notation (ch. 2), no argument is a node
+    /// missing its end, and a property stands only where ch. 2 has it. The
+    /// notation is not run, so nothing else is checked (#127).
+    fn check_vector(&mut self, nodes: &[Node]) {
+        for node in nodes {
+            self.check_vector_node(node);
+        }
+    }
+
+    fn check_vector_node(&mut self, node: &Node) {
+        let name = node.name.text.as_str();
+        if !SCENARIO_NODES.contains(&name) && !VECTOR_NODES.contains(&name) {
+            self.error(node.name.span, DiagKind::UnknownNode { vector: false });
+            return;
+        }
+        // `discarded press RA`: the one place that a node's name is an
+        // argument.
+        let skip = usize::from(
+            name == "discarded"
+                && node
+                    .args
+                    .first()
+                    .is_some_and(|a| plain_word(a).is_some_and(|w| w == "press" || w == "release")),
+        );
+        if let Some(next) = node.args.iter().skip(skip).find(|a| {
+            plain_word(a).is_some_and(|w| SCENARIO_NODES.contains(&w) || VECTOR_NODES.contains(&w))
+        }) {
+            self.error(next.span(), DiagKind::NodeEnd);
+            return;
+        }
+        for (key, _) in &node.props {
+            if !vector_property(name, &key.text) {
+                self.shape(key.span, Shape::Property);
+                return;
+            }
+        }
+        for child in node.children.iter().flatten() {
+            self.check_vector_node(child);
         }
     }
 

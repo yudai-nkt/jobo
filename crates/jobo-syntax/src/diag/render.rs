@@ -155,6 +155,9 @@ pub(super) fn render(kind: &DiagKind, src: &str, span: Span, out: &mut String) {
             quoted(out, own);
             out.push_str(": each node of a timeline ends with one");
         }
+        DiagKind::PropertySpace => {
+            out.push_str("`=` of a property has no space around it: `arrives=5`");
+        }
         DiagKind::BadTime => {
             quoted(out, own);
             out.push_str(" is not a time: a time is milliseconds, a decimal integer without `_` up to `Int.MAX`, optionally followed by `.` and one to three digits, with nothing in between (`200`, `25.001`)");

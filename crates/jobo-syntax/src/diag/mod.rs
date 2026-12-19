@@ -63,6 +63,8 @@ pub enum Code {
     DuplicateTest,
     /// Two nodes of a timeline without an end between them (Rule 11.21).
     NodeEnd,
+    /// A property with a space around its `=` (Rule 11.21).
+    PropertySpace,
     /// A malformed time in a timeline (Rule 11.21).
     BadTime,
     /// A node that is not one of the timeline's here (Rule 11.21).
@@ -105,6 +107,7 @@ impl Code {
             Code::RowOutsideSection => "row_outside_section",
             Code::DuplicateTest => "duplicate_test",
             Code::NodeEnd => "node_end",
+            Code::PropertySpace => "property_space",
             Code::BadTime => "bad_time",
             Code::UnknownNode => "unknown_node",
             Code::NodeShape => "node_shape",
@@ -155,6 +158,7 @@ impl DiagKind {
             DiagKind::RowOutsideSection => Code::RowOutsideSection,
             DiagKind::DuplicateTest => Code::DuplicateTest,
             DiagKind::NodeEnd => Code::NodeEnd,
+            DiagKind::PropertySpace => Code::PropertySpace,
             DiagKind::BadTime => Code::BadTime,
             DiagKind::UnknownNode { .. } => Code::UnknownNode,
             DiagKind::NodeShape { .. } => Code::NodeShape,
@@ -267,6 +271,9 @@ pub enum DiagKind {
     /// A node of a timeline that starts on the line of the node before it,
     /// with no `;` between them: the start of the second is the span.
     NodeEnd,
+    /// A property of a timeline's node with a space between its name, `=` and
+    /// value (Rule 11.21): the `=` is the span.
+    PropertySpace,
     /// A time of a timeline that is not a decimal integer literal without
     /// `_`, at most `Int.MAX`, optionally followed by `.` and one to three
     /// digits, with no trivia inside: the time as written is the span.

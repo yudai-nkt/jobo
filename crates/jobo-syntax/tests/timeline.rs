@@ -638,3 +638,219 @@ fn messages_render() {
         assert_eq!(messages(src, &p.diagnostics), [want], "{src:?}");
     }
 }
+
+// ---- Vector mode ----
+
+fn vector(src: &str) -> Parse<Timeline> {
+    parse_timeline(src, TimelineMode::Vector)
+}
+
+fn vector_error(src: &str) -> DiagKind {
+    let p = vector(src);
+    assert_eq!(
+        p.diagnostics.len(),
+        1,
+        "{src:?}: {:#?}",
+        messages(src, &p.diagnostics)
+    );
+    p.diagnostics[0].kind
+}
+
+/// The ` ```kdl ` blocks of a file's text.
+fn kdl_blocks(text: &str) -> Vec<&str> {
+    let mut blocks = Vec::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("```kdl\n") {
+        rest = &rest[i + 7..];
+        let end = rest.find("```").expect("a block is closed");
+        blocks.push(&rest[..end]);
+        rest = &rest[end + 3..];
+    }
+    blocks
+}
+
+fn spec_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec")
+}
+
+/// The kdl block of the test vector with this heading, in ch. 4.
+fn vector_block(tv: &str) -> String {
+    let text = std::fs::read_to_string(spec_dir().join("04-hardware-layer.md")).unwrap();
+    let start = text
+        .find(&format!("### {tv} "))
+        .unwrap_or_else(|| panic!("no {tv}"));
+    let section = &text[start..];
+    let section = &section[..section[4..].find("\n### ").map_or(section.len(), |i| i + 4)];
+    kdl_blocks(section)
+        .first()
+        .unwrap_or_else(|| panic!("no block in {tv}"))
+        .to_string()
+}
+
+#[test]
+fn vector_nodes_parse_in_vector_mode() {
+    for tv in ["TV 4.18", "TV 4.38"] {
+        let src = vector_block(tv);
+        let p = vector(&src);
+        assert!(
+            p.diagnostics.is_empty(),
+            "{tv}: {:#?}",
+            messages(&src, &p.diagnostics)
+        );
+        let names: Vec<&str> = p.tree.nodes.iter().map(|n| n.name.text.as_str()).collect();
+        assert!(names.contains(&"physical"), "{tv}: {names:?}");
+        if tv == "TV 4.38" {
+            assert!(names.contains(&"either"), "{tv}: {names:?}");
+        }
+        assert!(p.tree.ats.is_empty());
+    }
+}
+
+#[test]
+fn vector_nodes_are_named_in_scenario_mode() {
+    let src = "physical 0 { closes K0 }";
+    let p = scenario(src);
+    assert_eq!(p.diagnostics.len(), 1);
+    assert_eq!(
+        p.diagnostics[0].kind,
+        DiagKind::UnknownNode { vector: true }
+    );
+    assert!(p.diagnostics[0].render(src).contains("vector notation"));
+}
+
+#[test]
+fn unknown_names_are_errors_in_both_modes() {
+    assert_eq!(
+        one_error("wiggle K0"),
+        DiagKind::UnknownNode { vector: false }
+    );
+    assert_eq!(
+        vector_error("wiggle K0"),
+        DiagKind::UnknownNode { vector: false }
+    );
+    assert_eq!(
+        vector_error("physical 0 { wiggle K0 }"),
+        DiagKind::UnknownNode { vector: false }
+    );
+    assert_eq!(
+        vector_error("at 0 { press K0; expect { tap } }"),
+        DiagKind::UnknownNode { vector: false }
+    );
+}
+
+#[test]
+fn vector_mode_keeps_the_node_end() {
+    for src in [
+        "at 0 { press K0; expect { kb A kb } }",
+        "at 0 { press K0; expect { kb A cc } }",
+        "physical 0 { closes K0 opens K1 }",
+        "physical 0 { closes K0 link }",
+        "physical 0 { link stalls closes K0 }",
+        "start { closed K0 closed K1 }",
+        "at 0 { press K0 press K1 }",
+        "at 0 { protocol boot connect }",
+        "at 0 { press K0; expect { kb A } delivered }",
+        "physical 0 { discarded press RA press K0 }",
+        "physical 0 { discarded press press }",
+    ] {
+        assert_eq!(vector_error(src), DiagKind::NodeEnd, "{src:?}");
+    }
+    // Names that vector nodes take as arguments are not node starts.
+    for src in [
+        "physical 0 { discarded press RA }",
+        "physical 0 { discarded release RA }",
+        "physical 0 { link stalls }",
+        "start { protocol boot; protocol report; disconnected }",
+        "physical 0 { detent E0 cw; detent E0 ccw; skips E0 }",
+    ] {
+        let p = vector(src);
+        assert!(p.diagnostics.is_empty(), "{src:?}: {:#?}", p.diagnostics);
+    }
+}
+
+#[test]
+fn vector_mode_properties() {
+    // Properties stand on inputs (`arrives`) and `delivered` (windows) only.
+    for src in [
+        "at 0 { press K0 arrives=5 }",
+        "at 0 { release K0 arrives=5 }",
+        "at 0 { step E0 cw arrives=1.5 }",
+        "at 0 { press K0; expect { kb A }; delivered from=0 to=1 { kb A } }",
+        "at 0 { press K0; expect { kb A }; delivered gap_from=10 gap_to=11 { kb } }",
+    ] {
+        let p = vector(src);
+        assert!(p.diagnostics.is_empty(), "{src:?}: {:#?}", p.diagnostics);
+    }
+    for src in [
+        "physical 0 arrives=5 { closes K0 }",
+        "physical 0 { closes K0 arrives=5 }",
+        "start { closed K0 arrives=5 }",
+        "at 0 arrives=5 { press K0 }",
+        "at 0 { press K0; expect { kb A arrives=5 } }",
+        "at 0 { press K0; expect arrives=5 { kb A } }",
+        "at 0 { press K0 from=0 }",
+        "at 0 { press K0 wiggle=1 }",
+        "at 0 { press K0; expect { kb A }; delivered arrives=5 { kb A } }",
+        "at 0 { press K0; expect { kb A }; delivered wiggle=1 { kb A } }",
+    ] {
+        assert_eq!(
+            vector_error(src),
+            DiagKind::NodeShape {
+                shape: jobo_syntax::Shape::Property
+            },
+            "{src:?}"
+        );
+    }
+}
+
+#[test]
+fn no_space_around_equals() {
+    for src in [
+        "at 0 { press K0 arrives= 5 }",
+        "at 0 { press K0 arrives =5 }",
+        "at 0 { press K0 arrives = 5 }",
+        "at 0 { press K0 arrives=\n5 }",
+    ] {
+        for p in [vector(src), scenario(src)] {
+            assert!(
+                p.diagnostics
+                    .iter()
+                    .any(|d| d.kind == DiagKind::PropertySpace),
+                "{src:?}: {:#?}",
+                messages(src, &p.diagnostics)
+            );
+        }
+    }
+    let src = "at 0 { press K0 arrives= 5 }";
+    let p = vector(src);
+    assert_eq!(
+        messages(src, &p.diagnostics),
+        ["property_space: `=` of a property has no space around it: `arrives=5`"]
+    );
+    assert_eq!(&src[p.diagnostics[0].span.start as usize..][..1], "=");
+}
+
+#[test]
+fn every_spec_block_reads() {
+    let mut count = 0;
+    let mut files: Vec<_> = std::fs::read_dir(spec_dir())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "md"))
+        .collect();
+    files.sort();
+    for file in files {
+        let text = std::fs::read_to_string(&file).unwrap();
+        for block in kdl_blocks(&text) {
+            count += 1;
+            let p = vector(block);
+            assert!(
+                p.diagnostics.is_empty(),
+                "{}: {block}\n{:#?}",
+                file.display(),
+                messages(block, &p.diagnostics)
+            );
+        }
+    }
+    assert!(count >= 150, "only {count} kdl blocks found");
+}
