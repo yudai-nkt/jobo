@@ -24,8 +24,9 @@ timeline with the `kdl` crate.
 
 ## Global Constraints
 
-- Start after the device is assembled (2026-12-28), on a branch from
-  `main` named `feat/kdl-timelines`. One PR; the specification's
+- Work on the branch `feat/kdl-timelines`, cut from
+  `docs/kdl-timelines-design` (which holds the design and this plan) on
+  `main`. One PR, a draft until the owner reviews it; the specification's
   commits come first. CI is green at the PR's head, not at every commit
   (the drift check fails between Task 3 and Task 9).
 - Compiler crates (`jobo-syntax`, `jobo-sema`, `jobo-ir`, …): no

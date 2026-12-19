@@ -1,7 +1,6 @@
 # Timelines in KDL — design
 
-Issue #77. Written 2026-12-19; implemented after the device is assembled
-(2026-12-28).
+Issue #77. Written 2026-12-19.
 
 ## Intent
 
