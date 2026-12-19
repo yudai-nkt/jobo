@@ -1158,7 +1158,7 @@ at 150 {
 
 At 30 the combo gives up and becomes the tap-hold, which receives K0's
 press with its original timestamp 0, so its term ends at 200, not 230. In
-the second table, K1's press and release are held by the tap-hold and
+the second run, K1's press and release are held by the tap-hold and
 replayed after its tap: K1's press starts K1's combo, whose window ends at
 90, before the replayed release at 100, so it becomes `B` during the
 replay.

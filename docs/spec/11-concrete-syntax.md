@@ -1382,8 +1382,9 @@ scenario tap_quickly {
 test tap_quickly { assert true; }
 ```
 
-Expected: **error** — two test blocks named `tap_quickly` in one
-module. Follows from: Rule 11.21.
+Expected: **error** — a scenario block and a test block are both named
+`tap_quickly` in one module; their names share one namespace. Follows
+from: Rule 11.21.
 
 ### TV 11.23 — An unknown annotation *(static)*
 
