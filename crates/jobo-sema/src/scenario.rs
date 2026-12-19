@@ -4,7 +4,7 @@
 
 use jobo_ir::builtin_constants::{CONSUMER_CONTROLS, HOST_KEYS, HOST_LEDS, MODIFIERS, index};
 use jobo_ir::{Expected, Scenario, ScenarioInput, ScenarioLine, Symbols};
-use jobo_syntax::ast::{self, At, BinOp, Expr, ExprKind, TestInput};
+use jobo_syntax::ast::{self, At, Expr, ExprKind, TestInput};
 use jobo_syntax::{Span, TimelineMode};
 
 use crate::Line;
@@ -243,15 +243,6 @@ fn report_item(
     keys: &mut Vec<u8>,
     out: &mut Vec<Diagnostic>,
 ) -> Option<()> {
-    if let ExprKind::Binary {
-        op: BinOp::Add,
-        lhs,
-        rhs,
-    } = &e.kind
-    {
-        report_item(lhs, mods, keys, out)?;
-        return report_item(rhs, mods, keys, out);
-    }
     let n = name(e).map(|n| n.text.as_str()).unwrap_or("");
     if let Some(m) = index(MODIFIERS, n) {
         *mods |= 1 << m;

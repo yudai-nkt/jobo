@@ -1,4 +1,4 @@
-//! `jobo test`: runs a module's test and scenario blocks (Rule 6.12).
+//! `jobo test`: runs a module's test and scenario blocks (Rules 6.12, 6.13).
 
 use std::process::ExitCode;
 

@@ -35,7 +35,15 @@ impl Parser<'_> {
                 Some(TestItem::Assert(self.parse_expr()))
             }
             _ => {
-                self.expected(What::Assertion, t);
+                // A line of a scenario from before timelines were KDL.
+                let old_line = self.at_scenario_part()
+                    || matches!(t.kind, TokenKind::Int(_) | TokenKind::Duration(_));
+                let what = if old_line {
+                    What::AssertionOrScenario
+                } else {
+                    What::Assertion
+                };
+                self.expected(what, t);
                 None
             }
         }

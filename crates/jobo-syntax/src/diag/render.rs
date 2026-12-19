@@ -270,6 +270,9 @@ fn push_what(out: &mut String, what: What) {
         ),
         What::IntLiteral => out.push_str("an integer literal"),
         What::Assertion => out.push_str("`assert` (a test block holds assertions)"),
+        What::AssertionOrScenario => out.push_str(
+            "`assert` (a test block holds assertions; a timed scenario is a `scenario` block, Rule 11.21)",
+        ),
         What::Node => out.push_str("a node"),
         What::NodeValue => out.push_str("an argument (a name or a time)"),
         What::Time => out.push_str("a time (milliseconds, such as `200` or `25.001`)"),

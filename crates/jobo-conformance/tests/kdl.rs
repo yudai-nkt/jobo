@@ -6,7 +6,9 @@
 //! which a timeline does not), so they take part in the first check only.
 //! Timelines come from the spec's ```kdl blocks and from the `scenario`
 //! blocks in its other code fences, and from the `.jobo` files of the
-//! suite. `conformance/README.md` and the design documents are not read.
+//! suite, and from the ```kdl blocks of `docs/implementation`, which are
+//! read as scenario timelines. `conformance/README.md` and the design
+//! documents are not read.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -193,6 +195,8 @@ struct Found {
     /// The timelines of the `scenario` blocks in the spec's code fences,
     /// whatever their tag.
     spec_scenarios: Vec<Source>,
+    /// The ` ```kdl ` blocks of `docs/implementation`.
+    implementation: Vec<Source>,
     cases: Vec<Source>,
     conformance: Vec<Source>,
     std: Vec<Source>,
@@ -221,6 +225,13 @@ fn find(root: &Path) -> Result<Found, String> {
             }
         }
     }
+    let mut implementation = Vec::new();
+    let mut notes = Vec::new();
+    files_under(&root.join("docs/implementation"), "md", &mut notes);
+    for c in &notes {
+        let text = fs::read_to_string(c).map_err(|e| format!("{}: {e}", c.display()))?;
+        implementation.extend(kdl_blocks(&rel(root, c), &text)?);
+    }
     let mut cases = Vec::new();
     let mut paths = Vec::new();
     files_under(&root.join("conformance"), "kdl", &mut paths);
@@ -233,6 +244,7 @@ fn find(root: &Path) -> Result<Found, String> {
     Ok(Found {
         spec,
         spec_scenarios,
+        implementation,
         cases,
         conformance: scenario_timelines(root, &root.join("conformance"), false)?,
         std: scenario_timelines(root, &root.join("std"), false)?,
@@ -240,11 +252,11 @@ fn find(root: &Path) -> Result<Found, String> {
     })
 }
 
-/// The number of ` ```kdl ` fences in the spec, counted without the
-/// scanner or `find`.
-fn spec_kdl_fences(root: &Path) -> usize {
+/// The number of ` ```kdl ` fences under `docs/<dir>`, counted without
+/// the scanner or `find`.
+fn kdl_fences_in(root: &Path, dir: &str) -> usize {
     let mut chapters = Vec::new();
-    files_under(&root.join("docs/spec"), "md", &mut chapters);
+    files_under(&root.join("docs").join(dir), "md", &mut chapters);
     chapters
         .iter()
         .map(|c| kdl_fence_lines(&fs::read_to_string(c).unwrap()))
@@ -392,6 +404,11 @@ fn is_kdl(s: &Source) -> Result<(), String> {
 /// Check 2: Jobo's reader (vector mode, the superset) and `kdl` build the
 /// same tree.
 fn same_tree(s: &Source) -> Result<(), String> {
+    same_tree_in(s, TimelineMode::Vector)
+}
+
+/// Check 2 in one mode: the one a block's own kind needs.
+fn same_tree_in(s: &Source, mode: TimelineMode) -> Result<(), String> {
     let at = |m: String| format!("{}: {m}", s.origin);
     let doc = KdlDocument::parse_v2(&s.text).map_err(|e| at(format!("not KDL: {e}")))?;
     let reference = doc
@@ -400,7 +417,7 @@ fn same_tree(s: &Source) -> Result<(), String> {
         .map(kdl_tree)
         .collect::<Result<Vec<_>, _>>()
         .map_err(at)?;
-    let parsed = parse_timeline(&s.text, TimelineMode::Vector);
+    let parsed = parse_timeline(&s.text, mode);
     if !parsed.diagnostics.is_empty() {
         let first = &parsed.diagnostics[0];
         return Err(at(format!(
@@ -427,6 +444,7 @@ fn all_of(found: &Found) -> Vec<&Source> {
         .spec
         .iter()
         .chain(&found.spec_scenarios)
+        .chain(&found.implementation)
         .chain(&found.conformance)
         .chain(&found.std)
         .chain(&found.programs)
@@ -444,7 +462,16 @@ fn failures(sources: &[&Source], check: fn(&Source) -> Result<(), String>) -> Ve
 /// (No total is written down: a new vector must not break this test.)
 fn assert_walks_are_not_vacuous(root: &Path, found: &Found) {
     assert!(!found.spec.is_empty(), "no kdl block in the spec");
-    assert_eq!(found.spec.len(), spec_kdl_fences(root), "kdl fences");
+    assert_eq!(found.spec.len(), kdl_fences_in(root, "spec"), "kdl fences");
+    assert!(
+        !found.implementation.is_empty(),
+        "no kdl block in docs/implementation"
+    );
+    assert_eq!(
+        found.implementation.len(),
+        kdl_fences_in(root, "implementation"),
+        "kdl fences in docs/implementation"
+    );
     assert!(
         !found.spec_scenarios.is_empty() || !found.conformance.is_empty(),
         "no scenario in the spec or conformance/"
@@ -478,6 +505,13 @@ fn both_parsers_read_the_same_tree() {
     let found = find(&root).unwrap();
     assert_walks_are_not_vacuous(&root, &found);
     let bad = failures(&all_of(&found), same_tree);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    // The implementation notes' blocks are scenario timelines.
+    let bad: Vec<String> = found
+        .implementation
+        .iter()
+        .filter_map(|s| same_tree_in(s, TimelineMode::Scenario).err())
+        .collect();
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
@@ -565,6 +599,7 @@ fn scenario_timelines_are_found_by_the_parser() {
 fn a_broken_tree_fails_the_checks() {
     let dir = std::env::temp_dir().join(format!("jobo-kdl-broken-{}", std::process::id()));
     fs::create_dir_all(dir.join("docs/spec")).unwrap();
+    fs::create_dir_all(dir.join("docs/implementation")).unwrap();
     fs::create_dir_all(dir.join("conformance/ch05")).unwrap();
     fs::create_dir_all(dir.join("std")).unwrap();
     fs::create_dir_all(dir.join("crates/jobo-cli/tests/programs")).unwrap();
@@ -607,6 +642,7 @@ fn a_scenario_the_parser_drops_is_an_error() {
 fn scenarios_in_any_fence_are_found() {
     let dir = std::env::temp_dir().join(format!("jobo-kdl-fences-{}", std::process::id()));
     fs::create_dir_all(dir.join("docs/spec")).unwrap();
+    fs::create_dir_all(dir.join("docs/implementation")).unwrap();
     for d in ["conformance", "std", "crates/jobo-cli/tests/programs"] {
         fs::create_dir_all(dir.join(d)).unwrap();
     }

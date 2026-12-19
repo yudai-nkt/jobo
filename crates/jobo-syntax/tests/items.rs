@@ -309,7 +309,7 @@ fn a_test_with_a_time_is_an_error() {
     assert_eq!(
         messages(src, &d),
         [
-            "unexpected_token: expected `assert` (a test block holds assertions), found a duration literal"
+            "unexpected_token: expected `assert` (a test block holds assertions; a timed scenario is a `scenario` block, Rule 11.21), found a duration literal"
         ]
     );
     assert_eq!(d[0].span.start as usize, src.find("0ms").unwrap());
@@ -331,4 +331,22 @@ fn a_scenario_and_a_test_share_one_namespace() {
         codes("scenario a {}\nscenario a {}\ntest b { assert true; }\ntest b { assert true; }"),
         [Code::DuplicateTest, Code::DuplicateTest]
     );
+}
+
+#[test]
+fn old_scenario_lines_in_a_test_point_at_scenario_blocks() {
+    for (src, found) in [
+        ("test t { 5 press K0; }", "an integer literal"),
+        ("test t { keymap k; }", "`keymap`"),
+        ("test t { keyset ks; }", "`keyset`"),
+        ("test t { deferral_capacity 2; }", "`deferral_capacity`"),
+    ] {
+        let d = parse_module(src).diagnostics;
+        let m = messages(src, &d);
+        assert!(
+            m[0].contains("a timed scenario is a `scenario` block, Rule 11.21")
+                && m[0].ends_with(found),
+            "{src}: {m:?}"
+        );
+    }
 }

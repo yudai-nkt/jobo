@@ -375,6 +375,9 @@ pub enum What {
     IntLiteral,
     /// `assert`, the start of a test block's item.
     Assertion,
+    /// `assert`, where a line of a pre-#77 scenario stands in a test block:
+    /// the hint names the `scenario` block.
+    AssertionOrScenario,
     /// A node of a timeline.
     Node,
     /// An argument of a node: a name or a time.
