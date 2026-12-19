@@ -7,6 +7,7 @@ mod build;
 mod check;
 mod run;
 mod test;
+mod timeline;
 mod uf2;
 
 use jobo_conformance::drift::check_tree;

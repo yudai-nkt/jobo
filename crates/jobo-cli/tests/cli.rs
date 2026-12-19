@@ -359,6 +359,48 @@ fn test_prints_warnings() {
     assert!(stderr.contains("warning[constant_saturation]"), "{stderr}");
 }
 
+/// A program with a virtual board and one tap-hold key, then `scenarios`.
+fn scenario_program(scenarios: &str) -> String {
+    let head = "import intrinsic.mcu;\n\
+        board Bd { mcu: mcu.Virtual; pins { D0 = P0; D1 = P1; }; }\n\
+        hardware Pad {\n\
+          board: Bd;\n\
+          keys { K0 = direct(D0, active: Low); K1 = direct(D1, active: Low); };\n\
+          debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
+          host: usb();\n\
+        }\n\
+        keymap keys { K0 => A; K1 => B; }\n\
+        main = Firmware { hardware: Pad, keymap: keys };\n";
+    format!("{head}{scenarios}")
+}
+
+#[test]
+fn jobo_test_runs_a_scenario_block() {
+    let src = scenario_program(
+        "scenario passes {\n  at 0 {\n    press K0\n    expect { kb A }\n  }\n  at 10 {\n    release K0\n    expect { kb }\n  }\n}\n\
+         scenario misses {\n  at 0 { press K0 }\n  at 120 { expect { kb B } }\n}\n",
+    );
+    let file = temp_file("scenario_blocks.jobo", src.as_bytes());
+    let out = jobo(&["test", file.to_str().unwrap()]);
+    let stdout = String::from_utf8(out.stdout.clone()).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(stdout.contains("scenario passes ... ok\n"), "{stdout}");
+    assert!(stdout.contains("scenario misses ... FAILED"), "{stdout}");
+    assert!(stdout.ends_with("1 passed, 1 failed\n"), "{stdout}");
+}
+
+#[test]
+fn a_mismatch_points_at_the_at_node() {
+    let src = scenario_program(
+        "scenario misses {\n  at 0 { press K0 }\n  at 120 { expect { kb B } }\n}\n",
+    );
+    let file = temp_file("scenario_at.jobo", src.as_bytes());
+    let out = jobo(&["test", file.to_str().unwrap()]);
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(stdout.contains("at 120: expected kb{B} at 120"), "{stdout}");
+    assert!(!stdout.contains("scenario line"), "{stdout}");
+}
+
 /// A program for the XIAO nRF52840 board of the standard library.
 fn nape() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/programs/nape.jobo")
