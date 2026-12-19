@@ -627,15 +627,15 @@ constant draws a warning and cannot be imported by name (Rule 7.17), so
 a built-in name never changes meaning through an import. Choosing a host layout is choosing which module to import
 (`import std.us` and `us.Plus`; TV 10.11).
 
-### Rule 10.15: Test blocks in modules
+### Rule 10.15: Test blocks and scenarios in modules
 
-A test block (Rule 6.12) may stand in any module and refers to the names
-in scope in it, private ones included. Test blocks are not part of any
-firmware.
+A test block (Rule 6.12) or a scenario (Rule 6.13) may stand in any
+module and refers to the names in scope in it, private ones included.
+Test blocks and scenarios are not part of any firmware.
 
-Besides the parts Rule 6.12 lists, a scenario may state a **keyset**, a
+Besides the parts Rule 6.13 lists, a scenario may state a **keyset**, a
 **deferral capacity**, and its keymap either written in place, as in
-Rule 6.12, or as the name of a keymap declaration with no further
+Rule 6.13, or as the name of a keymap declaration with no further
 parameters:
 
 - **In an entry module**, a scenario states no keyset; one that does is
@@ -654,20 +654,20 @@ parameters:
   reported at the scenario, except that an indicator of *K* without a
   binding is off throughout the run instead of an error.
 
-*Reading:* a test next to a shared keymap runs on the keyset alone; no
-keyboard and no wiring is needed, since the scenario gives input at the
-layer boundary, where wiring makes no difference (ch. 4).
+*Reading:* a scenario next to a shared keymap runs on the keyset alone;
+no keyboard and no wiring is needed, since the scenario gives input at
+the layer boundary, where wiring makes no difference (ch. 4).
 
-*Consequences:* a test of a shared keymap holds for every program whose
-keyset is *K* and that has the same keymap, deferral capacity,
+*Consequences:* a scenario of a shared keymap holds for every program
+whose keyset is *K* and that has the same keymap, deferral capacity,
 residents, bindings and output mappings, in the same module order, on
 whichever hardware implements *K* (TV 10.27); it says nothing about a
-program whose keyset extends *K*, whose keymap differs. A test that
+program whose keyset extends *K*, whose keymap differs. A scenario that
 depends on the deferral capacity states it, so its result is the
 firmware's when the entry module declares the same capacity (TV 10.30).
-A file of test blocks only is an ordinary module: it sees what it
-imports, which is a library's exports (TV 10.28). An import that a
-module needs only for its tests is still an import: the residents and
+A file of test blocks and scenarios only is an ordinary module: it sees
+what it imports, which is a library's exports (TV 10.28). An import that
+a module needs only for its tests is still an import: the residents and
 mappings of the imported module become part of every program that
 includes the module (Open questions).
 
@@ -1441,7 +1441,7 @@ test grid_scenario {
 Expected: the test **passes** — the program run is the one whose keyset
 is `Ortho` and whose keymap is `keys`; no hardware is named.
 
-Follows from: Rules 10.15, 6.12.
+Follows from: Rules 10.15, 6.13.
 
 ### TV 10.28 — Private names in tests *(static)*
 

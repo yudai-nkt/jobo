@@ -20,8 +20,9 @@ it. The design in a few sentences:
   inside braces ends with `;`, and line breaks mean nothing, so a
   program's meaning never depends on where a line was broken, and a
   parser can resynchronize at the next `;` or `}` after an error. The
-  one place where layout matters is a grid row, where whitespace
-  separates cells.
+  two places where layout matters are a grid row, where whitespace
+  separates cells, and a scenario's timeline, written in a subset of
+  KDL, where a line break ends a node as `;` does.
 - **Case tells names apart.** A name starting with an upper-case letter
   is a type, a variant, a constant or a key; one starting with a
   lower-case letter is a variable, a function, a behavior, a field or a
@@ -71,8 +72,13 @@ grid, keyset, test block, …) are used as defined there.
 - **Place** — what an assignment can change: a local or shared state
   variable, or a field of one (Rule 11.13).
 - **Item** — one entry inside braces: a statement or expression in a
-  block, a branch of a `match`, a part of a hardware declaration, a
-  line of a test block. Every item ends with `;` (Rule 11.7).
+  block, a branch of a `match`, a part of a hardware declaration, an
+  assertion of a test block, a part of a scenario block. Every item ends
+  with `;` (Rule 11.7).
+- **Timeline** — the input events and expected output events of a
+  scenario, grouped by time, written in a subset of KDL (Rule 11.21).
+- **Node** — one entry of a timeline: a name, its arguments and,
+  in braces, its children (Rule 11.21). A node is not an item.
 - **Head expression** — the expression after `if`, `match`, `while`,
   `for … in` or `chain`, which is followed directly by a brace
   (Rule 11.14).
@@ -165,7 +171,8 @@ documentation.
 
 *Reading:* `//` comments to the end of the line, `/* … */` comments a
 range and may contain another `/* … */`, and `///` documents the next
-declaration. Line breaks and indentation mean nothing.
+declaration. Line breaks and indentation mean nothing, except that a
+line break ends a node of a scenario's timeline (Rule 11.21).
 
 *Consequences:* a formatter can reflow a file without losing or moving
 any comment (TV 11.4), and a language server shows the doc comment of a
@@ -194,7 +201,7 @@ name:
 | boards, connectors and pins (`VirtualBoard`, `FootprintX`, `D2`, `P0_02`) | record fields and encoder directions (`count`, `cw`) |
 | hardware declarations (`Pad`) | layouts (`ansi`, `wide`) and connector positions (`p0`, `vcc`) |
 | matrices and round-robin matrices (`Mx`, `RR`) | modules and packages (`std`, `tap_hold`) |
-| a layout inherited without a name, named after its keyset (`Ortho3x10_6`, Rule 10.7) | test blocks (`tap_quickly`) |
+| a layout inherited without a name, named after its keyset (`Ortho3x10_6`, Rule 10.7) | test and scenario blocks (`tap_quickly`) |
 
 A declaration whose name has the wrong case for what it declares is a
 syntax error. The names of warnings in annotations (Rule 11.9) are lower
@@ -223,8 +230,8 @@ claim     connector const     deferring else      end       export
 extends   false     fn        for       grid      hardware  if
 implements import   in        involves  keymap    keyset    let
 loop      main      mapping   match     over      resident  return
-scoped    self      state     take      tap       test      true
-type      var       while     with
+scenario  scoped    self      state     take      tap       test
+true      type      var       while     with
 ```
 
 ```ebnf
@@ -249,7 +256,8 @@ chapter says, and are ordinary lower names elsewhere:
 | `base`, `layer` | the start of a top-level declaration (Rule 11.18), so that a shared state variable can be named `layer` |
 | `press`, `release`, `after`, `full`, `began`, `ended`, `led`, `on`, `off`, `suspend`, `resume`, `other`, `deferred` | the patterns of a wait (Rule 11.17) |
 | `matrix`, `round_robin`, `encoder`, `indicator` | the parts of a hardware, keyset or board declaration (Rule 11.20) |
-| `assert`, `expect`, `press`, `release`, `step`, `cw`, `ccw`, `led`, `on`, `off`, `suspend`, `resume`, `kb`, `cc`, `ind`, `bootloader`, `reset`, `deferral_capacity` | the lines of test blocks (Rule 11.21) |
+| `assert` | test blocks (Rule 11.21) |
+| `deferral_capacity`, `at`, `expect`, `press`, `release`, `step`, `cw`, `ccw`, `led`, `on`, `off`, `suspend`, `resume`, `kb`, `cc`, `ind`, `bootloader`, `reset` | scenario blocks and their timelines (Rule 11.21) |
 
 *Reading:* the reserved words are the ones you cannot name anything;
 the others are special only inside the construct they belong to, so
@@ -290,32 +298,34 @@ never be confused (Rule 3.12, TV 11.5).
 Every item inside braces ends with `;`. This holds for statements and
 expressions in a block, branches of a `match` and of a wait, entries of
 a layer chain, grids, rows of a grid or layout, parts of a hardware,
-keyset, board or connector declaration, and lines of a test block —
-also when the item itself ends with `}`. The same holds for the
+keyset, board or connector declaration, assertions of a test block and
+the parts of a scenario block before its timeline — also when the item
+itself ends with `}`. The same holds for the
 declarations that end with an expression (`type`, `const`, `state`,
 `keymap … = …`, `resident … = …`, `bind`, `main`) and for imports.
 A declaration that ends with its own braces (Rule 11.9) has no `;`
-after them. A missing or extra `;` is a syntax error.
+after them. A missing or extra `;` is a syntax error. A scenario's
+timeline is not made of items: its nodes end as Rule 11.21 says.
 
 In every list of elements — arguments and parameters, set, list and
 record literals, record types, variant values, type arguments, import
-lists, annotation arguments and the reports of a test line — elements
-are separated by `,`, and a `,` after the last element is allowed.
+lists and annotation arguments — elements are separated by `,`, and a
+`,` after the last element is allowed.
 
 *Reading:* braces hold items, each ending with `;`; parentheses and
 values hold elements separated by commas. A `}` ending an item inside
 other braces is followed by `;`, as in `match await { … };`.
 
-*Consequences:* whether an item has ended never depends on a line
-break or on what comes next, so a formatter can break any line between
-two tokens without changing the program, and an item can never run
+*Consequences:* outside a timeline, whether an item has ended never
+depends on a line break or on what comes next, so a formatter can
+break any line between two tokens without changing the program, and an item can never run
 into the next one by accident (TVs 11.6, 11.7).
 
 ### Rule 11.8: Modules and imports
 
 ```ebnf
 Module     ::= Import* TopItem*
-TopItem    ::= Annotation* "export"? Declaration | TestBlock
+TopItem    ::= Annotation* "export"? Declaration | TestBlock | ScenarioBlock
 Import     ::= "import" ModulePath ("." "{" ImportName ("," ImportName)* ","? "}")? ";"
 ModulePath ::= LowerName ("." LowerName)*
 ImportName ::= Name
@@ -324,7 +334,7 @@ ImportName ::= Name
 *Reading:* a file starts with its imports, `import std.us;` or
 `import std.tap_hold.{Hand, tap_or_hold};`, and then has its top-level
 items: declarations (Rule 11.9), each optionally marked `export` and
-preceded by annotations, and test blocks (Rule 11.21).
+preceded by annotations, and test and scenario blocks (Rule 11.21).
 
 *Consequences:* the forms are those of Rule 10.3. Since imports come
 first by the grammar, an import after a declaration is a syntax error
@@ -527,8 +537,8 @@ imported in form 1 (Rule 10.3), so `shared.layers := #{};` writes the
 exported state `layers` of that module; which one it is, name resolution
 decides, and Rule 10.5 keeps a qualifier from sharing a name with a
 declaration. The same holds for the place after `scoped`, and for the
-value path of `bind` and of the inputs and expected outputs of a test
-line (Rules 11.19, 11.21): whatever can be named qualified can be
+value path of `bind` and of the inputs and expected outputs of a
+timeline (Rules 11.19, 11.21): whatever can be named qualified can be
 written qualified there.
 
 *Reading:* a block is a sequence of items, each ending with `;`, and
@@ -829,46 +839,103 @@ sections in braces (`keys { … };`, `layout { … };`).
 handles them alike, and adding a setting in a later revision changes no
 production.
 
-### Rule 11.21: Test blocks
+### Rule 11.21: Test blocks and scenario blocks
 
 ```ebnf
-TestBlock    ::= "test" LowerName "{" (TestItem ";")* "}"
-TestItem     ::= "assert" Expr
-               | "keyset" TypePath
-               | "keymap" (Place | MatchBody)
-               | "deferral_capacity" IntLit
-               | DurationLit Input? ("expect" Expected ("," Expected)* ","?)?
-Input        ::= ("press" | "release") ValuePath
-               | "step" "(" ValuePath "," ("cw" | "ccw") ")"
-               | "led" "(" ValuePath "," ("on" | "off") ")"
-               | "suspend" | "resume"
-Expected     ::= ("kb" | "cc") "{" (Expr ("," Expr)* ","?)? "}"
-               | "ind" "(" ValuePath "," ("on" | "off") ")"
-               | "bootloader" ("(" ValuePath ")")? | "reset"
+TestBlock     ::= "test" LowerName "{" ("assert" Expr ";")* "}"
+ScenarioBlock ::= "scenario" LowerName "{" (ScenarioPart ";")* Timeline "}"
+ScenarioPart  ::= "keyset" TypePath
+                | "keymap" (Place | MatchBody)
+                | "deferral_capacity" IntLit
+Timeline      ::= AtNode*
+AtNode        ::= "at" Time "{" (Input End)* ("expect" "{" (Output End)+ "}" End)? "}" End
+Time          ::= IntLit ("." Digit Digit? Digit?)?      /* no trivia inside */
+Input         ::= ("press" | "release") ValuePath
+                | "step" ValuePath ("cw" | "ccw")
+                | "led" ValuePath ("on" | "off")
+                | "suspend" | "resume"
+Output        ::= ("kb" | "cc") ValuePath*
+                | "ind" ValuePath ("on" | "off")
+                | "bootloader" ValuePath? | "reset"
+End           ::= ";" | /* a line break */ | /* before "}" */ | /* the end of the text */
 ```
 
-A test block has a name, unique in its module, and the parts of Rule
-6.12: assertions, or a scenario with an optional keymap, keyset and
-deferral capacity, followed by its lines. A scenario line gives a
-timestamp, optionally one input event, and the output events expected
-at that timestamp, in order. Inputs and expected outputs are written as
-in the test vectors of this specification: `press K1`, `step(E0, cw)`,
-`led(Caps, on)`, `kb{LShift, A}`, `cc{VolumeUp}`, `ind(CapsInd,
-on)`, `bootloader`, `bootloader(RightHalf)`, `reset`.
+A test block has a name and the assertions of Rule 6.12. A scenario
+block has a name and the parts of Rule 6.13: first its optional keyset,
+keymap and deferral capacity, each an item ending with `;` (Rule 11.7),
+then its timeline, which runs to the block's closing `}`. The names of
+a module's test blocks and scenario blocks are unique among them.
+
+A **timeline** is written in a subset of KDL version 2
+([kdl.dev](https://kdl.dev)), read with the tokens and trivia of this
+chapter. Every timeline is a valid KDL document on its own, and KDL
+reads it as the same nodes.
+
+- **`at` nodes.** A timeline is a sequence of `at` nodes. An `at` node
+  gives a time and, in braces, its children: the input events at that
+  time, in the order they are processed, then, optionally and last, one
+  `expect` node whose children are the output events expected at that
+  time, in order. An `at` node has at least one child.
+- **Times** are milliseconds of semantic time since the start of the
+  run: a decimal integer literal without `_`, optionally followed by `.`
+  and one to three digits, so that a time is a whole number of
+  microseconds (`0`, `200`, `25.001`). The `at` times of a timeline are
+  strictly increasing (Rule 6.13): everything at one time is in one
+  `at` node.
+- **Node ends.** A node ends with `;`, with a line break, or directly
+  before the `}` that closes the braces it stands in; the last `at`
+  node of a text that holds only a timeline also ends at the end of the
+  text. A line break is a line feed or a carriage return that is not
+  inside a block comment; a line comment ends with one. Two nodes on
+  one line without `;` between them (`press K0 release K1`) are a
+  syntax error. Timelines are the one place where a line break ends
+  something (Rule 11.7).
+- **Spacing.** Whitespace or a block comment separates a node's name
+  and each of its arguments, as KDL requires. No trivia stands
+  inside a time (`25.001`) or a value path (`std.A`), which KDL would
+  read as several values.
+- **Comments** are those of Rule 11.3. KDL's other forms (strings,
+  properties, type annotations, `/-`, `#true`, raw strings) are not part
+  of a timeline, nor is the vector notation of ch. 2, which only the
+  specification's test vectors use. Any of them in a scenario block is
+  a syntax error; one of ch. 2's vector nodes is reported as vector
+  notation.
+- **The empty timeline** has no `at` node. The scenario runs to the end
+  of timestamp 0 and expects nothing (Rule 6.13).
+
+The input events are `press K1` and `release K1`, an encoder step
+`step E0 cw` or `step E0 ccw`, a host LED change `led Caps on` or `led
+Caps off`, and `suspend` and `resume`. The output events are a change of
+the keyboard report to one with the modifiers and host keys listed,
+`kb LShift A`, or to an empty one, `kb`; the same for the consumer
+report, `cc VolumeUp` and `cc`; an indicator change `ind CapsInd on` or
+`ind CapsInd off`; and the output events of Rules 6.9 and 6.10,
+`bootloader`, `bootloader RightHalf` and `reset`. Arguments are value
+paths, or the words `cw`, `ccw`, `on` and `off`; the nodes are those of
+ch. 2's test vectors.
 
 *Reading:*
 
 ```
-test tap_quickly {
-  0ms    press K1;
-  120ms  release K1   expect kb{A}, kb{};
+scenario tap_quickly {
+  at 0 { press K1 }
+  at 120 {
+    release K1
+    expect { kb A; kb }
+  }
 }
 ```
 
-*Consequences:* a test vector's table can be copied into a test block
-line by line: a row with an input becomes a line with that input; a
-`(timer)` or `—` row becomes a line with no input; the row's outputs,
-already separated by commas, become the list after `expect`.
+K1 is pressed at 0 ms and released at 120 ms; at 120 ms the keyboard
+report is expected to change to one with `A`, then to the empty one.
+
+*Consequences:* a test vector's timeline that uses no vector notation
+can be copied into a scenario block as it is, after the block's parts.
+The text from the end of the parts to the block's `}` is KDL, so a tool
+that reads KDL reads a scenario, and `jobo run` reads and writes
+timelines in the same form. Nodes end at line breaks, as KDL's do,
+which only a timeline allows: since a timeline holds only events,
+nothing else in the program can change meaning where a line is broken.
 
 ### Rule 11.22: Syntax errors
 
@@ -880,12 +947,14 @@ one in exactly one way, given the choices this chapter states (the
 longest token, the readings of `()`, of head expressions, of grid cells,
 of `other` and `deferred` in outcomes, of annotations at the start of an
 item, the order in which parts are told apart, the extent of the
-expression after `over`, and the precedence table).
+expression after `over`, the end of a timeline's nodes, and the
+precedence table).
 
 How a compiler or tool recovers from a syntax error to report further
 errors is not specified. The grammar is designed for it: every item ends
-with `;` and every group is closed by `}`, `)` or `]`, so a parser can
-skip to the next of these and continue.
+with `;`, every node of a timeline with `;` or a line break, and every
+group is closed by `}`, `)` or `]`, so a parser can skip to the next of
+these and continue.
 
 *Reading:* a program either parses one way or is rejected; nothing is
 left to the implementation's guess.
@@ -1036,12 +1105,14 @@ keymap has `keymap keys { _ => A; }`.
 
 ### TV 11.1 — The examples parse *(static)*
 
-Every code block of chapters 3–11 that is not marked `text`, `ebnf` or
-`mermaid`, is not a negative example, and is not a vector whose expected
-verdict is a syntax error, read as a `Module` (a fragment as the item,
-expression or declaration it stands for, with `…` standing for omitted
-code, and a block whose parts are headed by a `// file` comment as one
-module per file).
+Every code block of chapters 3–11 that is not marked `text`, `ebnf`,
+`mermaid` or `kdl`, is not a negative example, and is not a vector whose
+expected verdict is a syntax error, read as a `Module` (a fragment as the
+item, expression or declaration it stands for, with `…` standing for
+omitted code, and a block whose parts are headed by a `// file` comment
+as one module per file); and every block marked `kdl` in those
+chapters, read not as a module but as a `Timeline` of Rule 11.21
+extended with the vector notation of ch. 2.
 
 Expected: **accepted** by the grammar. Follows from: Rules 11.1–11.21.
 
@@ -1608,6 +1679,28 @@ Revisions to earlier chapters:
   boot protocol's six keys are a property of its report format, and
   "rollover" names keys only), so the name is the specification's own,
   which also covers consumer controls. A capacity of 0 is an error.
+
+*Revised for timelines in KDL (#77):*
+
+- Decided with the owner (2026-12-19): a scenario is a `scenario` block
+  of its own, and its input and expected output are a timeline in a
+  subset of KDL version 2, with times in bare milliseconds (`at 200`),
+  replacing the scenario lines of test blocks (`200ms release K0 expect
+  kb{A}, kb{};`). One syntax then serves the specification's vectors,
+  scenarios, the conformance cases and `jobo run`, and any KDL tool can
+  read it. TOML, YAML, SOML and the Caddyfile were compared on #77; KDL
+  reads best for ordered rows, has a stable specification, and shares
+  `{ }`, `;`, `//`, names and numbers with Jobo, so a timeline is read
+  with this chapter's tokens. `200ms` would not be KDL, so times are
+  bare.
+- *Claude's calls:* `scenario` is a reserved word, as `test` is, and
+  `at` a contextual keyword. A timeline accepts nothing a KDL parser
+  rejects or reads differently: its nodes end at line breaks as KDL's
+  do, which is why Rule 11.7's semicolons do not apply to it, and no
+  trivia stands inside a time or a value path, which KDL would read as
+  two values. An `at` node ends with `;`, a line break or `}` like any
+  node, so two `at` nodes on one line need `;` between them, as KDL
+  requires.
 
 ## Open questions left
 

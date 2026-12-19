@@ -179,7 +179,7 @@ steps 1–3 unless noted.
 - Resident behaviors and flow tap (Rules 3.10, 9.8).
 - Claim-change events, output mappings and key overrides (Rules 5.15,
   5.16, 9.9).
-- Test blocks (Rules 6.12, 10.15).
+- Test blocks and scenarios (Rules 6.12, 6.13, 10.15).
 - Programs of several modules and packages: exports, keysets declared
   apart from hardware, extensions and connectors (Rules 10.2, 10.4,
   10.6, 10.7, and the parts of 10.8–10.13 that step 1 left out).

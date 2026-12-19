@@ -23,8 +23,8 @@ of the language: it is the key to reading the chapters that do.
 This guide explains how the specification is written: which parts of it
 bind an implementation, what its words and symbols mean, and how its
 rules and test vectors are read. Notation that belongs to one chapter
-(the configurations of ch. 5, the extra columns of ch. 4's vectors) is
-explained in that chapter; the grammar notation is Rule 11.1's.
+(the configurations of ch. 5) is explained in that chapter; the grammar
+notation is Rule 11.1's.
 
 ### Normative and informative parts
 
@@ -100,11 +100,11 @@ name and its kind:
   **warning** or **error**, with the reason.
   **Accepted** assumes an implementation that leaves out no feature the
   program uses (Rule 7.26).
-- *(dynamic)* — a setup, and a table of timed inputs with the outputs
-  expected (or, where a table cannot show it, the expected outputs in
-  words).
-- *(test block)* — a Jobo test block (Rule 6.12) and whether the test
-  passes.
+- *(dynamic)* — a setup, and a timeline of timed inputs with the
+  outputs expected (or, where a timeline cannot show it, the expected
+  outputs in words).
+- *(test block)* — a Jobo test block or scenario (Rules 6.12, 6.13) and
+  whether the test passes.
 
 Every vector names the rules it checks in a **Follows from** line.
 
@@ -113,52 +113,236 @@ chapter's Test vectors section states the defaults its vectors share
 (the keys declared, the keymap entries not shown, the library behaviors
 used); a vector's own setup overrides them.
 
-**Tables.** A dynamic vector's table has one row per input event, timer
-or other moment of interest, in time order:
+**Timelines.** A dynamic vector gives its inputs and expected outputs
+as a timeline, the notation of a scenario block (Rule 11.21), in a code
+block marked `kdl`. A vector with several runs ("Then, separately:")
+has one block per run, in order.
 
-| t (ms) | input | expected output |
-|---:|---|---|
-| 0 | press K0 | — |
-| 120 | release K0 | kb{A}, kb{} |
+```kdl
+at 0 { press K0 }
+at 120 {
+    release K0
+    expect { kb A; kb }   // a tap of A
+}
+```
 
-- **t (ms)** — the timestamp of the row, in milliseconds of semantic
-  time from the start of the run (1 ms = 1000 µs); fractions such as
-  `50.5` are allowed. Rows with the same timestamp are in the order they
-  are processed.
-- **input** — the input event of the row, or a protocol event:
-  `press K0`, `release K0`, an encoder step `step(E0, cw)` or `step(E0, ccw)`, a host event
-  `led(Caps, on)`, `suspend` or `resume`, or a protocol event
-  `protocol(boot)` or `protocol(report)`, whose effect only ch. 4's
-  *delivered* column shows (Rule 4.22). `(timer)` marks a row
-  with no input, where a timer expires; `—` marks a row with no input.
-  Other words in parentheses, such as `(deep sleep)` or `release K1
-  (made up)`, describe what happens at that moment; the vector's setup
-  or its chapter explains them.
-- **expected output** — the output events at that timestamp, in order,
-  separated by commas; `—` means none.
+- **`at`** — a timestamp, in milliseconds of semantic time from the
+  start of the run (1 ms = 1000 µs); fractions of up to three digits
+  such as `50.5` or `25.001` are allowed. Its children are the input
+  events at that timestamp, in the order they are processed, then one
+  `expect` node holding the output events at that timestamp, in order.
+  An `at` node with only `expect` is a moment where a timer expires, or
+  where output comes without an input; a timestamp with neither input
+  nor output is not written. Each timestamp has one `at` node, and
+  timestamps increase.
+- **Comments** — `//` to the end of the line, and `/* … */`. Comments
+  describe what happens at that moment or explain the timeline (`//
+  deep sleep`, `// made up by the boundary`); they add nothing to it,
+  and the vector's setup or its chapter explains them.
+- **Ranges and repetitions are written out.** Events over a range of
+  times, or repeated ("again every 0.5 ms"), are written as the events
+  they stand for, each at its own timestamp. An output with a timestamp
+  of its own stands in that timestamp's `at` node.
 
-A table whose only row is `— | — | —` describes a run with no input at
-all. A row may also summarize several events in words, with a range of
-times (`0–50`). Outputs are written as follows:
+A block with no `at` node (only a comment, or nothing) describes a run
+with no input at all, which runs to the end of timestamp 0. The nodes
+are:
 
-| output | means |
+| node | means |
 |---|---|
-| `kb{LShift, A}` | the keyboard report changes to one with the modifiers and host keys listed |
-| `kb{}` | the keyboard report changes to an empty one |
-| `cc{VolumeUp}`, `cc{}` | the consumer report changes likewise |
-| `ind(CapsInd, on)` | an indicator turns on (or `off`) |
-| `bootloader`, `bootloader(RightHalf)`, `reset` | the output events of Rules 6.9 and 6.10 |
-| `kb{A} at 198` | the output has the timestamp given, not the row's |
-| `— (deferred by K0)` | words in parentheses explain the cell and add nothing to it |
+| `press K0`, `release K0` | a press or release of an input source |
+| `step E0 cw`, `step E0 ccw` | an encoder step |
+| `led Caps on`, `led Caps off` | a host event: a host LED changes (Rule 7.3) |
+| `suspend`, `resume` | a host event: the host suspends or resumes the connection |
+| `kb LShift A` | the keyboard report changes to one with the modifiers and host keys listed |
+| `kb` | the keyboard report changes to an empty one |
+| `cc VolumeUp`, `cc` | the consumer report changes likewise |
+| `ind CapsInd on`, `ind CapsInd off` | an indicator turns on, or off |
+| `bootloader`, `bootloader RightHalf`, `reset` | the output events of Rules 6.9 and 6.10 |
 
-A row's inputs and outputs are written in the syntax of a test block
-line (Rule 11.21), so a table can be copied into a test block row by
-row, except for what a test block cannot state: words in parentheses,
-`at` timestamps, ranges of times, and protocol events, which change no
-committed output. Some chapters add columns (ch. 4's
-*physical*, *boundary*, *committed output*, *delivered* and *input (in
-delivered order)*) or notation of their own (ch. 4's `kb{A..F}`) and
-explain them where they are used.
+A timeline made of these nodes can be copied into a scenario block as
+it is (Rule 11.21). What a scenario cannot state — physical times,
+delivered reports, the link between halves, alternative outcomes — is
+written in the vector notation below. Words that say more than a
+timeline can, such as the setup and why the outcome follows, stay
+prose around the block.
+
+### Vector notation
+
+The timelines of the specification's test vectors may also use the
+nodes and properties of this section. They state what happens around
+the behavior layer, at the switches, on the link between halves and at
+the host, which a scenario's run does not model. They are notation for
+reading the specification, not part of the language: a scenario block
+that uses one is a syntax error (Rule 11.21). The list is closed: a
+vector uses no other node or property.
+
+- **Where nodes stand.** At the top level of a timeline: `start`,
+  `physical`, `at` and `either`. In an `at` node: its inputs (those
+  of the table above, `protocol` and `connect`), then `expect`, then
+  any number of `delivered` nodes.
+- **Properties** are written `name=value`, with no space around `=`,
+  after the node's name and arguments. Only the nodes below that list
+  a property may have it. A time in a property is written as an `at`
+  time, in milliseconds.
+- **Two clocks.** `at` times are semantic time and `physical` times are
+  physical time (ch. 4). Each kind of node has strictly increasing
+  times, and the two are not compared: the specification interleaves
+  them in the order of their times where it can, a `physical` node
+  before an `at` node of the same time, but that order carries no
+  meaning.
+
+**`start { … }`** — the state when the run starts, before timestamp 0.
+A timeline has at most one, before every other node. Its children:
+
+- `closed K0` — the switch of `K0` is closed when the run starts (Rule
+  4.16);
+- `disconnected` — no host is connected when the run starts; it
+  connects with `connect` (Rule 4.21). Without it, the host is
+  connected from the start;
+- `protocol boot` or `protocol report` — the protocol the host chose
+  before the run (Rule 4.22). Without it, the report protocol.
+
+```kdl
+start { closed K0 }
+physical 30 { closes K1 }
+at 30 {
+    press K1
+    expect { kb B }
+}
+physical 60 { opens K0 }   // K0 was closed from the start: no release
+```
+
+**`physical <time> { … }`** — changes in the hardware at a physical
+time, in milliseconds, in the order they happen. Its children:
+
+- `closes K0`, `opens K0` — the switch of `K0` closes, or opens;
+- `detent E0 cw`, `detent E0 ccw` — the encoder `E0` turns one detent
+  in that direction, ending at this time, and every change of its
+  phases is read (Rule 4.15);
+- `skips E0` — the phases of `E0` change by two positions between two
+  scans, so the direction cannot be told (Rule 4.15);
+- `link stalls` — the last message from the other half arrives; none
+  arrives after it until the link recovers or is lost, so the changes
+  of the other half that follow wait on the link (Rule 4.19);
+- `link recovers` — after a stall, messages arrive again, the ones that
+  waited first;
+- `link lost` — the host half detects that the link is lost (Rule
+  4.19);
+- `link restored` — the link works again after a loss;
+- `discarded press RA`, `discarded release RA` — an event of the other
+  half arrives, and the boundary discards it: no input event comes of
+  it (Rule 4.19).
+
+In a timeline with `physical` nodes, the inputs of the `at` nodes are
+not given to the run: they are what the boundary must deliver to the
+behavior layer from the physical changes and the vector's setup, and
+it delivers no other. The expected outputs are read as in any timeline.
+
+```kdl
+physical 0 { closes K0 }
+at 0 { press K0 }
+physical 120.3 { closes K1 }
+physical 120.6 { opens K0 }
+at 121 {
+    release K0
+    press K1
+    expect { kb A; kb; kb B }
+}
+```
+
+**`arrives=<time>`** — on an input of an `at` node: the physical time
+at which the boundary hands the event over, when it differs from the
+event's timestamp (Rule 4.13).
+
+```kdl
+physical 0 { closes K0 }
+at 0 { press K0 arrives=5 }   // deferred debounce: seen at 5, stamped 0
+```
+
+**`protocol boot`, `protocol report`** — as an input of an `at` node,
+the host chooses the boot protocol or the report protocol: a protocol
+event (Rule 4.22). It changes no committed output, only what is
+delivered, and comes before the input events of its timestamp.
+
+**`connect`** — as an input of an `at` node, the host connects (Rule
+4.21). It comes before the input events of its timestamp.
+
+**`delivered { … }`** — after `expect` in an `at` node: the reports
+delivered to the host for that timestamp, in order, when they differ
+from the outputs committed (Rules 4.20–4.23). Its children are `kb`
+and `cc` nodes; `delivered` with no children, written `delivered`,
+means that nothing is delivered. Without a `delivered` node, the
+committed report changes are delivered as they are. Several `delivered` nodes in one `at` node
+are delivered in their order. A window may be given:
+
+- `from=<time> to=<time>` — the reports are delivered within that
+  window, measured from the `at` time;
+- `gap_from=<time> gap_to=<time>` — the window is measured from the
+  delivery of the previous `delivered` node of the timeline, for
+  windows that a vector states in terms of an unknown time *d*.
+
+Without a window, a `delivered` node does not state the time of
+delivery beyond what Rule 4.20 allows.
+
+```kdl
+at 0 {
+    step E0 cw
+    expect { cc VolumeUp; cc }
+    delivered from=0 to=1 { cc VolumeUp }
+    delivered gap_from=10 gap_to=11 { cc }
+}
+```
+
+```kdl
+start { disconnected }
+at 0 {
+    press K1
+    expect { kb LShift }
+    delivered   // no host yet
+}
+at 100 {
+    connect
+    delivered { kb LShift; cc }
+}
+```
+
+**`either { outcome { … } outcome { … } }`** — two or more outcomes, of
+which the run must match one, where the outcome depends on timing that
+the contract does not fix. Each `outcome` node holds a sequence of `at`
+nodes, at least one; a KDL node has one block of children, so each
+alternative is a node of its own. The `either` node stands among the
+top-level nodes, and the times of each outcome's `at` nodes come after
+the `at` nodes before it and before those after it. The timeline is
+matched with the `either` node replaced by the `at` nodes of one of its
+outcomes.
+
+```kdl
+physical 0 { closes RA }   // on the other half; the link delays it
+physical 25 { closes K0 }
+either {
+    outcome {
+        at 25 {
+            press K0
+            expect { kb B }
+        }
+        at 25.001 {
+            press RA arrives=30
+            expect { kb B A }
+        }
+    }
+    outcome {
+        at 20 {
+            press RA arrives=30
+            expect { kb A }
+        }
+        at 25 {
+            press K0
+            expect { kb A B }
+        }
+    }
+}
+```
 
 ### Notation in prose
 
@@ -179,12 +363,12 @@ explain them where they are used.
 ### Code and diagrams
 
 Code blocks are Jobo in the syntax of ch. 11, except blocks marked
-`ebnf`, which hold the grammar of ch. 11, and blocks marked `text`,
-which hold diagrams, lists and general forms, and blocks marked
-`mermaid`, which hold rendered diagrams. TV 11.1 says which blocks
-must parse; a vector whose
-expected verdict is a syntax error is not valid Jobo, by design. A code
-block shows what matters: each chapter's Test vectors section says what
+`ebnf`, which hold the grammar of ch. 11, blocks marked `kdl`, which
+hold the timelines of test vectors ([above](#test-vectors)), blocks
+marked `text`, which hold diagrams, lists and general forms, and blocks
+marked `mermaid`, which hold rendered diagrams. TV 11.1 says which
+blocks must parse; a vector whose expected verdict is a syntax error
+is not valid Jobo, by design. A code block shows what matters: each chapter's Test vectors section says what
 the rest of a vector's program is, and a program in an example or a
 vector of any chapter but ch. 10 has its `main` and its standard-library
 imports implied (Rule 10.11). Several files are shown in one block as
@@ -378,6 +562,7 @@ that the two are different terms.
 | Momentary layer, toggle, layer-tap, tri-layer | [ch. 8](08-keymaps-and-layers.md#concepts) |
 | Narrowing | [ch. 10, Rule 10.8](10-program-structure.md#rule-108-the-programs-keyset-and-its-types) |
 | Narrowing pattern | [ch. 10](10-program-structure.md#concepts) |
+| Node | [ch. 11](11-concrete-syntax.md#concepts) |
 | Normative | [ch. 2](#concepts) |
 | Observable behavior | [ch. 1](01-introduction.md#concepts), see also *Observable output* |
 | Observable output | [ch. 3](03-domain-model.md#concepts) |
@@ -423,7 +608,7 @@ that the two are different terms.
 | Scan | [ch. 4](04-hardware-layer.md#concepts) |
 | Scan method | [ch. 4](04-hardware-layer.md#concepts) |
 | Scan period | [ch. 4](04-hardware-layer.md#concepts) |
-| Scenario | [ch. 6, Rule 6.12](06-effects.md#rule-612-test-blocks) |
+| Scenario | [ch. 6](06-effects.md#concepts), [ch. 6, Rule 6.13](06-effects.md#rule-613-scenarios) |
 | Scoped add | [ch. 8](08-keymaps-and-layers.md#concepts) |
 | Scoped write | [ch. 6](06-effects.md#concepts) |
 | Semantic time | [ch. 3](03-domain-model.md#concepts) |
@@ -441,6 +626,7 @@ that the two are different terms.
 | Test block | [ch. 6](06-effects.md#concepts) |
 | Test vector | [ch. 2](#concepts) |
 | Timer | [ch. 5](05-behavior-semantics.md#concepts) |
+| Timeline | [ch. 11](11-concrete-syntax.md#concepts) |
 | Timer-paced | [ch. 7, Rule 7.23](07-types-and-static-analysis.md#rule-723-sustained-report-overproduction) |
 | Timestamp precision | [ch. 4](04-hardware-layer.md#concepts) |
 | Token | [ch. 11](11-concrete-syntax.md#concepts) |
@@ -530,6 +716,27 @@ Claude's calls:
   (2026-12-15), tables write the host's choice of protocol as
   `protocol(boot)` and `protocol(report)` (Rule 4.22). A test block
   cannot state them, since they change no committed output.
+- *Revised for timelines in KDL (#77):* decided with the owner
+  (2026-12-19), a dynamic vector's tables become timelines in ` ```kdl `
+  blocks, the notation of scenario blocks (Rule 11.21), so that the
+  specification, scenarios, the conformance cases and `jobo run` share
+  one notation and the conformance runner reads the vectors from the
+  specification. Tables were easier to scan in the rendered chapter;
+  keeping them would have kept two notations and a check that they
+  agree. Words in parentheses become comments, and ranges and
+  repetitions are written out. Vectors that a scenario cannot state use
+  the vector notation, which every vector can then be read in (decided
+  with the owner, 2026-12-19 and 2026-12-20, over leaving ch. 4's
+  pending vectors partly in prose).
+  - *Claude's calls:* the names of the vector nodes and properties.
+    `start` holds the state before the run (a key already closed, no
+    host, the protocol); `link` takes a word (`stalls`, `recovers`,
+    `lost`, `restored`), and the last message before a stall is the
+    stall itself; a link that delays one event is written as the
+    event's `arrives=` rather than as a node of its own; a discarded
+    arrival is a `physical` child, since it has no timestamp;
+    `delivered` without children means nothing is delivered, and
+    `gap_from=`/`gap_to=` measure a window from the previous delivery.
 
 ## Open questions left
 

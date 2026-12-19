@@ -38,9 +38,9 @@ Three additions complete the picture:
   durations by racing events against timeouts, as ch. 5's `after(d)`
   does.
 - **Bootloader, reset and tests.** `bootloader()` and `reset()` end the
-  run. A `test` block feeds timed input events to the program and
+  run. A `scenario` block feeds timed input events to the program and
   compares its output events, in the shape of this specification's test
-  vectors.
+  vectors; a `test` block checks assertions.
 
 ## Concepts
 
@@ -68,9 +68,10 @@ defined there.
 - **Plain write** — `x := v`: it changes the base value of *x*.
 - **Scoped write** — `scoped x := v`: it layers a value over the base
   value for as long as the behavior that made it lives (Rule 6.7).
-- **Test block** — a declaration that runs the program on given input
-  events and compares its output events with expected ones, or checks
-  pure assertions (Rule 6.12).
+- **Test block** — a declaration that checks pure assertions (Rule
+  6.12).
+- **Scenario** — a declaration that runs the program on given input
+  events and compares its output events with expected ones (Rule 6.13).
 
 ## Rules
 
@@ -228,8 +229,8 @@ known at compile time, and their parameters are named (Rule 7.13).
   mappings (Rule 5.16) perform no effects: they may call only pure
   functions. The shared state and host state they use are their
   arguments, given by the language, as those rules say.
-- Test blocks (Rule 6.12) perform no effects except through the program
-  they run: their assertions are pure.
+- Test blocks and scenarios (Rules 6.12, 6.13) perform no effects
+  except through the program a scenario runs: assertions are pure.
 
 *Reading:* only behaviors wait, change behavior or end the run; the
 declarations that derive outputs from state are pure; helper functions
@@ -426,52 +427,66 @@ most one key per half (Rule 11.20).
 
 ### Rule 6.12: Test blocks
 
-A program may contain test blocks. A test block has a name and either
-assertions or a scenario.
+A program may contain test blocks and scenarios (Rule 6.13). A test
+block has a name and assertions.
 
 - An **assertion** `assert e` checks that the pure expression *e* of type
   `Bool` is true when the test runs. A false assertion makes the test
   fail; it is not a compile error.
-- A **scenario** gives, optionally, a keymap that replaces the program's
-  for this test (and, like any keymap, must cover every input source,
-  Rule 3.8), written in place or as the name of a keymap declaration;
-  optionally a deferral capacity (Rule 5.13); outside an entry module, a
-  keyset (Rule 10.15); then a sequence of input events of Rule 3.4 (presses and
-  releases of input sources, including encoder steps, and host events),
-  each with a timestamp in semantic time; and the expected output events
-  (report changes, indicator changes, `bootloader`, `bootloader(h)`,
-  `reset`), each with a timestamp.
+
+Test blocks and scenarios are not part of the program that runs on the
+keyboard. They cannot read shared state or claims: assertions are pure,
+and a scenario compares only what can be observed from outside
+(Principle 1.8).
+
+*Reading:* a test block checks facts about the program's values, such
+as `assert is_letter(A);`. Tests with timed input are scenarios (Rule
+6.13).
+
+*Consequences:* a test block starts no run of the program and needs no
+runner that supplies input (TV 6.39). An assertion with an effect is an error
+(TV 6.42).
+
+### Rule 6.13: Scenarios
+
+A **scenario** has a name and gives, optionally, a keymap that replaces
+the program's for this scenario (and, like any keymap, must cover every
+input source, Rule 3.8), written in place or as the name of a keymap
+declaration; optionally a deferral capacity (Rule 5.13); outside an
+entry module, a keyset (Rule 10.15); then a timeline (Rule 11.21): a
+sequence of times in semantic time, each with the input events of Rule
+3.4 at that time (presses and releases of input sources, including
+encoder steps, and host events) and the output events expected at that
+time (report changes, indicator changes, `bootloader`,
+`bootloader(h)`, `reset`).
 
 A scenario runs the program from the start of a run (Rule 5.18), with
 the program's hardware declarations, shared state and resident
-behaviors (outside an entry module, the program Rule 10.15 describes), and with the given events as the whole input from the layer
-boundary (ch. 4). Time is simulated, so timers expire at their deadlines
-as ch. 5 says. The run goes up to the latest timestamp written in the
-scenario, including every input event and timer at that timestamp; a
-scenario with no timestamps runs to the end of timestamp 0. If the run
-ends earlier (Rule 6.9), the input events after that point are not
+behaviors (outside an entry module, the program Rule 10.15 describes),
+and with the given events as the whole input from the layer boundary
+(ch. 4). Time is simulated, so timers expire at their deadlines as
+ch. 5 says. The run goes up to the latest time written in the scenario,
+including every input event and timer at that time; a scenario whose
+timeline is empty runs to the end of timestamp 0. If the run ends
+earlier (Rule 6.9), the input events after that point are not
 processed. The scenario passes if the output events of the run, with
 their timestamps and in order, are exactly the expected ones.
 
-A scenario is a static error if its input events are not in timestamp
-order, if events with the same timestamp are written in an order that
-Rule 4.14 does not give them, or if they violate Rule 3.4 (for one input
-source, presses and releases alternate, starting with a press).
+A scenario is a static error if an `at` time is not greater than the
+one before it, if the input events at one time are written in an order
+that Rule 4.14 does not give them, or if they violate Rule 3.4 (for one
+input source, presses and releases alternate, starting with a press).
 
-Test blocks are not part of the program that runs on the keyboard. They
-cannot read shared state or claims: they compare only what can be
-observed from outside (Principle 1.8).
+*Reading:* a scenario is a test vector of this specification, written
+in Jobo: keys pressed at given times, outputs expected at given times.
 
-*Reading:* a test is a test vector of this specification, written in
-Jobo: keys pressed at given times, outputs expected at given times.
-
-*Consequences:* a test needs no physical keyboard and no effect handler:
-the layer-boundary contract (ch. 4) is the point where the test runner
-supplies input and records output (TVs 6.36–6.39). Most dynamic test
-vectors of ch. 5 and of this chapter can be written as test blocks, so
-much of a conformance suite for implementations can be written in Jobo
-itself; those about resets, link loss and power-on need a runner that
-simulates hardware, which is not part of this rule.
+*Consequences:* a scenario needs no physical keyboard and no effect
+handler: the layer-boundary contract (ch. 4) is the point where the test
+runner supplies input and records output (TVs 6.36–6.38). Most dynamic
+test vectors of ch. 5 and of this chapter can be written as scenarios,
+so much of a conformance suite for implementations can be written in
+Jobo itself; those about resets, link loss and power-on need a runner
+that simulates hardware, which is not part of this rule.
 
 ## Examples
 
@@ -594,8 +609,8 @@ Each is rejected statically; the test vectors give the verdicts.
 - `bootloader` with a missing or unexpected half name (TVs 6.16, 6.17).
 - A parameter of a function type that returns a behavior (TV 6.18).
 - Reading the clock (TV 6.21).
-- A test scenario whose events do not alternate press and release, or
-  break the same-timestamp order (TVs 6.40, 6.41), or an assertion with
+- A scenario whose events do not alternate press and release, or break
+  the same-timestamp order (TVs 6.40, 6.41), or an assertion with
   effects (TV 6.42).
 
 ## Test vectors
@@ -1145,7 +1160,7 @@ test hold {
 ```
 
 Expected: the test passes: the output events are exactly `kb{LCtrl}` at
-200 and `kb{}` at 300. Follows from: Rule 6.12.
+200 and `kb{}` at 300. Follows from: Rule 6.13.
 
 ### TV 6.37 — A scenario that misses an output *(test block)*
 
@@ -1159,7 +1174,7 @@ test missing_release {
 ```
 
 Expected: the test fails: the run outputs `kb{A}` and then `kb{}` at
-120, and only the first is expected. Follows from: Rule 6.12.
+120, and only the first is expected. Follows from: Rule 6.13.
 
 ### TV 6.38 — A scenario with its own keymap and no input *(test block)*
 
@@ -1173,7 +1188,7 @@ test nothing_happens {
 
 Expected: the test passes: with no input and no expected output, the
 run, which goes to the end of timestamp 0, outputs nothing. Follows
-from: Rules 6.12, 5.4.
+from: Rules 6.13, 5.4.
 
 ### TV 6.39 — Assertions *(test block)*
 
@@ -1198,7 +1213,7 @@ test double_press {
 ```
 
 Expected: **error** — the presses and releases of `K0` do not alternate
-(Rule 3.4). Follows from: Rule 6.12.
+(Rule 3.4). Follows from: Rule 6.13.
 
 ### TV 6.41 — A scenario breaks the same-timestamp order *(static)*
 
@@ -1211,7 +1226,7 @@ test press_before_release {
 ```
 
 Expected: **error** — at one timestamp, releases come before presses
-(Rule 4.14). Follows from: Rule 6.12.
+(Rule 4.14). Follows from: Rule 6.13.
 
 ### TV 6.42 — An assertion with an effect *(static)*
 
@@ -1326,6 +1341,13 @@ Rules 6.5, 6.12.
   Rules 4.24, 4.25 and 6.9 already said so; Rule 6.9's consequences now
   say it in one place. A device resets its microcontroller, as other
   keyboard firmware does; that is the implementation's.
+- *Revised for timelines in KDL (#77):* decided with the owner
+  (2026-12-19), scenarios are `scenario` blocks of their own, and a
+  `test` block holds assertions only. Rule 6.12 keeps the assertions and
+  the new Rule 6.13 the scenarios, with their meaning unchanged; its
+  order error names an `at` time not greater than the one before, since
+  a timeline writes everything at one time in one `at` node. The new
+  rule comes after the chapter's last, so that no rule is renumbered.
 
 ## Open questions left
 
@@ -1341,8 +1363,8 @@ Rules 6.5, 6.12.
   in ch. 8 (Rules 8.7, 8.8).
 - Clearing stored settings, state that persists across runs, and
   powering off (a later revision, with wireless and power management).
-- The syntax of effect lists, test blocks and the boot key: settled in
-  ch. 11 (Rules 11.12, 11.20, 11.21).
+- The syntax of effect lists, test blocks, scenarios and the boot key:
+  settled in ch. 11 (Rules 11.12, 11.20, 11.21).
 - A test runner that simulates hardware (resets, link loss, power-on).
 - Elapsed durations as values, if a later revision finds a use for
   them.
