@@ -391,7 +391,7 @@ this is an error of the program, checked as Rule 7.4 checks `half`.
 applies to it unchanged.
 
 When `bootloader(h)` is executed, the keyboard outputs the output event
-`bootloader(h)` with the step time.
+`bootloader h` with the step time.
 
 - If *h* is the host half, steps 1–3 of Rule 6.9 apply.
 - Otherwise the host half tells *h* over the link, and the activation's
@@ -458,7 +458,7 @@ sequence of times in semantic time, each with the input events of Rule
 3.4 at that time (presses and releases of input sources, including
 encoder steps, and host events) and the output events expected at that
 time (report changes, indicator changes, `bootloader`,
-`bootloader(h)`, `reset`).
+`bootloader h`, `reset`).
 
 A scenario runs the program from the start of a run (Rule 5.18), with
 the program's hardware declarations, shared state and resident
@@ -1303,8 +1303,8 @@ scenario hold {
 }
 ```
 
-Expected: the test passes: the output events are exactly `kb{LCtrl}` at
-200 and `kb{}` at 300. Follows from: Rule 6.13.
+Expected: the scenario passes: the output events are exactly `kb LCtrl`
+at 200 and the empty report `kb` at 300. Follows from: Rule 6.13.
 
 ### TV 6.37 — A scenario that misses an output *(test block)*
 
@@ -1320,7 +1320,7 @@ scenario missing_release {
 }
 ```
 
-Expected: the test fails: the run outputs `kb{A}` and then `kb{}` at
+Expected: the scenario fails: the run outputs `kb A` and then `kb` at
 120, and only the first is expected. Follows from: Rule 6.13.
 
 ### TV 6.38 — A scenario with its own keymap and no input *(test block)*
@@ -1333,7 +1333,7 @@ scenario nothing_happens {
 }
 ```
 
-Expected: the test passes: with no input and no expected output, the
+Expected: the scenario passes: with no input and no expected output, the
 run, which goes to the end of timestamp 0, outputs nothing. Follows
 from: Rules 6.13, 5.4.
 

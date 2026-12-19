@@ -240,9 +240,9 @@ mistakes in arithmetic are caught at compile time.
 
 The input events are:
 
-- `press(k)` and `release(k)` for a physical key *k*;
-- `step(e, cw)` and `step(e, ccw)` for an encoder *e*;
-- host events: `led(l, on)` and `led(l, off)` for each host LED *l*
+- `press k` and `release k` for a physical key *k*;
+- `step e cw` and `step e ccw` for an encoder *e*;
+- host events: `led l on` and `led l off` for each host LED *l*
   (`Caps`, `Num`, …, Rule 7.3), `suspend`, and `resume`.
 
 Every input event has a timestamp in semantic time. The input events of
@@ -343,7 +343,7 @@ that received the press, whatever the shared state is by then; ch. 5 may
 deliver it to other activations as well, but never instead. If that
 activation has already finished, the release has no effect on it.
 
-An encoder step `step(e, d)` is processed as two consecutive events, a
+An encoder step `step e d` is processed as two consecutive events, a
 press and then a release of the input source `e.d`, both at the step's
 timestamp, with no other input event or timer between them. They are handled exactly
 like a physical key's press and release.
@@ -620,11 +620,12 @@ Each is a static error; see TV 3.22–3.28, TV 3.30 and TV 3.31.
 
 ## Test vectors
 
-Vectors are read as the [Notation guide](02-notation.md#test-vectors) says; the outputs of one row are
-ordered, since the observable output is a sequence even within one
-timestamp (Rule 3.15). "start" in the time
-column is the start of the run. Timeout boundaries are not part of this
-chapter; they are covered in ch. 5.
+Vectors are read as the [Notation guide](02-notation.md#test-vectors) says; the outputs in one
+`expect` are ordered, since the observable output is a sequence even
+within one timestamp (Rule 3.15). Outputs at the start of the run,
+before any input, are those of an `at 0` node with only `expect`
+(Rule 3.10). Timeout boundaries are not part of this chapter; they are
+covered in ch. 5.
 
 Vocabulary used in setups (defined in later chapters):
 
@@ -1055,7 +1056,7 @@ Follows from: Rules 3.7, 3.9, 3.12, 3.13, 3.14, 3.15.
 ### TV 3.19 — A resident behavior reacts to a host event *(dynamic)*
 
 Setup: `K0 => A`; a resident behavior that taps
-`CapsLock` whenever `led(Caps, on)` arrives (so Caps Lock can never
+`CapsLock` whenever `led Caps on` arrives (so Caps Lock can never
 stay on).
 
 ```kdl
@@ -1081,9 +1082,9 @@ Follows from: Rules 3.4, 3.5, 3.7, 3.9, 3.10, 3.13, 3.14, 3.15 (tap).
 Setup: a resident behavior that taps `F13` when
 activated and then finishes.
 
-| t (ms) | input | expected output        |
-|-------:|-------|------------------------|
-| start  | —     | kb{F13}, kb{}      |
+```kdl
+at 0 { expect { kb F13; kb } }   // before any input
+```
 
 Follows from: Rules 3.10 (activated at timestamp 0 before any input),
 3.13, 3.14, 3.15 (tap).
@@ -1094,9 +1095,9 @@ Setup: in one module, resident behavior R1 claims
 `LShift`; R2, declared after it, claims
 `intent(Equal, suppress: #{LShift})`. Neither finishes.
 
-| t (ms) | input | expected output             |
-|-------:|-------|-----------------------------|
-| start  | —     | kb{LShift}, kb{Equal}   |
+```kdl
+at 0 { expect { kb LShift; kb Equal } }   // before any input
+```
 
 Follows from: Rules 3.10 (declaration order), 3.12, 3.13, 3.14, 3.15.
 
@@ -1312,7 +1313,8 @@ Decided with the owner:
   (ch. 4).
 - The keymap must be total over input sources and state combinations
   and performs no effects (Rule 3.8).
-- Test-vector notation `kb{…}` / `cc{…}` for report changes.
+- Test-vector notation `kb{…}` / `cc{…}` for report changes (since
+  #77, the nodes `kb …` and `cc …` of a timeline, ch. 2).
 
 *Claude's calls (second review):*
 

@@ -854,11 +854,11 @@ press K0 (0)    queue []                → end of queue: K0's activation starts
                 queue [K0]              → it waits deferring
 press K1 (50)   K0 defers it
 release K1 (70) K0 is waiting for release(deferred): reacts, becomes LShift
-                LShift receives press K0 (0): claims LShift      → kb{LShift}
+                LShift receives press K0 (0): claims LShift      → kb LShift
                 then the deferred press K1 passes LShift            → end of queue:
-                K1's activation starts, claims B                 → kb{LShift, B}
-                then release K1 reaches K1's activation          → kb{LShift}
-release K0 (120) reaches K0 (now LShift): ends its claim         → kb{}
+                K1's activation starts, claims B                 → kb LShift B
+                then release K1 reaches K1's activation          → kb LShift
+release K0 (120) reaches K0 (now LShift): ends its claim         → kb
 ```
 
 **Watching outputs.** Caps Word is a shared state, an output mapping and a
@@ -1136,7 +1136,6 @@ Setup: as TV 5.9.
 
 ```kdl
 at 0 { press K0 }
-// at 30: timer
 at 200 { expect { kb LCtrl } }   // timer
 at 210 {
     release K0
@@ -1220,7 +1219,6 @@ at 100 {
     release K0
     expect { kb Backspace; kb }
 }
-// at 250: timer
 at 400 { press K0 }
 at 600 { expect { kb LCtrl } }   // timer
 at 650 {

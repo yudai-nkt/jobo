@@ -1074,7 +1074,7 @@ hardware Pad {
 main = Firmware { hardware: Pad, keymap: keys };
 ```
 
-**A test.**
+**A scenario.**
 
 ```
 scenario hold_for_shift {

@@ -1403,7 +1403,7 @@ at 30 {
 
 With the two imports of `p.e` swapped, the module order is `p.s`, `p.b`,
 `p.a`, `p.e`; at 0, `rb` writes 2 and then `ra` writes 1, so the output
-at 0 is kb{A} alone, and `Ind` stays off.
+at 0 is `kb A` alone, and `Ind` stays off.
 
 Follows from: Rules 10.13, 3.10, 5.2, 5.5, 4.25.
 
@@ -1436,7 +1436,7 @@ at 30 {
 
 `to_b` applies first and gives `B`, which `to_c` rewrites to `C`. With
 the imports swapped, `to_c` sees `A` and leaves it, and `to_b` gives
-`B`: the output at 0 is kb{B}.
+`B`: the output at 0 is `kb B`.
 
 Follows from: Rules 10.13, 5.16.
 
@@ -1459,7 +1459,7 @@ scenario grid_scenario {
 }
 ```
 
-Expected: the test **passes** — the program run is the one whose keyset
+Expected: the scenario **passes** — the program run is the one whose keyset
 is `Ortho` and whose keymap is `keys`; no hardware is named.
 
 Follows from: Rules 10.15, 6.13.
@@ -1523,12 +1523,12 @@ scenario capacity_1 {
 }
 ```
 
-Expected: the test **passes** — with a capacity of 1, `R0`'s press is
+Expected: the scenario **passes** — with a capacity of 1, `R0`'s press is
 deferred, and `R1`'s press finds the capacity reached, so `L0`'s
 activation receives `full` and becomes its hold (Rule 5.13), after
 which the deferred press of `R0` and then `R1`'s go on, each claiming
 its intent. Without the line `deferral_capacity 1` the default of 16
-applies, nothing is full at 20, and the test fails.
+applies, nothing is full at 20, and the scenario fails.
 
 Follows from: Rules 10.15, 5.5, 5.7, 5.10, 5.13, 9.4, 9.6.
 

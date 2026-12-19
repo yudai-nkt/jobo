@@ -918,13 +918,48 @@ formed in a compile-time context. Follows from: Rules 9.3, 3.12.
 Setup: no deferral capacity declared; `K0 => tap_or_hold(tap: A, hold:
 LShift, term: 1s, decide: by_term)`; `K1` … `K9` are each bound to `X`.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| 0      | press K0 | — |
-| 10–160 | K1, K2, …, K8 each pressed and released in turn, one event every 10 ms | — |
-| 170    | press K9 | kb{LShift}, then for each of K1 … K8 in turn kb{LShift, X} and kb{LShift}, then kb{LShift, X} |
-| 200    | release K9 | kb{LShift} |
-| 300    | release K0 | kb{} |
+```kdl
+at 0 { press K0 }
+at 10 { press K1 }
+at 20 { release K1 }
+at 30 { press K2 }
+at 40 { release K2 }
+at 50 { press K3 }
+at 60 { release K3 }
+at 70 { press K4 }
+at 80 { release K4 }
+at 90 { press K5 }
+at 100 { release K5 }
+at 110 { press K6 }
+at 120 { release K6 }
+at 130 { press K7 }
+at 140 { release K7 }
+at 150 { press K8 }
+at 160 { release K8 }
+at 170 {   // the seventeenth event: K0 receives full
+    press K9
+    expect {
+        kb LShift
+        kb LShift X; kb LShift   // K1
+        kb LShift X; kb LShift   // K2
+        kb LShift X; kb LShift   // K3
+        kb LShift X; kb LShift   // K4
+        kb LShift X; kb LShift   // K5
+        kb LShift X; kb LShift   // K6
+        kb LShift X; kb LShift   // K7
+        kb LShift X; kb LShift   // K8
+        kb LShift X   // K9
+    }
+}
+at 200 {
+    release K9
+    expect { kb LShift }
+}
+at 300 {
+    release K0
+    expect { kb }
+}
+```
 
 By 160 K0 defers 16 events; K9's press would be the seventeenth, so K0
 receives `full` and becomes `LShift`, and the deferred events are let
@@ -1221,7 +1256,6 @@ at 100 {
     release K0
     expect { kb Backspace; kb }
 }
-// at 250: timer
 at 400 { press K0 }
 at 600 { expect { kb LCtrl } }   // timer
 at 650 {

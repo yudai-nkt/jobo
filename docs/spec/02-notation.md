@@ -104,7 +104,7 @@ name and its kind:
   outputs expected (or, where a timeline cannot show it, the expected
   outputs in words).
 - *(test block)* — a Jobo test block or scenario (Rules 6.12, 6.13) and
-  whether the test passes.
+  whether it passes.
 
 Every vector names the rules it checks in a **Follows from** line.
 
@@ -204,6 +204,7 @@ A timeline has at most one, before every other node. Its children:
   before the run (Rule 4.22). Without it, the report protocol.
 
 ```kdl
+// setup: K1 => B
 start { closed K0 }
 physical 30 { closes K1 }
 at 30 {
@@ -240,6 +241,7 @@ behavior layer from the physical changes and the vector's setup, and
 it delivers no other. The expected outputs are read as in any timeline.
 
 ```kdl
+// setup: K0 taps A when released before its term; K1 => B (TV 4.20)
 physical 0 { closes K0 }
 at 0 { press K0 }
 physical 120.3 { closes K1 }
@@ -268,22 +270,30 @@ delivered, and comes before the input events of its timestamp.
 **`connect`** — as an input of an `at` node, the host connects (Rule
 4.21). It comes before the input events of its timestamp.
 
-**`delivered { … }`** — after `expect` in an `at` node: the reports
-delivered to the host for that timestamp, in order, when they differ
-from the outputs committed (Rules 4.20–4.23). Its children are `kb`
-and `cc` nodes; `delivered` with no children, written `delivered`,
-means that nothing is delivered. Without a `delivered` node, the
-committed report changes are delivered as they are. Several `delivered` nodes in one `at` node
-are delivered in their order. A window may be given:
+**`delivered { … }`** — after `expect` in an `at` node: reports
+delivered to the host for that timestamp, in order (Rules 4.20–4.23).
+Its children are `kb` and `cc` nodes; `delivered` with no children,
+written `delivered`, means that nothing is delivered. A vector writes
+`delivered` nodes where what is delivered differs from the outputs
+committed, or where the time of delivery matters. The `delivered` nodes
+of an `at` node, taken in their order, list every report delivered for
+its timestamp. Without a `delivered` node, the committed report changes
+of the timestamp are delivered as they are. A window may be given, as
+one of two pairs of properties, both of a pair or neither:
 
-- `from=<time> to=<time>` — the reports are delivered within that
-  window, measured from the `at` time;
-- `gap_from=<time> gap_to=<time>` — the window is measured from the
-  delivery of the previous `delivered` node of the timeline, for
-  windows that a vector states in terms of an unknown time *d*.
+- `from=<time> to=<time>` — every report of the node is delivered at a
+  physical time from the `at` time plus `from` to the `at` time plus
+  `to`, both included;
+- `gap_from=<time> gap_to=<time>` — every report of the node is
+  delivered from `gap_from` to `gap_to` after the delivery of the last
+  report of the nearest `delivered` node before it in the timeline that
+  has reports, both bounds included, for windows that a vector states
+  in terms of an unknown time *d*. A `delivered` node with `gap_from=`
+  needs such a node before it.
 
-Without a window, a `delivered` node does not state the time of
-delivery beyond what Rule 4.20 allows.
+In each pair, the first time is not greater than the second. Without a
+window, a `delivered` node does not state the time of delivery beyond
+what Rule 4.20 allows.
 
 ```kdl
 at 0 {
@@ -359,6 +369,7 @@ either {
 | *x* → *y* | *x* becomes, or is mapped to, *y* (`Shift + Backspace → Delete`) |
 | 2³¹ − 1 | a power |
 | µs, ms, s | microseconds, milliseconds, seconds |
+| `press K0`, `kb A`, `kb` | an input or output event, named as a node of a timeline ([above](#test-vectors)); `kb` alone is the empty keyboard report |
 
 ### Code and diagrams
 
@@ -667,9 +678,10 @@ Decided with the owner:
     vector formats move from the README, a document for the writers of
     the specification, into this chapter; each chapter's Test vectors
     section keeps only its own defaults.
-  - **Outputs in a row are separated by commas**, as in a test block
-    line, instead of being joined by "then"; the vectors of every
-    chapter are rewritten.
+  - **Outputs in a row were separated by commas**, as in a test block
+    line, instead of being joined by "then", and the vectors of every
+    chapter were rewritten so. The rows have since become timelines
+    (below).
   - **An index of terms**, linking each term to the chapter that defines
     it, without repeating definitions.
 
@@ -693,9 +705,9 @@ Claude's calls:
     only the first, and *configuration* from ch. 5.
   - Test vectors were aligned with the guide rather than the guide
     widened: a row with two inputs became two rows in the order of
-    Rule 4.14, timer rows are marked `(timer)`, and `none` became `—`.
-    Words in parentheses, summary rows and timestamps in a cell are
-    described in the guide; ch. 4 explains its contract columns.
+    Rule 4.14, timer rows were marked `(timer)`, and `none` became `—`.
+    Words in parentheses, summary rows and timestamps in a cell were
+    described in the guide, and ch. 4 explained its contract columns.
   - Grammar blocks in ch. 11 are marked `ebnf`, and its list of reserved
     words `text`, so that TV 11.1's "every other block parses" holds.
   - Rule 10.11's implied `main` and imports apply to every chapter but
@@ -709,13 +721,16 @@ Claude's calls:
     two senses of *deferred* are told apart, like *item* and *tap*.
   - *Claude's calls:* the library source is normative by Rule 9.1, not
     9.3; `mermaid` blocks are named with `text` and `ebnf`; the guide
-    lists all of ch. 4's columns and says which parts of a table a test
-    block cannot state; the map of chapters separates ch. 9's library
-    from its examples; host LEDs are written `led(Caps, on)` (Rule 7.3).
+    listed all of ch. 4's columns and said which parts of a table a test
+    block could not state; the map of chapters separates ch. 9's library
+    from its examples; host LEDs were written `led(Caps, on)` (Rule 7.3),
+    now `led Caps on`.
 - *Revised for the device work (milestone 4):* decided with the owner
-  (2026-12-15), tables write the host's choice of protocol as
+  (2026-12-15), tables wrote the host's choice of protocol as
   `protocol(boot)` and `protocol(report)` (Rule 4.22). A test block
-  cannot state them, since they change no committed output.
+  could not state them, since they change no committed output; a
+  timeline writes them `protocol boot` and `protocol report`, in the
+  vector notation.
 - *Revised for timelines in KDL (#77):* decided with the owner
   (2026-12-19), a dynamic vector's tables become timelines in ` ```kdl `
   blocks, the notation of scenario blocks (Rule 11.21), so that the
@@ -737,6 +752,15 @@ Claude's calls:
     arrival is a `physical` child, since it has no timestamp;
     `delivered` without children means nothing is delivered, and
     `gap_from=`/`gap_to=` measure a window from the previous delivery.
+  - *Claude's calls, when ch. 4 was converted:* a window's bounds are
+    both included, and a gap is measured from the last report of the
+    nearest earlier `delivered` node with reports; a `delivered` node
+    may also repeat the committed reports to state when they are
+    delivered (TV 4.44); outputs at the start of a run, before any
+    input, are an `at 0` node with only `expect`, since resident
+    behaviors are activated at timestamp 0 (Rule 3.10); prose names
+    inputs and outputs as nodes (`kb A`, `led Caps on`), so that the
+    specification has one notation for them.
 
 ## Open questions left
 
