@@ -195,3 +195,75 @@ allowlist: the runner takes every run from the specification.
 
 It does not compare programs: the specification shows fragments, so a
 case's program is checked by review.
+
+## KDL check
+
+```sh
+cargo test -p jobo-conformance --test kdl
+```
+
+Rule 11.21 says that every timeline is a valid KDL document, and that
+KDL reads it as the same nodes as Jobo does. Timelines are KDL so that
+any KDL tool can read them. This test checks both statements against a
+reference KDL v2 parser, the `kdl` crate. That crate is a
+dev-dependency of `jobo-conformance` only. Jobo's own parser
+(`jobo_syntax::parse_timeline`) does not use it.
+
+It reads these timelines:
+- the spec's ` ```kdl ` blocks;
+- the timelines of the `scenario` blocks in the spec's other code
+  blocks;
+- the ` ```kdl ` blocks of `docs/implementation`;
+- the scenarios of the `.jobo` files under `conformance/` and `std/`;
+- the scenarios of the `.jobo` files directly in
+  `crates/jobo-cli/tests/programs/`.
+
+It runs two checks:
+
+1. **The `kdl` crate parses it.** Case files (`conformance/**/*.kdl`)
+   take this check too. They hold strings, which timelines do not.
+2. **Both parsers read the same structure.** Jobo's parser must read
+   the timeline without a diagnostic, in vector mode (which accepts more
+   than scenario mode). For `docs/implementation`, it reads it in
+   scenario mode. Then both results are mapped to one plain form, and
+   the two forms must be equal:
+
+   ```text
+   node  = name, arguments [value], properties [(name, value)], children: none | [node]
+   value = word (text) | number (milliseconds)
+   ```
+
+   The two forms must agree on:
+   - every node's name;
+   - its arguments, in order;
+   - its properties, names and values, in order;
+   - whether it has a block of children, and, recursively, the children.
+
+   A KDL identifier or string and a Jobo word or value path (`std.A`)
+   are both a word. A KDL integer or decimal and a Jobo time are both a
+   number of milliseconds: Jobo's `25.001` (25 001 µs) equals KDL's
+   `25.001`.
+
+   This catches text that is KDL but means something else to Jobo. For
+   example, KDL reads `at 0 { press K0 release K1 }` as one node `press`
+   with three arguments. Jobo refuses it (Rule 11.21: two nodes on one
+   line need `;`). Were Jobo to read it as two inputs, check 1 would
+   pass, and a KDL tool and Jobo would disagree about the timeline.
+
+The check does not constrain Jobo's parser beyond that structure. It
+does not compare:
+- Jobo's syntax tree (times in µs, value paths as expressions);
+- spans, diagnostics or error recovery;
+- the distinctions KDL makes that the plain form drops: integer and
+  decimal, identifier and string. KDL's type annotations, which
+  timelines do not use, are not compared either.
+
+It goes one way, and only over the files listed above. Jobo accepts a
+subset of KDL: it refuses strings, keywords and type annotations, among
+others (Rule 11.21). So `kdl` may read text that Jobo refuses. The test
+does not check that the two parsers agree on every input. It checks
+that, for every timeline in the repository, they agree.
+
+Guards keep the test from passing on an empty walk. The number of
+` ```kdl ` blocks must equal a separate count of fence lines. The number
+of `scenario` blocks read in each module must equal a plain line count.

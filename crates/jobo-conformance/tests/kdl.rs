@@ -1,6 +1,26 @@
-//! Timelines are KDL (Rule 11.21): every timeline of the specification
-//! and of the suite parses with the reference `kdl` crate, and Jobo's own
-//! reader builds the same node tree from it. There is no KDL dialect.
+//! Timelines are KDL. Rule 11.21 says that every timeline is a valid KDL
+//! document, and that KDL reads it as the same nodes as Jobo does. Two
+//! checks test this on every timeline in the repository:
+//!
+//! 1. The reference `kdl` crate parses it.
+//! 2. Jobo's reader reads it without a diagnostic. Both results are then
+//!    mapped to one plain form, [`T`], and the two forms must be equal.
+//!    They must agree on:
+//!    - each node's name;
+//!    - its arguments, in order;
+//!    - its properties, names and values, in order;
+//!    - whether it has children, and the children themselves.
+//!
+//!    A value is either a word or a number of milliseconds. A KDL
+//!    identifier or string, and a Jobo word or value path, are words. A
+//!    KDL integer or decimal, and a Jobo time, are numbers.
+//!
+//! Check 2 does not constrain Jobo's own syntax tree (µs times, value
+//! paths as expressions), spans, diagnostics or error recovery. It drops
+//! KDL's distinctions between integer and decimal, and between identifier
+//! and string. Type annotations are not compared. The check goes one way
+//! only: Jobo reads a subset of KDL, so `kdl` may accept text Jobo refuses.
+//! `conformance/README.md` ("KDL check") describes all of this.
 //!
 //! The case files `conformance/**/*.kdl` are KDL too (they hold strings,
 //! which a timeline does not), so they take part in the first check only.
