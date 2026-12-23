@@ -38,9 +38,9 @@ Three additions complete the picture:
   durations by racing events against timeouts, as ch. 5's `after(d)`
   does.
 - **Bootloader, reset and tests.** `bootloader()` and `reset()` end the
-  run. A `test` block feeds timed input events to the program and
+  run. A `scenario` block feeds timed input events to the program and
   compares its output events, in the shape of this specification's test
-  vectors.
+  vectors; a `test` block checks assertions.
 
 ## Concepts
 
@@ -68,9 +68,10 @@ defined there.
 - **Plain write** — `x := v`: it changes the base value of *x*.
 - **Scoped write** — `scoped x := v`: it layers a value over the base
   value for as long as the behavior that made it lives (Rule 6.7).
-- **Test block** — a declaration that runs the program on given input
-  events and compares its output events with expected ones, or checks
-  pure assertions (Rule 6.12).
+- **Test block** — a declaration that checks pure assertions (Rule
+  6.12).
+- **Scenario** — a declaration that runs the program on given input
+  events and compares its output events with expected ones (Rule 6.13).
 
 ## Rules
 
@@ -228,8 +229,8 @@ known at compile time, and their parameters are named (Rule 7.13).
   mappings (Rule 5.16) perform no effects: they may call only pure
   functions. The shared state and host state they use are their
   arguments, given by the language, as those rules say.
-- Test blocks (Rule 6.12) perform no effects except through the program
-  they run: their assertions are pure.
+- Test blocks and scenarios (Rules 6.12, 6.13) perform no effects
+  except through the program a scenario runs: assertions are pure.
 
 *Reading:* only behaviors wait, change behavior or end the run; the
 declarations that derive outputs from state are pure; helper functions
@@ -390,7 +391,7 @@ this is an error of the program, checked as Rule 7.4 checks `half`.
 applies to it unchanged.
 
 When `bootloader(h)` is executed, the keyboard outputs the output event
-`bootloader(h)` with the step time.
+`bootloader h` with the step time.
 
 - If *h* is the host half, steps 1–3 of Rule 6.9 apply.
 - Otherwise the host half tells *h* over the link, and the activation's
@@ -426,52 +427,66 @@ most one key per half (Rule 11.20).
 
 ### Rule 6.12: Test blocks
 
-A program may contain test blocks. A test block has a name and either
-assertions or a scenario.
+A program may contain test blocks and scenarios (Rule 6.13). A test
+block has a name and assertions.
 
 - An **assertion** `assert e` checks that the pure expression *e* of type
   `Bool` is true when the test runs. A false assertion makes the test
   fail; it is not a compile error.
-- A **scenario** gives, optionally, a keymap that replaces the program's
-  for this test (and, like any keymap, must cover every input source,
-  Rule 3.8), written in place or as the name of a keymap declaration;
-  optionally a deferral capacity (Rule 5.13); outside an entry module, a
-  keyset (Rule 10.15); then a sequence of input events of Rule 3.4 (presses and
-  releases of input sources, including encoder steps, and host events),
-  each with a timestamp in semantic time; and the expected output events
-  (report changes, indicator changes, `bootloader`, `bootloader(h)`,
-  `reset`), each with a timestamp.
+
+Test blocks and scenarios are not part of the program that runs on the
+keyboard. They cannot read shared state or claims: assertions are pure,
+and a scenario compares only what can be observed from outside
+(Principle 1.8).
+
+*Reading:* a test block checks facts about the program's values, such
+as `assert is_letter(A);`. Tests with timed input are scenarios (Rule
+6.13).
+
+*Consequences:* a test block starts no run of the program and needs no
+runner that supplies input (TV 6.39). An assertion with an effect is an error
+(TV 6.42).
+
+### Rule 6.13: Scenarios
+
+A **scenario** has a name and gives, optionally, a keymap that replaces
+the program's for this scenario (and, like any keymap, must cover every
+input source, Rule 3.8), written in place or as the name of a keymap
+declaration; optionally a deferral capacity (Rule 5.13); outside an
+entry module, a keyset (Rule 10.15); then a timeline (Rule 11.21): a
+sequence of times in semantic time, each with the input events of Rule
+3.4 at that time (presses and releases of input sources, including
+encoder steps, and host events) and the output events expected at that
+time (report changes, indicator changes, `bootloader`,
+`bootloader h`, `reset`).
 
 A scenario runs the program from the start of a run (Rule 5.18), with
 the program's hardware declarations, shared state and resident
-behaviors (outside an entry module, the program Rule 10.15 describes), and with the given events as the whole input from the layer
-boundary (ch. 4). Time is simulated, so timers expire at their deadlines
-as ch. 5 says. The run goes up to the latest timestamp written in the
-scenario, including every input event and timer at that timestamp; a
-scenario with no timestamps runs to the end of timestamp 0. If the run
-ends earlier (Rule 6.9), the input events after that point are not
+behaviors (outside an entry module, the program Rule 10.15 describes),
+and with the given events as the whole input from the layer boundary
+(ch. 4). Time is simulated, so timers expire at their deadlines as
+ch. 5 says. The run goes up to the latest time written in the scenario,
+including every input event and timer at that time; a scenario whose
+timeline is empty runs to the end of timestamp 0. If the run ends
+earlier (Rule 6.9), the input events after that point are not
 processed. The scenario passes if the output events of the run, with
 their timestamps and in order, are exactly the expected ones.
 
-A scenario is a static error if its input events are not in timestamp
-order, if events with the same timestamp are written in an order that
-Rule 4.14 does not give them, or if they violate Rule 3.4 (for one input
-source, presses and releases alternate, starting with a press).
+A scenario is a static error if an `at` time is not greater than the
+one before it, if the input events at one time are written in an order
+that Rule 4.14 does not give them, or if they violate Rule 3.4 (for one
+input source, presses and releases alternate, starting with a press).
 
-Test blocks are not part of the program that runs on the keyboard. They
-cannot read shared state or claims: they compare only what can be
-observed from outside (Principle 1.8).
+*Reading:* a scenario is a test vector of this specification, written
+in Jobo: keys pressed at given times, outputs expected at given times.
 
-*Reading:* a test is a test vector of this specification, written in
-Jobo: keys pressed at given times, outputs expected at given times.
-
-*Consequences:* a test needs no physical keyboard and no effect handler:
-the layer-boundary contract (ch. 4) is the point where the test runner
-supplies input and records output (TVs 6.36–6.39). Most dynamic test
-vectors of ch. 5 and of this chapter can be written as test blocks, so
-much of a conformance suite for implementations can be written in Jobo
-itself; those about resets, link loss and power-on need a runner that
-simulates hardware, which is not part of this rule.
+*Consequences:* a scenario needs no physical keyboard and no effect
+handler: the layer-boundary contract (ch. 4) is the point where the test
+runner supplies input and records output (TVs 6.36–6.38). Most dynamic
+test vectors of ch. 5 and of this chapter can be written as scenarios,
+so much of a conformance suite for implementations can be written in
+Jobo itself; those about resets, link loss and power-on need a runner
+that simulates hardware, which is not part of this rule.
 
 ## Examples
 
@@ -566,9 +581,12 @@ keymap keys {
   K1 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms);
 }
 
-test tap_quickly {
-  0ms    press K1;
-  120ms  release K1   expect kb{A}, kb{};
+scenario tap_quickly {
+  at 0 { press K1 }
+  at 120 {
+    release K1
+    expect { kb A; kb }
+  }
 }
 
 test letters {
@@ -594,8 +612,8 @@ Each is rejected statically; the test vectors give the verdicts.
 - `bootloader` with a missing or unexpected half name (TVs 6.16, 6.17).
 - A parameter of a function type that returns a behavior (TV 6.18).
 - Reading the clock (TV 6.21).
-- A test scenario whose events do not alternate press and release, or
-  break the same-timestamp order (TVs 6.40, 6.41), or an assertion with
+- A scenario whose events do not alternate press and release, or break
+  the same-timestamp order (TVs 6.40, 6.41), or an assertion with
   effects (TV 6.42).
 
 ## Test vectors
@@ -849,16 +867,28 @@ from: Rules 6.8, 3.2 (compare TV 3.28).
 
 Setup: `K0 => momentary(Nav)`, `K1 => momentary(Sym)`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K1   | —               |
-| 20     | release K0 | —               |
-| 30     | press K2   | kb{C}           |
-| 40     | release K2 | kb{}            |
-| 50     | release K1 | —               |
-| 60     | press K2   | kb{A}           |
-| 70     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 { press K1 }
+at 20 { release K0 }
+at 30 {
+    press K2
+    expect { kb C }
+}
+at 40 {
+    release K2
+    expect { kb }
+}
+at 50 { release K1 }
+at 60 {
+    press K2
+    expect { kb A }
+}
+at 70 {
+    release K2
+    expect { kb }
+}
+```
 
 At 20, K0's scoped write ends, but K1's, the latest, is still live, so
 `layer` stays `Sym`. At 50 no scoped write is live, and `layer` is its
@@ -868,16 +898,28 @@ base value, `Base`. Follows from: Rule 6.7.
 
 Setup: `K0 => momentary(Nav)`, `K3 => momentary(Nav)`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K3   | —               |
-| 20     | release K0 | —               |
-| 30     | press K2   | kb{B}           |
-| 40     | release K2 | kb{}            |
-| 50     | release K3 | —               |
-| 60     | press K2   | kb{A}           |
-| 70     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 { press K3 }
+at 20 { release K0 }
+at 30 {
+    press K2
+    expect { kb B }
+}
+at 40 {
+    release K2
+    expect { kb }
+}
+at 50 { release K3 }
+at 60 {
+    press K2
+    expect { kb A }
+}
+at 70 {
+    release K2
+    expect { kb }
+}
+```
 
 Each key's scoped write is its own; releasing K0 ends only K0's.
 Follows from: Rule 6.7.
@@ -886,14 +928,29 @@ Follows from: Rule 6.7.
 
 Setup: `K0 => layer_tap(Nav, tap: Space, term: 200ms)`.
 
-| t (ms) | input      | expected output     |
-|-------:|------------|---------------------|
-| 0      | press K0   | —                   |
-| 50     | press K2   | kb{B}               |
-| 60     | release K2 | kb{}                |
-| 100    | release K0 | kb{Space}, kb{} |
-| 150    | press K2   | kb{A}               |
-| 160    | release K2 | kb{}                |
+```kdl
+at 0 { press K0 }
+at 50 {
+    press K2
+    expect { kb B }
+}
+at 60 {
+    release K2
+    expect { kb }
+}
+at 100 {
+    release K0
+    expect { kb Space; kb }
+}
+at 150 {
+    press K2
+    expect { kb A }
+}
+at 160 {
+    release K2
+    expect { kb }
+}
+```
 
 At 50, `layer` is `Nav`. At 100, `become tap t` with `Space` replaces
 `layer_tap`'s behavior (Rule 5.10), which ends its scoped write before
@@ -904,16 +961,28 @@ At 50, `layer` is `Nav`. At 100, `become tap t` with `Space` replaces
 
 Setup: `K0 => momentary(Nav)`, `K1 => toggle(Sym)`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K1   | —               |
-| 20     | release K1 | —               |
-| 30     | press K2   | kb{B}           |
-| 40     | release K2 | kb{}            |
-| 50     | release K0 | —               |
-| 60     | press K2   | kb{C}           |
-| 70     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 { press K1 }
+at 20 { release K1 }
+at 30 {
+    press K2
+    expect { kb B }
+}
+at 40 {
+    release K2
+    expect { kb }
+}
+at 50 { release K0 }
+at 60 {
+    press K2
+    expect { kb C }
+}
+at 70 {
+    release K2
+    expect { kb }
+}
+```
 
 At 10, `toggle` reads `Nav`, which is not `Sym`, and its plain write
 sets the base value to `Sym`; K0's scoped write is live, so `layer`
@@ -924,14 +993,20 @@ still reads `Nav`. At 50 it ends and `layer` reads its base value,
 
 Setup: `K0 => momentary(Nav)`, `K1 => lock(Nav)`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K1   | —               |
-| 20     | release K1 | —               |
-| 30     | release K0 | —               |
-| 40     | press K2   | kb{B}           |
-| 50     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 { press K1 }
+at 20 { release K1 }
+at 30 { release K0 }
+at 40 {
+    press K2
+    expect { kb B }
+}
+at 50 {
+    release K2
+    expect { kb }
+}
+```
 
 At 10, `lock` reads the base value, `Base`, not the visible `Nav`, and
 sets the base value to `Nav`, so the layer stays when K0 is released.
@@ -954,12 +1029,18 @@ behavior preview(l: Layer, tap t: Behavior) involves await, writes, t {
 
 `K0 => preview(Nav, tap: Space)`.
 
-| t (ms) | input      | expected output               |
-|-------:|------------|-------------------------------|
-| 0      | press K0   | —                             |
-| 50     | press K2   | —                             |
-| 100    | release K0 | kb{Space}, kb{}, kb{A} |
-| 120    | release K2 | kb{}                          |
+```kdl
+at 0 { press K0 }
+at 50 { press K2 }
+at 100 {
+    release K0
+    expect { kb Space; kb; kb A }
+}
+at 120 {
+    release K2
+    expect { kb }
+}
+```
 
 At 50, `preview` defers K2's press. At 100 it taps `Space`: its scoped
 write ends, then `Space` receives its made-up press and release, and
@@ -970,12 +1051,18 @@ where `layer` is `Base`. Follows from: Rules 6.7, 5.7, 5.10.
 
 Setup: `K0 => momentary(Nav)`.
 
-| t (ms) | input                   | expected output |
-|-------:|-------------------------|-----------------|
-| 0      | press K0                | —               |
-| 100    | release K0              | —               |
-| 100    | press K2                | kb{A}           |
-| 150    | release K2              | kb{}            |
+```kdl
+at 0 { press K0 }
+at 100 {
+    release K0
+    press K2
+    expect { kb A }
+}
+at 150 {
+    release K2
+    expect { kb }
+}
+```
 
 At 100, the release comes first (Rule 4.14), so K0's scoped write ends
 before K2's press is looked up. Follows from: Rules 6.7, 4.14.
@@ -996,17 +1083,35 @@ behavior two_step() involves await, writes {
 
 `K0 => two_step()`, `K1 => momentary(Base)`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 50     | press K1   | —               |
-| 70     | press K2   | kb{A}           |
-| 80     | release K2 | kb{}            |
-| 150    | press K2   | kb{C}           |
-| 160    | release K2 | kb{}            |
-| 200    | release K0 | —               |
-| 210    | press K2   | kb{A}           |
-| 220    | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 50 { press K1 }
+at 70 {
+    press K2
+    expect { kb A }
+}
+at 80 {
+    release K2
+    expect { kb }
+}
+at 150 {
+    press K2
+    expect { kb C }
+}
+at 160 {
+    release K2
+    expect { kb }
+}
+at 200 { release K0 }
+at 210 {
+    press K2
+    expect { kb A }
+}
+at 220 {
+    release K2
+    expect { kb }
+}
+```
 
 At 50 K1's write of `Base` is the latest. At 100 `two_step`'s second
 scoped write replaces its first and becomes the latest, so `layer` is
@@ -1031,12 +1136,24 @@ mapping swap(c, mods) {
 
 `K0 => LCtrl`, `K1 => mac_mode()`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | kb{LCtrl}       |
-| 10     | press K1   | kb{LGui}        |
-| 20     | release K1 | kb{LCtrl}       |
-| 30     | release K0 | kb{}            |
+```kdl
+at 0 {
+    press K0
+    expect { kb LCtrl }
+}
+at 10 {
+    press K1
+    expect { kb LGui }
+}
+at 20 {
+    release K1
+    expect { kb LCtrl }
+}
+at 30 {
+    release K0
+    expect { kb }
+}
+```
 
 At 10 and at 20 the value of `os` changes, which counts as a write of a
 variable the mapping reads, so the reports are recomputed. Follows from:
@@ -1046,17 +1163,29 @@ Rules 6.7, 5.16.
 
 Setup: `K0 => hold_levels(short: A, medium: B, long: C)`.
 
-| t (ms) | input      | expected output   |
-|-------:|------------|-------------------|
-| 0      | press K0   | —                 |
-| 200    | release K0 | kb{A}, kb{}   |
-| 1000   | press K0   | —                 |
-| 1350   | release K0 | kb{B}, kb{}   |
-| 2000   | press K0   | —                 |
-| 2500   | release K0 | kb{B}, kb{}   |
-| 3000   | press K0   | —                 |
-| 3500   | (timer)    | kb{C}             |
-| 3600   | release K0 | kb{}              |
+```kdl
+at 0 { press K0 }
+at 200 {
+    release K0
+    expect { kb A; kb }
+}
+at 1000 { press K0 }
+at 1350 {
+    release K0
+    expect { kb B; kb }
+}
+at 2000 { press K0 }
+at 2500 {
+    release K0
+    expect { kb B; kb }
+}
+at 3000 { press K0 }
+at 3500 { expect { kb C } }   // timer
+at 3600 {
+    release K0
+    expect { kb }
+}
+```
 
 A release exactly at a timeout comes before it (Rule 5.4): a hold of
 exactly 200 ms is short, and one of exactly 500 ms is medium. At 3500
@@ -1074,11 +1203,17 @@ behavior tap_then_boot() involves claim, system { tap A; bootloader(); }
 
 `K0 => tap_then_boot()`, `K1 => B`.
 
-| t (ms) | input      | expected output                          |
-|-------:|------------|------------------------------------------|
-| 0      | press K1   | kb{B}                                    |
-| 10     | press K0   | kb{B, A}, kb{B}, bootloader      |
-| 20     | release K1 | —                                        |
+```kdl
+at 0 {
+    press K1
+    expect { kb B }
+}
+at 10 {
+    press K0
+    expect { kb B A; kb B; bootloader }
+}
+at 20 { release K1 }
+```
 
 The report changes of `tap A` were output before `bootloader()` and
 stay output; `bootloader` takes effect once they are delivered. The run
@@ -1088,16 +1223,31 @@ then ends, and nothing is processed after it. Follows from: Rule 6.9.
 
 Setup: `K0 => toggle(Nav)`, `K1 => reset()`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | release K0 | —               |
-| 20     | press K2   | kb{B}           |
-| 30     | release K2 | kb{}            |
-| 40     | press K1   | reset           |
-| 50     | release K1 | —               |
-| 60     | press K2   | kb{A}           |
-| 70     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 { release K0 }
+at 20 {
+    press K2
+    expect { kb B }
+}
+at 30 {
+    release K2
+    expect { kb }
+}
+at 40 {
+    press K1
+    expect { reset }
+}
+at 50 { release K1 }
+at 60 {
+    press K2
+    expect { kb A }
+}
+at 70 {
+    release K2
+    expect { kb }
+}
+```
 
 After the reset a new run starts, with `layer` at its initial value.
 (Times in the new run are shown on the same scale for readability.)
@@ -1112,11 +1262,17 @@ the last message from the right half reaches the left half at 10.
 `LA => bootloader(RightHalf)` on the left half, `RA => LShift` on the right
 half.
 
-| t (ms) | input      | expected output       |
-|-------:|------------|-----------------------|
-| 0      | press RA   | kb{LShift}            |
-| 10     | press LA   | bootloader(RightHalf) |
-| 110    | —          | kb{}                  |
+```kdl
+at 0 {
+    press RA
+    expect { kb LShift }
+}
+at 10 {
+    press LA
+    expect { bootloader RightHalf }
+}
+at 110 { expect { kb } }
+```
 
 The run goes on. The right half enters its bootloader at 10 and sends
 nothing more; at 110 the host half finds the link lost and releases RA
@@ -1137,43 +1293,49 @@ semantic time begins.) Follows from: Rule 6.11.
 Setup: `K1 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms)`.
 
 ```
-test hold {
-  0ms    press K1;
-  200ms               expect kb{LCtrl};
-  300ms  release K1   expect kb{};
+scenario hold {
+  at 0 { press K1 }
+  at 200 { expect { kb LCtrl } }
+  at 300 {
+    release K1
+    expect { kb }
+  }
 }
 ```
 
-Expected: the test passes: the output events are exactly `kb{LCtrl}` at
-200 and `kb{}` at 300. Follows from: Rule 6.12.
+Expected: the scenario passes: the output events are exactly `kb LCtrl`
+at 200 and the empty report `kb` at 300. Follows from: Rule 6.13.
 
 ### TV 6.37 — A scenario that misses an output *(test block)*
 
 Setup: as TV 6.36.
 
 ```
-test missing_release {
-  0ms    press K1;
-  120ms  release K1   expect kb{A};
+scenario missing_release {
+  at 0 { press K1 }
+  at 120 {
+    release K1
+    expect { kb A }
+  }
 }
 ```
 
-Expected: the test fails: the run outputs `kb{A}` and then `kb{}` at
-120, and only the first is expected. Follows from: Rule 6.12.
+Expected: the scenario fails: the run outputs `kb A` and then `kb` at
+120, and only the first is expected. Follows from: Rule 6.13.
 
 ### TV 6.38 — A scenario with its own keymap and no input *(test block)*
 
 Setup: the hardware declares one key, `K0`.
 
 ```
-test nothing_happens {
+scenario nothing_happens {
   keymap { K0 => A; };
 }
 ```
 
-Expected: the test passes: with no input and no expected output, the
+Expected: the scenario passes: with no input and no expected output, the
 run, which goes to the end of timestamp 0, outputs nothing. Follows
-from: Rules 6.12, 5.4.
+from: Rules 6.13, 5.4.
 
 ### TV 6.39 — Assertions *(test block)*
 
@@ -1190,28 +1352,30 @@ assertion. Follows from: Rule 6.12.
 ### TV 6.40 — A scenario presses a key twice *(static)*
 
 ```
-test double_press {
-  0ms   press K0;
-  10ms  press K0;
-  20ms  release K0;
+scenario double_press {
+  at 0 { press K0 }
+  at 10 { press K0 }
+  at 20 { release K0 }
 }
 ```
 
 Expected: **error** — the presses and releases of `K0` do not alternate
-(Rule 3.4). Follows from: Rule 6.12.
+(Rule 3.4). Follows from: Rule 6.13.
 
 ### TV 6.41 — A scenario breaks the same-timestamp order *(static)*
 
 ```
-test press_before_release {
-  0ms   press K0;
-  50ms  press K1;
-  50ms  release K0;
+scenario press_before_release {
+  at 0 { press K0 }
+  at 50 {
+    press K1
+    release K0
+  }
 }
 ```
 
 Expected: **error** — at one timestamp, releases come before presses
-(Rule 4.14). Follows from: Rule 6.12.
+(Rule 4.14). Follows from: Rule 6.13.
 
 ### TV 6.42 — An assertion with an effect *(static)*
 
@@ -1326,6 +1490,13 @@ Rules 6.5, 6.12.
   Rules 4.24, 4.25 and 6.9 already said so; Rule 6.9's consequences now
   say it in one place. A device resets its microcontroller, as other
   keyboard firmware does; that is the implementation's.
+- *Revised for timelines in KDL (#77):* decided with the owner
+  (2026-12-19), scenarios are `scenario` blocks of their own, and a
+  `test` block holds assertions only. Rule 6.12 keeps the assertions and
+  the new Rule 6.13 the scenarios, with their meaning unchanged; its
+  order error names an `at` time not greater than the one before, since
+  a timeline writes everything at one time in one `at` node. The new
+  rule comes after the chapter's last, so that no rule is renumbered.
 
 ## Open questions left
 
@@ -1341,8 +1512,8 @@ Rules 6.5, 6.12.
   in ch. 8 (Rules 8.7, 8.8).
 - Clearing stored settings, state that persists across runs, and
   powering off (a later revision, with wireless and power management).
-- The syntax of effect lists, test blocks and the boot key: settled in
-  ch. 11 (Rules 11.12, 11.20, 11.21).
+- The syntax of effect lists, test blocks, scenarios and the boot key:
+  settled in ch. 11 (Rules 11.12, 11.20, 11.21).
 - A test runner that simulates hardware (resets, link loss, power-on).
 - Elapsed durations as values, if a later revision finds a use for
   them.

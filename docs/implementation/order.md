@@ -116,20 +116,56 @@ keymap keys {
 main = Firmware { hardware: Pad, keymap: keys };
 ```
 
-| t (ms) | input              | expected output                |
-|-------:|--------------------|--------------------------------|
-| 0      | press K0           | kb{A}                          |
-| 30     | release K0         | kb{}                           |
-| 100    | press K1           | kb{LCtrl, C}                   |
-| 130    | release K1         | kb{}                           |
-| 200    | step(E0, cw)       | cc{VolumeUp}, cc{}             |
-| 250    | step(E0, ccw)      | cc{VolumeDown}, cc{}           |
-| 300    | press KE           | cc{Mute}                       |
-| 340    | release KE         | cc{}                           |
-| 400    | press K2           | kb{CapsLock}                   |
-| 405    | led(Caps, on)      | ind(CapsInd, on)               |
-| 430    | release K2         | kb{}                           |
-| 500    | press K3           | bootloader                     |
+```kdl
+at 0 {
+    press K0
+    expect { kb A }
+}
+at 30 {
+    release K0
+    expect { kb }
+}
+at 100 {
+    press K1
+    expect { kb LCtrl C }
+}
+at 130 {
+    release K1
+    expect { kb }
+}
+at 200 {
+    step E0 cw
+    expect { cc VolumeUp; cc }
+}
+at 250 {
+    step E0 ccw
+    expect { cc VolumeDown; cc }
+}
+at 300 {
+    press KE
+    expect { cc Mute }
+}
+at 340 {
+    release KE
+    expect { cc }
+}
+at 400 {
+    press K2
+    expect { kb CapsLock }
+}
+at 405 {
+    led Caps on
+    expect { ind CapsInd on }
+}
+at 430 {
+    release K2
+    expect { kb }
+}
+at 500 {
+    press K3
+    expect { bootloader }
+}
+```
 
 The times are event timestamps. With eager debounce, they are the
 times the switches moved. Follows from: Rules 3.7–3.9, 3.12–3.15,
@@ -179,7 +215,7 @@ steps 1–3 unless noted.
 - Resident behaviors and flow tap (Rules 3.10, 9.8).
 - Claim-change events, output mappings and key overrides (Rules 5.15,
   5.16, 9.9).
-- Test blocks (Rules 6.12, 10.15).
+- Test blocks and scenarios (Rules 6.12, 6.13, 10.15).
 - Programs of several modules and packages: exports, keysets declared
   apart from hardware, extensions and connectors (Rules 10.2, 10.4,
   10.6, 10.7, and the parts of 10.8–10.13 that step 1 left out).

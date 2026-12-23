@@ -407,102 +407,84 @@ const CASES: &[(Entry, &str, &[&str])] = &[
     ),
     (
         Module,
-        "test t { deferral_capacity x; }",
+        "scenario t { deferral_capacity x; }",
         &["unexpected_token: expected an integer literal, found `x`"],
     ),
     (
         Module,
         "test t { foo; }",
+        &["unexpected_token: expected `assert` (a test block holds assertions), found `foo`"],
+    ),
+    (
+        Module,
+        "scenario t { at 10 { foo } }",
         &[
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `foo`",
+            "unknown_node: `foo` is not a node here: a timeline holds `at` nodes, an `at` node holds inputs then `expect`, and `expect` holds outputs",
         ],
     ),
     (
         Module,
-        "test t { 10ms foo; }",
+        "scenario t { at 10 { press K; expect { foo } } }",
         &[
-            "unexpected_token: expected an input (`press`, `release`, `step`, `led`, `suspend`, `resume`) or `expect`, found `foo`",
+            "unknown_node: `foo` is not a node here: a timeline holds `at` nodes, an `at` node holds inputs then `expect`, and `expect` holds outputs",
         ],
     ),
     (
         Module,
-        "test t { 10ms press K expect foo; }",
+        "scenario t { at 10 { step E x } }",
+        &["node_shape: `step` takes an encoder and `cw` or `ccw`: `step E0 cw`"],
+    ),
+    (
+        Module,
+        "scenario t { at 10 { led L x } }",
+        &["node_shape: `led` takes a host LED and `on` or `off`: `led Caps on`"],
+    ),
+    (
+        Module,
+        "scenario t { at 10 { press 1 } }",
+        &["node_shape: `press` takes one input source: `press K0`"],
+    ),
+    (
+        Module,
+        "scenario t { at 10 { release 1 } }",
+        &["node_shape: `release` takes one input source: `press K0`"],
+    ),
+    (
+        Module,
+        "scenario t { at 10 { step 1 cw } }",
+        &["node_shape: `step` takes an encoder and `cw` or `ccw`: `step E0 cw`"],
+    ),
+    (
+        Module,
+        "scenario t { at 10 { led 1 on } }",
+        &["node_shape: `led` takes a host LED and `on` or `off`: `led Caps on`"],
+    ),
+    (
+        Module,
+        "scenario t { at 10 { expect { ind 1 on } } }",
+        &["node_shape: `ind` takes an indicator and `on` or `off`: `ind CapsInd on`"],
+    ),
+    (
+        Module,
+        "scenario t { at 10 { expect { bootloader 1 } } }",
         &[
-            "unexpected_token: expected an output (`kb{…}`, `cc{…}`, `ind(…)`, `bootloader`, `reset`), found `foo`",
+            "node_shape: `bootloader` takes a half, or nothing: `bootloader RightHalf`, `bootloader`",
         ],
     ),
     (
         Module,
-        "test t { 10ms step(E, x); }",
-        &[
-            "unexpected_token: expected `cw` or `ccw`, found `x`",
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `)`",
-        ],
-    ),
-    (
-        Module,
-        "test t { 10ms led(L, x); }",
-        &[
-            "unexpected_token: expected `on` or `off`, found `x`",
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `)`",
-        ],
-    ),
-    (
-        Module,
-        "test t { 10ms press 1; }",
-        &["unexpected_token: expected a key, found an integer literal"],
-    ),
-    (
-        Module,
-        "test t { 10ms release 1; }",
-        &["unexpected_token: expected a key, found an integer literal"],
-    ),
-    (
-        Module,
-        "test t { 10ms step(1, cw); }",
-        &[
-            "unexpected_token: expected an encoder, found an integer literal",
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `)`",
-        ],
-    ),
-    (
-        Module,
-        "test t { 10ms led(1, on); }",
-        &[
-            "unexpected_token: expected a host LED, found an integer literal",
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `)`",
-        ],
-    ),
-    (
-        Module,
-        "test t { 10ms expect ind(1, on); }",
-        &[
-            "unexpected_token: expected an indicator, found an integer literal",
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `)`",
-        ],
-    ),
-    (
-        Module,
-        "test t { 10ms expect bootloader(1); }",
-        &[
-            "unexpected_token: expected a half, found an integer literal",
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `)`",
-        ],
-    ),
-    (
-        Module,
-        "test t { keymap 1; }",
+        "scenario t { keymap 1; }",
         &["unexpected_token: expected a keymap, found an integer literal"],
     ),
     (
         Module,
         "test t { (); } test t { (); }",
         &[
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `(`",
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `)`",
-            "duplicate_test: a test block named `t` is already in this module",
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `(`",
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `)`",
+            "unexpected_token: expected `assert` (a test block holds assertions), found `(`",
+            "unexpected_token: expected `assert` (a test block holds assertions), found `)`",
+            "duplicate_test: a test block or scenario named `t` is already in this module",
+            "unexpected_token: expected `assert` (a test block holds assertions), found `(`",
+            "unexpected_token: expected `assert` (a test block holds assertions), found `)`",
         ],
     ),
     (
@@ -565,8 +547,20 @@ const CASES: &[(Entry, &str, &[&str])] = &[
         "test T { (); }",
         &[
             "wrong_case: `T`: a test block has a lower name",
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `(`",
-            "unexpected_token: expected a test line (a duration, `assert`, `keyset`, `keymap` or `deferral_capacity`), found `)`",
+            "unexpected_token: expected `assert` (a test block holds assertions), found `(`",
+            "unexpected_token: expected `assert` (a test block holds assertions), found `)`",
+        ],
+    ),
+    (
+        Module,
+        "scenario S {}",
+        &["wrong_case: `S`: a scenario has a lower name"],
+    ),
+    (
+        Module,
+        "scenario s { at 0 { press K0 }; keymap k; }",
+        &[
+            "part_after_timeline: `keymap` is a part of the scenario; its parts come before its timeline",
         ],
     ),
     (

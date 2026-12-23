@@ -94,3 +94,15 @@ fn ellipsis_among_chain_entries() {
         Ok(FragmentKind::Module)
     );
 }
+
+#[test]
+fn elided_scenario_parts() {
+    assert_eq!(
+        parse_fragment("scenario s {\n  …;\n  at 0 { press K0 }\n}"),
+        Ok(FragmentKind::Module)
+    );
+    assert_eq!(
+        parse_fragment("scenario s {\n  keymap keys;\n  …\n  at 0 { press K0 }\n}"),
+        Ok(FragmentKind::Module)
+    );
+}

@@ -10,7 +10,7 @@ use jobo_conformance::Verdict;
 use jobo_conformance::examples::ExampleBlock;
 use jobo_conformance::run::{CheckOutcome, Checker, DynamicOutcome, TestBlockOutcome};
 use jobo_sema::{Line, Severity};
-use jobo_syntax::{LineIndex, parse_fragment};
+use jobo_syntax::{LineIndex, TimelineMode, parse_fragment};
 
 /// Lines and columns of one file, built once: also for a file that is
 /// not UTF-8, where the column counts bytes after the last line break.
@@ -199,7 +199,10 @@ impl Checker for FrontEndChecker {
         }
     }
 
-    fn run_dynamic(&self, program: &str, scenario: &str) -> DynamicOutcome {
+    /// Runs a vector's timeline. It is read as a scenario's timeline
+    /// (`jobo_sema::scenario`), so vector notation in it is a syntax
+    /// error, reported as `BadScenario`.
+    fn run_dynamic(&self, program: &str, timeline: &str) -> DynamicOutcome {
         let analysis = jobo_sema::check(program, &self.0);
         if !analysis.is_accepted() {
             let positions = Positions::new(program.as_bytes());
@@ -215,7 +218,7 @@ impl Checker for FrontEndChecker {
         let (Some(ir), Some(symbols)) = (analysis.ir, analysis.symbols) else {
             return DynamicOutcome::NoMain;
         };
-        let s = match jobo_sema::scenario(&symbols, scenario) {
+        let s = match jobo_sema::scenario(&symbols, timeline) {
             Ok(s) => s,
             Err(errors) => {
                 let messages: Vec<String> = errors
@@ -234,15 +237,15 @@ impl Checker for FrontEndChecker {
             Some(m) => {
                 let show = |x: &Option<(u64, jobo_ir::Expected)>| match x {
                     Some((t, e)) => format!(
-                        "{} {}",
-                        crate::run::time(*t),
-                        crate::run::expected(&symbols, e)
+                        "{} at {}",
+                        crate::timeline::output_text(&symbols, e),
+                        crate::timeline::ms(*t)
                     ),
                     None => "nothing".into(),
                 };
                 DynamicOutcome::Mismatch(format!(
-                    "line {}: expected {}, got {}",
-                    m.line + 1,
+                    "at {}: expected {}, got {}",
+                    crate::timeline::ms(s.lines.get(m.line).map_or(0, |l| l.at)),
                     show(&m.expected),
                     show(&m.got)
                 ))
@@ -250,13 +253,20 @@ impl Checker for FrontEndChecker {
         }
     }
 
-    /// TV 11.1: each block is read as a fragment (`parse_fragment`); any
-    /// block that no reading accepts fails the case, with a note naming
-    /// it and its first diagnostic.
+    /// TV 11.1: each block is read as a fragment (`parse_fragment`), or,
+    /// marked `kdl`, as a timeline with the vector notation; any block
+    /// that is not accepted fails the case, with a note naming it and its
+    /// first diagnostic.
     fn check_examples(&self, blocks: &[ExampleBlock]) -> CheckOutcome {
         let mut notes = Vec::new();
         for b in blocks {
-            if let Err(diagnostics) = parse_fragment(&b.text) {
+            let read = if b.kdl {
+                let d = jobo_syntax::parse_timeline(&b.text, TimelineMode::Vector).diagnostics;
+                if d.is_empty() { Ok(()) } else { Err(d) }
+            } else {
+                parse_fragment(&b.text).map(|_| ())
+            };
+            if let Err(diagnostics) = read {
                 let vector = b.vector.map(|v| format!(" (TV {v})")).unwrap_or_default();
                 let first = diagnostics.first().map_or(String::from("no reading"), |d| {
                     let (line, col) = Positions::new(b.text.as_bytes()).at(d.span.start);

@@ -142,12 +142,15 @@ impl Parser<'_> {
 
     // ---- Declarations (Rule 11.9) ----
 
-    /// `TopItem ::= Annotation* "export"? Declaration | TestBlock`
+    /// `TopItem ::= Annotation* "export"? Declaration | TestBlock | ScenarioBlock`
     fn parse_top_item(&mut self) -> Option<TopItem> {
         let doc = self.doc_before();
         let start = self.peek().span;
         if self.at_kw(Keyword::Test) {
             return self.parse_test_block().map(TopItem::Test);
+        }
+        if self.at_kw(Keyword::Scenario) {
+            return self.parse_scenario_block().map(TopItem::Scenario);
         }
         let annotations = self.parse_annotations();
         let export = self.eat_kw(Keyword::Export);
@@ -509,6 +512,7 @@ fn starts_declaration(k: Keyword) -> bool {
             | Keyword::Board
             | Keyword::Connector
             | Keyword::Test
+            | Keyword::Scenario
             | Keyword::Export
             | Keyword::Import
     )

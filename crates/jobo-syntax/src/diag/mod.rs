@@ -59,8 +59,24 @@ pub enum Code {
     LetInBranch,
     /// A row directly in a hardware, keyset, board or connector declaration (Rule 11.20).
     RowOutsideSection,
-    /// Two test blocks of one name in a module (Rule 11.21).
+    /// Two test or scenario blocks of one name in a module (Rule 11.21).
     DuplicateTest,
+    /// A scenario part after the start of the timeline (Rule 11.21).
+    PartAfterTimeline,
+    /// Two nodes of a timeline without an end between them (Rule 11.21).
+    NodeEnd,
+    /// A property with a space around its `=` (Rule 11.21).
+    PropertySpace,
+    /// A malformed time in a timeline (Rule 11.21).
+    BadTime,
+    /// A node that is not one of the timeline's here (Rule 11.21).
+    UnknownNode,
+    /// A node with the wrong arguments or children (Rule 11.21).
+    NodeShape,
+    /// A character a timeline's comment cannot contain (Rule 11.21).
+    CommentChar,
+    /// A word that KDL reserves, as a name in a timeline (Rule 11.21).
+    KdlKeyword,
 }
 
 impl Code {
@@ -92,6 +108,14 @@ impl Code {
             Code::LetInBranch => "let_in_branch",
             Code::RowOutsideSection => "row_outside_section",
             Code::DuplicateTest => "duplicate_test",
+            Code::PartAfterTimeline => "part_after_timeline",
+            Code::NodeEnd => "node_end",
+            Code::PropertySpace => "property_space",
+            Code::BadTime => "bad_time",
+            Code::UnknownNode => "unknown_node",
+            Code::NodeShape => "node_shape",
+            Code::CommentChar => "comment_char",
+            Code::KdlKeyword => "kdl_keyword",
         }
     }
 }
@@ -136,6 +160,14 @@ impl DiagKind {
             DiagKind::LetInBranch => Code::LetInBranch,
             DiagKind::RowOutsideSection => Code::RowOutsideSection,
             DiagKind::DuplicateTest => Code::DuplicateTest,
+            DiagKind::PartAfterTimeline => Code::PartAfterTimeline,
+            DiagKind::NodeEnd => Code::NodeEnd,
+            DiagKind::PropertySpace => Code::PropertySpace,
+            DiagKind::BadTime => Code::BadTime,
+            DiagKind::UnknownNode { .. } => Code::UnknownNode,
+            DiagKind::NodeShape { .. } => Code::NodeShape,
+            DiagKind::CommentChar { .. } => Code::CommentChar,
+            DiagKind::KdlKeyword => Code::KdlKeyword,
         }
     }
 }
@@ -238,8 +270,69 @@ pub enum DiagKind {
         cell: Span,
         row: Span,
     },
-    /// A second test block of a name: the name is the span.
+    /// A second test or scenario block of a name: the name is the span.
     DuplicateTest,
+    /// `keyset`, `keymap` or `deferral_capacity` in a scenario block after
+    /// its timeline started: the word is the span.
+    PartAfterTimeline,
+    /// A node of a timeline that starts on the line of the node before it,
+    /// with no `;` between them: the start of the second is the span.
+    NodeEnd,
+    /// A property of a timeline's node with a space between its name, `=` and
+    /// value (Rule 11.21): the `=` is the span.
+    PropertySpace,
+    /// A time of a timeline that is not a decimal integer literal without
+    /// `_`, at most `Int.MAX`, optionally followed by `.` and one to three
+    /// digits, with no trivia inside: the time as written is the span.
+    BadTime,
+    /// A node of a timeline whose name is not one that may stand where it
+    /// does: the name is the span. `vector` when the name is one of the
+    /// vector notation of ch. 2, which a scenario cannot use.
+    UnknownNode {
+        vector: bool,
+    },
+    /// A node of a timeline whose name may stand here, with the wrong
+    /// arguments, properties or children: its name, or the property's, is
+    /// the span. `shape` is the form the node has.
+    NodeShape {
+        shape: Shape,
+    },
+    /// A character that a comment in a timeline cannot contain, so that
+    /// KDL reads the comment alike (Rule 11.21): the character is the span.
+    CommentChar {
+        c: char,
+    },
+    /// `true`, `false`, `null`, `inf` or `nan` alone, as a node's name or
+    /// value in a timeline: KDL v2 does not read it as an identifier, so
+    /// the timeline would not be KDL (Rule 11.21). The word is the span.
+    KdlKeyword,
+}
+
+/// The form of a node of a timeline, for a node written otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+    /// `at 200 { … }`, with at least one child.
+    At,
+    /// `expect { … }`, last in its `at` node, once, with at least one
+    /// output.
+    Expect,
+    /// `press K0`, `release K0`.
+    Key,
+    /// `step E0 cw`.
+    Step,
+    /// `led Caps on`.
+    Led,
+    /// `kb LShift A`, `kb`, and the same for `cc`.
+    Report,
+    /// `ind CapsInd on`.
+    Ind,
+    /// `bootloader`, `bootloader RightHalf`.
+    Bootloader,
+    /// `suspend`, `resume`, `reset`: no arguments.
+    Bare,
+    /// A property `name=value`, which only the vector notation of ch. 2
+    /// has.
+    Property,
 }
 
 /// The maximum a literal exceeded.
@@ -280,9 +373,17 @@ pub enum What {
     LedState,
     Outcome,
     IntLiteral,
-    TestLine,
-    TestInput,
-    TestOutput,
+    /// `assert`, the start of a test block's item.
+    Assertion,
+    /// `assert`, where a line of a pre-#77 scenario stands in a test block:
+    /// the hint names the `scenario` block.
+    AssertionOrScenario,
+    /// A node of a timeline.
+    Node,
+    /// An argument of a node: a name or a time.
+    NodeValue,
+    /// A time of a timeline.
+    Time,
 }
 
 /// What a name, or a list of them, stands for.
@@ -314,6 +415,7 @@ pub enum NameRole {
     Resident,
     SharedState,
     TestBlock,
+    Scenario,
     Type,
     Variable,
     Variant,

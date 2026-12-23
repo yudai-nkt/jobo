@@ -57,7 +57,10 @@ keymap keys {
 
 main = Firmware { hardware: Pad, keymap: keys };
 
-test missing_release {
-  0ms    press K1;
-  120ms  release K1   expect kb{A};
+scenario missing_release {
+  at 0 { press K1 }
+  at 120 {
+    release K1
+    expect { kb A }
+  }
 }

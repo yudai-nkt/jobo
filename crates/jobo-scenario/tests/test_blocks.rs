@@ -39,14 +39,14 @@ fn with_tap_hold(test: &str) -> String {
 #[test]
 fn tv_6_36_a_passing_scenario() {
     passes(&with_tap_hold(
-        "test hold {\n  0ms press K1;\n  200ms expect kb{LCtrl};\n  300ms release K1 expect kb{};\n}\n",
+        "scenario hold {\n  at 0 { press K1 }\n  at 200 {\n    expect { kb LCtrl }\n  }\n  at 300 {\n    release K1\n    expect { kb }\n  }\n}\n",
     ));
 }
 
 #[test]
 fn tv_6_37_a_scenario_that_misses_an_output() {
     let r = results(&with_tap_hold(
-        "test missing_release {\n  0ms press K1;\n  120ms release K1 expect kb{A};\n}\n",
+        "scenario missing_release {\n  at 0 { press K1 }\n  at 120 {\n    release K1\n    expect { kb A }\n  }\n}\n",
     ));
     match &r[..] {
         [TestResult::Mismatch(m)] => assert_eq!(m.line, 1),
@@ -58,7 +58,7 @@ fn tv_6_37_a_scenario_that_misses_an_output() {
 fn tv_6_38_its_own_keymap_and_no_input() {
     passes(&program(
         "keymap keys { _ => C; }",
-        "test nothing_happens { keymap { _ => A; }; }\n",
+        "scenario nothing_happens {\n  keymap { _ => A; };\n}\n",
     ));
 }
 
@@ -107,7 +107,7 @@ fn the_vectors_of_ch_7_pass_without_main() {
 fn a_scenario_stops_at_reset() {
     let src = program(
         "keymap keys { K0 => A; K1 => reset(); _ => C; }",
-        "test after { 0ms press K1 expect reset; 10ms press K0 expect kb{A}; }\n",
+        "scenario after {\n  at 0 {\n    press K1\n    expect { reset }\n  }\n  at 10 {\n    press K0\n    expect { kb A }\n  }\n}\n",
     );
     match &results(&src)[..] {
         [TestResult::Mismatch(_)] => {}
@@ -118,7 +118,7 @@ fn a_scenario_stops_at_reset() {
     let (ir, symbols) = (a.ir.expect("ir"), a.symbols.expect("symbols"));
     let s = jobo_sema::scenario(
         &symbols,
-        "0ms press K1 expect reset; 10ms press K0 expect kb{A};",
+        "at 0 { press K1; expect { reset } }\nat 10 { press K0; expect { kb A } }",
     )
     .expect("lines");
     let got = run_scenario(&ir, &s).expect("well-formed IR");
@@ -145,9 +145,21 @@ fn a_state_field_write_changes_the_base_value_only() {
         "keymap keys { K0 => hold(); K1 => seta(); _ => if cfg.b == 0 { A; } else { B; }; }",
         "type Cfg = { a: Int, b: Int };\n\
          state cfg: Cfg = Cfg { a: 0, b: 0 };\n\
-         behavior hold() involves await, writes {\n  scoped cfg := Cfg { a: 5, b: 5 };\n  match await { release(self) => (); };\n}\n\
+         behavior hold() involves await, writes {\n\
+           scoped cfg := Cfg { a: 5, b: 5 };\n\
+           match await { release(self) => (); };\n\
+         }\n\
          behavior seta() involves writes { cfg.a := 1; }\n\
-         test leak {\n  0ms press K0;\n  10ms press K1;\n  20ms release K1;\n  30ms release K0;\n  40ms step(E0, cw) expect kb{A}, kb{};\n}\n",
+         scenario leak {\n\
+           at 0 { press K0 }\n\
+           at 10 { press K1 }\n\
+           at 20 { release K1 }\n\
+           at 30 { release K0 }\n\
+           at 40 {\n\
+             step E0 cw\n\
+             expect { kb A; kb }\n\
+           }\n\
+         }\n",
     );
     passes(&src);
 }

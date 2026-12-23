@@ -4,7 +4,6 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
-use crate::table::{Table, parse_table};
 use crate::{Error, Kind, SpecNum};
 
 /// A test vector as the specification states it.
@@ -15,12 +14,23 @@ pub struct SpecVector {
     pub kind: Kind,
     /// The rules of the vector's Follows-from line, ranges expanded.
     pub follows_from: Vec<SpecNum>,
-    /// A dynamic vector's tables, one per run, in order; empty for other
-    /// kinds and for a dynamic vector that states its outputs in words.
-    pub tables: Vec<Table>,
+    /// A dynamic vector's timelines, one per run, in order; empty for
+    /// other kinds and for a dynamic vector that states its outputs in
+    /// words.
+    pub timelines: Vec<SpecTimeline>,
     /// The chapter file, as given to [`parse_chapter`].
     pub file: String,
     /// The line of the vector's heading, counting from 1.
+    pub line: usize,
+}
+
+/// One ` ```kdl ` block of a dynamic vector: a timeline (Rule 11.21) in
+/// the vector notation of ch. 2.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpecTimeline {
+    /// The block's lines, without its fences.
+    pub text: String,
+    /// The line of the block's first line in the chapter, counting from 1.
     pub line: usize,
 }
 
@@ -93,8 +103,8 @@ pub fn parse_chapter(text: &str, file: &str) -> Result<Vec<SpecVector>, Error> {
         if !seen.insert(id) {
             return Err(at(&format!("TV {id} appears twice")));
         }
-        let tables = if kind == Kind::Dynamic {
-            all_tables(body)
+        let timelines = if kind == Kind::Dynamic {
+            kdl_blocks(body, start)
         } else {
             Vec::new()
         };
@@ -103,7 +113,7 @@ pub fn parse_chapter(text: &str, file: &str) -> Result<Vec<SpecVector>, Error> {
             title,
             kind,
             follows_from,
-            tables,
+            timelines,
             file: file.to_string(),
             line,
         });
@@ -112,30 +122,30 @@ pub fn parse_chapter(text: &str, file: &str) -> Result<Vec<SpecVector>, Error> {
     Ok(vectors)
 }
 
-/// Every block of consecutive lines starting with `|` outside fenced code
-/// blocks, parsed. Each is one run.
-fn all_tables(body: &[&str]) -> Vec<Table> {
-    let mut tables = Vec::new();
-    let mut in_code = false;
+/// The fenced blocks marked `kdl` in a vector's body, which starts at
+/// index `start` of the chapter's lines. Each is one run.
+fn kdl_blocks(body: &[&str], start: usize) -> Vec<SpecTimeline> {
+    let mut timelines = Vec::new();
     let mut k = 0;
     while k < body.len() {
-        let line = body[k].trim_start();
-        if line.starts_with("```") {
-            in_code = !in_code;
+        let Some(tag) = body[k].trim_start().strip_prefix("```") else {
             k += 1;
             continue;
+        };
+        let first = k + 1;
+        let mut end = first;
+        while end < body.len() && !body[end].trim_start().starts_with("```") {
+            end += 1;
         }
-        if in_code || !line.starts_with('|') {
-            k += 1;
-            continue;
+        if tag.trim() == "kdl" {
+            timelines.push(SpecTimeline {
+                text: body[first..end].join("\n"),
+                line: start + first + 1,
+            });
         }
-        let start = k;
-        while k < body.len() && body[k].trim_start().starts_with('|') {
-            k += 1;
-        }
-        tables.push(parse_table(&body[start..k]));
+        k = end + 1;
     }
-    tables
+    timelines
 }
 
 /// Parses `5.6 — Title *(dynamic)*`.
@@ -359,21 +369,58 @@ mod tests {
     }
 
     #[test]
-    fn every_table_is_a_run() {
-        // TV 5.3 has two tables, the second after "Then, separately:".
-        assert_eq!(find("5.3").tables.len(), 2);
-        assert_eq!(find("5.6").tables.len(), 1);
-        assert!(find("7.60").tables.is_empty());
+    fn every_kdl_block_is_a_timeline() {
+        // TV 5.3 has two timelines, the second after "Then, separately:".
+        let v = find("5.3");
+        assert_eq!(v.timelines.len(), 2);
+        assert!(v.timelines[0].line < v.timelines[1].line);
+        assert!(!v.timelines[0].text.contains("kb LCtrl"));
+        assert!(
+            v.timelines[1]
+                .text
+                .contains("at 200 { expect { kb LCtrl } }")
+        );
+        // `line` is the block's first line in the chapter, after its fence.
+        let chapter = fs::read_to_string(spec_dir().join(&v.file)).unwrap();
+        let lines: Vec<&str> = chapter.lines().collect();
+        for t in &v.timelines {
+            assert_eq!(lines[t.line - 2], "```kdl");
+            assert_eq!(lines[t.line - 1], t.text.lines().next().unwrap());
+            assert!(!t.text.contains("```"));
+        }
+        assert_eq!(find("5.6").timelines.len(), 1);
+        // TV 8.38 states its outputs in words; TV 6.35 happens before
+        // semantic time begins.
+        let without: Vec<String> = read_spec(&spec_dir())
+            .unwrap()
+            .into_iter()
+            .filter(|v| v.kind == Kind::Dynamic && v.timelines.is_empty())
+            .map(|v| v.id.to_string())
+            .collect();
+        assert_eq!(without, ["6.35", "8.38"]);
     }
 
     #[test]
-    fn tables_inside_code_blocks_are_ignored() {
-        let text = "### TV 3.2 — a *(dynamic)*\n\n```\ntype T =\n  | A\n  | B;\n```\n\n\
+    fn blocks_outside_dynamic_vectors_are_ignored() {
+        let text = "### Rule 3.1: A rule\n\n```kdl\nat 0 { press K9 }\n```\n\n\
+                    ### TV 3.1 — a *(static)*\n\n```kdl\nat 1 { press K1 }\n```\n\n\
+                    Follows from: Rule 3.1.\n\n\
+                    ### TV 3.2 — b *(test block)*\n\n```kdl\nat 2 { press K2 }\n```\n\n\
+                    Follows from: Rule 3.1.\n\n\
+                    ### TV 3.3 — c *(dynamic)*\n\n```\nconst A = 1;\n```\n\n\
                     | t (ms) | input | expected output |\n|---:|---|---|\n| 0 | press K0 | kb{A} |\n\n\
-                    Follows from: Rule 3.8.\n";
+                    ```kdl\n  at 3 { press K3 }\nat 4 { release K3 }\n```\n\n\
+                    Follows from: Rule 3.1.\n\n## Next\n\n```kdl\nat 5 { press K5 }\n```\n";
         let v = parse_chapter(text, "x.md").unwrap();
-        assert_eq!(v[0].tables.len(), 1);
-        assert!(matches!(&v[0].tables[0], crate::Table::Rows(r) if r.len() == 1));
+        assert_eq!(v.len(), 3);
+        assert!(v[0].timelines.is_empty() && v[1].timelines.is_empty());
+        assert_eq!(
+            v[2].timelines,
+            [SpecTimeline {
+                text: "  at 3 { press K3 }\nat 4 { release K3 }".into(),
+                line: 34,
+            }]
+        );
     }
 
     #[test]

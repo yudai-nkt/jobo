@@ -1,5 +1,5 @@
-//! Test blocks (Rules 6.12, 10.15, 11.21): checked as hidden
-//! declarations.
+//! Test and scenario blocks (Rules 6.12, 6.13, 10.15, 11.21): checked as
+//! hidden declarations.
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
 mod common;
@@ -98,20 +98,20 @@ fn an_assertion_is_pure() {
 #[test]
 fn a_scenario_keymap_covers_every_key() {
     assert_eq!(
-        codes(&program("test t { keymap { K0 => A; }; }\n")),
+        codes(&program("scenario t { keymap { K0 => A; }; }\n")),
         ["not_exhaustive"]
     );
-    accepted(&program("test t { keymap { K0 => A; _ => B; }; }\n"));
+    accepted(&program("scenario t { keymap { K0 => A; _ => B; }; }\n"));
 }
 
 #[test]
 fn a_keymap_by_name() {
     accepted(&program(
-        "keymap other { _ => A; }\ntest t { keymap other; }\n",
+        "keymap other { _ => A; }\nscenario t { keymap other; }\n",
     ));
     assert_eq!(
         found(&program(
-            "fn helper() -> Bool { true; }\ntest t { keymap helper; }\n"
+            "fn helper() -> Bool { true; }\nscenario t { keymap helper; }\n"
         )),
         [("not_a_keymap", "helper".to_string())]
     );
@@ -119,9 +119,11 @@ fn a_keymap_by_name() {
 
 #[test]
 fn mixed_and_duplicate_tests() {
+    // A test block holds assertions only: a time in one is a syntax error
+    // (Rule 11.21).
     assert_eq!(
         codes(&program("test t { assert true; 0ms press K0; }\n")),
-        ["mixed_test"]
+        ["unexpected_token"]
     );
     // A second test of one name is a syntax error (Rule 11.21).
     let src = program("test t { assert true; }\ntest t { assert true; }\n");
@@ -130,12 +132,17 @@ fn mixed_and_duplicate_tests() {
     let second = src.rfind("test t").expect("two tests") + 5;
     let l = &check(&src).lines(&src)[0];
     assert_eq!(l.span.start as usize, second);
+    // Test and scenario names share one namespace (TV 11.22).
+    let src = program("scenario t { at 0 { press K0 } }\ntest t { assert true; }\n");
+    assert_eq!(found(&src), [("duplicate_test", "t".to_string())]);
+    let second = src.rfind("test t").expect("the test") + 5;
+    assert_eq!(check(&src).lines(&src)[0].span.start as usize, second);
 }
 
 #[test]
 fn a_keyset_in_the_entry_module() {
     assert_eq!(
-        codes(&program("test t { keyset Ortho; }\n")),
+        codes(&program("scenario t { keyset Ortho; }\n")),
         ["keyset_in_entry_test"]
     );
 }
@@ -151,7 +158,7 @@ fn assertions_without_main() {
 
 #[test]
 fn a_scenario_without_main_is_left_out() {
-    assert_eq!(codes("test t { 0ms press K0; }\n"), ["left_out"]);
+    assert_eq!(codes("scenario t { at 0 { press K0 } }\n"), ["left_out"]);
 }
 
 // ---- Lowering (Task 2) ----
@@ -220,10 +227,13 @@ fn tests_without_main_are_lowered() {
     }
 }
 
-const TV_6_36: &str = "test hold {\n\
-  0ms    press K1;\n\
-  200ms               expect kb{LCtrl};\n\
-  300ms  release K1   expect kb{};\n\
+const TV_6_36: &str = "scenario hold {\n\
+  at 0 { press K1 }\n\
+  at 200 { expect { kb LCtrl } }\n\
+  at 300 {\n\
+    release K1\n\
+    expect { kb }\n\
+  }\n\
 }\n";
 
 #[test]
@@ -243,7 +253,7 @@ fn a_scenario_is_lowered() {
         }
         k => panic!("{k:?}"),
     }
-    let a = lowered(&program("test t { keymap { _ => A; }; }\n"));
+    let a = lowered(&program("scenario t { keymap { _ => A; }; }\n"));
     let firmware_keymap = a.ir.expect("firmware").keymap;
     match &a.tests.expect("tests").tests[0].kind {
         jobo_ir::TestKind::Scenario {
@@ -258,21 +268,25 @@ fn a_scenario_is_lowered() {
 
 #[test]
 fn lines_out_of_rule_4_14_order() {
-    let src = program("test t {\n  0ms press K0;\n  50ms press K1;\n  50ms release K0;\n}\n");
+    let src = program(
+        "scenario t {\n  at 0 { press K0 }\n  at 50 {\n    press K1\n    release K0\n  }\n}\n",
+    );
     let f = found(&src);
     assert_eq!(f, [("same_time_order", "K0".to_string())]);
-    let line = src.find("50ms release K0").expect("the line");
+    let line = src.find("release K0").expect("the line");
     assert!(check(&src).lines(&src)[0].span.start as usize > line);
 }
 
 #[test]
 fn a_double_press() {
-    let src = program("test t {\n  0ms press K0;\n  10ms press K0;\n  20ms release K0;\n}\n");
+    let src = program(
+        "scenario t {\n  at 0 { press K0 }\n  at 10 { press K0 }\n  at 20 { release K0 }\n}\n",
+    );
     let l = &check(&src).lines(&src)[0];
     assert_eq!(l.code, "input_alternation");
-    assert!(l.span.start as usize > src.find("10ms press").expect("the line"));
+    assert!(l.span.start as usize > src.find("at 10 { press").expect("the line"));
     assert_eq!(
-        codes(&program("test t { 0ms release K0; }\n")),
+        codes(&program("scenario t { at 0 { release K0 } }\n")),
         ["input_alternation"]
     );
 }
@@ -294,12 +308,16 @@ fn an_assertion_is_not_a_compile_time_context() {
 
 #[test]
 fn a_line_without_input_reports_in_its_block() {
-    // Final review, Minor 2: not at the start of the module.
-    let src = program("test t {\n  10ms press K0 expect kb{A};\n  5ms expect kb{};\n}\n");
+    // Final review, Minor 2: not at the start of the module, but at the
+    // `at`'s time.
+    let src = program(
+        "scenario t {\n  at 10 {\n    press K0\n    expect { kb A }\n  }\n  at 5 { expect { kb } }\n}\n",
+    );
     let l = &check(&src).lines(&src)[0];
     assert_eq!(l.code, "time_order");
-    assert!(
-        l.span.start as usize >= src.find("test t").expect("the block"),
+    assert_eq!(
+        l.span.start as usize,
+        src.find("at 5").expect("the at") + 3,
         "{l:?}"
     );
 }
@@ -308,7 +326,7 @@ fn a_line_without_input_reports_in_its_block() {
 fn a_scenario_without_main_says_so() {
     // Final review, Minor 5: test blocks are implemented; a scenario
     // outside an entry module is not.
-    let src = "test t { 0ms press K0; }\n";
+    let src = "scenario t { at 0 { press K0 } }\n";
     let l = &check(src).lines(src)[0];
     assert_eq!(l.code, "left_out");
     assert!(

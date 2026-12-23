@@ -1,0 +1,27 @@
+id "11.1"
+kind static
+follows_from "11.1" "11.2" "11.3" "11.4" "11.5" "11.6" "11.7" "11.8" "11.9" "11.10" "11.11" "11.12" "11.13" "11.14" "11.15" "11.16" "11.17" "11.18" "11.19" "11.20" "11.21"
+
+// The program is every code block of chapters 3–11, as the vector says.
+// Left out: the vectors whose expected verdict is a syntax error.
+
+spec_examples {
+    exclude "11.3" "non-ASCII character in code (Rule 11.2)"
+    exclude "11.5" "`200m` is not a literal (Rule 11.6)"
+    exclude "11.6" "missing `;` after an inner `}` (Rule 11.7)"
+    exclude "11.9" "a function body that is not a block (Rule 11.12)"
+    exclude "11.12" "chained comparison (Rule 11.14)"
+    exclude "11.15" "an operator in a grid cell (Rule 11.17)"
+    exclude "11.18" "wrong case in a declaration (Rule 11.4)"
+    exclude "11.20" "a list literal outside hardware (Rule 11.14)"
+    exclude "11.21" "a record literal in a head expression (Rule 11.14)"
+    exclude "11.22" "two test blocks of one name (Rule 11.21)"
+    exclude "11.23" "an unknown annotation (Rule 11.9)"
+    exclude "11.24" "`@promote` not on `main` (Rule 11.9)"
+    exclude "11.25" "an unclosed block comment (Rule 11.3)"
+    exclude "11.26" "a reserved word as a name (Rule 11.5)"
+    exclude "11.28" "a row outside a section (Rule 11.20)"
+    exclude "11.29" "an outcome with two subjects (Rule 11.17)"
+    exclude "10.32" "an import after a declaration (Rule 11.8)"
+}
+static verdict=accepted

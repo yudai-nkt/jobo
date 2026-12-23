@@ -60,7 +60,7 @@ behavior, indicator binding, output mapping, test block, build setting,
 feature, …) are used as defined there.
 
 - **Module** — one source file: an ordered sequence of declarations,
-  imports and test blocks (Rule 10.1).
+  imports, test blocks and scenarios (Rule 10.1).
 - **Package** — a directory whose source files are the package's
   modules, with a package name (Rule 10.2).
 - **Dependency** — a package whose modules another package imports
@@ -108,11 +108,11 @@ package followed by the path of the file within the package, without the
 file's extension, with directory separators read as dots (for example,
 the file `keymaps/shared.jobo` of the package `mine` is the module
 `mine.keymaps.shared`). Every segment of a module name must be a valid
-lower name (Rule 11.4). A module consists of imports, which come first, then
-declarations and test blocks, in the order written; an import after a
-declaration or test block is an **error**. The order written is the
-**declaration order** of the module, to which Rules 3.10 and 5.16
-refer.
+lower name (Rule 11.4). A module consists of imports, which come first,
+then declarations, test blocks and scenarios, in the order written; an
+import after a declaration, test block or scenario is an **error**. The
+order written is the **declaration order** of the module, to which
+Rules 3.10 and 5.16 refer.
 
 *Reading:* one file, one module, and the file's location is its name.
 There is no declaration inside a file that names its module.
@@ -187,8 +187,8 @@ A declaration marked `export` is exported; every other declaration is
 private to its module. Types, constants, functions, behaviors, shared
 state variables, keysets, hardware declarations, boards, connectors,
 keymap declarations, and base and layer blocks can be exported. Resident behaviors, indicator
-bindings, output mappings, `main` and test blocks cannot; marking them
-is an **error**. Exporting a type exports its variants or fields;
+bindings, output mappings, `main`, test blocks and scenarios cannot;
+marking them is an **error**. Exporting a type exports its variants or fields;
 exporting a keyset exports the names of its keys, encoders, indicators,
 halves and layouts.
 
@@ -292,7 +292,7 @@ name — keys, encoder directions, indicators, which side a key is on, and
 pictures of the keyboard — with everything electrical left out.
 
 *Consequences:* a keymap, a function over keys (which hand presses each
-key, Rule 7.4), an indicator binding and a test (Rule 10.15) can be
+key, Rule 7.4), an indicator binding and a scenario (Rule 10.15) can be
 written against a keyset without any wiring, and they stay valid for
 every keyboard that implements it (Rule 10.9). Two keyboards of the same
 shape share one keyset; a keyboard with its own shape declares its keyset
@@ -627,15 +627,15 @@ constant draws a warning and cannot be imported by name (Rule 7.17), so
 a built-in name never changes meaning through an import. Choosing a host layout is choosing which module to import
 (`import std.us` and `us.Plus`; TV 10.11).
 
-### Rule 10.15: Test blocks in modules
+### Rule 10.15: Test blocks and scenarios in modules
 
-A test block (Rule 6.12) may stand in any module and refers to the names
-in scope in it, private ones included. Test blocks are not part of any
-firmware.
+A test block (Rule 6.12) or a scenario (Rule 6.13) may stand in any
+module and refers to the names in scope in it, private ones included.
+Test blocks and scenarios are not part of any firmware.
 
-Besides the parts Rule 6.12 lists, a scenario may state a **keyset**, a
+Besides the parts Rule 6.13 lists, a scenario may state a **keyset**, a
 **deferral capacity**, and its keymap either written in place, as in
-Rule 6.12, or as the name of a keymap declaration with no further
+Rule 6.13, or as the name of a keymap declaration with no further
 parameters:
 
 - **In an entry module**, a scenario states no keyset; one that does is
@@ -654,20 +654,20 @@ parameters:
   reported at the scenario, except that an indicator of *K* without a
   binding is off throughout the run instead of an error.
 
-*Reading:* a test next to a shared keymap runs on the keyset alone; no
-keyboard and no wiring is needed, since the scenario gives input at the
-layer boundary, where wiring makes no difference (ch. 4).
+*Reading:* a scenario next to a shared keymap runs on the keyset alone;
+no keyboard and no wiring is needed, since the scenario gives input at
+the layer boundary, where wiring makes no difference (ch. 4).
 
-*Consequences:* a test of a shared keymap holds for every program whose
-keyset is *K* and that has the same keymap, deferral capacity,
+*Consequences:* a scenario of a shared keymap holds for every program
+whose keyset is *K* and that has the same keymap, deferral capacity,
 residents, bindings and output mappings, in the same module order, on
 whichever hardware implements *K* (TV 10.27); it says nothing about a
-program whose keyset extends *K*, whose keymap differs. A test that
+program whose keyset extends *K*, whose keymap differs. A scenario that
 depends on the deferral capacity states it, so its result is the
 firmware's when the entry module declares the same capacity (TV 10.30).
-A file of test blocks only is an ordinary module: it sees what it
-imports, which is a library's exports (TV 10.28). An import that a
-module needs only for its tests is still an import: the residents and
+A file of test blocks and scenarios only is an ordinary module: it sees
+what it imports, which is a library's exports (TV 10.28). An import that
+a module needs only for its tests is still an import: the residents and
 mappings of the imported module become part of every program that
 includes the module (Open questions).
 
@@ -896,12 +896,15 @@ added to the import from `std.tap_hold` at the top:
 ```
 keymap plain(src: Ortho3x10_6.InputSource) = keys(src, by_term);
 
-test home_row_ctrl_held {
+scenario home_row_ctrl_held {
   keyset Ortho3x10_6;
   keymap plain;
-  0ms    press L10;
-  200ms                expect kb{LCtrl};
-  250ms  release L10   expect kb{};
+  at 0 { press L10 }
+  at 200 { expect { kb LCtrl } }
+  at 250 {
+    release L10
+    expect { kb }
+  }
 }
 ```
 
@@ -1387,14 +1390,20 @@ main = Firmware { hardware: HwO, keymap: keys };
 `p.b`, `p.e`, so `ra` starts before `rb` and is ahead of it in the
 queue.
 
-| t (ms) | input      | expected output              |
-|-------:|------------|------------------------------|
-| 0      | press L0   | kb{A}, ind(Ind, on)     |
-| 30     | release L0 | kb{}                         |
+```kdl
+at 0 {
+    press L0
+    expect { kb A; ind Ind on }
+}
+at 30 {
+    release L0
+    expect { kb }
+}
+```
 
 With the two imports of `p.e` swapped, the module order is `p.s`, `p.b`,
 `p.a`, `p.e`; at 0, `rb` writes 2 and then `ra` writes 1, so the output
-at 0 is kb{A} alone, and `Ind` stays off.
+at 0 is `kb A` alone, and `Ind` stays off.
 
 Follows from: Rules 10.13, 3.10, 5.2, 5.5, 4.25.
 
@@ -1414,14 +1423,20 @@ keymap keys { _ => A; }
 main = Firmware { hardware: HwO, keymap: keys };
 ```
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press L0   | kb{C}           |
-| 30     | release L0 | kb{}            |
+```kdl
+at 0 {
+    press L0
+    expect { kb C }
+}
+at 30 {
+    release L0
+    expect { kb }
+}
+```
 
 `to_b` applies first and gives `B`, which `to_c` rewrites to `C`. With
 the imports swapped, `to_c` sees `A` and leaves it, and `to_b` gives
-`B`: the output at 0 is kb{B}.
+`B`: the output at 0 is `kb B`.
 
 Follows from: Rules 10.13, 5.16.
 
@@ -1430,18 +1445,24 @@ Follows from: Rules 10.13, 5.16.
 In `p.shared` of TV 10.1:
 
 ```
-test grid_scenario {
+scenario grid_scenario {
   keyset Ortho;
   keymap keys;
-  0ms   press R0     expect kb{C};
-  20ms  release R0   expect kb{};
+  at 0 {
+    press R0
+    expect { kb C }
+  }
+  at 20 {
+    release R0
+    expect { kb }
+  }
 }
 ```
 
-Expected: the test **passes** — the program run is the one whose keyset
+Expected: the scenario **passes** — the program run is the one whose keyset
 is `Ortho` and whose keymap is `keys`; no hardware is named.
 
-Follows from: Rules 10.15, 6.12.
+Follows from: Rules 10.15, 6.13.
 
 ### TV 10.28 — Private names in tests *(static)*
 
@@ -1469,8 +1490,11 @@ Follows from: Rules 10.15, 10.4, 10.5.
 In `p.shared` of TV 10.1:
 
 ```
-test no_keyset {
-  0ms   press R0     expect kb{C};
+scenario no_keyset {
+  at 0 {
+    press R0
+    expect { kb C }
+  }
 }
 ```
 
@@ -1486,24 +1510,25 @@ tap-hold behaviors that defer (Rule 9.6, term 200 ms, `decide:
 by_term`, hold `LCtrl`) and `R0`, `R1` the intents `C` and `D`:
 
 ```
-test capacity_1 {
+scenario capacity_1 {
   keyset Ortho;
   keymap keys;
   deferral_capacity 1;
-  0ms   press L0;
-  10ms  press R0;
-  20ms  press R1   expect kb{LCtrl};
-  20ms             expect kb{LCtrl, C};
-  20ms             expect kb{LCtrl, C, D};
+  at 0 { press L0 }
+  at 10 { press R0 }
+  at 20 {
+    press R1
+    expect { kb LCtrl; kb LCtrl C; kb LCtrl C D }
+  }
 }
 ```
 
-Expected: the test **passes** — with a capacity of 1, `R0`'s press is
+Expected: the scenario **passes** — with a capacity of 1, `R0`'s press is
 deferred, and `R1`'s press finds the capacity reached, so `L0`'s
 activation receives `full` and becomes its hold (Rule 5.13), after
 which the deferred press of `R0` and then `R1`'s go on, each claiming
 its intent. Without the line `deferral_capacity 1` the default of 16
-applies, nothing is full at 20, and the test fails.
+applies, nothing is full at 20, and the scenario fails.
 
 Follows from: Rules 10.15, 5.5, 5.7, 5.10, 5.13, 9.4, 9.6.
 

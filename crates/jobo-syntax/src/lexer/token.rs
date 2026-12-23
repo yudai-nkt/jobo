@@ -40,6 +40,7 @@ pub enum Keyword {
     Over,
     Resident,
     Return,
+    Scenario,
     Scoped,
     SelfValue,
     State,
@@ -53,7 +54,7 @@ pub enum Keyword {
     With,
 }
 
-const KEYWORDS: [(&str, Keyword); 46] = [
+const KEYWORDS: [(&str, Keyword); 47] = [
     ("as", Keyword::As),
     ("await", Keyword::Await),
     ("become", Keyword::Become),
@@ -89,6 +90,7 @@ const KEYWORDS: [(&str, Keyword); 46] = [
     ("over", Keyword::Over),
     ("resident", Keyword::Resident),
     ("return", Keyword::Return),
+    ("scenario", Keyword::Scenario),
     ("scoped", Keyword::Scoped),
     ("self", Keyword::SelfValue),
     ("state", Keyword::State),
