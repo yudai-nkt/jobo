@@ -33,6 +33,17 @@ struct Inner {
     pending: Option<Time>,
 }
 
+impl Inner {
+    /// The empty value, for `const` and `static` arrays; the same as
+    /// `Default`.
+    pub(crate) const EMPTY: Inner = Inner {
+        closed: None,
+        silent: false,
+        quiet_until: 0,
+        pending: None,
+    };
+}
+
 /// One key's debounce state.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct KeyState {
@@ -40,6 +51,16 @@ pub struct KeyState {
     now: Inner,
     /// The state before the last reading, for [`KeyState::undo`].
     before: Inner,
+}
+
+impl KeyState {
+    /// The empty value, for `const` and `static` arrays; the same as
+    /// `Default`.
+    pub const EMPTY: KeyState = KeyState {
+        setting: KeySetting::EMPTY,
+        now: Inner::EMPTY,
+        before: Inner::EMPTY,
+    };
 }
 
 impl KeyState {

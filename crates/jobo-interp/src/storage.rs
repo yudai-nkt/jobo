@@ -52,6 +52,17 @@ pub struct ActSlot {
     pub(crate) block: u32,
 }
 
+impl ActSlot {
+    /// The empty value, for `const` and `static` arrays; the same as
+    /// `Default`.
+    pub const EMPTY: ActSlot = ActSlot {
+        kind: SlotKind::Free,
+        behavior: 0,
+        source: 0,
+        block: 0,
+    };
+}
+
 /// The length of every slice one run takes, in its elements, from the
 /// bounds the bytecode carries (Rule 7.27).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

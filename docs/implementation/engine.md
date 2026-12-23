@@ -44,7 +44,10 @@ static made by `jobo_device::Descriptor::to_words`.
 | 5 | the application's address: where the engine binary's first byte is flashed |
 | 6 | the bytecode region's address |
 | 7 | the bytecode region's length in bytes |
-| 8… | the capacity of each pool, in the order of `jobo_device::Capacity`'s fields |
+| 8–18 | the capacity of each pool, in the order of `jobo_device::Capacity`'s fields |
+| 19 | the nesting levels the engine's stack holds (`Capacity::depth`) |
+
+The descriptor is 20 words (`jobo_device::DESCRIPTOR_WORDS`).
 
 ## Storage
 
@@ -65,6 +68,15 @@ what a program needs of each pool, which is exactly what
 descriptor's capacities, and the engine compares it again at start-up.
 Either way, a pool that is too small is named, with its need and its
 capacity. No `unsafe` is needed, and one pool cannot lend to another.
+
+The interpreter evaluates each nesting level of an expression with a
+native call, so the engine's stack bounds how deep a program may nest.
+The format allows 1024 levels, which may not fit in the RAM. The
+descriptor therefore states `depth`, the levels the engine's stack
+holds, and it is compared with the program's `Info.depth` like any
+pool; its shortfall is named "nesting levels". The engine reserves a
+96 KiB stack, and `depth` starts at 128, to be measured at bring-up.
+An interpreter that does not recurse on the native stack is #118.
 
 ## Flash layout (`adafruit_nrf52`)
 
@@ -98,3 +110,102 @@ specification:
 Each block carries 256 bytes of payload and has the family flag set,
 with the nRF52840's family ID `0xADA52840`. A UF2 bootloader of another
 chip family therefore refuses the file.
+
+## Building
+
+The engine is a Cargo workspace of its own, `engine/`, so that the
+compiler's `cargo test` does not build Embassy. `engine/build.sh` builds
+it and writes the flat binary that `jobo build` reads,
+`engine/target/thumbv7em-none-eabihf/release/jobo-engine.bin`. Then:
+
+```sh
+engine/build.sh
+cargo run -p jobo-cli -- build <program>.jobo -o <program>.uf2
+```
+
+`jobo build` takes that engine by default; `--engine PATH` names
+another. CI does the same with the owner's Nape, and runs clippy and
+`cargo-deny` on the engine's workspace.
+
+`unsafe` is allowed only in `engine/src/flash.rs` (the bytecode region
+as a slice) and `engine/src/stack.rs` (reading the painted stack).
+
+## Start-up
+
+1. Clocks: the crystal for USB, the RC oscillator for the low-frequency
+   clock. The UICR is left alone: the bootloader's settings live there.
+2. If the last run panicked, nothing else starts (see Panics).
+3. The bytecode region is opened (`jobo_device::open`). The bytecode
+   must be one this engine reads, for this engine's MCU and bootloader,
+   with every key on a direct pin and every pin one the MCU has, used
+   once. Sema checks the same; the engine checks again for bytecode
+   that was damaged or not built by `jobo build`.
+4. The pins are set up: keys as inputs, pulled to the level they do not
+   read when pressed; encoder phases as inputs pulled up; indicators as
+   outputs, unlit.
+5. `jobo_device::Keyboard::new` takes the pools; a pool too small is
+   named.
+6. USB starts: the keyboard (with the boot protocol), consumer control,
+   and the diagnostics serial port. It starts even when no program
+   runs, so the diagnostics can say why.
+
+Then the main loop runs every scan period (the bytecode's, 1 ms on the
+nRF52840): read the keys and encoders, give the USB events that arrived
+since the last scan, step, hand reports to USB.
+
+## Diagnostics
+
+The engine has a USB serial port (CDC-ACM) in every build. While a
+terminal holds it open, the engine writes three lines every second,
+except while the host sleeps: nothing is written to a suspended bus,
+neither diagnostics nor reports (`jobo_device::Bus`).
+
+```text
+jobo engine 0.1.0
+running
+stack: 3412 of 123936 bytes used at most
+```
+
+The first line is the engine's version. The second is its status (the
+table below). The third is how deep the stack has gone since the start,
+which is how `depth` is sized at bring-up. The stack is all the RAM
+the statics leave, at least 96 KiB (`engine/memory.x` checks it).
+
+On macOS: `ls /dev/tty.usbmodem*`, then `screen /dev/tty.usbmodem…
+115200`. To quit `screen`, press `Ctrl-a`, then `k`, then `y`.
+
+## Panics
+
+The runtime panics when a bytecode's bounds are too small for its
+program (#114), which `jobo build` should prevent. If it happens
+anyway, the engine writes the marker `0xA5` to `GPREGRET2` and resets.
+The next start finds the marker, clears it, and runs nothing: the keys
+do nothing and the status is "the last run panicked". A panic that
+recurs at once therefore cannot make the keyboard reset in a loop.
+The keyboard starts normally the time after that: unplug it and plug it
+in again, or press reset once.
+
+## `reset` and `bootloader`
+
+Delivery gives `reset` or `bootloader` once every report before it has
+gone (Rule 6.9). The engine then waits until USB has written each of
+them, for at most 100 ms, and:
+- on `reset`, resets the MCU;
+- on `bootloader`, writes `0x57` to `GPREGRET` and resets. The
+  bootloader then shows its USB drive.
+
+## Status lines
+
+What the second line of the diagnostics can say, what it means, and
+what to do.
+
+| status | meaning | what to do |
+|---|---|---|
+| `running` | The program runs. | Nothing. |
+| ``cannot start: no bytecode in flash (<reason>); build the program with `jobo build` and copy it to the keyboard`` | The bytecode region holds no bytecode this engine reads. The reason is one of: too short, no bytecode magic, another format version, a length past the region, a bad checksum, a bad section table. Erased flash gives "no bytecode magic". | Build the program with `jobo build` and copy the UF2 to the keyboard. If it persists, the engine and the bytecode come from different builds of Jobo: rebuild both. |
+| `cannot start: the engine is for <MCU> with <bootloader>, the program for <MCU> with <bootloader>` | The program was built for another board. | Check the program's `board`, and build again. |
+| `cannot start: the program needs <n> <pool>, the engine has <m>` | A pool of the engine is too small for the program. `jobo build` checks the same, so the engine and the bytecode come from different builds. | Rebuild the engine, then the firmware. If `jobo build` then refuses the program, the program is too large for this engine. |
+| `cannot start: the bytecode does not read` | The bytecode is ill-formed where its header could not show it, or its wiring cannot be set up: a key on no direct pin, or a pin the MCU lacks or that two uses share. | Rebuild the engine, then the firmware. If it persists, open an issue with the program. |
+| `cannot start: the interpreter refused the bytecode (<fault>)` | The interpreter found the bytecode ill-formed before it ran. | As above. |
+| `stopped: the interpreter found the bytecode ill-formed (<fault>)` | The interpreter found the bytecode ill-formed while running; the keys may do nothing. | As above. |
+| `the last run panicked; unplug the keyboard to start again` | The last run panicked (see Panics), and nothing runs. | Unplug the keyboard and plug it in again. If it happens again, open an issue with the program and what was pressed. |

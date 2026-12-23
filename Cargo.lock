@@ -91,6 +91,7 @@ dependencies = [
  "jobo-ir",
  "jobo-runtime",
  "jobo-sema",
+ "jobo-usb",
 ]
 
 [[package]]

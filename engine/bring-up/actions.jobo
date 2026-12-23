@@ -1,0 +1,20 @@
+// Bring-up, steps 4, 6 and 7 (docs/implementation/bring-up.md): the Nape
+// with `reset` on K4, `bootloader` on K5, and remote wakeup.
+import std.boards.xiao_nrf52840.{XiaoNrf52840};
+
+hardware Nape {
+  board: XiaoNrf52840;
+  keys {
+    K0 = direct(D0, active: Low); K1 = direct(D1, active: Low); K2 = direct(D2, active: Low);
+    K3 = direct(D3, active: Low); K4 = direct(D4, active: Low); K5 = direct(D5, active: Low);
+  };
+  indicator CapsInd = led(P0_26, lit: Low);
+  debounce: debounce(press: eager(5ms), release: eager(5ms));
+  host: usb(remote_wakeup: true);
+}
+
+keymap keys { K0 => A; K1 => B; K2 => C; K3 => D; K4 => reset(); K5 => bootloader(); }
+
+bind CapsInd = host.caps_lock;
+
+main = Firmware { hardware: Nape, keymap: keys };
