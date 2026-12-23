@@ -1,5 +1,4 @@
-//! The suite's list files: `pending.toml`, `drift-allowlist.toml` and
-//! `implemented.toml`.
+//! The suite's list files: `pending.toml` and `implemented.toml`.
 
 use std::fs;
 use std::path::Path;
@@ -17,22 +16,6 @@ pub struct Pending {
     pub vectors: Vec<SpecNum>,
 }
 
-/// Dynamic vectors whose table the drift check cannot read, each with
-/// the reason.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Allowlist {
-    #[serde(default)]
-    pub entry: Vec<AllowEntry>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AllowEntry {
-    pub id: SpecNum,
-    pub reason: String,
-}
-
 /// The rules implemented so far, mirroring `docs/implementation/order.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,11 +24,10 @@ pub struct Implemented {
     pub rules: Vec<SpecNum>,
 }
 
-/// Reads the three list files of the suite in `dir`; each is required.
-pub fn load_lists(dir: &Path) -> Result<(Pending, Allowlist, Implemented), Error> {
+/// Reads the two list files of the suite in `dir`; each is required.
+pub fn load_lists(dir: &Path) -> Result<(Pending, Implemented), Error> {
     Ok((
         load(&dir.join("pending.toml"))?,
-        load(&dir.join("drift-allowlist.toml"))?,
         load(&dir.join("implemented.toml"))?,
     ))
 }

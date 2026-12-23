@@ -240,9 +240,9 @@ mistakes in arithmetic are caught at compile time.
 
 The input events are:
 
-- `press(k)` and `release(k)` for a physical key *k*;
-- `step(e, cw)` and `step(e, ccw)` for an encoder *e*;
-- host events: `led(l, on)` and `led(l, off)` for each host LED *l*
+- `press k` and `release k` for a physical key *k*;
+- `step e cw` and `step e ccw` for an encoder *e*;
+- host events: `led l on` and `led l off` for each host LED *l*
   (`Caps`, `Num`, …, Rule 7.3), `suspend`, and `resume`.
 
 Every input event has a timestamp in semantic time. The input events of
@@ -343,7 +343,7 @@ that received the press, whatever the shared state is by then; ch. 5 may
 deliver it to other activations as well, but never instead. If that
 activation has already finished, the release has no effect on it.
 
-An encoder step `step(e, d)` is processed as two consecutive events, a
+An encoder step `step e d` is processed as two consecutive events, a
 press and then a release of the input source `e.d`, both at the step's
 timestamp, with no other input event or timer between them. They are handled exactly
 like a physical key's press and release.
@@ -620,11 +620,13 @@ Each is a static error; see TV 3.22–3.28, TV 3.30 and TV 3.31.
 
 ## Test vectors
 
-Vectors are read as the [Notation guide](02-notation.md#test-vectors) says; the outputs of one row are
-ordered, since the observable output is a sequence even within one
-timestamp (Rule 3.15). "start" in the time
-column is the start of the run. Timeout boundaries are not part of this
-chapter; they are covered in ch. 5.
+Vectors are read as the [Notation guide](02-notation.md#test-vectors) says; the outputs in one
+`expect` are ordered, since the observable output is a sequence even
+within one timestamp (Rule 3.15). Outputs at the start of the run,
+before any input, are the first outputs of the `at 0` node's `expect`,
+which is an `at 0` with only `expect` when no input comes at 0
+(Rule 3.10). Timeout boundaries are not part of this chapter; they are
+covered in ch. 5.
 
 Vocabulary used in setups (defined in later chapters):
 
@@ -645,14 +647,26 @@ Vocabulary used in setups (defined in later chapters):
 
 Setup: the first example above.
 
-| t (ms) | input      | expected output     |
-|-------:|------------|---------------------|
-| 0      | press K0   | kb{A}               |
-| 50     | release K0 | kb{}                |
-| 100    | press K1   | —                   |
-| 150    | press K0   | kb{LeftBracket}     |
-| 200    | release K0 | kb{}                |
-| 250    | release K1 | —                   |
+```kdl
+at 0 {
+    press K0
+    expect { kb A }
+}
+at 50 {
+    release K0
+    expect { kb }
+}
+at 100 { press K1 }
+at 150 {
+    press K0
+    expect { kb LeftBracket }
+}
+at 200 {
+    release K0
+    expect { kb }
+}
+at 250 { release K1 }
+```
 
 Follows from: Rules 3.1, 3.6 (initial value `false`), 3.7, 3.8, 3.9,
 3.13, 3.14, 3.15.
@@ -662,10 +676,13 @@ Follows from: Rules 3.1, 3.6 (initial value `false`), 3.7, 3.8, 3.9,
 Setup:
 `K0 => tap_or_hold(tap: us.Plus, hold: LCtrl, term: 200ms)`.
 
-| t (ms) | input      | expected output                    |
-|-------:|------------|------------------------------------|
-| 0      | press K0   | —                                  |
-| 120    | release K0 | kb{LShift, Equal}, kb{}        |
+```kdl
+at 0 { press K0 }
+at 120 {
+    release K0
+    expect { kb LShift Equal; kb }
+}
+```
 
 Follows from: Rules 3.7, 3.9, 3.12, 3.13, 3.14, 3.15 (tap). (Tapping
 outputs `+` on a US host; no part of the tapped key intent is lost.)
@@ -678,12 +695,24 @@ Setup: `type Layer = L0 | L1 | … | L17;` and
 `L0` and finishes. K1 is `A` when
 `layer` is `L0` and `B` when it is `L17`.
 
-| t (ms) | input      | expected output     |
-|-------:|------------|---------------------|
-| 0      | press K0   | kb{RAlt}            |
-| 50     | press K1   | kb{RAlt, B}         |
-| 100    | release K1 | kb{RAlt}            |
-| 150    | release K0 | kb{}                |
+```kdl
+at 0 {
+    press K0
+    expect { kb RAlt }
+}
+at 50 {
+    press K1
+    expect { kb RAlt B }
+}
+at 100 {
+    release K1
+    expect { kb RAlt }
+}
+at 150 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 3.6, 3.7, 3.8, 3.9, 3.13, 3.14, 3.15. (`L17` stays
 `L17`.)
@@ -692,14 +721,26 @@ Follows from: Rules 3.6, 3.7, 3.8, 3.9, 3.13, 3.14, 3.15. (`L17` stays
 
 Setup: `K0 => LShift`, `K1 => LShift`, `K2 => A`.
 
-| t (ms) | input      | expected output       |
-|-------:|------------|-----------------------|
-| 0      | press K0   | kb{LShift}            |
-| 10     | press K1   | —                     |
-| 20     | release K1 | —                     |
-| 30     | press K2   | kb{LShift, A}         |
-| 40     | release K2 | kb{LShift}            |
-| 50     | release K0 | kb{}                  |
+```kdl
+at 0 {
+    press K0
+    expect { kb LShift }
+}
+at 10 { press K1 }
+at 20 { release K1 }
+at 30 {
+    press K2
+    expect { kb LShift A }
+}
+at 40 {
+    release K2
+    expect { kb LShift }
+}
+at 50 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 3.7, 3.9, 3.13, 3.14, 3.15, 3.16 (modifiers are not
 reported again).
@@ -708,12 +749,21 @@ reported again).
 
 Setup: `K0 => A`, `K1 => A`.
 
-| t (ms) | input      | expected output       |
-|-------:|------------|-----------------------|
-| 0      | press K0   | kb{A}                 |
-| 50     | press K1   | kb{}, kb{A}       |
-| 80     | release K1 | —                     |
-| 120    | release K0 | kb{}                  |
+```kdl
+at 0 {
+    press K0
+    expect { kb A }
+}
+at 50 {
+    press K1
+    expect { kb; kb A }
+}
+at 80 { release K1 }
+at 120 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 3.7, 3.9, 3.12 (a host key alone is a key intent),
 3.13, 3.14, 3.15, 3.16.
@@ -722,12 +772,24 @@ Follows from: Rules 3.7, 3.9, 3.12 (a host key alone is a key intent),
 
 Setup: `K0 => LCtrl`, `K1 => LShift + Equal`.
 
-| t (ms) | input      | expected output               |
-|-------:|------------|-------------------------------|
-| 0      | press K0   | kb{LCtrl}                     |
-| 50     | press K1   | kb{LCtrl, LShift, Equal}      |
-| 100    | release K1 | kb{LCtrl}                     |
-| 150    | release K0 | kb{}                          |
+```kdl
+at 0 {
+    press K0
+    expect { kb LCtrl }
+}
+at 50 {
+    press K1
+    expect { kb LCtrl LShift Equal }
+}
+at 100 {
+    release K1
+    expect { kb LCtrl }
+}
+at 150 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 3.7, 3.9, 3.12, 3.13, 3.14, 3.15.
 
@@ -736,12 +798,24 @@ Follows from: Rules 3.7, 3.9, 3.12, 3.13, 3.14, 3.15.
 Setup: `K0 => LShift`,
 `K1 => intent(Delete, suppress: #{LShift, RShift})`.
 
-| t (ms) | input      | expected output        |
-|-------:|------------|------------------------|
-| 0      | press K0   | kb{LShift}             |
-| 50     | press K1   | kb{Delete}             |
-| 100    | release K1 | kb{LShift}             |
-| 150    | release K0 | kb{}                   |
+```kdl
+at 0 {
+    press K0
+    expect { kb LShift }
+}
+at 50 {
+    press K1
+    expect { kb Delete }
+}
+at 100 {
+    release K1
+    expect { kb LShift }
+}
+at 150 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 3.7, 3.9, 3.12, 3.13, 3.14, 3.15. (The host sees
 `Delete` without Shift.)
@@ -751,12 +825,24 @@ Follows from: Rules 3.7, 3.9, 3.12, 3.13, 3.14, 3.15. (The host sees
 Setup: `K0 => LShift + Equal`,
 `K1 => intent(Semicolon, suppress: #{LShift, RShift})`.
 
-| t (ms) | input      | expected output                    |
-|-------:|------------|------------------------------------|
-| 0      | press K0   | kb{LShift, Equal}                  |
-| 30     | press K1   | kb{Equal, Semicolon}               |
-| 60     | release K0 | kb{Semicolon}                      |
-| 90     | release K1 | kb{}                               |
+```kdl
+at 0 {
+    press K0
+    expect { kb LShift Equal }
+}
+at 30 {
+    press K1
+    expect { kb Equal Semicolon }
+}
+at 60 {
+    release K0
+    expect { kb Semicolon }
+}
+at 90 {
+    release K1
+    expect { kb }
+}
+```
 
 Follows from: Rules 3.7, 3.9, 3.12, 3.13, 3.14, 3.15. (At 30 ms the two
 key intents need opposite Shift states and a keyboard report can carry
@@ -770,12 +856,18 @@ new for it.)
 Setup: the first example above (K1 is
 `hold_lower()`).
 
-| t (ms) | input      | expected output     |
-|-------:|------------|---------------------|
-| 0      | press K1   | —                   |
-| 50     | press K0   | kb{LeftBracket}     |
-| 60     | release K1 | —                   |
-| 70     | release K0 | kb{}                |
+```kdl
+at 0 { press K1 }
+at 50 {
+    press K0
+    expect { kb LeftBracket }
+}
+at 60 { release K1 }
+at 70 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 3.6, 3.7, 3.8, 3.9, 3.13, 3.14, 3.15. (`LeftBracket`
 is removed although `lower` is already false at 70 ms; nothing is left
@@ -785,11 +877,20 @@ claimed.)
 
 Setup: `E0.cw => VolumeUp`, `E0.ccw => VolumeDown`.
 
-| t (ms) | input           | expected output                 |
-|-------:|-----------------|---------------------------------|
-| 0      | step(E0, cw)    | cc{VolumeUp}, cc{}          |
-| 30     | step(E0, cw)    | cc{VolumeUp}, cc{}          |
-| 60     | step(E0, ccw)   | cc{VolumeDown}, cc{}        |
+```kdl
+at 0 {
+    step E0 cw
+    expect { cc VolumeUp; cc }
+}
+at 30 {
+    step E0 cw
+    expect { cc VolumeUp; cc }
+}
+at 60 {
+    step E0 ccw
+    expect { cc VolumeDown; cc }
+}
+```
 
 Follows from: Rules 3.4, 3.7, 3.8, 3.9 (a step is a press and a
 release), 3.11, 3.13, 3.14, 3.15.
@@ -798,11 +899,20 @@ release), 3.11, 3.13, 3.14, 3.15.
 
 Setup: `K0 => VolumeUp`, `E0.cw => VolumeUp`.
 
-| t (ms) | input           | expected output             |
-|-------:|-----------------|-----------------------------|
-| 0      | press K0        | cc{VolumeUp}                |
-| 50     | step(E0, cw)    | cc{}, cc{VolumeUp}      |
-| 100    | release K0      | cc{}                        |
+```kdl
+at 0 {
+    press K0
+    expect { cc VolumeUp }
+}
+at 50 {
+    step E0 cw
+    expect { cc; cc VolumeUp }
+}
+at 100 {
+    release K0
+    expect { cc }
+}
+```
 
 Follows from: Rules 3.4, 3.7, 3.9, 3.13, 3.14, 3.15, 3.16. (At 50 ms the
 step's own claim ends straight away, but `K0` still claims `VolumeUp`,
@@ -813,11 +923,17 @@ so that ending outputs nothing.)
 Setup: `K0 => A`; no behavior waits for host
 events, and no indicator is bound.
 
-| t (ms) | input                  | expected output |
-|-------:|------------------------|-----------------|
-| 0      | led(Caps, on)          | —               |
-| 50     | press K0               | kb{A}           |
-| 100    | release K0             | kb{}            |
+```kdl
+at 0 { led Caps on }
+at 50 {
+    press K0
+    expect { kb A }
+}
+at 100 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 3.4, 3.5, 3.7, 3.9, 3.13, 3.14, 3.15. (Whether the
 host types `A` or `a` is up to the host.)
@@ -827,10 +943,13 @@ host types `A` or `a` is up to the host.)
 Setup: K0 is a behavior that taps `A` when
 activated and then finishes.
 
-| t (ms) | input      | expected output     |
-|-------:|------------|---------------------|
-| 0      | press K0   | kb{A}, kb{}     |
-| 50     | release K0 | —                   |
+```kdl
+at 0 {
+    press K0
+    expect { kb A; kb }
+}
+at 50 { release K0 }
+```
 
 Follows from: Rules 3.9 (the release reaches a finished activation),
 3.13, 3.14, 3.15 (tap).
@@ -839,9 +958,9 @@ Follows from: Rules 3.9 (the release reaches a finished activation),
 
 Setup: any program without resident behaviors or indicators.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| —      | —     | —               |
+```kdl
+// no input, no output
+```
 
 Follows from: Rules 3.9, 3.10, 3.15. (No activation starts, so there are
 no claim changes and no output.)
@@ -853,10 +972,16 @@ first claims `LShift` and then, at the same timestamp, claims
 `intent(Equal, suppress: #{LShift})`; it finishes when its key is
 released.
 
-| t (ms) | input      | expected output            |
-|-------:|------------|----------------------------|
-| 0      | press K0   | kb{LShift}, kb{Equal}  |
-| 50     | release K0 | kb{}                       |
+```kdl
+at 0 {
+    press K0
+    expect { kb LShift; kb Equal }
+}
+at 50 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 3.9, 3.12, 3.13 (order, not timestamp; finishing
 ends both claims in one change), 3.14, 3.15.
@@ -866,10 +991,16 @@ ends both claims in one change), 3.14, 3.15.
 Setup: K0 is a behavior that claims `A` and then
 `VolumeUp` when activated, and finishes when its key is released.
 
-| t (ms) | input      | expected output          |
-|-------:|------------|--------------------------|
-| 0      | press K0   | kb{A}, cc{VolumeUp}  |
-| 50     | release K0 | kb{}, cc{}           |
+```kdl
+at 0 {
+    press K0
+    expect { kb A; cc VolumeUp }
+}
+at 50 {
+    release K0
+    expect { kb; cc }
+}
+```
 
 Follows from: Rules 3.9, 3.13, 3.14, 3.15 (keyboard report first).
 
@@ -877,12 +1008,24 @@ Follows from: Rules 3.9, 3.13, 3.14, 3.15 (keyboard report first).
 
 Setup: `K0 => A`, `K1 => LShift + A`.
 
-| t (ms) | input      | expected output               |
-|-------:|------------|-------------------------------|
-| 0      | press K0   | kb{A}                         |
-| 50     | press K1   | kb{}, kb{LShift, A}       |
-| 100    | release K1 | kb{A}                         |
-| 150    | release K0 | kb{}                          |
+```kdl
+at 0 {
+    press K0
+    expect { kb A }
+}
+at 50 {
+    press K1
+    expect { kb; kb LShift A }
+}
+at 100 {
+    release K1
+    expect { kb A }
+}
+at 150 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 3.7, 3.9, 3.12, 3.13, 3.14, 3.15, 3.16.
 
@@ -890,27 +1033,48 @@ Follows from: Rules 3.7, 3.9, 3.12, 3.13, 3.14, 3.15, 3.16.
 
 Setup: `K0 => LCtrl + LShift`, `K1 => Escape`.
 
-| t (ms) | input      | expected output                  |
-|-------:|------------|----------------------------------|
-| 0      | press K0   | kb{LCtrl, LShift}                |
-| 50     | press K1   | kb{LCtrl, LShift, Escape}        |
-| 100    | release K1 | kb{LCtrl, LShift}                |
-| 150    | release K0 | kb{}                             |
+```kdl
+at 0 {
+    press K0
+    expect { kb LCtrl LShift }
+}
+at 50 {
+    press K1
+    expect { kb LCtrl LShift Escape }
+}
+at 100 {
+    release K1
+    expect { kb LCtrl LShift }
+}
+at 150 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 3.7, 3.9, 3.12, 3.13, 3.14, 3.15.
 
 ### TV 3.19 — A resident behavior reacts to a host event *(dynamic)*
 
 Setup: `K0 => A`; a resident behavior that taps
-`CapsLock` whenever `led(Caps, on)` arrives (so Caps Lock can never
+`CapsLock` whenever `led Caps on` arrives (so Caps Lock can never
 stay on).
 
-| t (ms) | input                  | expected output          |
-|-------:|------------------------|--------------------------|
-| 0      | led(Caps, on)          | kb{CapsLock}, kb{}   |
-| 10     | led(Caps, off)         | —                        |
-| 50     | press K0               | kb{A}                    |
-| 100    | release K0             | kb{}                     |
+```kdl
+at 0 {
+    led Caps on
+    expect { kb CapsLock; kb }
+}
+at 10 { led Caps off }
+at 50 {
+    press K0
+    expect { kb A }
+}
+at 100 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 3.4, 3.5, 3.7, 3.9, 3.10, 3.13, 3.14, 3.15 (tap).
 
@@ -919,9 +1083,9 @@ Follows from: Rules 3.4, 3.5, 3.7, 3.9, 3.10, 3.13, 3.14, 3.15 (tap).
 Setup: a resident behavior that taps `F13` when
 activated and then finishes.
 
-| t (ms) | input | expected output        |
-|-------:|-------|------------------------|
-| start  | —     | kb{F13}, kb{}      |
+```kdl
+at 0 { expect { kb F13; kb } }   // before any input
+```
 
 Follows from: Rules 3.10 (activated at timestamp 0 before any input),
 3.13, 3.14, 3.15 (tap).
@@ -932,9 +1096,9 @@ Setup: in one module, resident behavior R1 claims
 `LShift`; R2, declared after it, claims
 `intent(Equal, suppress: #{LShift})`. Neither finishes.
 
-| t (ms) | input | expected output             |
-|-------:|-------|-----------------------------|
-| start  | —     | kb{LShift}, kb{Equal}   |
+```kdl
+at 0 { expect { kb LShift; kb Equal } }   // before any input
+```
 
 Follows from: Rules 3.10 (declaration order), 3.12, 3.13, 3.14, 3.15.
 
@@ -1150,7 +1314,8 @@ Decided with the owner:
   (ch. 4).
 - The keymap must be total over input sources and state combinations
   and performs no effects (Rule 3.8).
-- Test-vector notation `kb{…}` / `cc{…}` for report changes.
+- Test-vector notation `kb{…}` / `cc{…}` for report changes (since
+  #77, the nodes `kb …` and `cc …` of a timeline, ch. 2).
 
 *Claude's calls (second review):*
 

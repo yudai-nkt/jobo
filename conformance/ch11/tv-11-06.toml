@@ -1,6 +1,0 @@
-id = "11.6"
-kind = "static"
-follows_from = ["11.7"]
-
-[static]
-verdict = "error"

@@ -124,29 +124,29 @@ fn list_inside_hardware_only() {
 #[test]
 fn test_block() {
     accepts(
-        "test tap_quickly {\n  0ms    press K1;\n  120ms  release K1   expect kb{A}, kb{};\n  130ms  step(E0, cw) expect cc{VolumeUp}, cc{},;\n  140ms  led(Caps, on) expect ind(CapsInd, on);\n  150ms  suspend expect bootloader(RightHalf), reset;\n  160ms  resume;\n  170ms  expect bootloader;\n  180ms  press ui.K2 expect kb{LShift, A};\n}",
+        "scenario tap_quickly {\n  at 0 { press K1 }\n  at 120 {\n    release K1\n    expect { kb A; kb }\n  }\n  at 130 {\n    step E0 cw\n    expect { cc VolumeUp; cc }\n  }\n  at 140 { led Caps on; expect { ind CapsInd on } }\n  at 150 {\n    suspend\n    expect { bootloader RightHalf; reset }\n  }\n  at 160 { resume }\n  at 170 { expect { bootloader } }\n  at 180 {\n    press ui.K2\n    expect { kb LShift A }\n  }\n}",
     );
 }
 
 #[test]
 fn scenario_settings() {
     accepts(
-        "test t {\n  keyset Ortho;\n  keymap keys;\n  deferral_capacity 4;\n  0ms press K0;\n}\ntest u { assert 1 + 1 == 2; }\ntest v { keymap { _ => A; }; 0ms press K0 expect kb{A}; }",
+        "scenario t {\n  keyset Ortho;\n  keymap keys;\n  deferral_capacity 4;\n  at 0 { press K0 }\n}\ntest u { assert 1 + 1 == 2; }\nscenario v { keymap { _ => A; }; at 0 { press K0; expect { kb A } } }",
     );
 }
 
 #[test]
 fn test_line_errors() {
-    assert!(!codes("test t { 0ms press; }").is_empty());
-    assert!(!codes("test t { press K0; }").is_empty());
-    assert!(!codes("test t { 0ms step(E0, up); }").is_empty());
+    assert!(!codes("scenario t { at 0 { press } }").is_empty());
+    assert!(!codes("scenario t { press K0 }").is_empty());
+    assert!(!codes("scenario t { at 0 { step E0 up } }").is_empty());
 }
 
 #[test]
 fn tv_11_22_duplicate_test() {
     assert_eq!(
         first_error(
-            "test tap_quickly { 0ms press K1; 120ms release K1 expect kb{A}, kb{}; }\ntest tap_quickly { assert true; }"
+            "scenario tap_quickly { at 0 { press K1 }; at 120 { release K1; expect { kb A; kb } } }\ntest tap_quickly { assert true; }"
         ),
         (Code::DuplicateTest, 2)
     );

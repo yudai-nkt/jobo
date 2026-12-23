@@ -475,7 +475,8 @@ place to place through arguments, function results, local variables,
 record fields and `match`, per declaration and whatever branch is taken. A program in
 which such a place exists is an **error**, reported at that place.
 
-A **compile-time context** is any of these, outside test blocks: the
+A **compile-time context** is any of these, outside test blocks and
+scenarios: the
 right-hand side of a constant; an argument of a compile-time parameter,
 marked or not; and any expression that is compile-time evaluable without
 depending on a parameter (for example, `200ms * 3` written in a keymap
@@ -483,8 +484,8 @@ entry). The compiler evaluates every compile-time context. An arithmetic
 operation of Rules 7.8 and 7.9 that saturates during that evaluation,
 including inside the functions it calls, is reported as a **warning**
 (`constant_saturation`) at the context. A later revision may make it an
-error. Test blocks are evaluated when the test runs (Rule 6.12), so
-saturation in them draws no warning.
+error. Test blocks and scenarios are evaluated when the test runs
+(Rules 6.12, 6.13), so saturation in them draws no warning.
 
 *Reading:* "compile-time" values are the ones written in the program or
 computed from them without looking at the run. A library can require
@@ -830,7 +831,7 @@ scopes is not promised.
 | `self` in a behavior that a resident activation can run | error | the behaviors reachable from a resident by `become` | 7.19 |
 | a key intent that adds and suppresses one modifier, formed in a compile-time context | error | one evaluation | 3.12, 7.3 |
 | a feature the implementation leaves out | error | one use | 7.26 |
-| the other static checks stated in chapters 3–6: keymap coverage (3.8), hardware declarations (ch. 4), effect kinds and lists (6.1, 6.3), halves (6.10), test blocks (6.12) | error | as stated there | — |
+| the other static checks stated in chapters 3–6: keymap coverage (3.8), hardware declarations (ch. 4), effect kinds and lists (6.1, 6.3), halves (6.10), test blocks and scenarios (6.12, 6.13) | error | as stated there | — |
 | a tap-hold key that is also part of a combo | resolved by rule | — | 5.2, 5.5 |
 | output mappings that rewrite the same claim | resolved by rule | — | 5.16 |
 | an unused effect in a written list | warning `unused_effect` | one declaration | 6.6 |
@@ -1426,11 +1427,11 @@ needs `n` as a divisor at compile time, so `n` must be marked; the call
 Setup: `behavior slow() { match await { release(self) => tap A; after(5000s) => tap B; }; }`;
 `K0 => slow()`.
 
-| t (ms)  | input      | expected output   |
-|--------:|------------|-------------------|
-| 0       | press K0   | —                 |
-| 5000000 | (timer)    | kb{B}, kb{}   |
-| 5000010 | release K0 | —                 |
+```kdl
+at 0 { press K0 }
+at 5000000 { expect { kb B; kb } }   // timer
+at 5000010 { release K0 }
+```
 
 Expected: the timeout expires after 5000 s (more than 2³² µs, about
 4295 s), with no wrap-around. Follows from: Rules 7.9, 5.3.
@@ -1728,12 +1729,18 @@ arises in `f`. Follows from: Rule 7.25.
 Setup: `mapping no_caps(c, mods) { if c == Kb(CapsLock) { None; } else { Some(c); }; }`;
 `K0 => CapsLock`, `K1 => A`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K1   | kb{A}           |
-| 20     | release K1 | kb{}            |
-| 30     | release K0 | —               |
+```kdl
+at 0 { press K0 }
+at 10 {
+    press K1
+    expect { kb A }
+}
+at 20 {
+    release K1
+    expect { kb }
+}
+at 30 { release K0 }
+```
 
 Expected: `CapsLock` is claimed but removed by the mapping, so it never
 reaches a report. Follows from: Rules 7.19, 5.16.
@@ -1864,10 +1871,13 @@ Expected: the test passes. Follows from: Rule 7.12.
 Setup: `behavior zero() { match await { release(self) => tap A; after(0us) => tap B; }; }`;
 `K0 => zero()`.
 
-| t (ms) | input      | expected output   |
-|-------:|------------|-------------------|
-| 0      | press K0   | kb{B}, kb{}   |
-| 10     | release K0 | —                 |
+```kdl
+at 0 {
+    press K0
+    expect { kb B; kb }
+}
+at 10 { release K0 }
+```
 
 Expected: the timeout expires at the event time of the wait, 0, once the
 press has been processed. Follows from: Rules 7.9, 5.4.

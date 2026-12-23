@@ -81,12 +81,15 @@ fn accepted_programs_run_without_a_fault() {
             let mut lines = String::new();
             let mut t = 0;
             for k in &symbols.keys {
-                lines.push_str(&format!("{t}ms press {k};\n{}ms release {k};\n", t + 10));
+                lines.push_str(&format!(
+                    "at {t} {{ press {k} }}\nat {} {{ release {k} }}\n",
+                    t + 10
+                ));
                 t += 20;
             }
             for e in &symbols.encoders {
                 lines.push_str(&format!(
-                    "{t}ms step({e}, cw);\n{}ms step({e}, ccw);\n",
+                    "at {t} {{ step {e} cw }}\nat {} {{ step {e} ccw }}\n",
                     t + 10
                 ));
                 t += 20;

@@ -1,0 +1,8 @@
+id "8.38"
+kind dynamic
+follows_from "8.1" "8.8"
+needs "3.6" "6.7" "8.6" "8.7"
+
+// The vector has no timeline: with no input there is no output. The
+// interpreter's tests check that run (`tv_8_38_no_input`).
+outputs_in_words

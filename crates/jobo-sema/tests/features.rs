@@ -23,7 +23,7 @@ fn left_out_at(src: &str, line: u32) {
 fn each_feature_of_a_later_step() {
     left_out_at("resident watch { loop { }; }", 1);
     left_out_at("mapping swap(c, mods) { Some(c); }", 1);
-    left_out_at("test t { }", 1);
+    left_out_at("scenario t { }", 1);
     left_out_at("export const A = 1;", 1);
     left_out_at("import p.keysets;", 1);
     left_out_at("@expect(unreachable)\nconst A = 1;", 1);

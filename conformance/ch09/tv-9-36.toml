@@ -1,5 +1,0 @@
-id = "9.36"
-kind = "dynamic"
-follows_from = ["9.6", "9.7"]
-
-[[runs]]

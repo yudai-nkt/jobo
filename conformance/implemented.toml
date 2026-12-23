@@ -78,6 +78,9 @@ rules = [
   # Rule 6.12 from milestone 3, plan 1: test blocks; assertions in any
   # checked module, scenarios in the entry module.
   "6.12",
+  # Rule 6.13: the scenarios of Rule 6.12, split from it for timelines in
+  # KDL (#77); implemented with it.
+  "6.13",
   "7.1",
   "7.2",
   "7.3",

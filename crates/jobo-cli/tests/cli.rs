@@ -121,11 +121,14 @@ fn check_is_linear_in_errors() {
 fn run_prints_the_outputs() {
     let src = "import intrinsic.mcu;\nboard Bd { mcu: mcu.Virtual; pins { D2 = P2; }; }\nhardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\nkeymap keys { K0 => LShift + A; }\nmain = Firmware { hardware: Pad, keymap: keys };\n";
     let program = temp_file("run_kb.jobo", src.as_bytes());
-    let inputs = temp_file("run_kb.txt", b"0ms press K0;\n30ms release K0;\n");
+    let inputs = temp_file("run_kb.txt", b"at 0 { press K0 }\nat 30 { release K0 }\n");
     let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
     assert!(out.status.success(), "{out:?}");
     let stdout = String::from_utf8(out.stdout).unwrap();
-    assert_eq!(stdout, "0ms kb{LShift, A}\n30ms kb{}\n");
+    assert_eq!(
+        stdout,
+        "at 0 {\n    press K0\n    expect { kb LShift A }\n}\nat 30 {\n    release K0\n    expect { kb }\n}\n"
+    );
 }
 
 #[test]
@@ -134,12 +137,18 @@ fn run_reports_on_stderr() {
     // mismatches go to stderr.
     let src = "import intrinsic.mcu;\nboard Bd { mcu: mcu.Virtual; pins { D2 = P2; }; }\nhardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\nkeymap keys { K0 => A; }\nmain = Firmware { hardware: Pad, keymap: keys };\n";
     let program = temp_file("run_err.jobo", src.as_bytes());
-    let mismatch = temp_file("run_err_mismatch.txt", b"0ms press K0 expect kb{B};\n");
+    let mismatch = temp_file(
+        "run_err_mismatch.txt",
+        b"at 0 { press K0; expect { kb B } }\n",
+    );
     let out = jobo(&["run", program.to_str().unwrap(), mismatch.to_str().unwrap()]);
     assert_eq!(out.status.code(), Some(1));
-    assert_eq!(String::from_utf8(out.stdout).unwrap(), "0ms kb{A}\n");
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "at 0 {\n    press K0\n    expect { kb A }\n}\n"
+    );
     assert!(String::from_utf8(out.stderr).unwrap().contains("mismatch"));
-    let bad = temp_file("run_err_bad.txt", b"0ms press K9;\n");
+    let bad = temp_file("run_err_bad.txt", b"at 0 { press K9 }\n");
     let out = jobo(&["run", program.to_str().unwrap(), bad.to_str().unwrap()]);
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
@@ -254,10 +263,9 @@ fn broken_suite(name: &str) -> PathBuf {
     );
     put("conformance/implemented.toml", "rules = [\"3.8\"]\n");
     put("conformance/pending.toml", "vectors = []\n");
-    put("conformance/drift-allowlist.toml", "");
     put(
-        "conformance/ch03/tv-3-01.toml",
-        "id = \"3.1\"\nkind = \"static\"\nfollows_from = [\"3.8\"]\n\n[static]\nverdict = \"error\"\n",
+        "conformance/ch03/tv-3-01.kdl",
+        "id \"3.1\"\nkind static\nfollows_from \"3.8\"\n\nstatic verdict=error\n",
     );
     put("conformance/ch03/tv-3-01.jobo", "const X = 2; //~ error\n");
     put(
@@ -316,6 +324,44 @@ fn conformance_run_reports_a_failure_on_stderr() {
 }
 
 #[test]
+fn conformance_run_fails_a_case_whose_timeline_has_vector_notation() {
+    // Review Focus 4: a case that runs (no `waits_for`) and whose
+    // vector's timeline uses vector notation fails with the syntax error;
+    // it is not skipped.
+    let root = std::env::temp_dir().join(format!("jobo-cli-{}-vector-node", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let put = |path: &str, text: &str| {
+        let p = root.join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    };
+    put(
+        "docs/spec/05-a.md",
+        "# 5. A chapter\n\n## Test vectors\n\n### TV 5.1 \u{2014} Physical times *(dynamic)*\n\n\
+         ```kdl\nphysical 0 { closes K0 }\nat 0 { press K0; expect { kb A } }\n```\n\n\
+         Follows from: Rule 5.2.\n",
+    );
+    put("conformance/implemented.toml", "rules = [\"5.2\"]\n");
+    put("conformance/pending.toml", "vectors = []\n");
+    put(
+        "conformance/ch05/tv-5-01.kdl",
+        "id \"5.1\"\nkind dynamic\nfollows_from \"5.2\"\n",
+    );
+    let program = std::fs::read_to_string(repo_root().join("conformance/ch05/tv-5-01.jobo"));
+    put("conformance/ch05/tv-5-01.jobo", &program.unwrap());
+    std::fs::create_dir_all(root.join("std")).unwrap();
+    let out = jobo(&["conformance", "run", "--root", root.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.contains("TV 5.1: FAILED")
+            && stderr.contains("docs/spec/05-a.md:8")
+            && stderr.contains("vector notation"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn test_runs_each_block() {
     let src = "const MODES = 3;\n\
         fn next(i: Int) -> Int { (i + 1) % MODES; }\n\
@@ -356,6 +402,51 @@ fn test_prints_warnings() {
     assert!(stderr.contains("warning[constant_saturation]"), "{stderr}");
 }
 
+/// A program with a virtual board and one tap-hold key, then `scenarios`.
+fn scenario_program(scenarios: &str) -> String {
+    let head = "import intrinsic.mcu;\n\
+        board Bd { mcu: mcu.Virtual; pins { D0 = P0; D1 = P1; }; }\n\
+        hardware Pad {\n\
+          board: Bd;\n\
+          keys { K0 = direct(D0, active: Low); K1 = direct(D1, active: Low); };\n\
+          debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
+          host: usb();\n\
+        }\n\
+        keymap keys { K0 => A; K1 => B; }\n\
+        main = Firmware { hardware: Pad, keymap: keys };\n";
+    format!("{head}{scenarios}")
+}
+
+#[test]
+fn jobo_test_runs_a_scenario_block() {
+    let src = scenario_program(
+        "scenario passes {\n  at 0 {\n    press K0\n    expect { kb A }\n  }\n  at 10 {\n    release K0\n    expect { kb }\n  }\n}\n\
+         scenario misses {\n  at 0 { press K0 }\n  at 120 { expect { kb B } }\n}\n",
+    );
+    let file = temp_file("scenario_blocks.jobo", src.as_bytes());
+    let out = jobo(&["test", file.to_str().unwrap()]);
+    let stdout = String::from_utf8(out.stdout.clone()).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(stdout.contains("scenario passes ... ok\n"), "{stdout}");
+    assert!(stdout.contains("scenario misses ... FAILED"), "{stdout}");
+    assert!(stdout.ends_with("1 passed, 1 failed\n"), "{stdout}");
+}
+
+#[test]
+fn a_mismatch_points_at_the_at_node() {
+    let src = scenario_program(
+        "scenario misses {\n  at 0 { press K0 }\n  at 120 { expect { kb B } }\n}\n",
+    );
+    let file = temp_file("scenario_at.jobo", src.as_bytes());
+    let out = jobo(&["test", file.to_str().unwrap()]);
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        stdout.contains("at 120: expected kb B at 120, got kb A at 0"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("scenario line"), "{stdout}");
+}
+
 /// A program for the XIAO nRF52840 board of the standard library.
 fn nape() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/programs/nape.jobo")
@@ -376,4 +467,127 @@ fn check_accepts_a_program_on_the_xiao_board() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
+}
+
+/// A program with one key, `K0 => A`, for the timeline tests.
+fn one_key_program(name: &str) -> PathBuf {
+    let src = "import intrinsic.mcu;\nboard Bd { mcu: mcu.Virtual; pins { D2 = P2; }; }\nhardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\nkeymap keys { K0 => A; }\nmain = Firmware { hardware: Pad, keymap: keys };\n";
+    temp_file(name, src.as_bytes())
+}
+
+const TAP_TIMELINE: &str = "at 0 {\n    press K0\n    expect { kb A }\n}\nat 120 {\n    release K0\n    expect { kb }\n}\n";
+
+#[test]
+fn run_records_a_timeline() {
+    let program = one_key_program("rec.jobo");
+    let inputs = temp_file("rec.txt", b"at 0 { press K0 }\nat 120 { release K0 }");
+    let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), TAP_TIMELINE);
+}
+
+#[test]
+fn run_output_reads_back() {
+    let program = one_key_program("back.jobo");
+    let inputs = temp_file("back.txt", TAP_TIMELINE.as_bytes());
+    let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), TAP_TIMELINE);
+}
+
+#[test]
+fn a_wrong_expect_exits_1() {
+    let program = one_key_program("wrong.jobo");
+    let inputs = temp_file("wrong.txt", b"at 0 { press K0; expect { kb B } }\n");
+    let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.contains("mismatch at 0: expected kb B at 0, got kb A at 0"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn vector_notation_is_refused() {
+    let program = one_key_program("vector.jobo");
+    let inputs = temp_file("vector.txt", b"physical 0 { closes K0 }\n");
+    let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("vector notation"), "{stderr}");
+}
+
+#[test]
+fn timer_outputs_get_their_own_at() {
+    let src = "import intrinsic.mcu;\nimport std.tap_hold.{tap_or_hold, by_term};\nboard Bd { mcu: mcu.Virtual; pins { D2 = P2; }; }\nhardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\nkeymap keys { K0 => tap_or_hold(tap: A, hold: LCtrl, term: 200ms, decide: by_term); }\nmain = Firmware { hardware: Pad, keymap: keys };\n";
+    let program = temp_file("timer.jobo", src.as_bytes());
+    let inputs = temp_file("timer.txt", b"at 0 { press K0 }\nat 300 { release K0 }\n");
+    let std_dir = repo_root().join("std");
+    let out = jobo(&[
+        "run",
+        program.to_str().unwrap(),
+        inputs.to_str().unwrap(),
+        "--std",
+        std_dir.to_str().unwrap(),
+    ]);
+    let stdout = String::from_utf8(out.stdout.clone()).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(
+        stdout.contains("at 200 {\n    expect { kb LCtrl }\n}\n"),
+        "{stdout}"
+    );
+}
+
+/// The program of `docs/implementation/order.md`: keys, an encoder, an
+/// indicator bound to the host's Caps Lock LED, consumer controls and a
+/// bootloader key.
+const ORDER_MD: &str = "import intrinsic.mcu;\n\
+board VirtualBoard { mcu: mcu.Virtual; pins { D2 = P2; D3 = P3; D4 = P4; D5 = P5; D6 = P6; D7 = P7; D8 = P8; D9 = P9; }; }\n\
+hardware Pad {\n\
+  board: VirtualBoard;\n\
+  keys { K0 = direct(D2, active: Low); K1 = direct(D3, active: Low); K2 = direct(D4, active: Low); K3 = direct(D5, active: Low); KE = direct(D8, active: Low); };\n\
+  encoder E0 = encoder(a: D6, b: D7, resolution: 4);\n\
+  indicator CapsInd = led(D9, lit: High);\n\
+  debounce: debounce(press: eager(5ms), release: eager(5ms));\n\
+  host: usb();\n\
+}\n\
+bind CapsInd = host.caps_lock;\n\
+keymap keys { K0 => A; K1 => LCtrl + C; K2 => CapsLock; K3 => bootloader(); KE => Mute; E0.cw => VolumeUp; E0.ccw => VolumeDown; }\n\
+main = Firmware { hardware: Pad, keymap: keys };\n";
+
+#[test]
+fn every_kind_of_event_reads_back() {
+    let program = temp_file("every.jobo", ORDER_MD.as_bytes());
+    let timeline = "at 0 { press K0 }\nat 30 { release K0 }\nat 100 { press K1 }\n\
+        at 130 { release K1 }\nat 200 { step E0 cw }\nat 250 { step E0 ccw }\n\
+        at 300 { press KE }\nat 340 { release KE }\nat 400 { press K2 }\n\
+        at 405.5 { led Caps on }\nat 430.25 { release K2 }\nat 450 { suspend }\n\
+        at 460 { resume }\nat 500 { press K3 }\n";
+    let inputs = temp_file("every.txt", timeline.as_bytes());
+    let run = |input: &std::path::Path| {
+        jobo(&["run", program.to_str().unwrap(), input.to_str().unwrap()])
+    };
+    let first = run(&inputs);
+    assert_eq!(first.status.code(), Some(0), "{first:?}");
+    let written = String::from_utf8(first.stdout).unwrap();
+    for node in [
+        "step E0 cw",
+        "step E0 ccw",
+        "led Caps on",
+        "suspend",
+        "resume",
+        "cc VolumeUp",
+        "cc Mute",
+        "cc",
+        "ind CapsInd on",
+        "bootloader",
+        "at 405.5 {",
+        "at 430.25 {",
+    ] {
+        assert!(written.contains(node), "{node}: {written}");
+    }
+    let again = run(&temp_file("every_back.txt", written.as_bytes()));
+    assert_eq!(again.status.code(), Some(0), "{again:?}");
+    assert_eq!(String::from_utf8(again.stdout).unwrap(), written);
 }

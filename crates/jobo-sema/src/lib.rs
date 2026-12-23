@@ -55,9 +55,9 @@ pub struct Analysis {
     /// The names of the IR's keys, encoders, indicators, functions and
     /// behaviors: `Some` whenever `ir` is.
     pub symbols: Option<jobo_ir::Symbols>,
-    /// The module's test blocks lowered (Rule 6.12), apart from the
-    /// program: for an accepted module with test blocks, with or without
-    /// `main`.
+    /// The module's test and scenario blocks lowered (Rules 6.12, 6.13),
+    /// apart from the program: for an accepted module with test blocks,
+    /// with or without `main`.
     pub tests: Option<jobo_ir::Tests>,
     /// What the device back end cannot build (milestone 4 design, §2,
     /// §5.7), for an accepted entry module: reported by `jobo build`
@@ -179,7 +179,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         };
     }
     let mut errors = Vec::new();
-    // Test blocks become hidden declarations (Rule 6.12).
+    // Test and scenario blocks become hidden declarations (Rules 6.12, 6.13).
     let (module, blocks) = test_blocks::rewrite(parse.tree, &mut errors);
     // The imported modules first, each after those it imports (Rule
     // 10.13).

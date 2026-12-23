@@ -310,13 +310,16 @@ Descriptions of real MCUs come with the device back end.
 
 ### 6.1 Cases
 
-Directory `conformance/`, one TOML file per test vector, written as the
+Directory `conformance/`, one KDL file per test vector, written as the
 steps of `order.md` are implemented (not all at once), named by its
-number (`conformance/ch05/tv-5-06.toml`). Each file holds:
+number (`conformance/ch05/tv-5-06.kdl`), with the vector's program in
+the `.jobo` file of the same name. A case holds what the vector leaves
+to its chapter; the vector's timelines stay in the specification. Each
+case holds:
 
 - `id` (`"5.6"`), `kind` (`static`, `dynamic` or `test-block`), and
   `follows_from` (the rule numbers of the vector's Follows-from line);
-- `program`: the vector's code as a **module** without `main`, or as a
+- the program: the vector's code as a **module** without `main`, or as a
   **complete** program, with the chapter's defaults and the vector's
   setup expanded (hardware, keyset, keymap entries not shown, library
   imports). A module that is not an entry module is checked with the
@@ -328,22 +331,25 @@ number (`conformance/ch05/tv-5-06.toml`). Each file holds:
 - for a static vector, the expected `verdict` (`accepted`, `warning` or
   `error`), the names of expected warnings, and, where the vector states
   it, the number of findings;
-- for a dynamic vector, `runs`, one per table of the vector, each with
-  `rows`: timestamp in milliseconds (fractions allowed), input, and
-  expected outputs, written in the syntax of a test
-  block line (Rule 11.21), so that the parser of that syntax is shared;
+- for a dynamic vector, no runs: the runner reads the vector's
+  timelines, its ` ```kdl ` blocks, from the specification, one run
+  per block, in order, and runs each on the case's program as a
+  scenario's timeline (Rule 11.21), so that the parser of that syntax is
+  shared. Nothing is kept in step by hand;
 - for a test-block vector, whether the test passes.
 
 *As built:* a case also lists `needs`, the rules its program relies on
 beyond the Follows-from line, and may say `waits_for` a component not
 built yet (the input boundary, delivery), which skips it with that
-reason. A test-block case's program holds exactly one test block. The
-suite's README is the reference for the files' form; #77 discusses
-moving them out of TOML.
+reason. A dynamic vector whose timeline uses the vector notation of
+ch. 2 (physical events, delivered reports) waits for one; a case that
+runs such a timeline fails with the syntax error. A dynamic vector that
+states its outputs in words and has no timeline (TV 8.38) says
+`outputs_in_words`, and runs nothing. A test-block case's program holds
+exactly one test block. The suite's README is the reference for the
+files' form (#77 moved them from TOML to KDL).
 Claude writes the files from the specification, expanding defaults by
 hand; the owner reviews them as part of the pull requests that add them.
-Rows that a vector states only in words (time ranges such as `0–50`,
-ch. 4's extra columns) are written out as the events they stand for.
 
 ### 6.2 Selecting cases
 
@@ -360,7 +366,7 @@ Some vectors of ch. 4 describe behavior below the layer boundary:
 physical switch timing, debouncing, the delivery bound *L*, links
 between halves. Milestone 1 runs the parts of them stated at the
 boundary; the rest needs a model of the hardware layer and waits for it.
-Their files are written with a `boundary_only = true` marker or deferred
+Their files are written with a `boundary_only` marker or deferred
 (Claude's call, made per vector and listed in the pull request).
 
 ### 6.4 Drift check
@@ -373,11 +379,14 @@ A check run in CI compares the suite with `docs/spec/`:
   implemented; a vector both listed and present is an error;
 - `kind` and `follows_from` agree with the vector's heading and
   Follows-from line;
-- for a dynamic vector, the specification's table, with words in
-  parentheses removed, agrees row by row with `rows` (timestamp, input,
-  expected outputs). Tables the check cannot parse (ranges, extra
-  columns) are listed in an allowlist with a reason, so they are seen,
-  not silently skipped.
+- for a dynamic vector with a case, the specification gives at least
+  one timeline, unless the case says that the vector states its outputs
+  in words (`outputs_in_words`); and a case that says so is for a vector
+  without one.
+
+The cases hold no runs, so there are no rows to compare and no allowlist
+of tables the check cannot read: the runner takes every run from the
+specification.
 
 It does not compare programs: a vector's setup is a fragment, and the
 file's program is reviewed by people.

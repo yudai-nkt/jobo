@@ -11,6 +11,7 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
+kdl = { version = "6.7.1", default-features = false, features = ["span"] }
 jobo-conformance = { path = "crates/jobo-conformance" }
 jobo-sema = { path = "crates/jobo-sema" }
 jobo-diag = { path = "crates/jobo-diag" }

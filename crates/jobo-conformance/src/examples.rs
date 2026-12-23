@@ -14,13 +14,17 @@ pub struct ExampleBlock {
     pub line: usize,
     /// The test vector the block belongs to, if it is in one's section.
     pub vector: Option<SpecNum>,
+    /// Marked `kdl`: a timeline (Rule 11.21) with the vector notation of
+    /// ch. 2, not a module.
+    pub kdl: bool,
     pub text: String,
 }
 
 /// The code blocks TV 11.1 reads: the fenced blocks of `03-*.md` to
 /// `11-*.md` not marked `text`, `ebnf` or `mermaid`, outside any
 /// `## Negative examples` section. A block with lines of the form
-/// `// <path>.jobo` is one module per such file.
+/// `// <path>.jobo` is one module per such file; a block marked `kdl` is
+/// one timeline.
 pub fn example_blocks(spec_dir: &Path) -> Result<Vec<ExampleBlock>, Error> {
     let io = |p: &Path, e: std::io::Error| Error::new(format!("{}: {e}", p.display()));
     let mut files: Vec<(u8, String)> = Vec::new();
@@ -71,14 +75,19 @@ fn blocks_of(file: &str, text: &str, out: &mut Vec<ExampleBlock>) {
                 end += 1;
             }
             let tag = tag.trim();
-            if !negative && !matches!(tag, "text" | "ebnf" | "mermaid") {
-                split_modules(
-                    file,
-                    start,
-                    &lines[start..end.min(lines.len())],
+            let body = &lines[start..end.min(lines.len())];
+            if negative || matches!(tag, "text" | "ebnf" | "mermaid") {
+                // Not read.
+            } else if tag == "kdl" {
+                out.push(ExampleBlock {
+                    file: file.to_string(),
+                    line: start + 1,
                     vector,
-                    out,
-                );
+                    kdl: true,
+                    text: body.join("\n"),
+                });
+            } else {
+                split_modules(file, start, body, vector, out);
             }
             k = end + 1;
             continue;
@@ -117,6 +126,7 @@ fn split_modules(
             file: file.to_string(),
             line: start + a + 1,
             vector,
+            kdl: false,
             text: lines[a..b].join("\n"),
         });
     }
@@ -164,6 +174,20 @@ mod tests {
             .find(|x| x.text.contains("export fn by_term(me: InputSource"))
             .unwrap();
         assert_eq!(reading.vector, None);
+    }
+
+    #[test]
+    fn kdl_blocks_are_not_modules() {
+        let mut out = Vec::new();
+        let md = "### TV 5.3 — x\n\n```kdl\n// p/a.jobo\nat 0 { press K0 }\n```\n\n```\nconst A = 1;\n```\n";
+        blocks_of("05-x.md", md, &mut out);
+        assert_eq!(out.len(), 2);
+        assert!(out[0].kdl && !out[1].kdl);
+        // One block, even with a line that looks like a file comment.
+        assert_eq!(out[0].text, "// p/a.jobo\nat 0 { press K0 }");
+        assert_eq!(out[0].line, 4);
+        assert_eq!(out[0].vector, Some("5.3".parse().unwrap()));
+        assert!(blocks().iter().filter(|b| b.kdl).count() >= 150);
     }
 
     #[test]

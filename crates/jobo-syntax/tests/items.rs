@@ -2,7 +2,7 @@
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 mod common;
 use common::*;
-use jobo_syntax::ast::{DeclKind, TopItem};
+use jobo_syntax::ast::{DeclKind, ScenarioPart, TopItem};
 use jobo_syntax::{Code, parse_bytes, parse_module};
 
 fn decl_type(src: &str) -> String {
@@ -229,5 +229,124 @@ fn deep_nesting_of_every_kind() {
     ];
     for src in &shapes {
         assert!(codes(src).contains(&Code::NestingTooDeep), "{}", &src[..40]);
+    }
+}
+
+// ---- Scenario blocks (Rule 11.21) ----
+
+#[test]
+fn a_scenario_block() {
+    let src = "scenario hold {\n  keyset Ortho;\n  keymap { K1 => A; };\n  deferral_capacity 4;\n  // the timeline\n  at 0 { press K1 }\n  at 200 {\n    release K1\n    expect { kb A; kb }\n  }\n}\n";
+    let p = parse_module(src);
+    assert!(
+        p.diagnostics.is_empty(),
+        "{:#?}",
+        messages(src, &p.diagnostics)
+    );
+    let TopItem::Scenario(s) = &p.tree.items[0] else {
+        panic!("{:?}", p.tree.items[0]);
+    };
+    assert_eq!(s.name.text, "hold");
+    assert!(matches!(
+        s.parts[..],
+        [
+            ScenarioPart::Keyset(_),
+            ScenarioPart::KeymapBody(_),
+            ScenarioPart::DeferralCapacity(4)
+        ]
+    ));
+    let t = &s.timeline;
+    assert_eq!(t.ats.len(), 2);
+    assert_eq!(t.ats[1].time, 200_000);
+    assert_eq!(t.ats[1].inputs.len(), 1);
+    assert_eq!(t.ats[1].expect.len(), 2);
+    // The timeline is the text from its first `at` to the block's `}`.
+    let start = src.find("at 0").unwrap();
+    let end = src.rfind('}').unwrap();
+    assert_eq!((t.span.start as usize, t.span.end as usize), (start, end));
+    assert_eq!(s.span.end as usize, end + 1);
+    // A scenario with parts only, and one with nothing.
+    accepts("scenario nothing_happens {\n  keymap { K0 => A; };\n}");
+    accepts("scenario empty {}");
+    accepts("scenario named { keymap other; at 0 { press K0 } }");
+}
+
+#[test]
+fn scenario_parts_after_the_timeline_are_an_error() {
+    for (src, part) in [
+        (
+            "scenario s {\n  at 0 { press K0 }\n  keymap { K0 => A; };\n}",
+            "keymap",
+        ),
+        ("scenario s { at 0 { press K0 }; keyset Ortho; }", "keyset"),
+        (
+            "scenario s {\n  at 0 { press K0 }\n  deferral_capacity 2;\n}",
+            "deferral_capacity",
+        ),
+    ] {
+        let d = parse_module(src).diagnostics;
+        assert_eq!(d.len(), 1, "{src:?}: {:#?}", messages(src, &d));
+        assert_eq!(d[0].kind.code(), Code::PartAfterTimeline);
+        let at = src.find(part).unwrap() as u32;
+        assert_eq!(
+            (d[0].span.start, d[0].span.end),
+            (at, at + part.len() as u32)
+        );
+    }
+    let src = "scenario s { at 0 { press K0 }; keymap k; }";
+    assert_eq!(
+        messages(src, &parse_module(src).diagnostics),
+        [
+            "part_after_timeline: `keymap` is a part of the scenario; its parts come before its timeline"
+        ]
+    );
+}
+
+#[test]
+fn a_test_with_a_time_is_an_error() {
+    let src = "test t { 0ms press K0; }";
+    let d = parse_module(src).diagnostics;
+    assert_eq!(
+        messages(src, &d),
+        [
+            "unexpected_token: expected `assert` (a test block holds assertions; a timed scenario is a `scenario` block, Rule 11.21), found a duration literal"
+        ]
+    );
+    assert_eq!(d[0].span.start as usize, src.find("0ms").unwrap());
+    // Nor does a test block hold a scenario's parts.
+    assert_eq!(codes("test t { keymap k; }"), [Code::UnexpectedToken]);
+}
+
+#[test]
+fn a_scenario_and_a_test_share_one_namespace() {
+    // TV 11.22.
+    let src = "scenario tap_quickly {\n  at 0 { press K1 }\n  at 120 {\n    release K1\n    expect { kb A; kb }\n  }\n}\ntest tap_quickly { assert true; }";
+    let d = parse_module(src).diagnostics;
+    assert_eq!(
+        messages(src, &d),
+        ["duplicate_test: a test block or scenario named `tap_quickly` is already in this module"]
+    );
+    assert_eq!(d[0].span.start as usize, src.rfind("tap_quickly").unwrap());
+    assert_eq!(
+        codes("scenario a {}\nscenario a {}\ntest b { assert true; }\ntest b { assert true; }"),
+        [Code::DuplicateTest, Code::DuplicateTest]
+    );
+}
+
+#[test]
+fn old_scenario_lines_in_a_test_point_at_scenario_blocks() {
+    for (src, found) in [
+        ("test t { 5 press K0; }", "an integer literal"),
+        ("test t { keymap k; }", "`keymap`"),
+        ("test t { keyset ks; }", "`keyset`"),
+        ("test t { deferral_capacity 2; }", "`deferral_capacity`"),
+    ] {
+        let d = parse_module(src).diagnostics;
+        let m = messages(src, &d);
+        assert!(
+            m[0].contains("a timed scenario is a `scenario` block, Rule 11.21")
+                && m[0].ends_with(found),
+            "{src}: {m:?}"
+        );
     }
 }

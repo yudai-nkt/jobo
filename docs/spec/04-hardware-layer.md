@@ -659,7 +659,7 @@ earliest, up to the capacity; an item that was removed and added back
 would not differ from the previous one is not delivered.
 
 The host chooses between the boot protocol and the report protocol by
-**protocol events**, `protocol(boot)` and `protocol(report)`, whose
+**protocol events**, `protocol boot` and `protocol report`, whose
 timestamp is the physical time at which the host half receives them,
 within *P*, as for host events (Rule 4.12). They are not input events
 (Rule 3.4): no behavior receives them, and no program can read the
@@ -726,7 +726,7 @@ Host state consists of one `Bool` for each host LED (Rule 7.3's
 `HostLed`: `host.num_lock` for `Num`, `host.caps_lock` for `Caps`,
 `host.scroll_lock` for `Scroll`, `host.compose` for `Compose`,
 `host.kana` for `Kana`) and `host.suspended`. All are false at the start of a run. Processing a host
-event (Rule 3.4) first updates host state — `led(l, on)` and `led(l, off)`
+event (Rule 3.4) first updates host state — `led l on` and `led l off`
 set *l*'s value, `suspend` and `resume` set `host.suspended` — and then
 delivers the event to behaviors (ch. 5). No program can write host state.
 Behaviors read it like shared state, as an effect (ch. 6). The keymap
@@ -910,29 +910,15 @@ USB), and whose printed names
 
 **Dynamic vectors** are read as the [Notation guide](02-notation.md#test-vectors) says. Unless a setup says
 otherwise, `tap_or_hold` with three arguments is the simple tap-hold of
-ch. 5's Examples. Vectors about the contract use other columns:
-
-- *physical* — what happened at the switch, written `120.3: K1 closes`
-  with the physical time in milliseconds. A table with this column has
-  no *t* column: its expected outputs have the timestamp of the row's
-  boundary event, unless the cell gives another (`at 198`, `both at
-  198`).
-- *boundary* — the input events delivered to the behavior layer, in
-  order, with the timestamp in parentheses when it differs from the
-  physical time, and `(at a)` for the physical time *a* of delivery when
-  it matters; `—` if nothing is delivered, `— (discarded)` if what
-  arrived is dropped.
-- *committed output* — beside *delivered*, the outputs the behavior
-  layer commits at the row's timestamp.
-- *delivered* — the report received by the host and the physical time of
-  delivery; `the same` repeats the committed outputs.
-- *input (in delivered order)* — the input events of one timestamp, in
-  the order the boundary delivers them.
-
-`kb{A..F}` is a keyboard report with the host keys `A` through `F`. A
-cell that allows more than one result says so (`kb{A, B} or kb{B, A},
-see below`), and the text below the table says which results are
-allowed.
+ch. 5's Examples. Vectors about the contract use the [vector
+notation](02-notation.md#vector-notation): `physical` nodes for what
+happens at the switches and on the link, `arrives=` for when the
+boundary hands an event over, `start` for the state before the run,
+`delivered` nodes for what the host receives, and `either` where more
+than one outcome is allowed. In a timeline with `physical` nodes, the
+inputs of the `at` nodes are what the boundary delivers to the behavior
+layer, in order. The text below a block says why the outcome follows,
+and which outcomes are allowed where there are several.
 
 Unless stated, the vectors assume a scan period of 1 ms, eager debounce of
 5 ms, clocks with no error (so a timestamp equals the physical time of
@@ -1141,10 +1127,15 @@ Setup: presses debounced deferred, 5 ms; releases eager. *L* = 6 ms.
 `K0 => tap_or_hold(tap: A, hold: LShift, term: 200ms)` (released before
 *term*, it taps).
 
-| physical | boundary | expected output |
-|---------:|----------|-----------------|
-| 0: K0 closes | press K0 (0) (at 5) | — |
-| 198: K0 opens | release K0 (198) | kb{A}, kb{}, both at 198 |
+```kdl
+physical 0 { closes K0 }
+at 0 { press K0 arrives=5 }   // confirmed at 5, stamped 0
+physical 198 { opens K0 }
+at 198 {
+    release K0
+    expect { kb A; kb }
+}
+```
 
 Follows from: Rules 4.11, 4.12, 4.13. (The release arrived at 198, before
 the timer due at 200 could be processed; by the semantics the key was
@@ -1156,11 +1147,16 @@ Setup: as TV 4.18, but the key is held: `tap_or_hold` becomes its *hold*
 once *term* has passed with the key still held, and claims it until the
 key is released.
 
-| physical | boundary | expected output |
-|---------:|----------|-----------------|
-| 0: K0 closes | press K0 (0) (at 5) | — |
-| 200–206 | timer due at 200 | kb{LShift} at 200 |
-| 300: K0 opens | release K0 (300) | kb{} at 300 |
+```kdl
+physical 0 { closes K0 }
+at 0 { press K0 arrives=5 }
+at 200 { expect { kb LShift } }   // the timer, processed by physical 206
+physical 300 { opens K0 }
+at 300 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 4.12, 4.13. (The timer is processed once no earlier
 release can still arrive, and by physical 206 at the latest; the hold is
@@ -1174,11 +1170,22 @@ hold_on_other_press)`, the standard library's (Rule 9.6), which holds as
 soon as another key is pressed; `K1 => B`. Physically, K1 closes 0.3 ms
 before K0 opens, within one scan period.
 
-| physical | boundary | expected output |
-|---------:|----------|-----------------|
-| 0: K0 closes | press K0 (0) | — |
-| 120.3: K1 closes; 120.6: K0 opens | release K0 (121), press K1 (121) | kb{A}, kb{}, kb{B} |
-| 180: K1 opens | release K1 (180) | kb{} |
+```kdl
+physical 0 { closes K0 }
+at 0 { press K0 }
+physical 120.3 { closes K1 }
+physical 120.6 { opens K0 }
+at 121 {   // both changes seen by the scan at 121
+    release K0
+    press K1
+    expect { kb A; kb; kb B }
+}
+physical 180 { opens K1 }
+at 180 {
+    release K1
+    expect { kb }
+}
+```
 
 Follows from: Rules 4.12, 4.14 (releases first, regardless of declaration
 order). (Physically K1 closed first, but both changes were seen by the
@@ -1195,15 +1202,21 @@ does not override this.
 
 Setup: keys declared in the order `K0`, `K1`; `K0 => A`, `K1 => B`,
 `E0.cw => VolumeUp`. All of the following are seen by one scan at 10 ms,
-after `K0` was pressed at 0; the host sends `led(Caps, on)` at 10 ms.
+after `K0` was pressed at 0; the host sends `led Caps on` at 10 ms.
 
-| t (ms) | input (in delivered order) | expected output |
-|-------:|----------------------------|-----------------|
-| 0      | press K0                   | kb{A}           |
-| 10     | led(Caps, on)              | —               |
-| 10     | release K0                 | kb{}            |
-| 10     | step(E0, cw)               | cc{VolumeUp}, cc{} |
-| 10     | press K1                   | kb{B}           |
+```kdl
+at 0 {
+    press K0
+    expect { kb A }
+}
+at 10 {   // in the order the boundary delivers them
+    led Caps on
+    release K0
+    step E0 cw
+    press K1
+    expect { kb; cc VolumeUp; cc; kb B }
+}
+```
 
 Follows from: Rules 3.9, 4.14. (Host event, releases, steps, presses.)
 
@@ -1212,10 +1225,13 @@ Follows from: Rules 3.9, 4.14. (Host event, releases, steps, presses.)
 Setup: `E0.cw => VolumeUp`. The encoder turns two detents clockwise
 between two scans.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| 20     | step(E0, cw) | cc{VolumeUp}, cc{} |
-| 20     | step(E0, cw) | cc{VolumeUp}, cc{} |
+```kdl
+at 20 {
+    step E0 cw
+    step E0 cw
+    expect { cc VolumeUp; cc; cc VolumeUp; cc }
+}
+```
 
 Follows from: Rules 4.14, 4.15.
 
@@ -1225,10 +1241,14 @@ Setup: `E0.cw => VolumeUp`, `E0.ccw => VolumeDown`. The encoder is turned
 clockwise faster than it is read; between two scans the phases change by
 two positions, so the direction cannot be told.
 
-| physical | boundary | expected output |
-|---------:|----------|-----------------|
-| 0–9: one detent clockwise, fully read | step(E0, cw) (at the detent) | cc{VolumeUp}, cc{} |
-| 10–12: phases jump two positions | — | — |
+```kdl
+physical 9 { detent E0 cw }   // turned from 0, every change read
+at 9 {
+    step E0 cw
+    expect { cc VolumeUp; cc }
+}
+physical 12 { skips E0 }   // between 10 and 12: no step, and no VolumeDown
+```
 
 Follows from: Rule 4.15. (A step may be lost; no `VolumeDown` appears.)
 
@@ -1238,13 +1258,32 @@ Setup: split keyboard, *L* = 10 ms, link timeout 100 ms. `RA` is on the
 other half; `K0` is on the host half. `RA => A`, `K0 => B`. The link
 stalls for 30 ms.
 
-| physical | boundary | expected output |
-|---------:|----------|-----------------|
-| 0: RA closes | press RA (0) (at 4) | kb{A} |
-| 50: RA opens; link stalls | — | — |
-| 60: K0 closes | press K0 (60) | kb{A, B} |
-| 80: link recovers | release RA (70) (at 80) | kb{B} |
-| 100: K0 opens | release K0 (100) | kb{} |
+```kdl
+physical 0 { closes RA }
+at 0 {
+    press RA arrives=4
+    expect { kb A }
+}
+physical 50 {
+    link stalls
+    opens RA
+}
+physical 60 { closes K0 }
+at 60 {
+    press K0
+    expect { kb A B }
+}
+at 70 {   // late: arrives at 80, stamped 80 − L
+    release RA arrives=80
+    expect { kb B }
+}
+physical 80 { link recovers }
+physical 100 { opens K0 }
+at 100 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 4.13, 4.19. (When the release arrives at 80, the
 latest timestamp processed is 60, so it is stamped 80 − *L* = 70, after
@@ -1255,14 +1294,30 @@ the press of K0: later than its physical order, but never stuck.)
 Setup: `K0 => A`, `K1 => B`. The keyboard wakes from deep sleep because
 K0 is pressed; the run starts with K0 closed.
 
-| physical | boundary | expected output |
-|---------:|----------|-----------------|
-| start: K0 closed | — | — |
-| 30: K1 closes | press K1 (30) | kb{B} |
-| 40: K1 opens | release K1 (40) | kb{} |
-| 60: K0 opens | — | — |
-| 100: K0 closes | press K0 (100) | kb{A} |
-| 150: K0 opens | release K0 (150) | kb{} |
+```kdl
+start { closed K0 }   // K0 woke the keyboard from deep sleep
+physical 30 { closes K1 }
+at 30 {
+    press K1
+    expect { kb B }
+}
+physical 40 { opens K1 }
+at 40 {
+    release K1
+    expect { kb }
+}
+physical 60 { opens K0 }   // seen open: no input event
+physical 100 { closes K0 }
+at 100 {
+    press K0
+    expect { kb A }
+}
+physical 150 { opens K0 }
+at 150 {
+    release K0
+    expect { kb }
+}
+```
 
 Follows from: Rules 4.16, 4.18.
 
@@ -1270,15 +1325,35 @@ Follows from: Rules 4.16, 4.18.
 
 Setup: `RA => LShift` on the other half; `K0 => A` on the host half.
 
-| physical | boundary | expected output |
-|---------:|----------|-----------------|
-| 0: RA closes | press RA (0) | kb{LShift} |
-| 50: link lost (detected) | release RA (50) | kb{} |
-| 60: K0 closes | press K0 (60) | kb{A} |
-| 70: K0 opens | release K0 (70) | kb{} |
-| 100: link restored, RA still closed | — | — |
-| 130: RA opens | — | — |
-| 200: RA closes | press RA (200) | kb{LShift} |
+```kdl
+physical 0 { closes RA }
+at 0 {
+    press RA
+    expect { kb LShift }
+}
+physical 50 { link lost }
+at 50 {
+    release RA   // made up for the loss
+    expect { kb }
+}
+physical 60 { closes K0 }
+at 60 {
+    press K0
+    expect { kb A }
+}
+physical 70 { opens K0 }
+at 70 {
+    release K0
+    expect { kb }
+}
+physical 100 { link restored }   // RA still closed: no input event
+physical 130 { opens RA }
+physical 200 { closes RA }
+at 200 {
+    press RA
+    expect { kb LShift }
+}
+```
 
 Follows from: Rules 4.16, 4.19.
 
@@ -1287,9 +1362,14 @@ Follows from: Rules 4.16, 4.19.
 Setup: `E0.cw => VolumeUp`; the host connection declares a minimum
 interval of 10 ms between delivered reports. Assume *L_out* = 1 ms.
 
-| t (ms) | input | committed output | delivered |
-|-------:|-------|------------------|-----------|
-| 0      | step(E0, cw) | cc{VolumeUp}, cc{} | cc{VolumeUp} at *d* (0 ≤ *d* ≤ 1), cc{} between *d* + 10 and *d* + 11 |
+```kdl
+at 0 {
+    step E0 cw
+    expect { cc VolumeUp; cc }
+    delivered from=0 to=1 { cc VolumeUp }   // at d
+    delivered gap_from=10 gap_to=11 { cc }   // from d + 10 to d + 11
+}
+```
 
 Follows from: Rule 4.20. (Two reports, in order; only delivery is
 delayed.)
@@ -1298,30 +1378,88 @@ delayed.)
 
 Setup: `K0 => A`, `K1 => LShift`. The host is not connected until 100 ms.
 
-| t (ms) | input | committed output | delivered |
-|-------:|-------|------------------|-----------|
-| 0      | press K0   | kb{A}          | —                |
-| 50     | release K0 | kb{}           | —                |
-| 60     | press K1   | kb{LShift}     | —                |
-| 100    | (host connects) | —         | kb{LShift}, cc{} |
-| 150    | release K1 | kb{}           | kb{}             |
+```kdl
+start { disconnected }
+at 0 {
+    press K0
+    expect { kb A }
+    delivered
+}
+at 50 {
+    release K0
+    expect { kb }
+    delivered
+}
+at 60 {
+    press K1
+    expect { kb LShift }
+    delivered
+}
+at 100 {
+    connect
+    delivered { kb LShift; cc }
+}
+at 150 {
+    release K1
+    expect { kb }
+}
+```
 
 Follows from: Rule 4.21. (`A` is never typed; the host learns that Shift
 is held.)
 
 ### TV 4.29 — Report capacity *(dynamic)*
 
-Setup: the host chose the boot protocol (`protocol(boot)`, Rule 4.22)
-before 0, so the capacity is six host keys.
+Setup: the host chose the boot protocol (Rule 4.22) before the run, so
+the capacity is six host keys.
 Keys `KA`…`KG` output `A`…`G`.
 
-| t (ms) | input | committed output | delivered |
-|-------:|-------|------------------|-----------|
-| 0–50   | press KA … KF (10 ms apart) | kb{A} … kb{A..F} | the same |
-| 60     | press KG   | kb{A..G}       | —                |
-| 70     | release KG | kb{A..F}       | —                |
-| 80     | press KG   | kb{A..G}       | —                |
-| 90     | release KC | kb{A, B, D..G} | kb{A, B, D, E, F, G} |
+```kdl
+start { protocol boot }
+at 0 {
+    press KA
+    expect { kb A }
+}
+at 10 {
+    press KB
+    expect { kb A B }
+}
+at 20 {
+    press KC
+    expect { kb A B C }
+}
+at 30 {
+    press KD
+    expect { kb A B C D }
+}
+at 40 {
+    press KE
+    expect { kb A B C D E }
+}
+at 50 {
+    press KF
+    expect { kb A B C D E F }
+}
+at 60 {
+    press KG
+    expect { kb A B C D E F G }
+    delivered
+}
+at 70 {
+    release KG
+    expect { kb A B C D E F }
+    delivered
+}
+at 80 {
+    press KG
+    expect { kb A B C D E F G }
+    delivered
+}
+at 90 {
+    release KC
+    expect { kb A B D E F G }   // delivered as committed: G joins
+}
+```
 
 Follows from: Rules 3.15, 4.22. (The tap of `G` at 60–70 never reaches
 the host; the `G` held from 80 joins at 90.)
@@ -1334,30 +1472,132 @@ it is released. The host connection delivers 1000 reports per second; the
 queue is smaller than the number of report changes committed while K0 is
 held.
 
-| t (ms) | input | committed output |
-|-------:|-------|------------------|
-| 0      | press K0   | kb{A}, kb{}; again every 0.5 ms |
-| 40.2   | release K0 | — (the last committed report is kb{}) |
+```kdl
+at 0 {
+    press K0
+    expect { kb A; kb }
+}
+at 0.5 { expect { kb A; kb } }
+at 1 { expect { kb A; kb } }
+at 1.5 { expect { kb A; kb } }
+at 2 { expect { kb A; kb } }
+at 2.5 { expect { kb A; kb } }
+at 3 { expect { kb A; kb } }
+at 3.5 { expect { kb A; kb } }
+at 4 { expect { kb A; kb } }
+at 4.5 { expect { kb A; kb } }
+at 5 { expect { kb A; kb } }
+at 5.5 { expect { kb A; kb } }
+at 6 { expect { kb A; kb } }
+at 6.5 { expect { kb A; kb } }
+at 7 { expect { kb A; kb } }
+at 7.5 { expect { kb A; kb } }
+at 8 { expect { kb A; kb } }
+at 8.5 { expect { kb A; kb } }
+at 9 { expect { kb A; kb } }
+at 9.5 { expect { kb A; kb } }
+at 10 { expect { kb A; kb } }
+at 10.5 { expect { kb A; kb } }
+at 11 { expect { kb A; kb } }
+at 11.5 { expect { kb A; kb } }
+at 12 { expect { kb A; kb } }
+at 12.5 { expect { kb A; kb } }
+at 13 { expect { kb A; kb } }
+at 13.5 { expect { kb A; kb } }
+at 14 { expect { kb A; kb } }
+at 14.5 { expect { kb A; kb } }
+at 15 { expect { kb A; kb } }
+at 15.5 { expect { kb A; kb } }
+at 16 { expect { kb A; kb } }
+at 16.5 { expect { kb A; kb } }
+at 17 { expect { kb A; kb } }
+at 17.5 { expect { kb A; kb } }
+at 18 { expect { kb A; kb } }
+at 18.5 { expect { kb A; kb } }
+at 19 { expect { kb A; kb } }
+at 19.5 { expect { kb A; kb } }
+at 20 { expect { kb A; kb } }
+at 20.5 { expect { kb A; kb } }
+at 21 { expect { kb A; kb } }
+at 21.5 { expect { kb A; kb } }
+at 22 { expect { kb A; kb } }
+at 22.5 { expect { kb A; kb } }
+at 23 { expect { kb A; kb } }
+at 23.5 { expect { kb A; kb } }
+at 24 { expect { kb A; kb } }
+at 24.5 { expect { kb A; kb } }
+at 25 { expect { kb A; kb } }
+at 25.5 { expect { kb A; kb } }
+at 26 { expect { kb A; kb } }
+at 26.5 { expect { kb A; kb } }
+at 27 { expect { kb A; kb } }
+at 27.5 { expect { kb A; kb } }
+at 28 { expect { kb A; kb } }
+at 28.5 { expect { kb A; kb } }
+at 29 { expect { kb A; kb } }
+at 29.5 { expect { kb A; kb } }
+at 30 { expect { kb A; kb } }
+at 30.5 { expect { kb A; kb } }
+at 31 { expect { kb A; kb } }
+at 31.5 { expect { kb A; kb } }
+at 32 { expect { kb A; kb } }
+at 32.5 { expect { kb A; kb } }
+at 33 { expect { kb A; kb } }
+at 33.5 { expect { kb A; kb } }
+at 34 { expect { kb A; kb } }
+at 34.5 { expect { kb A; kb } }
+at 35 { expect { kb A; kb } }
+at 35.5 { expect { kb A; kb } }
+at 36 { expect { kb A; kb } }
+at 36.5 { expect { kb A; kb } }
+at 37 { expect { kb A; kb } }
+at 37.5 { expect { kb A; kb } }
+at 38 { expect { kb A; kb } }
+at 38.5 { expect { kb A; kb } }
+at 39 { expect { kb A; kb } }
+at 39.5 { expect { kb A; kb } }
+at 40 { expect { kb A; kb } }
+at 40.2 { release K0 }   // the last committed report is kb
+```
 
-Expected (properties of the delivered reports, since how often the queue
-overflows depends on delivery timing): they are delivered in order;
+The block gives the committed outputs. Expected of the delivered reports
+(properties, since how often the queue overflows depends on delivery
+timing): they are delivered in order;
 whenever the queue overflows, its contents are replaced by the current
 keyboard report and the current consumer report; and the last delivered
-keyboard report is `kb{}`, so the host does not see `A` held after K0 is
-released. Follows from: Rules 4.20, 4.23.
+keyboard report is the empty report `kb`, so the host does not see `A`
+held after K0 is released. Follows from: Rules 4.20, 4.23.
 
 ### TV 4.31 — Indicator follows host state *(dynamic)*
 
 Setup: `bind CapsInd = host.caps_lock`; `K0 => CapsLock`.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| 0      | press K0             | kb{CapsLock}        |
-| 10     | release K0           | kb{}                |
-| 12     | led(Caps, on)        | ind(CapsInd, on)    |
-| 100    | press K0             | kb{CapsLock}        |
-| 110    | release K0           | kb{}                |
-| 112    | led(Caps, off)       | ind(CapsInd, off)   |
+```kdl
+at 0 {
+    press K0
+    expect { kb CapsLock }
+}
+at 10 {
+    release K0
+    expect { kb }
+}
+at 12 {
+    led Caps on
+    expect { ind CapsInd on }
+}
+at 100 {
+    press K0
+    expect { kb CapsLock }
+}
+at 110 {
+    release K0
+    expect { kb }
+}
+at 112 {
+    led Caps off
+    expect { ind CapsInd off }
+}
+```
 
 Follows from: Rules 3.5, 4.24, 4.25. (The indicator follows the host's
 report of its state, not the key.)
@@ -1369,14 +1609,20 @@ activated, K1's behavior sets `lower` to true; K2's sets `lower` to
 false and then to true at once; K3's sets `lower` to false. Each then
 finishes.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| 0      | press K1   | ind(LowerInd, on)  |
-| 10     | release K1 | —                  |
-| 50     | press K2   | —                  |
-| 60     | release K2 | —                  |
-| 100    | press K3   | ind(LowerInd, off) |
-| 110    | release K3 | —                  |
+```kdl
+at 0 {
+    press K1
+    expect { ind LowerInd on }
+}
+at 10 { release K1 }
+at 50 { press K2 }
+at 60 { release K2 }
+at 100 {
+    press K3
+    expect { ind LowerInd off }
+}
+at 110 { release K3 }
+```
 
 Follows from: Rule 4.25. (At 50, `lower` changes twice while one event is
 processed and ends where it started, so no indicator change is output.)
@@ -1386,13 +1632,13 @@ processed and ends where it started, so no indicator change is output.)
 Setup: the small macropad of TV 4.1, `bind CapsInd = host.caps_lock`, no
 resident behaviors.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| —      | —     | —               |
+```kdl
+// no input, no output
+```
 
 Follows from: Rules 4.24 (host state starts false), 4.25 (indicators
 count as off), 3.15. (An indicator bound to `!host.caps_lock` would
-output `ind(CapsInd, on)` at the start of the run, after the start-up
+output `ind CapsInd on` at the start of the run, after the start-up
 processing at timestamp 0.)
 
 ### TV 4.34 — No flicker across events at one timestamp *(dynamic)*
@@ -1402,12 +1648,20 @@ Setup: `state lower: Bool = false;`, `bind LowerInd = lower;`,
 ch. 3's first example (`lower` is true while its key is held). At 100 ms
 one scan sees K1 released and K3 pressed.
 
-| t (ms) | input | expected output |
-|-------:|-------|-----------------|
-| 0      | press K1   | ind(LowerInd, on)  |
-| 100    | release K1 | —                  |
-| 100    | press K3   | —                  |
-| 150    | release K3 | ind(LowerInd, off) |
+```kdl
+at 0 {
+    press K1
+    expect { ind LowerInd on }
+}
+at 100 {
+    release K1
+    press K3
+}
+at 150 {
+    release K3
+    expect { ind LowerInd off }
+}
+```
 
 Follows from: Rules 4.14, 4.25. (`lower` is false after the release and
 true again after the press; bindings are evaluated once timestamp 100 is
@@ -1437,10 +1691,18 @@ from: Rule 4.2.
 Setup: split keyboard, *L* = 10 ms, link timeout 100 ms. `RA` is on the
 other half; `RA => A`. Nothing else happens.
 
-| physical | boundary | expected output |
-|---------:|----------|-----------------|
-| 0: RA closes | press RA (0) (at 10) | kb{A} |
-| 50: RA opens | release RA (50.5) (at 60.5) | kb{} at 50.5 |
+```kdl
+physical 0 { closes RA }
+at 0 {
+    press RA arrives=10   // at 0 + L: not late
+    expect { kb A }
+}
+physical 50 { opens RA }
+at 50.5 {   // late: arrives at 60.5, stamped 60.5 − L
+    release RA arrives=60.5
+    expect { kb }
+}
+```
 
 Follows from: Rules 4.13, 4.19. (The press arrives at exactly 0 + *L*, so
 it is not late and keeps its timestamp. The release arrives 0.5 ms after
@@ -1452,13 +1714,34 @@ Setup: split keyboard, *L* = 10 ms, link timeout 100 ms. `RA => A` on
 the other half, `K0 => B` on the host half. RA's press is delayed on the
 link.
 
-| physical | boundary | expected output |
-|---------:|----------|-----------------|
-| 0: RA closes; link delays it | — | — |
-| 25: K0 closes | press K0 (25) | kb{B} |
-| 30: RA's press arrives | press RA (re-stamped) | kb{A, B} or kb{B, A}, see below |
+```kdl
+physical 0 { closes RA }   // the link delays it
+physical 25 { closes K0 }
+either {
+    outcome {   // K0's press is processed before RA's arrives
+        at 25 {
+            press K0
+            expect { kb B }
+        }
+        at 25.001 {
+            press RA arrives=30
+            expect { kb B A }
+        }
+    }
+    outcome {
+        at 20 {
+            press RA arrives=30
+            expect { kb A }
+        }
+        at 25 {
+            press K0
+            expect { kb A B }
+        }
+    }
+}
+```
 
-Expected: the press of RA is late (it arrives after 0 + *L*) and is
+Expected: one of the two outcomes of the block. The press of RA is late (it arrives after 0 + *L*) and is
 re-stamped to the later of 30 − *L* = 20 and 1 µs after the latest
 timestamp already processed. If the runtime has already processed K0's
 press (it may, once it knows that nothing earlier is still on its way),
@@ -1473,12 +1756,22 @@ Setup: a round-robin matrix without an interrupt pin; the power setting
 starts idle scanning after 1 s without activity, scanning every 20 ms
 (at multiples of 20 ms) while idle, so *P_idle* = 20 ms. `K0 => A`.
 
-| physical | boundary | expected output |
-|---------:|----------|-----------------|
-| 0–2005: no switch active (idle from 1000) | — | — |
-| 2005: K0 closes | press K0 (2020) | kb{A} |
-| 2100: K0 opens | release K0 (2100) | kb{} |
-| 3105: K0 closes, 3112: K0 opens (idle again) | — | — |
+```kdl
+// no switch active from 0; idle scanning from 1000
+physical 2005 { closes K0 }
+at 2020 {   // seen by the idle scan at 2020
+    press K0
+    expect { kb A }
+}
+physical 2100 { opens K0 }
+at 2100 {
+    release K0
+    expect { kb }
+}
+// idle scanning again from 3100
+physical 3105 { closes K0 }
+physical 3112 { opens K0 }   // between two idle scans: missed
+```
 
 Follows from: Rule 4.17. (The first press after idling is seen by the
 idle scan at 2020, within *P_idle*; afterwards scanning is active again.
@@ -1489,12 +1782,26 @@ The tap from 3105 to 3112 falls between two idle scans and is missed.)
 Setup: split keyboard, *L* = 10 ms, link timeout 100 ms. `RA => LShift`
 on the other half.
 
-| physical | boundary | expected output |
-|---------:|----------|-----------------|
-| 0: RA closes | press RA (0) | kb{LShift} |
-| 50: last message from the other half; then RA opens and the link stalls | — | — |
-| 150: link lost | release RA (150) | kb{} |
-| 170: link back; RA's release from 50 arrives | — (discarded) | — |
+```kdl
+physical 0 { closes RA }
+at 0 {
+    press RA
+    expect { kb LShift }
+}
+physical 50 {
+    link stalls
+    opens RA
+}
+physical 150 { link lost }
+at 150 {
+    release RA   // made up for the loss
+    expect { kb }
+}
+physical 170 {
+    link restored
+    discarded release RA   // RA's release from 50
+}
+```
 
 Follows from: Rule 4.19. (The made-up release at 150 already released
 RA; the stale one would be a second release in a row.)
@@ -1503,12 +1810,22 @@ RA; the stale one would be a second release in a row.)
 
 Setup: `K0 => LShift`; no remote wakeup.
 
-| t (ms) | input | committed output | delivered |
-|-------:|-------|------------------|-----------|
-| 0      | press K0   | kb{LShift} | kb{LShift} |
-| 10     | suspend    | —          | —          |
-| 20     | release K0 | kb{}       | —          |
-| 50     | resume     | —          | kb{}, cc{} |
+```kdl
+at 0 {
+    press K0
+    expect { kb LShift }
+}
+at 10 { suspend }
+at 20 {
+    release K0
+    expect { kb }
+    delivered
+}
+at 50 {
+    resume
+    delivered { kb; cc }
+}
+```
 
 Follows from: Rules 4.21, 4.24. (The release committed while the host was
 suspended is not delivered, but the reports delivered on resume tell the
@@ -1533,12 +1850,45 @@ layout removed, the unnamed first one is accepted. Follows from: Rule
 
 Setup: keys `KA`…`KG` output `A`…`G`.
 
-| t (ms) | input | committed output | delivered |
-|-------:|-------|------------------|-----------|
-| 0      | protocol(boot) | — | kb{}, cc{} |
-| 10–60  | press KA … KF (10 ms apart) | kb{A} … kb{A..F} | the same |
-| 70     | press KG   | kb{A..G}       | —                |
-| 80     | protocol(report) | —        | kb{A..G}, cc{}   |
+```kdl
+at 0 {
+    protocol boot
+    delivered { kb; cc }
+}
+at 10 {
+    press KA
+    expect { kb A }
+}
+at 20 {
+    press KB
+    expect { kb A B }
+}
+at 30 {
+    press KC
+    expect { kb A B C }
+}
+at 40 {
+    press KD
+    expect { kb A B C D }
+}
+at 50 {
+    press KE
+    expect { kb A B C D E }
+}
+at 60 {
+    press KF
+    expect { kb A B C D E F }
+}
+at 70 {
+    press KG
+    expect { kb A B C D E F G }
+    delivered
+}
+at 80 {
+    protocol report
+    delivered { kb A B C D E F G; cc }
+}
+```
 
 Follows from: Rules 4.21, 4.22, 4.23. (The host is connected from the
 start, in the report protocol, so its switch at 0 is a change, and
@@ -1551,13 +1901,27 @@ Setup: `behavior word() { tap H; tap E; tap L; tap L; tap O; }`;
 `K0 => word()`. The host connection delivers 1000 reports per second;
 *L_out* = 1 ms.
 
-| t (ms) | input | committed output | delivered |
-|-------:|-------|------------------|-----------|
-| 0      | press K0   | kb{H}, kb{}, kb{E}, kb{}, kb{L}, kb{}, kb{L}, kb{}, kb{O}, kb{} | the same, in order, one per millisecond |
-| 20     | release K0 | —              | —                |
+```kdl
+at 0 {
+    press K0
+    expect { kb H; kb; kb E; kb; kb L; kb; kb L; kb; kb O; kb }
+    delivered from=0 to=1 { kb H }
+    delivered gap_from=0 gap_to=1 { kb }
+    delivered gap_from=0 gap_to=1 { kb E }
+    delivered gap_from=0 gap_to=1 { kb }
+    delivered gap_from=0 gap_to=1 { kb L }
+    delivered gap_from=0 gap_to=1 { kb }
+    delivered gap_from=0 gap_to=1 { kb L }
+    delivered gap_from=0 gap_to=1 { kb }
+    delivered gap_from=0 gap_to=1 { kb O }
+    delivered gap_from=0 gap_to=1 { kb }
+}
+at 20 { release K0 }
+```
 
 Follows from: Rules 4.20, 4.23, 7.23. (The ten report changes at 0 are
-one burst, so the backlog holds them all, and none is lost.)
+one burst, so the backlog holds them all, and none is lost. Each is
+delivered in order, within *L_out* of the one before it.)
 
 ## Decisions and Claude's calls
 
@@ -1757,6 +2121,20 @@ Decided with the owner:
   consumer report's capacity as declared; Rule 4.23's say that an
   overflow also loses the changes of its own timestamp committed before
   it (#111). No rule's meaning changes, and no test vector changes.
+- *Revised for timelines in KDL (#77):* decided with the owner
+  (2026-12-19, 2026-12-20), the dynamic vectors' tables, with their
+  columns for physical times, the boundary and delivered reports,
+  became timelines in ch. 2's vector notation, and the pending vectors
+  were written out in it rather than left partly in words. No rule's
+  meaning changes, and no vector's outcome. *Claude's calls:* TV 4.23's
+  detent is written as ending at 9 and the jump of the phases at 12,
+  times the table gave as ranges; TV 4.30's taps every 0.5 ms are
+  written out up to 40, the last before the release at 40.2; TV 4.44's
+  table said "one per millisecond", which no rule promises: its block
+  has ten `delivered` nodes, each within *L_out* = 1 ms of the one
+  before it (`gap_from=0 gap_to=1`), the bound of Rule 4.20. The rate
+  *R* in its setup, as in TV 4.30's, is information (Rule 7.24) and
+  fixes no interval.
 
 ## Open questions left
 

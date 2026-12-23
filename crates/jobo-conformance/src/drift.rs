@@ -5,8 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::path::Path;
 
-use crate::lists::{Allowlist, Pending, load_lists};
-use crate::table::{Row, Run, Table};
+use crate::lists::{Pending, load_lists};
 use crate::{Case, Error, Kind, SpecNum, SpecVector, load_cases, read_spec};
 
 /// One disagreement between the specification and the suite.
@@ -33,29 +32,12 @@ pub enum Drift {
         spec: Vec<SpecNum>,
         case: Vec<SpecNum>,
     },
-    /// The specification has `spec` tables, the case `case` runs.
-    RunsMismatch {
-        id: SpecNum,
-        spec: usize,
-        case: usize,
-    },
-    /// Row `row` of run `run` (both from 0) differs; `None` where one side
-    /// has no such row.
-    RowsMismatch {
-        id: SpecNum,
-        run: usize,
-        row: usize,
-        spec: Option<Row>,
-        case: Option<Row>,
-    },
-    /// A table the check cannot read, for a vector not on the allowlist.
-    UnparseableNotAllowed {
-        id: SpecNum,
-        reason: String,
-    },
-    /// An allowlist entry for a vector that is missing, not dynamic, or
-    /// whose table can be read.
-    StaleAllowEntry(SpecNum),
+    /// A dynamic vector with a case and no timeline, whose case does not
+    /// say that the vector states its outputs in words.
+    NoTimeline(SpecNum),
+    /// A case that says its vector states its outputs in words, for a
+    /// vector with a timeline.
+    TimelineInSpec(SpecNum),
 }
 
 impl Drift {
@@ -64,13 +46,11 @@ impl Drift {
             Drift::MissingCase(id)
             | Drift::PendingButPresent(id)
             | Drift::PendingUnknown(id)
-            | Drift::StaleAllowEntry(id) => *id,
+            | Drift::NoTimeline(id)
+            | Drift::TimelineInSpec(id) => *id,
             Drift::UnknownVector { id, .. }
             | Drift::KindMismatch { id, .. }
-            | Drift::FollowsFromMismatch { id, .. }
-            | Drift::RunsMismatch { id, .. }
-            | Drift::RowsMismatch { id, .. }
-            | Drift::UnparseableNotAllowed { id, .. } => *id,
+            | Drift::FollowsFromMismatch { id, .. } => *id,
         }
     }
 }
@@ -80,22 +60,6 @@ fn list(nums: &[SpecNum]) -> String {
         .map(|n| n.to_string())
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-fn show_row(row: &Option<Row>) -> String {
-    match row {
-        None => "(no row)".into(),
-        Some(r) => format!(
-            "{} | {} | {}",
-            r.t,
-            r.input.as_deref().unwrap_or("—"),
-            if r.outputs.is_empty() {
-                "—".to_string()
-            } else {
-                r.outputs.join(", ")
-            }
-        ),
-    }
 }
 
 impl fmt::Display for Drift {
@@ -123,47 +87,25 @@ impl fmt::Display for Drift {
                     list(case)
                 )
             }
-            Drift::RunsMismatch { id, spec, case } => write!(
+            Drift::NoTimeline(id) => write!(
                 f,
-                "TV {id}: {spec} table(s) in the specification, {case} run(s) in the case"
+                "TV {id}: no timeline in the specification, and the case does not say \
+                 `outputs_in_words`"
             ),
-            Drift::RowsMismatch {
-                id,
-                run,
-                row,
-                spec,
-                case,
-            } => write!(
+            Drift::TimelineInSpec(id) => write!(
                 f,
-                "TV {id}: run {} row {} is `{}` in the specification, `{}` in the case",
-                run + 1,
-                row + 1,
-                show_row(spec),
-                show_row(case)
+                "TV {id}: the case says `outputs_in_words`, but the specification gives a timeline"
             ),
-            Drift::UnparseableNotAllowed { id, reason } => {
-                write!(
-                    f,
-                    "TV {id}: table cannot be checked ({reason}) and is not on the allowlist"
-                )
-            }
-            Drift::StaleAllowEntry(id) => write!(f, "TV {id}: allowlist entry is no longer needed"),
         }
     }
 }
 
 /// Compares the specification's vectors with the suite's cases and lists.
 /// The result is sorted by vector number.
-pub fn check(
-    spec: &[SpecVector],
-    cases: &[(String, Case)],
-    pending: &Pending,
-    allow: &Allowlist,
-) -> Vec<Drift> {
+pub fn check(spec: &[SpecVector], cases: &[(String, Case)], pending: &Pending) -> Vec<Drift> {
     let by_id: HashMap<SpecNum, &SpecVector> = spec.iter().map(|v| (v.id, v)).collect();
     let case_ids: HashSet<SpecNum> = cases.iter().map(|(_, c)| c.id).collect();
     let pending_ids: HashSet<SpecNum> = pending.vectors.iter().copied().collect();
-    let allowed: HashSet<SpecNum> = allow.entry.iter().map(|e| e.id).collect();
     let mut drifts = Vec::new();
 
     for v in spec {
@@ -200,77 +142,22 @@ pub fn check(
                 case: case.follows_from.clone(),
             });
         }
-        if v.kind == Kind::Dynamic {
-            compare_runs(
-                v,
-                case.runs.as_deref().unwrap_or(&[]),
-                &allowed,
-                &mut drifts,
-            );
-        }
-    }
-    for e in &allow.entry {
-        let needed = matches!(by_id.get(&e.id), Some(v) if v.tables.iter().any(|t| matches!(t, Table::Unparseable(_))));
-        if !needed {
-            drifts.push(Drift::StaleAllowEntry(e.id));
+        if v.kind == Kind::Dynamic && case.kind == Kind::Dynamic {
+            match (v.timelines.is_empty(), case.outputs_in_words) {
+                (true, false) => drifts.push(Drift::NoTimeline(v.id)),
+                (false, true) => drifts.push(Drift::TimelineInSpec(v.id)),
+                _ => {}
+            }
         }
     }
     drifts.sort_by_key(Drift::id);
     drifts
 }
 
-/// Compares a dynamic vector's tables with a case's runs.
-fn compare_runs(v: &SpecVector, runs: &[Run], allowed: &HashSet<SpecNum>, drifts: &mut Vec<Drift>) {
-    let unparseable: Vec<&String> = v
-        .tables
-        .iter()
-        .filter_map(|t| match t {
-            Table::Unparseable(reason) => Some(reason),
-            Table::Rows(_) => None,
-        })
-        .collect();
-    if !unparseable.is_empty() {
-        if !allowed.contains(&v.id) {
-            let reason = unparseable
-                .iter()
-                .map(|r| r.as_str())
-                .collect::<Vec<_>>()
-                .join("; ");
-            drifts.push(Drift::UnparseableNotAllowed { id: v.id, reason });
-        }
-        return;
-    }
-    if v.tables.len() != runs.len() {
-        drifts.push(Drift::RunsMismatch {
-            id: v.id,
-            spec: v.tables.len(),
-            case: runs.len(),
-        });
-        return;
-    }
-    for (r, (table, run)) in v.tables.iter().zip(runs).enumerate() {
-        let Table::Rows(spec_rows) = table else {
-            continue;
-        };
-        for k in 0..spec_rows.len().max(run.rows.len()) {
-            let (s, c) = (spec_rows.get(k), run.rows.get(k));
-            if s != c {
-                drifts.push(Drift::RowsMismatch {
-                    id: v.id,
-                    run: r,
-                    row: k,
-                    spec: s.cloned(),
-                    case: c.cloned(),
-                });
-            }
-        }
-    }
-}
-
 /// Reads the specification and the suite, and checks them.
 pub fn check_tree(spec_dir: &Path, conformance_dir: &Path) -> Result<Vec<Drift>, Error> {
     let spec = read_spec(spec_dir)?;
     let cases = load_cases(conformance_dir)?;
-    let (pending, allow, _implemented) = load_lists(conformance_dir)?;
-    Ok(check(&spec, &cases, &pending, &allow))
+    let (pending, _implemented) = load_lists(conformance_dir)?;
+    Ok(check(&spec, &cases, &pending))
 }

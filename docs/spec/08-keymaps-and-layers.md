@@ -953,30 +953,54 @@ Expected: **accepted** — `alpha` is read in the keymap itself, and
 
 ### TV 8.23 — Transparent to the base *(dynamic)*
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K2   | kb{Left}        |
-| 20     | release K2 | kb{}            |
-| 30     | press K3   | kb{B}           |
-| 40     | release K3 | kb{}            |
-| 50     | release K0 | —               |
+```kdl
+at 0 { press K0 }
+at 10 {
+    press K2
+    expect { kb Left }
+}
+at 20 {
+    release K2
+    expect { kb }
+}
+at 30 {
+    press K3
+    expect { kb B }
+}
+at 40 {
+    release K3
+    expect { kb }
+}
+at 50 { release K0 }
+```
 
 `Nav` gives `None` for `K3`, and no other layer is active. Follows from:
 Rules 8.6, 8.7.
 
 ### TV 8.24 — Transparent to the next active layer *(dynamic)*
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K4   | —               |
-| 10     | release K4 | —               |
-| 20     | press K0   | —               |
-| 30     | press K3   | kb{N8}          |
-| 40     | release K3 | kb{}            |
-| 50     | press K2   | kb{Left}        |
-| 60     | release K2 | kb{}            |
-| 70     | release K0 | —               |
+```kdl
+at 0 { press K4 }
+at 10 { release K4 }
+at 20 { press K0 }
+at 30 {
+    press K3
+    expect { kb N8 }
+}
+at 40 {
+    release K3
+    expect { kb }
+}
+at 50 {
+    press K2
+    expect { kb Left }
+}
+at 60 {
+    release K2
+    expect { kb }
+}
+at 70 { release K0 }
+```
 
 `Numpad` is toggled on, `Nav` held. For `K3`, `Nav` is transparent and the
 lookup goes on to `Numpad`, which is below it in the chain. Follows from:
@@ -984,62 +1008,100 @@ Rules 8.7, 8.8.
 
 ### TV 8.25 — Priority does not depend on press order *(dynamic)*
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K1   | —               |
-| 20     | press K2   | kb{N1}          |
-| 30     | release K2 | kb{}            |
-| 40     | release K0 | —               |
-| 50     | release K1 | —               |
-| 60     | press K1   | —               |
-| 70     | press K0   | —               |
-| 80     | press K2   | kb{N1}          |
-| 90     | release K2 | kb{}            |
-| 100    | release K0 | —               |
-| 110    | release K1 | —               |
+```kdl
+at 0 { press K0 }
+at 10 { press K1 }
+at 20 {
+    press K2
+    expect { kb N1 }
+}
+at 30 {
+    release K2
+    expect { kb }
+}
+at 40 { release K0 }
+at 50 { release K1 }
+at 60 { press K1 }
+at 70 { press K0 }
+at 80 {
+    press K2
+    expect { kb N1 }
+}
+at 90 {
+    release K2
+    expect { kb }
+}
+at 100 { release K0 }
+at 110 { release K1 }
+```
 
 `Sym` is above `Nav` in the chain, whichever was pressed first. Follows
 from: Rule 8.7.
 
 ### TV 8.26 — Two layer keys at the same timestamp *(dynamic)*
 
-| t (ms) | input              | expected output |
-|-------:|--------------------|-----------------|
-| 0      | press K0           | —               |
-| 0      | press K1           | —               |
-| 20     | press K2           | kb{N1}          |
-| 30     | release K2         | kb{}            |
+```kdl
+at 0 {
+    press K0
+    press K1
+}
+at 20 {
+    press K2
+    expect { kb N1 }
+}
+at 30 {
+    release K2
+    expect { kb }
+}
+```
 
 Whatever order Rule 4.14 gives the two presses, both layers are active
 at 20 and `Sym` wins. Follows from: Rules 8.7, 4.14.
 
 ### TV 8.27 — Two keys hold one layer *(dynamic)*
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K5   | —               |
-| 20     | release K0 | —               |
-| 30     | press K2   | kb{Left}        |
-| 40     | release K2 | kb{}            |
-| 50     | release K5 | —               |
-| 60     | press K2   | kb{A}           |
-| 70     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 { press K5 }
+at 20 { release K0 }
+at 30 {
+    press K2
+    expect { kb Left }
+}
+at 40 {
+    release K2
+    expect { kb }
+}
+at 50 { release K5 }
+at 60 {
+    press K2
+    expect { kb A }
+}
+at 70 {
+    release K2
+    expect { kb }
+}
+```
 
 At 20, `K0`'s scoped add ends, but `K5`'s still holds `Nav`. Follows
 from: Rule 8.8.
 
 ### TV 8.28 — Releasing a held layer that is also toggled on *(dynamic)*
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K6   | —               |
-| 10     | release K6 | —               |
-| 20     | press K0   | —               |
-| 30     | release K0 | —               |
-| 40     | press K2   | kb{Left}        |
-| 50     | release K2 | kb{}            |
+```kdl
+at 0 { press K6 }
+at 10 { release K6 }
+at 20 { press K0 }
+at 30 { release K0 }
+at 40 {
+    press K2
+    expect { kb Left }
+}
+at 50 {
+    release K2
+    expect { kb }
+}
+```
 
 At 0, `toggle(Nav)` puts `Nav` in the base value. `K0`'s scoped add of
 `Nav` ends at 30; `Nav` is still in the base value. Follows from:
@@ -1047,18 +1109,30 @@ Rule 8.8.
 
 ### TV 8.29 — `to` while a layer is held *(dynamic)*
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K4   | —               |
-| 10     | release K4 | —               |
-| 20     | press K1   | —               |
-| 30     | press K7   | —               |
-| 40     | release K7 | —               |
-| 50     | press K2   | kb{N1}          |
-| 60     | release K2 | kb{}            |
-| 70     | release K1 | —               |
-| 80     | press K3   | kb{B}           |
-| 90     | release K3 | kb{}            |
+```kdl
+at 0 { press K4 }
+at 10 { release K4 }
+at 20 { press K1 }
+at 30 { press K7 }
+at 40 { release K7 }
+at 50 {
+    press K2
+    expect { kb N1 }
+}
+at 60 {
+    release K2
+    expect { kb }
+}
+at 70 { release K1 }
+at 80 {
+    press K3
+    expect { kb B }
+}
+at 90 {
+    release K3
+    expect { kb }
+}
+```
 
 At 30, `to(Nav)` sets the base value to `#{Nav}`, removing `Numpad`; `K1`'s
 scoped add of `Sym` is untouched, so at 50 the layers are `#{Nav, Sym}`.
@@ -1067,25 +1141,34 @@ gone. Follows from: Rules 8.7, 8.8.
 
 ### TV 8.30 — A key held while its layer goes away *(dynamic)*
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K2   | kb{Left}        |
-| 20     | release K0 | —               |
-| 30     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 {
+    press K2
+    expect { kb Left }
+}
+at 20 { release K0 }
+at 30 {
+    release K2
+    expect { kb }
+}
+```
 
 The release of `K2` goes to the activation of `Left`, which ends its
 claim; `A` is never involved. Follows from: Rules 8.9, 3.9.
 
 ### TV 8.31 — A key pressed during a layer-tap's term *(dynamic)*
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K8   | —               |
-| 50     | press K2   | —               |
-| 200    | (timer)    | kb{Left}        |
-| 260    | release K2 | kb{}            |
-| 300    | release K8 | —               |
+```kdl
+at 0 { press K8 }
+at 50 { press K2 }
+at 200 { expect { kb Left } }   // timer
+at 260 {
+    release K2
+    expect { kb }
+}
+at 300 { release K8 }
+```
 
 At 200, `K8` becomes `momentary(Nav)`, which adds `Nav`; only then does
 the deferred press of `K2` go on and reach the keymap. Follows from:
@@ -1093,12 +1176,18 @@ Rules 8.9, 8.8, 5.7, 5.10.
 
 ### TV 8.32 — A layer-tap released exactly at its term *(dynamic)*
 
-| t (ms) | input      | expected output                 |
-|-------:|------------|---------------------------------|
-| 0      | press K8   | —                               |
-| 50     | press K2   | —                               |
-| 200    | release K8 | kb{Space}, kb{}, kb{A}  |
-| 210    | release K2 | kb{}                            |
+```kdl
+at 0 { press K8 }
+at 50 { press K2 }
+at 200 {
+    release K8
+    expect { kb Space; kb; kb A }
+}
+at 210 {
+    release K2
+    expect { kb }
+}
+```
 
 The release at exactly 200 comes before the timer (Rule 5.4), so `K8`
 taps `Space`. No layer was added, and the deferred press of `K2` is
@@ -1120,14 +1209,29 @@ behavior layer_tap(l: Layer, tap t: Behavior, term d: Duration) involves await, 
 }
 ```
 
-| t (ms) | input      | expected output     |
-|-------:|------------|---------------------|
-| 0      | press K8   | —                   |
-| 50     | press K2   | kb{Left}            |
-| 60     | release K2 | kb{}                |
-| 100    | release K8 | kb{Space}, kb{} |
-| 150    | press K2   | kb{A}               |
-| 160    | release K2 | kb{}                |
+```kdl
+at 0 { press K8 }
+at 50 {
+    press K2
+    expect { kb Left }
+}
+at 60 {
+    release K2
+    expect { kb }
+}
+at 100 {
+    release K8
+    expect { kb Space; kb }
+}
+at 150 {
+    press K2
+    expect { kb A }
+}
+at 160 {
+    release K2
+    expect { kb }
+}
+```
 
 At 50, `Nav` is active. At 100, `become tap t` with `Space` replaces
 `layer_tap`'s behavior, which ends its scoped add before `Space` is
@@ -1135,26 +1239,38 @@ tapped. Follows from: Rules 8.8, 5.10.
 
 ### TV 8.34 — A release and a press at the same timestamp *(dynamic)*
 
-| t (ms) | input                | expected output |
-|-------:|----------------------|-----------------|
-| 0      | press K0             | —               |
-| 100    | release K0           | —               |
-| 100    | press K2             | kb{A}           |
-| 150    | release K2           | kb{}            |
+```kdl
+at 0 { press K0 }
+at 100 {
+    release K0
+    press K2
+    expect { kb A }
+}
+at 150 {
+    release K2
+    expect { kb }
+}
+```
 
 The release comes first (Rule 4.14), so `K0`'s scoped add ends before
 `K2` is looked up. Follows from: Rules 8.9, 8.8, 4.14.
 
 ### TV 8.35 — Locking the layer being held *(dynamic)*
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K0   | —               |
-| 10     | press K9   | —               |
-| 20     | release K9 | —               |
-| 30     | release K0 | —               |
-| 40     | press K2   | kb{Left}        |
-| 50     | release K2 | kb{}            |
+```kdl
+at 0 { press K0 }
+at 10 { press K9 }
+at 20 { release K9 }
+at 30 { release K0 }
+at 40 {
+    press K2
+    expect { kb Left }
+}
+at 50 {
+    release K2
+    expect { kb }
+}
+```
 
 At 10, `lock(Nav)` reads the base value, `#{}`, and adds `Nav` to it.
 `toggle(Nav)` would have seen `Nav` in the value of `layers` and written
@@ -1196,12 +1312,18 @@ output, and `layers` stays `#{}`. Follows from: Rules 8.1, 8.8.
 
 ### TV 8.39 — An encoder under a layer *(dynamic)*
 
-| t (ms) | input         | expected output          |
-|-------:|---------------|--------------------------|
-| 0      | press K0      | —                        |
-| 10     | step(E0, cw)  | kb{PageDown}, kb{}   |
-| 20     | step(E0, ccw) | cc{VolumeDown}, cc{} |
-| 30     | release K0    | —                        |
+```kdl
+at 0 { press K0 }
+at 10 {
+    step E0 cw
+    expect { kb PageDown; kb }
+}
+at 20 {
+    step E0 ccw
+    expect { cc VolumeDown; cc }
+}
+at 30 { release K0 }
+```
 
 Encoder directions are input sources like keys: `Nav` gives `PageDown`
 for `E0.cw` and is transparent for `E0.ccw`. Follows from: Rules 8.2,
@@ -1209,14 +1331,20 @@ for `E0.cw` and is transparent for `E0.ccw`. Follows from: Rules 8.2,
 
 ### TV 8.40 — A toggle while another layer is held *(dynamic)*
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K1   | —               |
-| 10     | press K4   | —               |
-| 20     | release K4 | —               |
-| 30     | release K1 | —               |
-| 40     | press K2   | kb{N7}          |
-| 50     | release K2 | kb{}            |
+```kdl
+at 0 { press K1 }
+at 10 { press K4 }
+at 20 { release K4 }
+at 30 { release K1 }
+at 40 {
+    press K2
+    expect { kb N7 }
+}
+at 50 {
+    release K2
+    expect { kb }
+}
+```
 
 At 10, `toggle(Numpad)` writes the base value with `Numpad` added, `#{Numpad}`;
 `Sym`, held by `K1`, is not written into it. At 40 only `Numpad` is active.
@@ -1238,14 +1366,26 @@ behavior shift_layer() involves await, writes {
 
 `K9 => shift_layer()`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K9   | —               |
-| 50     | press K2   | kb{Left}        |
-| 60     | release K2 | kb{}            |
-| 150    | press K2   | kb{N7}          |
-| 160    | release K2 | kb{}            |
-| 200    | release K9 | —               |
+```kdl
+at 0 { press K9 }
+at 50 {
+    press K2
+    expect { kb Left }
+}
+at 60 {
+    release K2
+    expect { kb }
+}
+at 150 {
+    press K2
+    expect { kb N7 }
+}
+at 160 {
+    release K2
+    expect { kb }
+}
+at 200 { release K9 }
+```
 
 At 100 the second scoped add ends the first, so `Nav` is no longer
 active and `Numpad` is. Follows from: Rule 8.8.
@@ -1254,12 +1394,18 @@ active and `Numpad` is. Follows from: Rule 8.8.
 
 Setup: the chain's first entry is `Sym => main_keys(src)`.
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K1   | —               |
-| 10     | press K0   | —               |
-| 20     | press K2   | kb{A}           |
-| 30     | release K2 | kb{}            |
+```kdl
+at 0 { press K1 }
+at 10 { press K0 }
+at 20 {
+    press K2
+    expect { kb A }
+}
+at 30 {
+    release K2
+    expect { kb }
+}
+```
 
 `main_keys(src)` is a `Behavior`, made `Some` of it, so `Sym` gives a
 behavior for every key and hides `Nav`. Follows from: Rules 8.7, 8.4.
@@ -1285,16 +1431,28 @@ Follows from: Rule 8.11.
 
 ### TV 8.45 — A layer key and another key at the same timestamp *(dynamic)*
 
-| t (ms) | input              | expected output |
-|-------:|--------------------|-----------------|
-| 0      | press K0           | —               |
-| 0      | press K2           | kb{Left}        |
-| 10     | release K2         | kb{}            |
-| 20     | release K0         | —               |
-| 30     | press K2           | kb{A}           |
-| 30     | press K5           | —               |
-| 40     | release K2         | kb{}            |
-| 50     | release K5         | —               |
+```kdl
+at 0 {
+    press K0
+    press K2
+    expect { kb Left }
+}
+at 10 {
+    release K2
+    expect { kb }
+}
+at 20 { release K0 }
+at 30 {
+    press K2
+    press K5
+    expect { kb A }
+}
+at 40 {
+    release K2
+    expect { kb }
+}
+at 50 { release K5 }
+```
 
 Presses at one timestamp are taken in the order the keys are declared
 (Rule 4.14): `K0` before `K2`, so `Nav` is active when `K2` is looked
@@ -1302,12 +1460,18 @@ up; `K2` before `K5`, so it is not. Follows from: Rules 8.9, 4.14.
 
 ### TV 8.46 — A key pressed exactly at a layer-tap's term *(dynamic)*
 
-| t (ms) | input      | expected output |
-|-------:|------------|-----------------|
-| 0      | press K8   | —               |
-| 200    | press K2   | kb{Left}        |
-| 260    | release K2 | kb{}            |
-| 300    | release K8 | —               |
+```kdl
+at 0 { press K8 }
+at 200 {
+    press K2
+    expect { kb Left }
+}
+at 260 {
+    release K2
+    expect { kb }
+}
+at 300 { release K8 }
+```
 
 At 200 the press comes before the timer (Rule 5.4), and `K8`'s
 deferring wait defers it; then the timer makes `K8` become

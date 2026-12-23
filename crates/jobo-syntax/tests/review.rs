@@ -94,7 +94,7 @@ fn no_trailing_comma_after_effects() {
 #[test]
 fn places_have_lower_case_labels() {
     assert_eq!(codes("fn f() { x.Foo := 1; }"), [Code::NotAPlace]);
-    assert_eq!(codes("test t { keymap Foo; }"), [Code::NotAPlace]);
+    assert_eq!(codes("scenario t { keymap Foo; }"), [Code::NotAPlace]);
     accepts("fn f() { x.tap := 1; }");
 }
 
