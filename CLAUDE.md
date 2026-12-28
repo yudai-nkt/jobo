@@ -89,3 +89,12 @@ the bytecode or the engine binary holds. The runtime still panics when a
 bytecode's bounds are too small for its program (#114). They follow
 the rules above as well, and CI builds them for
 `wasm32-unknown-unknown` and for `thumbv7em-none-eabihf`.
+
+The engine itself is the `engine/` workspace, separate from the
+compiler's so that `cargo test` does not build Embassy: build it with
+`engine/build.sh`, and run clippy from inside `engine/` so that its
+`.cargo/config.toml` applies. Everything that can be decided without
+the hardware belongs in `jobo-device` or the crates above, where it is
+tested on the host; the engine only reads pins, talks USB and waits.
+`unsafe` is allowed only in `engine/src/flash.rs` and
+`engine/src/stack.rs`.

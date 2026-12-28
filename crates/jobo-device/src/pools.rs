@@ -29,6 +29,31 @@ pub enum Pool {
     Held,
     /// The output backlog.
     Backlog,
+    /// The nesting levels the engine's native stack holds: not a slice,
+    /// since the interpreter nests on the stack
+    /// (`docs/implementation/engine.md`).
+    Depth,
+}
+
+impl Pool {
+    /// The pool's name in messages, the same for `jobo build` and the
+    /// engine's diagnostics.
+    pub fn name(self) -> &'static str {
+        match self {
+            Pool::Words => "words",
+            Pool::Activations => "activations",
+            Pool::Claims => "claims",
+            Pool::Deferred => "deferred-event slots",
+            Pool::Scoped => "scoped-write slots",
+            Pool::Slots => "interpreter slots",
+            Pool::Layouts => "type layouts",
+            Pool::Keys => "keys",
+            Pool::Encoders => "encoders",
+            Pool::Held => "held input events",
+            Pool::Backlog => "backlog report slots",
+            Pool::Depth => "nesting levels",
+        }
+    }
 }
 
 /// The size of each pool, in its elements: what an engine has, or what
@@ -46,6 +71,7 @@ pub struct Capacity {
     pub encoders: u32,
     pub held: u32,
     pub backlog: u32,
+    pub depth: u32,
 }
 
 /// A pool too small for a program: what it needs and what there is.
@@ -58,7 +84,7 @@ pub struct Shortfall {
 
 impl Capacity {
     /// The pools, in the descriptor's order.
-    pub const POOLS: [Pool; 11] = [
+    pub const POOLS: [Pool; 12] = [
         Pool::Words,
         Pool::Activations,
         Pool::Claims,
@@ -70,6 +96,7 @@ impl Capacity {
         Pool::Encoders,
         Pool::Held,
         Pool::Backlog,
+        Pool::Depth,
     ];
 
     pub fn get(&self, pool: Pool) -> u32 {
@@ -93,6 +120,7 @@ impl Capacity {
             Pool::Encoders => &self.encoders,
             Pool::Held => &self.held,
             Pool::Backlog => &self.backlog,
+            Pool::Depth => &self.depth,
         }
     }
 
@@ -109,6 +137,7 @@ impl Capacity {
             Pool::Encoders => &mut self.encoders,
             Pool::Held => &mut self.held,
             Pool::Backlog => &mut self.backlog,
+            Pool::Depth => &mut self.depth,
         }
     }
 
@@ -149,6 +178,8 @@ pub struct Pools<'a> {
     pub stamps: &'a mut [Time],
     pub inputs: &'a mut [Input],
     pub backlog: &'a mut [(Time, Report)],
+    /// The nesting levels the caller's stack holds.
+    pub depth: u32,
 }
 
 fn count(n: usize) -> u32 {
@@ -171,6 +202,7 @@ impl Pools<'_> {
             encoders: count(self.encoders.len()),
             held: count(self.stamps.len().min(self.inputs.len())),
             backlog: count(self.backlog.len()),
+            depth: self.depth,
         }
     }
 }
@@ -242,6 +274,7 @@ pub(crate) fn needs(code: &Bytecode<'_>, layouts: &mut [Layout]) -> Result<Needs
             encoders: u32::from(info.encoders),
             held: u32::try_from(held).map_err(|_| bad)?,
             backlog: u32::try_from(backlog_len(info.burst)).map_err(|_| bad)?,
+            depth: info.depth,
         },
         sizes,
         state_words,

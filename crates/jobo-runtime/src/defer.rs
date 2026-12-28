@@ -27,6 +27,17 @@ pub struct DeferredSlot {
     released: Option<u32>,
 }
 
+impl DeferredSlot {
+    /// The empty value, for `const` and `static` arrays; the same as
+    /// `Default`.
+    pub const EMPTY: DeferredSlot = DeferredSlot {
+        owner: ActId(0),
+        event: None,
+        time: 0,
+        released: None,
+    };
+}
+
 /// The deferred events of every activation, in the order they were
 /// deferred.
 pub(crate) struct Deferred<'s> {

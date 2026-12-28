@@ -67,6 +67,7 @@ impl Descriptor {
             c.encoders,
             c.held,
             c.backlog,
+            c.depth,
         ]
     }
 

@@ -29,6 +29,20 @@ pub struct ActivationSlot {
     pub(crate) seq: u32,
 }
 
+impl ActivationSlot {
+    /// The empty value, for `const` and `static` arrays; the same as
+    /// `Default`.
+    pub const EMPTY: ActivationSlot = ActivationSlot {
+        id: ActId(0),
+        timer: None,
+        live: false,
+        source: None,
+        pressed: 0,
+        deferring: false,
+        seq: 0,
+    };
+}
+
 /// What a reaction was reacting to, for what follows its ending.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Cause {

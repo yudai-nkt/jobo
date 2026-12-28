@@ -14,6 +14,16 @@ pub struct Layout {
     pub positions: u32,
 }
 
+impl Layout {
+    /// The empty value, for `const` and `static` arrays; the same as
+    /// `Default`.
+    pub const EMPTY: Layout = Layout {
+        words: 0,
+        skeleton: 0,
+        positions: 0,
+    };
+}
+
 impl Bytecode<'_> {
     /// Fills `out` with every type's layout, by type id. `None` if `out`
     /// is shorter than the type table or a type is ill-formed. A type's

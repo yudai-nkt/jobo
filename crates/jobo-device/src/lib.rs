@@ -13,10 +13,15 @@
 
 mod descriptor;
 mod keyboard;
+mod link;
 mod pools;
+mod status;
+mod wiring;
 
 pub use descriptor::{
     DESCRIPTOR_MAGIC, DESCRIPTOR_VERSION, DESCRIPTOR_WORDS, Descriptor, DescriptorError,
 };
 pub use keyboard::{Keyboard, MAX_STEPS, Start};
+pub use link::{Bus, UsbEvent, deliver};
 pub use pools::{Capacity, NeedError, Pool, Pools, Shortfall, need};
+pub use status::{Status, describe, describe_stack, open, start_run};

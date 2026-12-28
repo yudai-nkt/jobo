@@ -28,6 +28,12 @@ pub enum Report {
     Consumer(ConsumerReport),
 }
 
+impl Report {
+    /// The empty value, for `const` and `static` arrays; the same as
+    /// `Default`.
+    pub const EMPTY: Report = Report::Consumer(ConsumerReport(0));
+}
+
 impl Default for Report {
     fn default() -> Self {
         Report::Consumer(ConsumerReport::default())

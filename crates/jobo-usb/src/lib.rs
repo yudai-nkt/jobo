@@ -114,6 +114,13 @@ const LEDS: [u8; 18] = [
     0x91, 0x01, // Output (Constant)
 ];
 
+/// The longest keyboard report descriptor, of any format: the engine
+/// sizes its buffer by it.
+pub const MAX_KEYBOARD_DESCRIPTOR: usize = 64;
+
+/// The longest keyboard input report, of any format: an array of 255.
+pub const MAX_KEYBOARD_REPORT: usize = 2 + 255;
+
 /// The report descriptor of the keyboard interface in `format`, written
 /// to `out`; its length, or `None` if `out` is too short.
 pub fn keyboard_descriptor(format: KeyboardFormat, out: &mut [u8]) -> Option<usize> {

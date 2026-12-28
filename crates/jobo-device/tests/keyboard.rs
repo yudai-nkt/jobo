@@ -2,23 +2,16 @@
 //! machine (plan 6a, Task 6).
 #![allow(clippy::disallowed_macros, clippy::disallowed_methods)]
 
-use jobo_boundary::{EncoderState, KeyState};
-use jobo_bytecode::{Bytecode, Layout};
+mod common;
+
+use common::{Owned, STD, nape, need_of};
+
+use jobo_bytecode::Bytecode;
 use jobo_delivery::{Action, Report};
 use jobo_device::{
-    Capacity, DESCRIPTOR_WORDS, Descriptor, DescriptorError, Keyboard, Pool, Pools, Shortfall,
-    Start, need,
+    Capacity, DESCRIPTOR_WORDS, Descriptor, DescriptorError, Keyboard, Pool, Shortfall, Start,
 };
-use jobo_interp::ActSlot;
-use jobo_runtime::{
-    ActivationSlot, ClaimSlot, DeferredSlot, HostEvent, HostLed, Input, KeyboardReport, ScopedSlot,
-    Time,
-};
-
-const STD: &[(&str, &str)] = &[
-    ("std.behaviors", include_str!("../../../std/behaviors.jobo")),
-    ("std.tap_hold", include_str!("../../../std/tap_hold.jobo")),
-];
+use jobo_runtime::{HostEvent, HostLed, KeyboardReport, Time};
 
 /// A keyboard of `keys` direct keys `K0`, … on `Virtual`, eager
 /// debounce of 5 ms, and an indicator bound to Caps Lock, then `rest`.
@@ -45,72 +38,7 @@ fn program(keys: usize, rest: &str) -> Vec<u8> {
     jobo_ir::to_bytecode(&ir).unwrap()
 }
 
-/// Owned storage for `Pools`, `extra` elements beyond `cap` in each.
-struct Owned {
-    words: Vec<u32>,
-    acts: Vec<ActivationSlot>,
-    claims: Vec<ClaimSlot>,
-    deferred: Vec<DeferredSlot>,
-    scoped: Vec<ScopedSlot>,
-    slots: Vec<ActSlot>,
-    layouts: Vec<Layout>,
-    keys: Vec<KeyState>,
-    encoders: Vec<EncoderState>,
-    stamps: Vec<Time>,
-    inputs: Vec<Input>,
-    backlog: Vec<(Time, Report)>,
-}
-
-impl Owned {
-    fn new(cap: &Capacity) -> Owned {
-        let n = |x: u32| x as usize;
-        Owned {
-            words: vec![0; n(cap.words)],
-            acts: vec![ActivationSlot::default(); n(cap.activations)],
-            claims: vec![ClaimSlot::default(); n(cap.claims)],
-            deferred: vec![DeferredSlot::default(); n(cap.deferred)],
-            scoped: vec![ScopedSlot::default(); n(cap.scoped)],
-            slots: vec![ActSlot::default(); n(cap.slots)],
-            layouts: vec![Layout::default(); n(cap.layouts)],
-            keys: vec![KeyState::default(); n(cap.keys)],
-            encoders: vec![
-                EncoderState::new(jobo_bytecode::EncoderSetting {
-                    resolution: 1,
-                    reversed: false
-                });
-                n(cap.encoders)
-            ],
-            stamps: vec![0; n(cap.held)],
-            inputs: vec![Input::Host(HostEvent::Suspend); n(cap.held)],
-            backlog: vec![(0, Report::default()); n(cap.backlog)],
-        }
-    }
-
-    fn pools(&mut self) -> Pools<'_> {
-        Pools {
-            words: &mut self.words,
-            acts: &mut self.acts,
-            claims: &mut self.claims,
-            deferred: &mut self.deferred,
-            scoped: &mut self.scoped,
-            slots: &mut self.slots,
-            layouts: &mut self.layouts,
-            keys: &mut self.keys,
-            encoders: &mut self.encoders,
-            stamps: &mut self.stamps,
-            inputs: &mut self.inputs,
-            backlog: &mut self.backlog,
-        }
-    }
-}
-
-fn need_of(bytes: &[u8]) -> Capacity {
-    let code = Bytecode::new(bytes).unwrap();
-    let mut layouts = vec![Layout::default(); code.types_len() as usize];
-    need(&code, &mut layouts).unwrap()
-}
-
-const POOLS: [Pool; 11] = [
+const POOLS: [Pool; 12] = [
     Pool::Words,
     Pool::Activations,
     Pool::Claims,
@@ -122,6 +50,7 @@ const POOLS: [Pool; 11] = [
     Pool::Encoders,
     Pool::Held,
     Pool::Backlog,
+    Pool::Depth,
 ];
 
 #[test]
@@ -272,9 +201,12 @@ fn descriptor_round_trip() {
             encoders: 8,
             held: 512,
             backlog: 512,
+            depth: 128,
         },
     };
     let words = d.to_words();
+    assert_eq!(DESCRIPTOR_WORDS, 20);
+    assert_eq!(words[19], 128);
     assert_eq!(words.len(), DESCRIPTOR_WORDS);
     let mut bin = vec![0xAAu8; 0x400];
     bin.extend(words.iter().flat_map(|w| w.to_le_bytes()));
@@ -311,4 +243,28 @@ fn a_suspend_the_scan_cannot_take_is_given_again() {
     kb.scan(2_000, &mut |_| false);
     assert!(kb.suspend(2_000));
     assert!(kb.resume(3_000));
+}
+
+#[test]
+fn the_need_includes_depth() {
+    assert_eq!(need_of(&nape()).depth, 6);
+}
+
+#[test]
+fn a_shallow_stack_is_short() {
+    let bytes = nape();
+    let mut cap = need_of(&bytes);
+    cap.depth = 5;
+    let mut owned = Owned::new(&cap);
+    match Keyboard::new(Bytecode::new(&bytes).unwrap(), owned.pools(), 0) {
+        Err(Start::Short(s)) => assert_eq!(
+            s,
+            Shortfall {
+                pool: Pool::Depth,
+                need: 6,
+                have: 5
+            }
+        ),
+        other => panic!("{:?}", other.err()),
+    }
 }

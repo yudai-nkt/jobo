@@ -348,8 +348,11 @@ not build Embassy; `cargo-deny` and CI cover it too.
 At start-up it:
 1. finds the bytecode in its flash region, checks the format version, the
    checksum and that the bytecode was built for this MCU and bootloader;
-   on a mismatch it does not start a run and blinks an on-board LED
-   (the board's own, not a program's indicator);
+   on a mismatch, or when a pool is too small, it does not start a run.
+   It still enumerates on USB, sends no keys, and its diagnostics say
+   why (plan 6b, owner's decision of 2026-12-18). It does not blink an
+   LED: the engine is per MCU and bootloader, not per board, so it
+   cannot know which pin is one;
 2. configures the pins the bytecode names (`embassy-nrf` can take a pin by
    number at run time). *Claude's call:* a direct-pin key that is
    active low gets the internal pull-up, active high the pull-down,
@@ -373,6 +376,24 @@ On `reset`, once delivery allows, the firmware resets the MCU (§6.5).
 On `bootloader`, it enters the UF2 bootloader the way that bootloader
 expects (a magic value in a retained register, then a reset; checked at
 bring-up).
+
+*Diagnostics (plan 6b, owner's decisions of 2026-12-18):* the owner
+has no debug probe, so the engine reports over USB, in every build:
+- a CDC-ACM serial interface beside the HID interfaces, which writes
+  the engine's status as a line of text every second while the host
+  holds the port open. It may be dropped if flash or RAM run short;
+- a runtime panic (#114) writes a marker to `GPREGRET2`, which
+  survives a reset but not a power cycle, and resets. The next start
+  clears the marker, reports that the last run panicked, and runs
+  nothing until the keyboard is unplugged, so a panic cannot loop.
+
+The engine's own `unsafe` is two blocks: reading the bytecode region
+of flash as a slice, and reading the painted stack for its high-water
+mark. The crates it links keep none.
+
+*Stack:* the interpreter nests on the native stack, so the engine
+states how many nesting levels its stack holds, and `jobo build`
+checks the program against it like a pool (`engine.md`).
 
 *Low-frequency clock:* the internal RC oscillator, calibrated, which
 works on every board; USB already requires the 32 MHz crystal. No
