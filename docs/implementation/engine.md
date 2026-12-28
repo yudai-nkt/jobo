@@ -75,7 +75,8 @@ The format allows 1024 levels, which may not fit in the RAM. The
 descriptor therefore states `depth`, the levels the engine's stack
 holds, and it is compared with the program's `Info.depth` like any
 pool; its shortfall is named "nesting levels". The engine reserves a
-96 KiB stack, and `depth` starts at 128, to be measured at bring-up.
+96 KiB stack, and `depth` is 491, measured at bring-up (`bring-up.md`,
+check 5).
 An interpreter that does not recurse on the native stack is #118.
 
 ## Flash layout (`adafruit_nrf52`)

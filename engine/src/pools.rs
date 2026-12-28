@@ -22,7 +22,8 @@ pub const CAPACITY: Capacity = Capacity {
     encoders: 16,
     held: 1024,
     backlog: 512,
-    depth: 128,
+    // Measured at bring-up (`docs/implementation/bring-up.md`, check 5).
+    depth: 491,
 };
 
 const fn n(c: u32) -> usize {

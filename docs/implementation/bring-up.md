@@ -39,7 +39,10 @@ bootloader version and the SoftDevice. Compare them with the flash
 layout in `engine.md`: the engine starts at `0x27000`, after the
 SoftDevice S140 v7.
 
-Result: not yet run.
+Result (2026-12-28, XIAO nRF52840 Sense): passed. UF2 Bootloader 0.6.1
+(Nov 12 2021), Board-ID `Seeed_XIAO_nRF52840_Sense`, SoftDevice S140
+7.3.0. The Sense has the same MCU, bootloader and pins as the plain
+XIAO.
 
 ## 2. The engine starts and enumerates
 
@@ -69,7 +72,11 @@ If this check fails on the full engine, flash the engine of commit
 `d7476bb`, which has only the diagnostics port, to tell the start-up
 apart from the rest.
 
-Result: not yet run.
+Result (2026-12-28): passed. macOS showed its Keyboard Setup Assistant,
+and the port was `/dev/tty.usbmodem1103`. The diagnostics read
+`jobo engine 0.1.0`, `running`, `stack: 6272 of 123920 bytes used at
+most`. Finder's error -36 after the copy, and its notice that the disk
+was not ejected properly, are what any UF2 copy gives.
 
 ## 3. Keys and the indicator
 
@@ -77,10 +84,14 @@ With the Nape flashed and a text editor focused on the host:
 1. Connect `D0` to GND. Expected: `a` is typed once, without repeats
    beyond the host's own key repeat.
 2. The same for `D1`–`D5`. Expected: `b`–`f`.
-3. Turn Caps Lock on and off on the host's own keyboard. Expected: the
-   XIAO's red LED lights and goes out with it.
+3. Turn Caps Lock on and off on another keyboard of the host. Expected:
+   the XIAO's red LED lights and goes out with it. macOS keeps Caps
+   Lock per keyboard and does not send it to the XIAO: use a Linux host
+   for this step.
 
-Result: not yet run.
+Result (2026-12-28): passed. `D0`–`D5` typed `a`–`f` on macOS. On
+macOS the LED stayed dark when Caps Lock was turned on another
+keyboard; on Linux it lit and went out with it.
 
 ## 4. `reset` and `bootloader`
 
@@ -95,11 +106,12 @@ cargo run -p jobo-cli -- build engine/bring-up/actions.jobo -o engine/target/act
    comes back, and the status is `running` again.
 2. Connect `D5` to GND. Expected: the bootloader's drive appears.
 
-Result: not yet run.
+Result (2026-12-28): passed. After `D4`, `screen` exited with the port;
+reopened, the status was `running`.
 
 ## 5. Sizing `depth`
 
-The engine's `depth` (`engine/src/pools.rs`) starts at 128. This check
+The engine's `depth` (`engine/src/pools.rs`) started at 128. This check
 measures what one nesting level costs on the stack, and sets `depth`
 from it.
 
@@ -121,7 +133,10 @@ cargo run -p jobo-cli -- build engine/bring-up/deep.jobo -o engine/target/deep.u
 A program deeper than `depth` is refused by `jobo build` ("the program
 needs … nesting levels"); the CLI's tests cover that.
 
-Result: not yet run.
+Result (2026-12-28): passed; `deep.jobo` typed `a`. *H*₆ = 6416 (reached at the first key; the other
+keys left it unchanged), *H*₁₂₁ = 23800. So *c* = 17384 / 115 ≈ 151.2
+bytes and *b* ≈ 5509 bytes, and `depth` = ⌊(98304 − 5509) / 151.2 ×
+0.8⌋ = 491.
 
 ## 6. A panic
 
@@ -143,7 +158,9 @@ cargo run -p jobo-cli -- build engine/bring-up/actions.jobo -o engine/target/act
 Then rebuild the engine without the feature (`engine/build.sh`) and
 flash the Nape again.
 
-Result: not yet run.
+Result (2026-12-28): passed. After `D4` the port came back with the
+panic status and the keys typed nothing; after unplugging and plugging
+in again, `running`, and the keys typed.
 
 ## 7. Sleep, wake and remote wakeup
 
@@ -159,9 +176,11 @@ Flash `engine/target/actions.uf2` (step 4) and open the diagnostics.
 2. Put the host to sleep again. Connect `D0` to GND. Expected: the host
    wakes. Whether `a` is typed depends on the host.
 3. Put the host to sleep, unplug the XIAO, wake the host and plug the
-   XIAO in. Expected: `D0` types `a`, and Caps Lock lights the LED.
+   XIAO in. Expected: `D0` types `a`, and Caps Lock lights the LED (on
+   a Linux host, as in check 3).
 
-Result: not yet run.
+Result (2026-12-28, macOS): steps 1 and 2 passed. Step 3 was not
+run.
 
 ## 8. The boot protocol (optional)
 
@@ -172,4 +191,4 @@ when they are pressed. The setup uses the boot protocol, and the
 keyboard's endpoint takes packets of 64 bytes, which some firmware
 does not expect.
 
-Result: not yet run.
+Result (2026-12-28): not run; no such PC was used.
