@@ -9,7 +9,8 @@ use common::{Owned, STD, nape, need_of};
 use jobo_bytecode::Bytecode;
 use jobo_delivery::{Action, Report};
 use jobo_device::{
-    Capacity, DESCRIPTOR_WORDS, Descriptor, DescriptorError, Keyboard, Pool, Shortfall, Start,
+    Capacity, DESCRIPTOR_MAGIC, DESCRIPTOR_VERSION, DESCRIPTOR_WORDS, Descriptor, DescriptorError,
+    Keyboard, Pool, Shortfall, Start,
 };
 use jobo_runtime::{HostEvent, HostLed, KeyboardReport, Time};
 
@@ -223,6 +224,47 @@ fn descriptor_round_trip() {
     let mut twice = bin.clone();
     twice.extend(words.iter().flat_map(|w| w.to_le_bytes()));
     assert_eq!(Descriptor::find(&twice), Err(DescriptorError::Twice));
+}
+
+/// The descriptor of version 1, before `depth` was added: 19 words.
+fn version_1(at_end: bool) -> Vec<u8> {
+    let mut words = vec![DESCRIPTOR_MAGIC[0], DESCRIPTOR_MAGIC[1], 1];
+    words.extend([1, 1, 0x27000, 0xDD000, 0x10000]);
+    words.extend([64; 11]);
+    let mut bin = vec![0xAAu8; 0x400];
+    bin.extend(words.iter().flat_map(|w| w.to_le_bytes()));
+    if !at_end {
+        bin.extend([0x55; 64]);
+    }
+    bin
+}
+
+#[test]
+fn the_descriptor_version_is_0_until_the_first_release() {
+    assert_eq!(DESCRIPTOR_VERSION, 0);
+    let d = Descriptor {
+        mcu: 1,
+        bootloader: 1,
+        app_address: 0x27000,
+        bytecode_address: 0xDD000,
+        bytecode_len: 0x10000,
+        capacity: Capacity::default(),
+    };
+    assert_eq!(d.to_words()[2], 0);
+}
+
+#[test]
+fn a_version_1_descriptor_is_refused_by_its_version() {
+    // Followed by more of the binary: its next word is not taken as `depth`.
+    assert_eq!(
+        Descriptor::find(&version_1(false)),
+        Err(DescriptorError::Version)
+    );
+    // At the binary's end: the version is named, not a truncation.
+    assert_eq!(
+        Descriptor::find(&version_1(true)),
+        Err(DescriptorError::Version)
+    );
 }
 
 #[test]
