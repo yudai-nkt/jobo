@@ -29,8 +29,9 @@ pub enum Status {
     Start(Start),
     /// The interpreter found the bytecode ill-formed while running.
     Fault(Fault),
-    /// The last run panicked (#114), and nothing runs until a power
-    /// cycle.
+    /// The last run panicked, on a bug of Jobo itself
+    /// (<https://github.com/yudai-nkt/jobo/issues/114>), and nothing runs
+    /// until a power cycle.
     Panicked,
 }
 
@@ -53,7 +54,7 @@ pub fn open<'a>(region: &'a [u8], d: &Descriptor) -> Result<Bytecode<'a>, Status
 }
 
 /// The run `start` makes, unless the last run panicked (`marked`, the
-/// engine's panic marker, #114): then nothing starts, and the status
+/// engine's panic marker): then nothing starts, and the status
 /// says so until the keyboard starts again (owner's decision 3).
 pub fn start_run<T>(marked: bool, start: impl FnOnce() -> Result<T, Status>) -> Result<T, Status> {
     if marked {

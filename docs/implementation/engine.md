@@ -179,14 +179,19 @@ On macOS: `ls /dev/tty.usbmodem*`, then `screen /dev/tty.usbmodem…
 
 ## Panics
 
-The runtime panics when a bytecode's bounds are too small for its
-program ([#114](https://github.com/yudai-nkt/jobo/issues/114)), which
-`jobo build` should prevent. If it happens anyway, the engine writes the
-marker `0xA5` to `GPREGRET2` and resets. The next start finds the
-marker, clears it, and runs nothing: the keys do nothing and the status
-is "the last run panicked". A panic that recurs at once therefore cannot
-make the keyboard reset in a loop. The keyboard starts normally the time
-after that: unplug it and plug it in again, or press reset once.
+A panic marks a bug of Jobo itself, never a defect of the firmware
+([#114](https://github.com/yudai-nkt/jobo/issues/114), CLAUDE.md): a
+program that is wrong or does not fit the engine is a compile error or
+a start-up status. The runtime panics when something Jobo guarantees
+fails, such as a pool overflowing because the compiler computed its
+bound wrong (Rule 7.27). The engine then writes the marker `0xA5` to
+`GPREGRET2` and resets. The next start finds the marker, clears it, and
+runs nothing: the keys do nothing and the status is "the last run
+panicked". A panic that recurs at once therefore cannot make the
+keyboard reset in a loop. The keyboard starts normally the time after
+that: unplug it and plug it in again, or press reset once. The status
+does not yet say which check failed
+([#143](https://github.com/yudai-nkt/jobo/issues/143)).
 
 ## `reset` and `bootloader`
 
