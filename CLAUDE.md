@@ -43,11 +43,21 @@ Jobo itself is licensed under MIT OR Apache-2.0 (`LICENSE-MIT`,
 
 ## Code size and the browser
 
-The compiler may later run in a browser, built for `wasm32`. Code in the
-compiler's crates (`jobo-diag`, `jobo-syntax`, `jobo-sema`, `jobo-ir`,
-`jobo-interp` and `jobo-scenario`) is written so that this stays possible and
-the build stays small. The tooling crates (`jobo-conformance`,
-`jobo-cli`) are exempt.
+The compiler may later run in a browser, built for `wasm32`. The crates
+are grouped by the rules they follow:
+
+- `crates/compiler/`: the compiler's crates (`jobo-diag`,
+  `jobo-syntax`, `jobo-sema`, `jobo-ir`, `jobo-scenario`), under the
+  rules below.
+- `crates/embedded/`: the crates linked into the engine (see below),
+  under the rules below and more.
+- `crates/tools/`: the tooling (`jobo-cli`, `jobo-conformance`),
+  exempt.
+
+A new crate goes in the directory whose rules it follows; CI's target
+steps cover it from there. Code in `crates/compiler/` and
+`crates/embedded/` is written so that running in a browser stays
+possible and the build stays small.
 
 - **No code-generating macros.** No `macro_rules!` or procedural macros
   that expand to long code; `derive` of the standard traits is fine where
@@ -62,39 +72,37 @@ the build stays small. The tooling crates (`jobo-conformance`,
   (each phase's `DiagKind`, in `jobo-diag`'s `Diagnostic` envelope with
   its severity) holding the facts of the error; one renderer per phase
   turns it into text, with `push_str` only (helpers in `jobo-diag`'s
-  `text`). The compiler's
-  crates do not format: each has a `clippy.toml` forbidding `format!`,
+  `text`). These crates
+  do not format: each has a `clippy.toml` forbidding `format!`,
   `write!`, the print macros and `to_string` (copy `jobo-syntax`'s to a
-  new compiler crate). Tests may format.
+  new crate in either directory). Tests may format.
 - **Only what `wasm32-unknown-unknown` has.** No threads, processes,
   files or clocks in the compiler's core; where the native build needs
   one (the parser's big-stack thread), keep a `cfg(target_family =
   "wasm")` path without it.
 
-CI builds `jobo-diag`, `jobo-syntax`, `jobo-sema`, `jobo-ir`,
-`jobo-interp` and `jobo-scenario` for
-`wasm32-unknown-unknown`;
-add each new compiler crate to that step when it is created.
+CI builds every crate outside `crates/tools/` for
+`wasm32-unknown-unknown`.
 
-The runtime (`jobo-runtime`), the interpreter (`jobo-interp`), the
+The crates in `crates/embedded/` are linked into the engine, the
+prebuilt part of every firmware (`docs/implementation/engine.md`): the
+runtime (`jobo-runtime`), the interpreter (`jobo-interp`), the
 bytecode reader (`jobo-bytecode`), the input boundary
 (`jobo-boundary`), delivery (`jobo-delivery`), USB HID (`jobo-usb`) and
-the engine's main loop (`jobo-device`) are linked into the engine, the
-prebuilt part of every firmware (`docs/implementation/engine.md`). They are `#![no_std]` without an allocator: the caller
+the engine's main loop (`jobo-device`). They are `#![no_std]` without an allocator: the caller
 passes their storage as slices, sized from the program's bounds (Rule
 7.27). The interpreter and the reader never panic, whatever the
 bytecode holds; the boundary never panics, whatever its readings,
 delivery whatever it is told, and `jobo-usb` and `jobo-device` whatever
 the bytecode or the engine binary holds. The runtime still panics when a
-bytecode's bounds are too small for its program (#114). They follow
-the rules above as well, and CI builds them for
-`wasm32-unknown-unknown` and for `thumbv7em-none-eabihf`.
+bytecode's bounds are too small for its program (#114). CI also
+builds them for `thumbv7em-none-eabihf`.
 
 The engine itself is the `engine/` workspace, separate from the
 compiler's so that `cargo test` does not build Embassy: build it with
 `engine/build.sh`, and run clippy from inside `engine/` so that its
 `.cargo/config.toml` applies. Everything that can be decided without
-the hardware belongs in `jobo-device` or the crates above, where it is
+the hardware belongs in `crates/embedded/`, where it is
 tested on the host; the engine only reads pins, talks USB and waits.
 `unsafe` is allowed only in `engine/src/flash.rs` and
 `engine/src/stack.rs`.
