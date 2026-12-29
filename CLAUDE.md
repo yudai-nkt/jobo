@@ -53,6 +53,7 @@ are grouped by the rules they follow:
   under the rules below and more.
 - `crates/tools/`: the tooling (`jobo-cli`, `jobo-conformance`),
   exempt.
+- `crates/engine/`: the engine, a workspace of its own (below).
 
 A new crate goes in the directory whose rules it follows; CI's target
 steps cover it from there. Code in `crates/compiler/` and
@@ -103,11 +104,12 @@ the bytecode or the engine binary holds. The runtime still panics when a
 bytecode's bounds are too small for its program (#114). CI also
 builds them for `thumbv7em-none-eabihf`.
 
-The engine itself is the `engine/` workspace, separate from the
-compiler's so that `cargo test` does not build Embassy: build it with
-`engine/build.sh`, and run clippy from inside `engine/` so that its
-`.cargo/config.toml` applies. Everything that can be decided without
+The engine itself is the `crates/engine/` workspace, separate from
+the compiler's so that `cargo test` does not build Embassy (the root
+manifest excludes it until Cargo can set a target per package, #130):
+build it with `crates/engine/build.sh`, and run clippy from inside
+`crates/engine/` so that its `.cargo/config.toml` applies. Everything that can be decided without
 the hardware belongs in `crates/embedded/`, where it is
 tested on the host; the engine only reads pins, talks USB and waits.
-`unsafe` is allowed only in `engine/src/flash.rs` and
-`engine/src/stack.rs`.
+`unsafe` is allowed only in `crates/engine/src/flash.rs` and
+`crates/engine/src/stack.rs`.

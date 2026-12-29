@@ -1,5 +1,8 @@
 [workspace]
 members = ["crates/*/*"]
+# The engine is a workspace of its own until Cargo can set a target per
+# package (#130); see CLAUDE.md.
+exclude = ["crates/engine"]
 resolver = "3"
 
 [workspace.package]

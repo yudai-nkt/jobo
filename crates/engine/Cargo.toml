@@ -24,13 +24,13 @@ bench = false
 panic-on-reset = []
 
 [dependencies]
-jobo-boundary = { path = "../crates/embedded/jobo-boundary" }
-jobo-bytecode = { path = "../crates/embedded/jobo-bytecode" }
-jobo-delivery = { path = "../crates/embedded/jobo-delivery" }
-jobo-device = { path = "../crates/embedded/jobo-device" }
-jobo-interp = { path = "../crates/embedded/jobo-interp" }
-jobo-runtime = { path = "../crates/embedded/jobo-runtime" }
-jobo-usb = { path = "../crates/embedded/jobo-usb" }
+jobo-boundary = { path = "../embedded/jobo-boundary" }
+jobo-bytecode = { path = "../embedded/jobo-bytecode" }
+jobo-delivery = { path = "../embedded/jobo-delivery" }
+jobo-device = { path = "../embedded/jobo-device" }
+jobo-interp = { path = "../embedded/jobo-interp" }
+jobo-runtime = { path = "../embedded/jobo-runtime" }
+jobo-usb = { path = "../embedded/jobo-usb" }
 
 cortex-m = { version = "0.7.7", features = ["critical-section-single-core"] }
 cortex-m-rt = { version = "0.7.7", features = ["paint-stack"] }

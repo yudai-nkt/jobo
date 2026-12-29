@@ -13,8 +13,8 @@
   - delivery (`jobo-delivery`);
   - the glue between them (`jobo-device`, `jobo-usb`).
 
-  It is the same for every program. It is built from the `engine/`
-  workspace (plan 6b).
+  It is the same for every program. It is built from the
+  `crates/engine/` workspace (plan 6b).
 - The **bytecode** is one program, as `jobo build` writes it
   (`bytecode-format.md`).
 - A **firmware** is what is flashed: the engine plus one program's
@@ -114,13 +114,13 @@ chip family therefore refuses the file.
 
 ## Building
 
-The engine is a Cargo workspace of its own, `engine/`, so that the
-compiler's `cargo test` does not build Embassy. `engine/build.sh` builds
-it and writes the flat binary that `jobo build` reads,
-`engine/target/thumbv7em-none-eabihf/release/jobo-engine.bin`. Then:
+The engine is a Cargo workspace of its own, `crates/engine/`, so that
+the compiler's `cargo test` does not build Embassy; the root manifest
+excludes it. `crates/engine/build.sh` builds it and writes the flat binary that `jobo build` reads,
+`crates/engine/target/thumbv7em-none-eabihf/release/jobo-engine.bin`. Then:
 
 ```sh
-engine/build.sh
+crates/engine/build.sh
 cargo run -p jobo-cli -- build <program>.jobo -o <program>.uf2
 ```
 
@@ -128,8 +128,9 @@ cargo run -p jobo-cli -- build <program>.jobo -o <program>.uf2
 another. CI does the same with the owner's Nape, and runs clippy and
 `cargo-deny` on the engine's workspace.
 
-`unsafe` is allowed only in `engine/src/flash.rs` (the bytecode region
-as a slice) and `engine/src/stack.rs` (reading the painted stack).
+`unsafe` is allowed only in `crates/engine/src/flash.rs` (the bytecode
+region as a slice) and `crates/engine/src/stack.rs` (reading the painted
+stack).
 
 ## Start-up
 
@@ -170,7 +171,7 @@ stack: 3412 of 123936 bytes used at most
 The first line is the engine's version. The second is its status (the
 table below). The third is how deep the stack has gone since the start,
 which is how `depth` is sized at bring-up. The stack is all the RAM
-the statics leave, at least 96 KiB (`engine/memory.x` checks it).
+the statics leave, at least 96 KiB (`crates/engine/memory.x` checks it).
 
 On macOS: `ls /dev/tty.usbmodem*`, then `screen /dev/tty.usbmodem…
 115200`. To quit `screen`, press `Ctrl-a`, then `k`, then `y`.

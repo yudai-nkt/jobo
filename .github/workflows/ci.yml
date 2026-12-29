@@ -37,7 +37,7 @@ jobs:
       - name: Dependencies have permissive licenses
         run: cargo-deny check licenses bans sources
       - name: The engine's dependencies have permissive licenses
-        run: cargo-deny --manifest-path engine/Cargo.toml --config deny.toml check licenses bans sources
+        run: cargo-deny --manifest-path crates/engine/Cargo.toml --config deny.toml check licenses bans sources
       - name: Clean room hook tests
         run: python3 -m unittest discover -s .claude/hooks
 
@@ -78,18 +78,18 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup show
       - name: Format
-        working-directory: engine
+        working-directory: crates/engine
         run: cargo fmt --check
       - name: Lint
-        working-directory: engine
+        working-directory: crates/engine
         run: cargo clippy --release -- -D warnings
       - name: Lint with the bring-up feature
-        working-directory: engine
+        working-directory: crates/engine
         run: cargo clippy --release --features panic-on-reset -- -D warnings
       - name: Build
-        run: engine/build.sh
+        run: crates/engine/build.sh
       - name: jobo build takes the engine
         run: |
-          for p in crates/tools/jobo-cli/tests/programs/nape.jobo engine/bring-up/actions.jobo engine/bring-up/deep.jobo; do
-            cargo run -q -p jobo-cli -- build "$p" -o "engine/target/$(basename "$p" .jobo).uf2"
+          for p in crates/tools/jobo-cli/tests/programs/nape.jobo crates/engine/bring-up/actions.jobo crates/engine/bring-up/deep.jobo; do
+            cargo run -q -p jobo-cli -- build "$p" -o "crates/engine/target/$(basename "$p" .jobo).uf2"
           done
