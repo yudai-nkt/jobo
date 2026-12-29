@@ -101,15 +101,17 @@ passes their storage as slices, sized from the program's bounds (Rule
 bytecode holds; the boundary never panics, whatever its readings,
 delivery whatever it is told, and `jobo-usb` and `jobo-device` whatever
 the bytecode or the engine binary holds. The runtime still panics when a
-bytecode's bounds are too small for its program (#114). CI also
-builds them for `thumbv7em-none-eabihf`.
+bytecode's bounds are too small for its program
+([#114](https://github.com/yudai-nkt/jobo/issues/114)). CI also builds them
+for `thumbv7em-none-eabihf`.
 
 The engine itself is the `crates/engine/` workspace, separate from
 the compiler's so that `cargo test` does not build Embassy (the root
-manifest excludes it until Cargo can set a target per package, #130):
-build it with `crates/engine/build.sh`, and run clippy from inside
-`crates/engine/` so that its `.cargo/config.toml` applies. Everything that can be decided without
-the hardware belongs in `crates/embedded/`, where it is
+manifest excludes it until Cargo can set a target per package,
+[#130](https://github.com/yudai-nkt/jobo/issues/130)): build it with
+`crates/engine/build.sh`, and run clippy from inside `crates/engine/`
+so that its `.cargo/config.toml` applies. Everything that can be
+decided without the hardware belongs in `crates/embedded/`, where it is
 tested on the host; the engine only reads pins, talks USB and waits.
 `unsafe` is allowed only in `crates/engine/src/flash.rs` and
 `crates/engine/src/stack.rs`.
