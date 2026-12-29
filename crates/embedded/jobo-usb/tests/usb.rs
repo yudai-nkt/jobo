@@ -1,5 +1,7 @@
 //! HID usages, report formats and descriptors (plan 6a, Task 6).
 
+#![allow(clippy::disallowed_macros)]
+
 use jobo_delivery::Protocol;
 use jobo_runtime::{ConsumerReport, HostEvent, HostLed, KeyboardReport};
 use jobo_usb::{

@@ -1,5 +1,7 @@
 //! Types, layouts and the word encoding of values (plan 2a, Task 2).
 
+#![allow(clippy::disallowed_macros)]
+
 use jobo_ir::builtin_constants::HOST_KEYS;
 use jobo_ir::{OutputItem, Program, Type, TypeId, Value};
 

@@ -1,0 +1,11 @@
+# Every crate in this directory is linked into every firmware: it does
+# not format. Clippy reads this file for each crate below it. See
+# CLAUDE.md, "Code size and the browser".
+disallowed-macros = [
+  "std::format", "alloc::format", "std::write", "std::writeln",
+  "std::print", "std::println", "std::eprint", "std::eprintln", "std::dbg",
+  # `std::` paths do not resolve in a `no_std` crate, and every
+  # formatting macro expands to `format_args!`.
+  "core::write", "core::writeln", "core::format_args",
+]
+disallowed-methods = ["alloc::string::ToString::to_string"]

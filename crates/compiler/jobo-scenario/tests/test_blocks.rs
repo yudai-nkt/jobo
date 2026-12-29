@@ -1,5 +1,7 @@
 //! Running test blocks (Rule 6.12).
 
+#![allow(clippy::disallowed_macros)]
+
 mod common;
 
 use common::{STD, program};

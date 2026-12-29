@@ -1,6 +1,8 @@
 //! Rule 5.17: a loop not bounded at compile time cannot go round with a
 //! total timeout of zero (plan 5a, Task 1).
 
+#![allow(clippy::disallowed_macros)]
+
 use jobo_ir::{
     Behavior, BehaviorValue, Block, Expr, ExprKind, Function, Outcome, Program, Spin, Subject,
     Term, Timeout, Type, TypeId, Value, WaitArm, spinning,

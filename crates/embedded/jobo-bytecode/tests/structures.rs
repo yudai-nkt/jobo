@@ -1,5 +1,7 @@
 //! Behavior structures and layouts (plan 2c, Task 1).
 
+#![allow(clippy::disallowed_macros)]
+
 use jobo_bytecode::{
     Bytecode, HEADER, Layout, MAGIC, NONE, SECTIONS, Section, StructureKind, VERSION, seal,
 };

@@ -2,6 +2,8 @@
 //! (plan 3, Task 1): a program within them reads back, one past them is
 //! refused.
 
+#![allow(clippy::disallowed_macros)]
+
 use jobo_bytecode::{Bytecode, Limit, MAX_DEPTH, MAX_STRUCTURES, MAX_TYPE_NODES};
 use jobo_ir::{
     BehaviorValue, Expr, ExprKind, Function, Program, Shape, Structure, Type, TypeId, UnOp, Value,

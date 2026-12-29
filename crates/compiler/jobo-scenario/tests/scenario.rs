@@ -1,5 +1,7 @@
 //! Running a scenario on the runtime, and comparing its outputs.
 
+#![allow(clippy::disallowed_macros)]
+
 mod common;
 
 use common::{ORDER_MD, compile, compile_with_symbols, program};

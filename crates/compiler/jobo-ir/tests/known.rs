@@ -1,5 +1,7 @@
 //! The compile-time evaluator over the IR (Rule 7.10; plan 5c, Task 3).
 
+#![allow(clippy::disallowed_macros)]
+
 use jobo_ir::arith::DURATION_MAX;
 use jobo_ir::{BinOp, Expr, ExprKind, Function, HostRead, Program, Stmt, UnOp, Value, evaluate};
 

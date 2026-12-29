@@ -2,6 +2,8 @@
 //! remote wakeup, and `bootloader` and `reset` (Rules 4.21–4.23, 6.9;
 //! plan 5b, Task 3).
 
+#![allow(clippy::disallowed_macros)]
+
 mod common;
 use common::*;
 use jobo_delivery::{Action, Delivery, Protocol, Report, Settings};

@@ -73,10 +73,14 @@ possible and the build stays small.
   its severity) holding the facts of the error; one renderer per phase
   turns it into text, with `push_str` only (helpers in `jobo-diag`'s
   `text`). These crates
-  do not format: each has a `clippy.toml` forbidding `format!`,
-  `write!`, the print macros and `to_string` (copy `jobo-syntax`'s to a
-  new crate in `crates/compiler/`, `jobo-runtime`'s to one in
-  `crates/embedded/`). Tests may format.
+  do not format: `crates/compiler/clippy.toml` and
+  `crates/embedded/clippy.toml` forbid `format!`, `write!`,
+  `format_args!` (so also `panic!` and `assert!` messages with
+  arguments), the print macros and `to_string` for every crate below
+  them (Clippy looks for the file in a crate's directory, then in its
+  parents). Tests may format: a test file that does starts with
+  `#![allow(clippy::disallowed_macros)]` (and
+  `clippy::disallowed_methods` for `to_string`).
 - **Only what `wasm32-unknown-unknown` has.** No threads, processes,
   files or clocks in the compiler's core; where the native build needs
   one (the parser's big-stack thread), keep a `cfg(target_family =
