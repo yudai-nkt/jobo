@@ -13,8 +13,8 @@ Rebuild the engine, then the firmware. An engine and a bytecode must
 come from the same build of Jobo (`engine.md`).
 
 ```sh
-engine/build.sh
-cargo run -p jobo-cli -- build crates/tools/jobo-cli/tests/programs/nape.jobo -o engine/target/nape.uf2
+crates/engine/build.sh
+cargo run -p jobo-cli -- build crates/tools/jobo-cli/tests/programs/nape.jobo -o crates/engine/target/nape.uf2
 ```
 
 To flash a UF2: connect the XIAO and double-tap its reset button. A
@@ -49,7 +49,7 @@ XIAO.
 This check catches what shows nothing at all without a probe: a wrong
 clock, memory layout or vector table.
 
-Flash `engine/target/nape.uf2`, then open the diagnostics.
+Flash `crates/engine/target/nape.uf2`, then open the diagnostics.
 
 Expected, once a second:
 
@@ -95,11 +95,11 @@ keyboard; on Linux it lit and went out with it.
 
 ## 4. `reset` and `bootloader`
 
-Build and flash `engine/bring-up/actions.jobo`: the Nape with `reset`
-on `K4` (`D4`), `bootloader` on `K5` (`D5`), and remote wakeup.
+Build and flash `crates/engine/bring-up/actions.jobo`: the Nape with
+`reset` on `K4` (`D4`), `bootloader` on `K5` (`D5`), and remote wakeup.
 
 ```sh
-cargo run -p jobo-cli -- build engine/bring-up/actions.jobo -o engine/target/actions.uf2
+cargo run -p jobo-cli -- build crates/engine/bring-up/actions.jobo -o crates/engine/target/actions.uf2
 ```
 
 1. Connect `D4` to GND. Expected: the diagnostics port disappears and
@@ -111,14 +111,14 @@ reopened, the status was `running`.
 
 ## 5. Sizing `depth`
 
-The engine's `depth` (`engine/src/pools.rs`) started at 128. This check
+The engine's `depth` (`crates/engine/src/pools.rs`) started at 128. This check
 measures what one nesting level costs on the stack, and sets `depth`
 from it.
 
 1. Flash the Nape (`Info.depth` 6). Press each key once. Record the
    stack line's `<n>`: *H*₆.
-2. Build and flash `engine/bring-up/deep.jobo`: the Nape with `K0`
-   calling a chain of 40 functions, 121 nesting levels. Connect `D0` to
+2. Build and flash `crates/engine/bring-up/deep.jobo`: the Nape with
+   `K0` calling a chain of 40 functions, 121 nesting levels. Connect `D0` to
    GND. Expected: `a` is typed. Record `<n>`: *H*₁₂₁.
 3. One level costs *c* = (*H*₁₂₁ − *H*₆) / 115 bytes. The stack's base,
    used whatever the program, is *b* = *H*₆ − 6*c*.
@@ -127,7 +127,7 @@ from it.
    Commit the new value with the measurements.
 
 ```sh
-cargo run -p jobo-cli -- build engine/bring-up/deep.jobo -o engine/target/deep.uf2
+cargo run -p jobo-cli -- build crates/engine/bring-up/deep.jobo -o crates/engine/target/deep.uf2
 ```
 
 A program deeper than `depth` is refused by `jobo build` ("the program
@@ -144,8 +144,8 @@ Build the engine with the bring-up feature `panic-on-reset`, in which
 `reset` panics instead, then `actions.jobo` with it:
 
 ```sh
-engine/build.sh --features panic-on-reset
-cargo run -p jobo-cli -- build engine/bring-up/actions.jobo -o engine/target/actions-panic.uf2
+crates/engine/build.sh --features panic-on-reset
+cargo run -p jobo-cli -- build crates/engine/bring-up/actions.jobo -o crates/engine/target/actions-panic.uf2
 ```
 
 1. Flash it and open the diagnostics. Connect `D4` to GND. Expected:
@@ -155,8 +155,8 @@ cargo run -p jobo-cli -- build engine/bring-up/actions.jobo -o engine/target/act
 2. Unplug the XIAO and plug it in again. Expected: `running`, and the
    keys type again.
 
-Then rebuild the engine without the feature (`engine/build.sh`) and
-flash the Nape again.
+Then rebuild the engine without the feature
+(`crates/engine/build.sh`) and flash the Nape again.
 
 Result (2026-12-28): passed. After `D4` the port came back with the
 panic status and the keys typed nothing; after unplugging and plugging
@@ -168,7 +168,7 @@ A USB controller must not be written to while the bus is suspended;
 the engine holds its reports and diagnostics until the bus wakes. Only
 hardware shows whether that holds.
 
-Flash `engine/target/actions.uf2` (step 4) and open the diagnostics.
+Flash `crates/engine/target/actions.uf2` (step 4) and open the diagnostics.
 
 1. Put the host to sleep. Wake it with its own keyboard. Expected: the
    diagnostics continue (reopen `screen` if macOS closed the port),

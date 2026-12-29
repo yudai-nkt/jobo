@@ -49,7 +49,7 @@ pub fn parse(rest: &[String]) -> Option<Args> {
 /// Where the engine is built in this repository (design §5.6).
 fn default_engine() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../engine/target/thumbv7em-none-eabihf/release/jobo-engine.bin")
+        .join("../../engine/target/thumbv7em-none-eabihf/release/jobo-engine.bin")
 }
 
 /// Header words 4 and 5 as names, or as numbers this compiler does not
