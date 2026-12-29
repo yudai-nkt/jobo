@@ -8,8 +8,9 @@ use crate::pools::Capacity;
 /// The bytes `JOBO-EN1`, as two little-endian words.
 pub const DESCRIPTOR_MAGIC: [u32; 2] = [u32::from_le_bytes(*b"JOBO"), u32::from_le_bytes(*b"-EN1")];
 
-/// The descriptor format's version.
-pub const DESCRIPTOR_VERSION: u32 = 1;
+/// The descriptor format's version: 2 since `depth` was added as word 19
+/// (version 1 had 19 words).
+pub const DESCRIPTOR_VERSION: u32 = 2;
 
 /// The descriptor's words: the magic, the version, five words, then one
 /// per pool.
@@ -71,23 +72,20 @@ impl Descriptor {
         ]
     }
 
-    /// The descriptor in `w`, its words.
-    fn from_words(w: &[u32; DESCRIPTOR_WORDS]) -> Result<Descriptor, DescriptorError> {
-        if w[2] != DESCRIPTOR_VERSION {
-            return Err(DescriptorError::Version);
-        }
+    /// The descriptor in `w`, its words, whose version is checked.
+    fn from_words(w: &[u32; DESCRIPTOR_WORDS]) -> Descriptor {
         let mut capacity = Capacity::default();
         for (i, pool) in Capacity::POOLS.iter().enumerate() {
             capacity.set(*pool, w[8 + i]);
         }
-        Ok(Descriptor {
+        Descriptor {
             mcu: w[3],
             bootloader: w[4],
             app_address: w[5],
             bytecode_address: w[6],
             bytecode_len: w[7],
             capacity,
-        })
+        }
     }
 
     /// The one descriptor in the engine binary `bin`, and its offset.
@@ -108,12 +106,19 @@ impl Descriptor {
             }
         }
         let at = found.ok_or(DescriptorError::Missing)?;
-        let mut w = [0u32; DESCRIPTOR_WORDS];
-        for (i, word) in w.iter_mut().enumerate() {
+        let word = |i: usize| -> Result<u32, DescriptorError> {
             let from = at + 4 * i;
             let b = bin.get(from..from + 4).ok_or(DescriptorError::Truncated)?;
-            *word = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+            Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        };
+        // The version first: another version's descriptor may be shorter.
+        if word(2)? != DESCRIPTOR_VERSION {
+            return Err(DescriptorError::Version);
         }
-        Ok((Descriptor::from_words(&w)?, at))
+        let mut w = [0u32; DESCRIPTOR_WORDS];
+        for (i, slot) in w.iter_mut().enumerate() {
+            *slot = word(i)?;
+        }
+        Ok((Descriptor::from_words(&w), at))
     }
 }

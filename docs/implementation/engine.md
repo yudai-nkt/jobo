@@ -38,7 +38,7 @@ static made by `jobo_device::Descriptor::to_words`.
 | word | content |
 |---|---|
 | 0–1 | the magic, the bytes `JOBO-EN1` |
-| 2 | the descriptor's format version, 1 |
+| 2 | the descriptor's format version, 2 (version 1 had no word 19) |
 | 3 | the MCU (`jobo_bytecode::target`) |
 | 4 | the bootloader |
 | 5 | the application's address: where the engine binary's first byte is flashed |
@@ -48,6 +48,8 @@ static made by `jobo_device::Descriptor::to_words`.
 | 19 | the nesting levels the engine's stack holds (`Capacity::depth`) |
 
 The descriptor is 20 words (`jobo_device::DESCRIPTOR_WORDS`).
+`jobo build` reads the version before the rest, and refuses another
+version's descriptor by its version, whatever its length.
 
 ## Storage
 
