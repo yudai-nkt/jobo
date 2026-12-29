@@ -115,3 +115,17 @@ decided without the hardware belongs in `crates/embedded/`, where it is
 tested on the host; the engine only reads pins, talks USB and waits.
 `unsafe` is allowed only in `crates/engine/src/flash.rs` and
 `crates/engine/src/stack.rs`.
+
+## Worktrees
+
+Parallel work uses lane, whose worktrees live under `.lane/trees/`.
+
+<!-- lane:protocol -->
+## Context memory
+
+- Before editing a file, read `.lane/memory/<path>/` if it exists, or run `lane why <path>`.
+- Record non-obvious findings with `lane note add <path> -a <anchor> "..."`.
+- Do not edit `.lane/` by hand; landing manages it.
+- Land with `lane merge`, or `lane push` where trunk is protected, then `lane prune` once it merges.
+- Detailed workflow lives in `.agents/skills/lane/SKILL.md`; run `lane install skill` if it is absent.
+<!-- /lane:protocol -->
