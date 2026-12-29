@@ -54,7 +54,10 @@ jobs:
       - name: Test
         run: cargo test --workspace
       - name: The compiler's crates build for the browser (wasm32)
-        run: cargo clippy --workspace --exclude jobo-cli --exclude jobo-conformance --target wasm32-unknown-unknown -- -D warnings
+        run: |
+          packages=()
+          for d in crates/compiler/*/ crates/embedded/*/; do packages+=(-p "$(basename "$d")"); done
+          cargo clippy "${packages[@]}" --target wasm32-unknown-unknown -- -D warnings
       - name: The crates linked into the engine build without std, for a microcontroller (thumbv7em)
         run: |
           packages=()

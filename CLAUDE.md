@@ -75,7 +75,8 @@ possible and the build stays small.
   `text`). These crates
   do not format: each has a `clippy.toml` forbidding `format!`,
   `write!`, the print macros and `to_string` (copy `jobo-syntax`'s to a
-  new crate in either directory). Tests may format.
+  new crate in `crates/compiler/`, `jobo-runtime`'s to one in
+  `crates/embedded/`). Tests may format.
 - **Only what `wasm32-unknown-unknown` has.** No threads, processes,
   files or clocks in the compiler's core; where the native build needs
   one (the parser's big-stack thread), keep a `cfg(target_family =

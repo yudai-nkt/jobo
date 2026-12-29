@@ -57,8 +57,9 @@ its directory name, `jobo-…`, under its group.
 - Paths relative to a crate (`include_str!`, `CARGO_MANIFEST_DIR`
   joins) gain one `../`.
 - CI:
-  - the `wasm32` step builds `--workspace` without the tools'
-    crates (`--exclude jobo-cli --exclude jobo-conformance`);
+  - the `wasm32` step builds the crates under `crates/compiler/` and
+    `crates/embedded/`, listed by the shell (the final review: an
+    `--exclude` list would need a new tool crate's name);
   - the `thumbv7em` step builds the crates under `crates/embedded/`,
     listed by the shell;
   - the engine job's `jobo build` loop uses `nape.jobo`'s new path.
