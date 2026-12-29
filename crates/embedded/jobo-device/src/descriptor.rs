@@ -8,9 +8,13 @@ use crate::pools::Capacity;
 /// The bytes `JOBO-EN1`, as two little-endian words.
 pub const DESCRIPTOR_MAGIC: [u32; 2] = [u32::from_le_bytes(*b"JOBO"), u32::from_le_bytes(*b"-EN1")];
 
-/// The descriptor format's version: 2 since `depth` was added as word 19
-/// (version 1 had 19 words).
-pub const DESCRIPTOR_VERSION: u32 = 2;
+/// The descriptor format's version. Like the bytecode's
+/// (`jobo_bytecode::VERSION`), it stays 0 until Jobo's first release:
+/// until then the format changes without a new version, and `jobo build`
+/// takes only an engine built by the same build of Jobo. Engines built
+/// before this rule carry version 1 (19 words, without `depth`), which
+/// `find` refuses.
+pub const DESCRIPTOR_VERSION: u32 = 0;
 
 /// The descriptor's words: the magic, the version, five words, then one
 /// per pool.

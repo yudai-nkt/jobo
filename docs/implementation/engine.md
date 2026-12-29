@@ -38,7 +38,7 @@ static made by `jobo_device::Descriptor::to_words`.
 | word | content |
 |---|---|
 | 0–1 | the magic, the bytes `JOBO-EN1` |
-| 2 | the descriptor's format version, 2 (version 1 had no word 19) |
+| 2 | the descriptor's format version, 0 (see below) |
 | 3 | the MCU (`jobo_bytecode::target`) |
 | 4 | the bootloader |
 | 5 | the application's address: where the engine binary's first byte is flashed |
@@ -50,6 +50,15 @@ static made by `jobo_device::Descriptor::to_words`.
 The descriptor is 20 words (`jobo_device::DESCRIPTOR_WORDS`).
 `jobo build` reads the version before the rest, and refuses another
 version's descriptor by its version, whatever its length.
+
+The version follows the bytecode's (`bytecode-format.md`): it stays 0
+until Jobo's first release, and until then the descriptor changes
+without a new version, so `jobo build` and the engine must come from
+the same build of Jobo. From the first release on, a release takes a
+new version when the descriptor's layout or the meaning of a word
+changed since the previous release. Engines built before this rule
+carry version 1, a 19-word layout without `depth`
+([#121](https://github.com/yudai-nkt/jobo/issues/121)), and are refused.
 
 ## Storage
 

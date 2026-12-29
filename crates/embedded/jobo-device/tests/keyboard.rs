@@ -240,8 +240,8 @@ fn version_1(at_end: bool) -> Vec<u8> {
 }
 
 #[test]
-fn the_descriptor_with_depth_is_version_2() {
-    assert_eq!(DESCRIPTOR_VERSION, 2);
+fn the_descriptor_version_is_0_until_the_first_release() {
+    assert_eq!(DESCRIPTOR_VERSION, 0);
     let d = Descriptor {
         mcu: 1,
         bootloader: 1,
@@ -250,7 +250,7 @@ fn the_descriptor_with_depth_is_version_2() {
         bytecode_len: 0x10000,
         capacity: Capacity::default(),
     };
-    assert_eq!(d.to_words()[2], 2);
+    assert_eq!(d.to_words()[2], 0);
 }
 
 #[test]
