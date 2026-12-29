@@ -38,6 +38,13 @@ pub enum Expr<'a> {
         end: u32,
         body: u32,
     },
+    /// `for x in s` over a set: `var` takes each element of `set`,
+    /// lowest index first.
+    ForIn {
+        var: u32,
+        set: u32,
+        body: u32,
+    },
     Coerce(u32, u32),
     Host(u32),
     Behavior {
@@ -222,6 +229,14 @@ impl<'a> Bytecode<'a> {
             20 => (Expr::SelfSource, o.slice(0, 0)?),
             21 => (Expr::State(at(0)?), o.slice(0, 0)?),
             22 => (Expr::BaseValue(at(0)?), o.slice(0, 0)?),
+            23 => (
+                Expr::ForIn {
+                    var: at(0)?,
+                    set: at(1)?,
+                    body: at(2)?,
+                },
+                o.slice(1, 2)?,
+            ),
             _ => return None,
         };
         all_before(kids, r).then_some((ty, e))

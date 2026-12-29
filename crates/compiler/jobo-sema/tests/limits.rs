@@ -182,3 +182,33 @@ fn a_call_through_a_function_value_counts_what_it_calls() {
     );
     assert_eq!(claims_of(&src), 3);
 }
+
+/// `grab(s)` claims each host key of `s`, made by `entry` for `K0`.
+fn set_loop(extra: &str, element: &str, entry: &str) -> String {
+    program(&format!(
+        "{extra}behavior grab(s: Set<{element}>) {{\n\
+           for k in s {{ claim k; }};\n\
+           match await {{ release(self) => (); }};\n\
+         }}\n\
+         keymap keys {{ K0 => {entry}; _ => A; }}\n"
+    ))
+}
+
+#[test]
+fn a_claim_loop_over_a_set_is_sized_by_the_set() {
+    // Known when the behavior is made: its size, and one for a tap's
+    // instant (https://github.com/yudai-nkt/jobo/issues/110).
+    let src = set_loop("", "HostKey", "grab(s: #{A, B, C})");
+    assert_eq!(claims_of(&src), 4);
+}
+
+#[test]
+fn a_claim_loop_over_an_unknown_set_is_sized_by_its_element_type() {
+    // A set read from shared state is not known: every modifier.
+    let src = set_loop(
+        "state held: Set<Modifier> = #{};\n",
+        "Modifier",
+        "grab(s: held)",
+    );
+    assert_eq!(claims_of(&src), 8 + 1);
+}

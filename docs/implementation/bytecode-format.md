@@ -235,6 +235,7 @@ A pool of expression nodes, each `[tag, type, …]`.
 | 20 | `SelfSource` | none |
 | 21 | `State` | `variable` |
 | 22 | `BaseValue` | `variable` |
+| 23 | `ForIn` | `slot, set, body`: the body once per element of the set, lowest index first |
 
 Operators, in order from 0:
 - unary `Neg, Not, Size, SourceOfKey`;

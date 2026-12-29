@@ -70,6 +70,51 @@ fn a_for_loop() {
     assert_eq!(v, Value::Int(6));
 }
 
+/// `f(s)` writes the elements its loop visits as digits, in visit order.
+fn visits(element: &str, digit: &str, set: Vec<Value>) -> Value {
+    run(
+        &format!(
+            "type L = Base | Nav | Sym;\n\
+             fn f(s: Set<{element}>) -> Int {{ var n = 0; for x in s {{ n := n * 10 + {digit}; }}; n; }}"
+        ),
+        "f",
+        vec![Value::Set(set)],
+    )
+}
+
+#[test]
+fn a_for_loop_over_a_set_visits_each_element_once_in_order() {
+    // Rule 7.11: in the order the element type lists them, here the
+    // declaration's (https://github.com/yudai-nkt/jobo/issues/110).
+    let l = |i| Value::Variant(0, i, vec![]);
+    let digit = "match x { Base => 1; Nav => 2; Sym => 3; }";
+    assert_eq!(visits("L", digit, vec![l(0), l(2)]), Value::Int(13));
+    assert_eq!(visits("L", digit, vec![l(0), l(1), l(2)]), Value::Int(123));
+    assert_eq!(visits("L", digit, vec![]), Value::Int(0));
+}
+
+#[test]
+fn a_for_loop_over_a_set_of_several_words() {
+    // Host keys in Rule 7.3's order: `A` is 0, `Z` 25, `Home` 70, in
+    // the set's first and third words.
+    let digit = "match x { A => 1; Z => 2; Home => 3; _ => 9; }";
+    let keys = vec![Value::HostKey(0), Value::HostKey(25), Value::HostKey(70)];
+    assert_eq!(visits("HostKey", digit, keys), Value::Int(123));
+    let digit = "if x { 2; } else { 1; }";
+    let both = vec![Value::Bool(false), Value::Bool(true)];
+    assert_eq!(visits("Bool", digit, both), Value::Int(12));
+}
+
+#[test]
+fn a_for_loop_over_a_set_literal() {
+    let v = run(
+        "fn f() -> Int { var n = 0; for k in #{C, A, B} { n := n + 1; }; n; }",
+        "f",
+        vec![],
+    );
+    assert_eq!(v, Value::Int(3));
+}
+
 #[test]
 fn a_key_intent() {
     // `LCtrl + C`: `C` with `LCtrl` added (Rule 3.12). Host keys are

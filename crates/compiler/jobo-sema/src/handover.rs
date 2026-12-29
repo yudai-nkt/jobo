@@ -255,7 +255,9 @@ fn places(p: &ir::Program, b: &ir::Behavior) -> Places {
                         binds.push((&arm.pattern, head));
                     }
                 }
-                ir::ExprKind::For { var, .. } => writes.push((*var, None)),
+                ir::ExprKind::For { var, .. } | ir::ExprKind::ForIn { var, .. } => {
+                    writes.push((*var, None))
+                }
                 _ => {}
             }
             expr_parts(e, &mut exprs);
@@ -382,6 +384,7 @@ fn expr_parts<'e>(e: &'e ir::Expr, out: &mut Vec<&'e ir::Expr>) {
         K::For {
             start, end, body, ..
         } => out.extend([&**start, &**end, &**body]),
+        K::ForIn { set, body, .. } => out.extend([&**set, &**body]),
         K::Intent { key, add, suppress } => out.extend([&**key, &**add, &**suppress]),
         K::Const(_) | K::Local(_) | K::Host(_) | K::SelfSource | K::State(_) | K::BaseValue(_) => {}
     }
