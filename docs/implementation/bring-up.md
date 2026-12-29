@@ -14,7 +14,7 @@ come from the same build of Jobo (`engine.md`).
 
 ```sh
 engine/build.sh
-cargo run -p jobo-cli -- build crates/jobo-cli/tests/programs/nape.jobo -o engine/target/nape.uf2
+cargo run -p jobo-cli -- build crates/tools/jobo-cli/tests/programs/nape.jobo -o engine/target/nape.uf2
 ```
 
 To flash a UF2: connect the XIAO and double-tap its reset button. A

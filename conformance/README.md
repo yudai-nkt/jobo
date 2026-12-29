@@ -216,7 +216,7 @@ It reads these timelines:
 - the ` ```kdl ` blocks of `docs/implementation`;
 - the scenarios of the `.jobo` files under `conformance/` and `std/`;
 - the scenarios of the `.jobo` files directly in
-  `crates/jobo-cli/tests/programs/`.
+  `crates/tools/jobo-cli/tests/programs/`.
 
 It runs two checks:
 
