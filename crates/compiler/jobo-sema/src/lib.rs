@@ -38,9 +38,9 @@ pub use diag::{
 pub use features::Feature;
 pub use jobo_diag::Severity;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use jobo_syntax::{Parse, Span, ast};
-pub use scenario::scenario;
 
 /// The result of checking a module: the syntax errors, or, when there
 /// are none, the semantic diagnostics. A program is accepted when it has
@@ -63,6 +63,9 @@ pub struct Analysis {
     /// §5.7), for an accepted entry module: reported by `jobo build`
     /// only, never part of the verdict (Rule 7.27).
     pub device: Vec<Diagnostic>,
+    /// The entry module's names, which a timeline given apart from it is
+    /// resolved in (`Analysis::scenario`): `Some` whenever `ir` is.
+    names: Option<Rc<names::ModuleTable>>,
 }
 
 /// One diagnostic of an analysis, rendered.
@@ -91,6 +94,19 @@ impl Analysis {
         self.semantic
             .iter()
             .filter(|d| d.severity() == Severity::Warning)
+    }
+
+    /// Resolves the timeline `src` (Rule 11.21), given apart from the
+    /// module, as if it stood in the entry module: its names are the
+    /// module's (Rules 10.5, 10.15), its keys, encoders and indicators
+    /// the program's. Its lines, or its errors rendered with positions
+    /// in `src`. Without a program (`ir` is `None`), no key, encoder or
+    /// indicator has a name.
+    pub fn scenario(&self, src: &str) -> Result<jobo_ir::Scenario, Vec<Line>> {
+        match &self.names {
+            Some(t) => scenario::scenario(t, src),
+            None => scenario::scenario(&names::ModuleTable::default(), src),
+        }
     }
 
     /// The device back end's findings, rendered, in source order.
@@ -176,6 +192,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
             symbols: None,
             tests: None,
             device: Vec::new(),
+            names: None,
         };
     }
     let mut errors = Vec::new();
@@ -190,6 +207,7 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
     closures::check(program, errors);
     let guarded = units.guarded_of(&checked.table);
     let lists = effects::check(program, &guarded, errors);
+    drop(guarded);
     let consts = eval::check(program, &lists, &units, None, errors);
     let lowered = hardware::check(program, &units, &consts, errors);
     let chosen = assembly::check(program, &lowered, &consts, errors);
@@ -229,7 +247,9 @@ fn analyze(parse: Parse<ast::Module>, loader: &dyn Loader) -> Analysis {
         _ => Vec::new(),
     };
     let errors = std::mem::take(errors);
+    let names = lowered_ir.is_some().then(|| Rc::new(checked.table));
     Analysis {
+        names,
         device,
         syntax: Vec::new(),
         semantic: errors,

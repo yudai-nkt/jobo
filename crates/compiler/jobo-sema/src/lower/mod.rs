@@ -109,7 +109,7 @@ pub(crate) fn lower_tests(
                     None => program.keymap,
                 };
                 let mut found = Vec::new();
-                let lines = crate::scenario::lines(&symbols, &s.ats, &mut found);
+                let lines = crate::scenario::lines(p.table, &s.ats, &mut found);
                 if !found.is_empty() {
                     out.append(&mut found);
                     ok = false;

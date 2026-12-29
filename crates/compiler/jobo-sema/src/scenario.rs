@@ -1,19 +1,20 @@
-//! Timelines (Rule 11.21) resolved against a program's symbols and the
-//! built-in names, for scenario blocks, `jobo run` and the conformance
+//! Timelines (Rule 11.21) resolved against a module's names (Rules
+//! 10.5, 10.15), for scenario blocks, `jobo run` and the conformance
 //! runner.
 
-use jobo_ir::builtin_constants::{CONSUMER_CONTROLS, HOST_KEYS, HOST_LEDS, MODIFIERS, index};
-use jobo_ir::{Expected, Scenario, ScenarioInput, ScenarioLine, Symbols};
-use jobo_syntax::ast::{self, At, Expr, ExprKind, TestInput};
+use jobo_ir::{Expected, Scenario, ScenarioInput, ScenarioLine};
+use jobo_syntax::ast::{self, At, Expr, TestInput};
 use jobo_syntax::{Span, TimelineMode};
 
 use crate::Line;
+use crate::builtins::Constant;
 use crate::diag::{DiagKind, Diagnostic};
 use crate::features::Feature;
+use crate::names::{Entity, KeysetId, Lookup, ModuleTable};
 
-/// Resolves the timeline `src` (Rule 11.21) against `symbols`: its lines,
-/// or its errors rendered.
-pub fn scenario(symbols: &Symbols, src: &str) -> Result<Scenario, Vec<Line>> {
+/// Resolves the timeline `src` (Rule 11.21) against `table`, the names
+/// of a module: its lines, or its errors rendered.
+pub(crate) fn scenario(table: &ModuleTable, src: &str) -> Result<Scenario, Vec<Line>> {
     let parse = jobo_syntax::parse_timeline(src, TimelineMode::Scenario);
     if !parse.diagnostics.is_empty() {
         return Err(parse
@@ -28,7 +29,7 @@ pub fn scenario(symbols: &Symbols, src: &str) -> Result<Scenario, Vec<Line>> {
             .collect());
     }
     let mut out = Vec::new();
-    let lines = lines(symbols, &parse.tree.ats, &mut out);
+    let lines = lines(table, &parse.tree.ats, &mut out);
     if out.is_empty() {
         Ok(Scenario { lines })
     } else {
@@ -44,14 +45,20 @@ pub fn scenario(symbols: &Symbols, src: &str) -> Result<Scenario, Vec<Line>> {
     }
 }
 
-/// The lines of the `at` nodes `ats`, resolved against `symbols`: an `at`
+/// The lines of the `at` nodes `ats`, their names resolved in `table`
+/// (Rule 10.15), keys, encoders and indicators to the program's keyset
+/// and the rest to built-in constants: an `at`
 /// with *n* inputs gives *n* lines at its time, the last holding its
 /// `expect`, and one without inputs one line. With the static errors of
 /// Rule 6.13: an `at` time not greater than the one before it (at its
 /// time), inputs at one time in an order Rule 4.14 does not give them, and
 /// presses and releases of one input source that do not alternate (Rule
 /// 3.4); an input without a name is reported at its `at`'s time.
-pub(crate) fn lines(symbols: &Symbols, ats: &[At], out: &mut Vec<Diagnostic>) -> Vec<ScenarioLine> {
+pub(crate) fn lines(
+    table: &ModuleTable,
+    ats: &[At],
+    out: &mut Vec<Diagnostic>,
+) -> Vec<ScenarioLine> {
     let mut lines: Vec<ScenarioLine> = Vec::new();
     // The time of the `at` before, and the keys pressed.
     let mut before: Option<u64> = None;
@@ -74,7 +81,7 @@ pub(crate) fn lines(symbols: &Symbols, ats: &[At], out: &mut Vec<Diagnostic>) ->
                 TestInput::Led { led, .. } => led.span,
                 TestInput::Suspend | TestInput::Resume => at.time_span,
             };
-            let input = resolve_input(symbols, i, out);
+            let input = resolve_input(table, i, out);
             if let Some(i) = input {
                 check_input(i, span, &mut last, &mut pressed, out);
             }
@@ -87,7 +94,7 @@ pub(crate) fn lines(symbols: &Symbols, ats: &[At], out: &mut Vec<Diagnostic>) ->
         let expect = at
             .expect
             .iter()
-            .filter_map(|e| resolve_expected(symbols, e, out))
+            .filter_map(|e| resolve_expected(table, e, out))
             .collect();
         if lines.len() > first {
             if let Some(l) = lines.last_mut() {
@@ -150,25 +157,66 @@ fn place(i: ScenarioInput) -> (u8, u16) {
     }
 }
 
-/// The name an expression is, if it is one.
-fn name(e: &Expr) -> Option<&ast::Name> {
-    match &e.kind {
-        ExprKind::Name(n) => Some(n),
-        _ => None,
+/// What the name or qualified name `e` names in `table`, as any name
+/// of the module is resolved (Rules 10.5, 10.15).
+fn entity(table: &ModuleTable, e: &Expr) -> Option<Entity> {
+    match table.value_path(e)? {
+        Lookup::Found(Entity::Error) | Lookup::Ambiguous => None,
+        Lookup::Found(x) => Some(x),
     }
 }
 
-/// The index of `e`'s name in `names`, or an `unknown_name`.
-fn find(names: &[String], e: &Expr, out: &mut Vec<Diagnostic>) -> Option<usize> {
-    let found = name(e).and_then(|n| names.iter().position(|x| *x == n.text));
+/// The index in the program's keyset of the key, encoder or indicator
+/// `e` names, as `kind` picks it out of an entity; or an `unknown_name`.
+fn member(
+    table: &ModuleTable,
+    e: &Expr,
+    kind: fn(Entity) -> Option<(KeysetId, u32)>,
+    out: &mut Vec<Diagnostic>,
+) -> Option<u16> {
+    let found = entity(table, e)
+        .and_then(kind)
+        .filter(|&(k, _)| Some(k) == table.program_keyset)
+        .and_then(|(_, i)| u16::try_from(i).ok());
     if found.is_none() {
         out.push(Diagnostic::new(e.span, DiagKind::UnknownName));
     }
     found
 }
 
-fn find_builtin(table: &[&str], e: &Expr, out: &mut Vec<Diagnostic>) -> Option<usize> {
-    let found = name(e).and_then(|n| index(table, &n.text));
+fn key(e: Entity) -> Option<(KeysetId, u32)> {
+    match e {
+        Entity::Key(k, i) => Some((k, i)),
+        _ => None,
+    }
+}
+
+fn encoder(e: Entity) -> Option<(KeysetId, u32)> {
+    match e {
+        Entity::Encoder(k, i) => Some((k, i)),
+        _ => None,
+    }
+}
+
+fn indicator(e: Entity) -> Option<(KeysetId, u32)> {
+    match e {
+        Entity::Indicator(k, i) => Some((k, i)),
+        _ => None,
+    }
+}
+
+/// The built-in constant `e` names (Rule 7.3), if `kind` accepts it; or
+/// an `unknown_name`.
+fn constant(
+    table: &ModuleTable,
+    e: &Expr,
+    kind: fn(Constant) -> bool,
+    out: &mut Vec<Diagnostic>,
+) -> Option<Constant> {
+    let found = match entity(table, e) {
+        Some(Entity::Constant(c)) if kind(c) => Some(c),
+        _ => None,
+    };
     if found.is_none() {
         out.push(Diagnostic::new(e.span, DiagKind::UnknownName));
     }
@@ -176,18 +224,21 @@ fn find_builtin(table: &[&str], e: &Expr, out: &mut Vec<Diagnostic>) -> Option<u
 }
 
 fn resolve_input(
-    symbols: &Symbols,
+    table: &ModuleTable,
     i: &TestInput,
     out: &mut Vec<Diagnostic>,
 ) -> Option<ScenarioInput> {
     Some(match i {
-        TestInput::Press(k) => ScenarioInput::Press(find(&symbols.keys, k, out)? as u16),
-        TestInput::Release(k) => ScenarioInput::Release(find(&symbols.keys, k, out)? as u16),
-        TestInput::Step { encoder, cw } => {
-            ScenarioInput::Step(find(&symbols.encoders, encoder, out)? as u16, *cw)
+        TestInput::Press(k) => ScenarioInput::Press(member(table, k, key, out)?),
+        TestInput::Release(k) => ScenarioInput::Release(member(table, k, key, out)?),
+        TestInput::Step { encoder: e, cw } => {
+            ScenarioInput::Step(member(table, e, encoder, out)?, *cw)
         }
         TestInput::Led { led, on } => {
-            ScenarioInput::Led(find_builtin(HOST_LEDS, led, out)? as u8, *on)
+            match constant(table, led, |c| matches!(c, Constant::HostLed(_)), out)? {
+                Constant::HostLed(l) => ScenarioInput::Led(l, *on),
+                _ => return None,
+            }
         }
         TestInput::Suspend => ScenarioInput::Suspend,
         TestInput::Resume => ScenarioInput::Resume,
@@ -195,7 +246,7 @@ fn resolve_input(
 }
 
 fn resolve_expected(
-    symbols: &Symbols,
+    table: &ModuleTable,
     e: &ast::Expected,
     out: &mut Vec<Diagnostic>,
 ) -> Option<Expected> {
@@ -203,7 +254,12 @@ fn resolve_expected(
         ast::Expected::Kb(items) => {
             let (mut mods, mut keys) = (0u8, Vec::new());
             for x in items {
-                report_item(x, &mut mods, &mut keys, out)?;
+                let report = |c| matches!(c, Constant::Modifier(_) | Constant::HostKey(_));
+                match constant(table, x, report, out)? {
+                    Constant::Modifier(m) => mods |= 1 << m,
+                    Constant::HostKey(k) => keys.push(u8::try_from(k).ok()?),
+                    _ => return None,
+                }
             }
             keys.sort_unstable();
             keys.dedup();
@@ -212,14 +268,17 @@ fn resolve_expected(
         ast::Expected::Cc(items) => {
             let mut cs = Vec::new();
             for x in items {
-                cs.push(find_builtin(CONSUMER_CONTROLS, x, out)? as u16);
+                match constant(table, x, |c| matches!(c, Constant::Consumer(_)), out)? {
+                    Constant::Consumer(c) => cs.push(u16::from(c)),
+                    _ => return None,
+                }
             }
             cs.sort_unstable();
             cs.dedup();
             Expected::Cc(cs)
         }
-        ast::Expected::Ind { indicator, on } => {
-            Expected::Ind(find(&symbols.indicators, indicator, out)? as u16, *on)
+        ast::Expected::Ind { indicator: i, on } => {
+            Expected::Ind(member(table, i, indicator, out)?, *on)
         }
         ast::Expected::Bootloader(None) => Expected::Bootloader,
         ast::Expected::Bootloader(Some(half)) => {
@@ -234,23 +293,4 @@ fn resolve_expected(
         }
         ast::Expected::Reset => Expected::Reset,
     })
-}
-
-/// A host key, a modifier, or `x + y` of them, in a keyboard report.
-fn report_item(
-    e: &Expr,
-    mods: &mut u8,
-    keys: &mut Vec<u8>,
-    out: &mut Vec<Diagnostic>,
-) -> Option<()> {
-    let n = name(e).map(|n| n.text.as_str()).unwrap_or("");
-    if let Some(m) = index(MODIFIERS, n) {
-        *mods |= 1 << m;
-    } else if let Some(k) = index(HOST_KEYS, n) {
-        keys.push(k as u8);
-    } else {
-        out.push(Diagnostic::new(e.span, DiagKind::UnknownName));
-        return None;
-    }
-    Some(())
 }

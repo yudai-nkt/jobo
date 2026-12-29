@@ -34,11 +34,11 @@ fn accepted_programs_run_without_a_fault() {
             if !a.is_accepted() {
                 continue;
             }
-            let (Some(ir), Some(symbols)) = (a.ir, a.symbols) else {
+            let (Some(ir), Some(symbols)) = (&a.ir, &a.symbols) else {
                 continue;
             };
             // Every lowered program is completely typed (plan 2a).
-            if let Err(e) = jobo_ir::validate(&ir) {
+            if let Err(e) = jobo_ir::validate(ir) {
                 let name = match e.place {
                     jobo_ir::Place::Function(i) => symbols.functions[i as usize].clone(),
                     jobo_ir::Place::Behavior(i) => symbols.behaviors[i as usize].clone(),
@@ -59,7 +59,7 @@ fn accepted_programs_run_without_a_fault() {
                     == Some(p)
             };
             // The format crate lays out every type as the IR does.
-            let bytes = to_bytecode(&ir).expect("within the limits");
+            let bytes = to_bytecode(ir).expect("within the limits");
             let code = Bytecode::new(&bytes).unwrap();
             let mut layouts = vec![jobo_bytecode::Layout::default(); ir.types.len()];
             if code.layouts(&mut layouts).is_none()
@@ -68,7 +68,7 @@ fn accepted_programs_run_without_a_fault() {
                 failed.push(format!("{}: layouts", file.display()));
                 continue;
             }
-            if !round_trips(&ir) {
+            if !round_trips(ir) {
                 failed.push(format!("{}: bytecode", file.display()));
                 continue;
             }
@@ -94,9 +94,9 @@ fn accepted_programs_run_without_a_fault() {
                 ));
                 t += 20;
             }
-            let s = jobo_sema::scenario(&symbols, &lines).expect("the lines resolve");
+            let s = a.scenario(&lines).expect("the lines resolve");
             ran += 1;
-            if let Err(f) = run_scenario(&ir, &s) {
+            if let Err(f) = run_scenario(ir, &s) {
                 failed.push(format!("{}: {f:?}", file.display()));
             }
         }

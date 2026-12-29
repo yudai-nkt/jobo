@@ -351,3 +351,77 @@ fn a_field_assignment_is_compile_time() {
     accepted(&body("2"));
     assert_eq!(codes(&body("0")), ["division_by_zero"]);
 }
+
+// ---- Qualified names in timelines (https://github.com/yudai-nkt/jobo/issues/129) ----
+
+#[test]
+fn a_timeline_resolves_qualified_names() {
+    // A timeline's names are the module's (Rule 10.15), so a built-in
+    // constant qualified by its type (Rule 7.17) names it there too.
+    accepted(&program(
+        "scenario t {\n  at 0 {\n    led HostLed.Caps on\n    press K0\n    expect { kb Modifier.LShift HostKey.A; cc ConsumerControl.VolumeUp }\n  }\n}\n",
+    ));
+}
+
+#[test]
+fn a_qualified_name_that_names_nothing() {
+    // `std` is a package, not a module imported as `std`, and the
+    // built-in constants are no declaration of it (Rules 10.3, 10.14).
+    let src =
+        program("scenario t {\n  at 0 {\n    press std.A\n    expect { kb std.LShift }\n  }\n}\n");
+    assert_eq!(
+        found(&src),
+        [
+            ("unknown_name", "std.A".to_string()),
+            ("unknown_name", "std.LShift".to_string())
+        ]
+    );
+    let lines = check(&src).lines(&src);
+    assert!(
+        lines[1].message.contains("std.LShift"),
+        "{}",
+        lines[1].message
+    );
+    // A name of a type that does not have it.
+    assert_eq!(
+        found(&program(
+            "scenario t { at 0 { expect { kb HostKey.LShift } } }\n"
+        )),
+        [("unknown_name", "HostKey.LShift".to_string())]
+    );
+}
+
+#[test]
+fn a_qualified_name_of_the_wrong_kind() {
+    // A host key is no input source, and a key no host key.
+    assert_eq!(
+        found(&program("scenario t { at 0 { press HostKey.A } }\n")),
+        [("unknown_name", "HostKey.A".to_string())]
+    );
+    assert_eq!(
+        found(&program(
+            "scenario t { at 0 { expect { cc HostKey.A } } }\n"
+        )),
+        [("unknown_name", "HostKey.A".to_string())]
+    );
+    assert_eq!(
+        found(&program("scenario t { at 0 { expect { kb K0 } } }\n")),
+        [("unknown_name", "K0".to_string())]
+    );
+}
+
+#[test]
+fn a_shadowed_built_in_is_written_qualified() {
+    // The module's own `A` hides the built-in (Rule 7.17): `kb A` names
+    // the constant, which is no host key; `kb HostKey.A` names the key.
+    let src = |expect: &str| {
+        format!(
+            "{}const A: Int = 1;\nkeymap keys {{ _ => HostKey.A; }}\n\
+             main = Firmware {{ hardware: Pad, keymap: keys }};\n\
+             scenario t {{ at 0 {{ press K0; expect {{ kb {expect} }} }} }}\n",
+            common::keyboard(1)
+        )
+    };
+    assert!(check(&src("HostKey.A")).is_accepted());
+    assert_eq!(codes(&src("A")), ["unknown_name"]);
+}

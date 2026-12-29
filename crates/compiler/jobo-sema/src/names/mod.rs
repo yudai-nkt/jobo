@@ -228,6 +228,52 @@ impl ModuleTable {
             _ => None,
         }
     }
+
+    /// The type, keyset or module `e` names, if it is a name or a
+    /// qualified name of one (`m.V` in `m.V.Vy`). A name for which
+    /// `local` holds is a local, which qualifies nothing; `record` is
+    /// told each qualifier found, by its span.
+    pub(crate) fn qualifier(
+        &self,
+        e: &ast::Expr,
+        local: &dyn Fn(&str) -> bool,
+        record: &mut dyn FnMut(Span, Entity),
+    ) -> Option<Entity> {
+        let b = match &e.kind {
+            ast::ExprKind::Name(n) if !local(&n.text) => match self.lookup(&n.text) {
+                Some(Lookup::Found(b)) => b,
+                _ => return None,
+            },
+            ast::ExprKind::Field { expr, name } => {
+                let base = self.qualifier(expr, local, record)?;
+                self.qualified(base, &name.text)?
+            }
+            _ => return None,
+        };
+        if !matches!(
+            b,
+            Entity::BuiltinType(_) | Entity::Type(_) | Entity::Keyset(_) | Entity::Module(_)
+        ) {
+            return None;
+        }
+        record(e.span, b);
+        Some(b)
+    }
+
+    /// What the value path `e` (`K0`, `HostKey.A`, `m.X`) names where no
+    /// local is in scope, resolved as a name in a body is (Rules 7.17,
+    /// 10.5): the names of a timeline (Rules 10.15, 11.21). `None` if it
+    /// names nothing.
+    pub(crate) fn value_path(&self, e: &ast::Expr) -> Option<Lookup> {
+        match &e.kind {
+            ast::ExprKind::Name(n) => self.lookup(&n.text),
+            ast::ExprKind::Field { expr, name } => {
+                let base = self.qualifier(expr, &|_| false, &mut |_, _| {})?;
+                self.qualified(base, &name.text).map(Lookup::Found)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// The result of an unqualified lookup.
