@@ -495,7 +495,7 @@ impl<'p> Fx<'p> {
                         op(e.span, Effects::of(SYSTEM), false);
                     } else if let Some(c) = self.callee(callee) {
                         if self.is_function(c) {
-                            let fx = self.call(scope, c, args);
+                            let fx = self.call(scope, c, args, &mut HashSet::new());
                             op(e.span, fx, false);
                         }
                     } else if let Some(fx) = self.call_value(scope, callee, args) {
@@ -631,7 +631,15 @@ impl<'p> Fx<'p> {
 
     /// `list` with each parameter replaced by the effects of its
     /// argument in `args`, as a call of `c` passes them (Rule 6.2).
-    fn substitute(&self, scope: &Scope, c: Callee, list: &Effects, args: &[Arg]) -> Effects {
+    /// `seen` is the walk's, as in [`Fx::behavior_value`].
+    fn substitute(
+        &self,
+        scope: &Scope,
+        c: Callee,
+        list: &Effects,
+        args: &[Arg],
+        seen: &mut HashSet<LocalId>,
+    ) -> Effects {
         let mut fx = Effects::of(list.kinds);
         if list.params.is_empty() {
             return fx;
@@ -639,21 +647,25 @@ impl<'p> Fx<'p> {
         let given = arguments(self.params_of(c), args);
         for &i in &list.params {
             if let Some(Some(arg)) = given.get(i as usize) {
-                fx.union(&self.behavior_value(scope, arg, &mut HashSet::new()));
+                fx.union(&self.behavior_value(scope, arg, seen));
             }
         }
         fx
     }
 
     /// What a call of the function `c` performs.
-    fn call(&self, scope: &Scope, c: Callee, args: &[Arg]) -> Effects {
+    fn call(&self, scope: &Scope, c: Callee, args: &[Arg], seen: &mut HashSet<LocalId>) -> Effects {
         let list = self.list_of(c);
-        self.substitute(scope, c, &list, args)
+        self.substitute(scope, c, &list, args, seen)
     }
 
     /// The effects of the behaviors the value of `e` can be (Rule 6.2),
-    /// in terms of the parameters of `scope`'s declaration. `seen` stops
-    /// a walk through variables assigned from each other.
+    /// in terms of the parameters of `scope`'s declaration. `seen` holds
+    /// the variables this walk has followed, through arguments and calls
+    /// through values too: what they hold is already in its result, so
+    /// one is followed once. That ends a walk through a variable assigned
+    /// a value made from itself, such as `cur := hop(tap: cur)`
+    /// (https://github.com/yudai-nkt/jobo/issues/97).
     fn behavior_value(&self, scope: &Scope, e: &Expr, seen: &mut HashSet<LocalId>) -> Effects {
         let p = self.p;
         if p.typed.actions.contains(&e.span) || is_action(p, e) {
@@ -707,16 +719,16 @@ impl<'p> Fx<'p> {
                             params: (0..self.params_of(c).len() as u32).collect(),
                         },
                     };
-                    fx.union(&self.substitute(scope, c, &returned, args));
+                    fx.union(&self.substitute(scope, c, &returned, args, seen));
                 }
                 Some(c) => {
                     let list = self.list_of(c);
-                    fx.union(&self.substitute(scope, c, &list, args));
+                    fx.union(&self.substitute(scope, c, &list, args, seen));
                 }
                 // A call through a value gives what its candidates
                 // return (Rule 7.13).
                 None if matches!(p.ty_at(callee.span), Some(Ty::Fn(..))) => {
-                    fx.union(&self.through_value(scope, callee, args, true));
+                    fx.union(&self.through_value(scope, callee, args, true, seen));
                 }
                 // A variant, `Some`, `kb`, ...: what its parts hold.
                 None => {
@@ -778,20 +790,28 @@ impl<'p> Fx<'p> {
         if !matches!(self.p.ty_at(callee.span), Some(Ty::Fn(..))) {
             return None;
         }
-        Some(self.through_value(scope, callee, args, false))
+        Some(self.through_value(scope, callee, args, false, &mut HashSet::new()))
     }
 
     /// A call through the value `callee` with `args`: what it performs,
-    /// or, if `returned`, what the value it gives holds.
-    fn through_value(&self, scope: &Scope, callee: &Expr, args: &[Arg], returned: bool) -> Effects {
+    /// or, if `returned`, what the value it gives holds. `seen` is the
+    /// walk's, as in [`Fx::behavior_value`].
+    fn through_value(
+        &self,
+        scope: &Scope,
+        callee: &Expr,
+        args: &[Arg],
+        returned: bool,
+        seen: &mut HashSet<LocalId>,
+    ) -> Effects {
         let p = self.p;
-        let cands = self.candidates(scope, callee);
+        let cands = self.candidates(scope, callee, seen);
         let mut fx = cands.rest.clone();
         if cands.unknown {
             // It may call any function passed to it.
             for a in args {
                 if p.ty_at(a.value.span).is_some() && self.holds_function(&a.value) {
-                    fx.union(&self.behavior_value(scope, &a.value, &mut HashSet::new()));
+                    fx.union(&self.behavior_value(scope, &a.value, seen));
                 }
             }
         }
@@ -805,9 +825,9 @@ impl<'p> Fx<'p> {
                             params: (0..self.params_of(c).len() as u32).collect(),
                         },
                     };
-                    fx.union(&self.substitute(scope, c, &ret, args));
+                    fx.union(&self.substitute(scope, c, &ret, args, seen));
                 }
-                Cand::Decl(c) => fx.union(&self.call(scope, c, args)),
+                Cand::Decl(c) => fx.union(&self.call(scope, c, args, seen)),
                 Cand::Anon(start) => {
                     let map = if returned {
                         &self.anon_returns
@@ -818,7 +838,7 @@ impl<'p> Fx<'p> {
                     fx.kinds |= list.kinds;
                     for &i in &list.params {
                         if let Some(a) = args.get(i as usize) {
-                            fx.union(&self.behavior_value(scope, &a.value, &mut HashSet::new()));
+                            fx.union(&self.behavior_value(scope, &a.value, seen));
                         }
                     }
                 }
@@ -837,12 +857,14 @@ impl<'p> Fx<'p> {
     }
 
     /// The functions a value of function type may be (Rule 7.13: they
-    /// are known at compile time).
-    fn candidates(&self, scope: &Scope, e: &Expr) -> Cands {
+    /// are known at compile time). `walked` is the effect walk's `seen`,
+    /// as in [`Fx::behavior_value`], for the effects of what is not
+    /// followed here.
+    fn candidates(&self, scope: &Scope, e: &Expr, walked: &mut HashSet<LocalId>) -> Cands {
         let mut out = Cands::default();
         let mut seen = HashSet::new();
         let mut consts = HashSet::new();
-        self.candidates_into(scope, e, &mut seen, &mut consts, &mut out);
+        self.candidates_into(scope, e, &mut seen, &mut consts, walked, &mut out);
         out
     }
 
@@ -852,6 +874,7 @@ impl<'p> Fx<'p> {
         e: &Expr,
         seen: &mut HashSet<LocalId>,
         consts: &mut HashSet<u32>,
+        walked: &mut HashSet<LocalId>,
         out: &mut Cands,
     ) {
         let p = self.p;
@@ -874,11 +897,10 @@ impl<'p> Fx<'p> {
                         return;
                     }
                     for v in scope.values.get(&l).into_iter().flatten() {
-                        self.candidates_into(scope, v, seen, consts, out);
+                        self.candidates_into(scope, v, seen, consts, walked, out);
                     }
                     if let Some(head) = scope.origins.get(&l) {
-                        out.rest
-                            .union(&self.behavior_value(scope, head, &mut HashSet::new()));
+                        out.rest.union(&self.behavior_value(scope, head, walked));
                         out.unknown = true;
                     }
                 }
@@ -889,7 +911,7 @@ impl<'p> Fx<'p> {
                     if let TopItem::Decl(c) = &p.module.items[d.0 as usize]
                         && let DeclKind::Const { value, .. } = &c.kind
                     {
-                        self.candidates_into(&Scope::default(), value, seen, consts, out);
+                        self.candidates_into(&Scope::default(), value, seen, consts, walked, out);
                     }
                 }
                 _ => {}
@@ -897,17 +919,17 @@ impl<'p> Fx<'p> {
             ExprKind::AnonFn { .. } => add(out, Cand::Anon(e.span.start)),
             ExprKind::Block(b) => {
                 if let Some(Stmt::Expr(v)) = b.items.last().map(|it| &it.stmt) {
-                    self.candidates_into(scope, v, seen, consts, out);
+                    self.candidates_into(scope, v, seen, consts, walked, out);
                 }
             }
             ExprKind::If {
                 then, otherwise, ..
             } => {
                 if let Some(Stmt::Expr(v)) = then.items.last().map(|it| &it.stmt) {
-                    self.candidates_into(scope, v, seen, consts, out);
+                    self.candidates_into(scope, v, seen, consts, walked, out);
                 }
                 if let Some(o) = otherwise {
-                    self.candidates_into(scope, o, seen, consts, out);
+                    self.candidates_into(scope, o, seen, consts, walked, out);
                 }
             }
             ExprKind::Match { body, .. } => {
@@ -915,13 +937,13 @@ impl<'p> Fx<'p> {
                     match &item.kind {
                         MatchItemKind::Branch(b) => {
                             if let Stmt::Expr(v) = &b.body {
-                                self.candidates_into(scope, v, seen, consts, out);
+                                self.candidates_into(scope, v, seen, consts, walked, out);
                             }
                         }
                         MatchItemKind::Grid(g) => {
                             for cell in g.rows.iter().flatten() {
                                 if let Cell::Expr(v) = cell {
-                                    self.candidates_into(scope, v, seen, consts, out);
+                                    self.candidates_into(scope, v, seen, consts, walked, out);
                                 }
                             }
                         }
@@ -931,8 +953,7 @@ impl<'p> Fx<'p> {
             }
             // A field, a function's result, ...: not followed.
             _ => {
-                out.rest
-                    .union(&self.behavior_value(scope, e, &mut HashSet::new()));
+                out.rest.union(&self.behavior_value(scope, e, walked));
                 out.unknown = true;
             }
         }
@@ -1023,7 +1044,7 @@ impl<'p> Fx<'p> {
             }
         } else if matches!(self.p.ty_at(callee.span), Some(Ty::Fn(..))) {
             // Through a value: positional arguments, for each candidate.
-            for c in self.candidates(scope, callee).list {
+            for c in self.candidates(scope, callee, &mut HashSet::new()).list {
                 for g in self.guarded_of(c) {
                     if let Some(a) = args.get(g as usize)
                         && !found.iter().any(|x: &&Expr| x.span == a.value.span)
