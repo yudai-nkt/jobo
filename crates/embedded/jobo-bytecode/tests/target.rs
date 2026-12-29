@@ -55,3 +55,27 @@ fn a_target_is_two_words() {
     assert_eq!(Target::from_words(99, 0), None);
     assert_eq!(Target::from_words(1, 99), None);
 }
+
+/// The pins an MCU reserves, as the compiler and the engine both read
+/// them.
+#[test]
+fn the_reserved_pins_are_each_mcus() {
+    let reserved = |m: Mcu| (0..64).filter(|&p| m.is_reserved(p)).collect::<Vec<u32>>();
+    assert_eq!(reserved(Mcu::Virtual), [24, 25]);
+    assert_eq!(reserved(Mcu::Nrf52840), [9, 10, 18]);
+    assert_eq!(Mcu::Nrf52840.reserved(), 1 << 9 | 1 << 10 | 1 << 18);
+    // A pin past the mask is no reserved pin.
+    assert!(!Mcu::Nrf52840.is_reserved(64));
+    assert!(!Mcu::Nrf52840.is_reserved(u32::MAX));
+}
+
+/// Every reserved pin is one the MCU has, except `Virtual`'s, which has
+/// no engine and so no pins to set up.
+#[test]
+fn the_nrf52840_reserves_only_its_own_pins() {
+    for p in 0..64 {
+        if Mcu::Nrf52840.is_reserved(p) {
+            assert!(p < Mcu::Nrf52840.pins());
+        }
+    }
+}

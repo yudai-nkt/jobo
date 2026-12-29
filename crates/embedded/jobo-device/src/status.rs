@@ -9,7 +9,7 @@ use jobo_interp::Fault;
 
 use crate::descriptor::Descriptor;
 use crate::keyboard::Start;
-use crate::wiring::wired;
+use crate::wiring::{Wiring, wired};
 
 /// The engine's state, as its diagnostics report it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +25,8 @@ pub enum Status {
         engine: (u32, u32),
         program: (u32, u32),
     },
+    /// The program's wiring is one the engine cannot set up.
+    Wiring(Wiring),
     /// The run could not start.
     Start(Start),
     /// The interpreter found the bytecode ill-formed while running.
@@ -46,9 +48,7 @@ pub fn open<'a>(region: &'a [u8], d: &Descriptor) -> Result<Bytecode<'a>, Status
     }
     // An MCU this crate does not know has no pins it may use.
     let mcu = Mcu::from_word(d.mcu).unwrap_or_default();
-    if !wired(&code, mcu) {
-        return Err(Status::Start(Start::Bytecode));
-    }
+    wired(&code, mcu).map_err(Status::Wiring)?;
     Ok(code)
 }
 
@@ -91,6 +91,27 @@ pub fn describe(s: &Status, out: &mut dyn FnMut(&str)) {
             out(", the program for ");
             target(*program, out);
         }
+        Status::Wiring(w) => {
+            out("cannot start: ");
+            match w {
+                Wiring::Unreadable => out("the program's wiring does not read"),
+                Wiring::NotDirect => out(
+                    "a key of the program is on no direct pin, the only scan method the engine has",
+                ),
+                Wiring::NoSuchPin(p) => {
+                    pin(*p, out);
+                    out(", which the MCU does not have");
+                }
+                Wiring::Reserved(p) => {
+                    pin(*p, out);
+                    out(", which the engine reserves");
+                }
+                Wiring::UsedTwice(p) => {
+                    pin(*p, out);
+                    out(" twice");
+                }
+            }
+        }
         Status::Start(Start::Short(short)) => {
             out("cannot start: the program needs ");
             out(decimal(u64::from(short.need), &mut buf));
@@ -114,6 +135,20 @@ pub fn describe(s: &Status, out: &mut dyn FnMut(&str)) {
         }
         Status::Panicked => out("the last run panicked; unplug the keyboard to start again"),
     }
+}
+
+/// "the program uses pin P<port>_<pin>", as `intrinsic.mcu` names the
+/// nRF52840's pins: port `n / 32`, pin `n % 32` in two digits.
+fn pin(n: u32, out: &mut dyn FnMut(&str)) {
+    let mut buf = [0u8; 20];
+    out("the program uses pin P");
+    out(decimal(u64::from(n / 32), &mut buf));
+    out("_");
+    let low = n % 32;
+    if low < 10 {
+        out("0");
+    }
+    out(decimal(u64::from(low), &mut buf));
 }
 
 /// A target's MCU and bootloader words as names, or as numbers this

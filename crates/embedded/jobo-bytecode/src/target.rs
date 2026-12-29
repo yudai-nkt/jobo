@@ -53,6 +53,28 @@ impl Mcu {
         }
     }
 
+    /// Its pins that no program may use, one bit each (pin `n` is bit
+    /// `n`): the reset and NFC pins of the nRF52840, whose use as GPIO
+    /// would rewrite the UICR, which the bootloader owns; `Virtual`'s
+    /// `P24` and `P25`, which stand for USB (Rule 10.10). The compiler
+    /// refuses a program that uses one (Rule 4.3), and the engine
+    /// refuses a bytecode that does and never hands one out, so the two
+    /// agree because both ask here.
+    pub const fn reserved(self) -> u64 {
+        match self {
+            Mcu::Virtual => 1 << 24 | 1 << 25,
+            Mcu::Nrf52840 => 1 << 9 | 1 << 10 | 1 << 18,
+        }
+    }
+
+    /// Whether pin `pin` is one of [`Mcu::reserved`].
+    pub const fn is_reserved(self, pin: u32) -> bool {
+        match 1u64.checked_shl(pin) {
+            Some(bit) => self.reserved() & bit != 0,
+            None => false,
+        }
+    }
+
     /// The MCU numbered `word`, if any.
     pub fn from_word(word: u32) -> Option<Mcu> {
         Self::ALL.into_iter().find(|m| m.word() == word)

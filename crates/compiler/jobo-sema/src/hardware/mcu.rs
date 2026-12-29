@@ -1,7 +1,8 @@
 //! The MCU descriptions of `intrinsic.mcu` (Rule 10.10), as data. The
 //! MCUs themselves, their names and their numbers in the bytecode, are
 //! `jobo_bytecode::target::Mcu`; so are the bootloaders of
-//! `intrinsic.boot` (`Bootloader`).
+//! `intrinsic.boot` (`Bootloader`). So are the pins an MCU reserves
+//! (`Mcu::is_reserved`), which the engine reads too.
 
 use jobo_bytecode::target::Mcu;
 
@@ -22,8 +23,6 @@ pub(crate) struct McuDesc {
     pub naming: PinNaming,
     /// The number of pins: their indices are `0..pins`.
     pub pins: u32,
-    /// Pins reserved for fixed purposes, such as USB.
-    pub reserved: &'static [u32],
     /// The scan period of every scan method, in µs. The specification
     /// fixes no value (ch. 4); `Virtual`'s is the one ch. 4's vectors
     /// assume, with a clock that has no error.
@@ -35,7 +34,6 @@ pub(crate) struct McuDesc {
 pub(crate) const VIRTUAL: McuDesc = McuDesc {
     naming: PinNaming::Flat,
     pins: 30,
-    reserved: &[24, 25],
     scan_period: 1_000,
 };
 
@@ -47,7 +45,6 @@ pub(crate) const VIRTUAL: McuDesc = McuDesc {
 pub(crate) const NRF52840: McuDesc = McuDesc {
     naming: PinNaming::Port { per_port: 32 },
     pins: 48,
-    reserved: &[9, 10, 18],
     scan_period: 1_000,
 };
 

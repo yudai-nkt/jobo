@@ -9,7 +9,8 @@ use common::nape;
 use jobo_bytecode::target::Mcu;
 use jobo_bytecode::{Bytecode, Section, seal};
 use jobo_device::{
-    Capacity, Descriptor, Pool, Shortfall, Start, Status, describe, describe_stack, open, start_run,
+    Capacity, Descriptor, Pool, Shortfall, Start, Status, Wiring, describe, describe_stack, open,
+    start_run,
 };
 
 /// The XIAO's engine: nRF52840 with adafruit_nrf52.
@@ -102,30 +103,61 @@ fn rewired(bytes: &[u8], edit: &mut dyn FnMut(&mut [u32], Wires)) -> Vec<u8> {
     words.iter().flat_map(|w| w.to_le_bytes()).collect()
 }
 
-fn refused(bytes: &[u8]) -> bool {
+fn refused(bytes: &[u8]) -> Option<Status> {
     let r = region(bytes);
-    open(&r, &xiao()).err() == Some(Status::Start(Start::Bytecode))
+    open(&r, &xiao()).err()
 }
 
 #[test]
 fn a_pin_the_mcu_lacks_is_refused() {
     // Key 0's wiring: the method word, the pin, the level.
     let bytes = rewired(&nape(), &mut |w, x| w[x.at + 1] = 48);
-    assert!(refused(&bytes));
+    assert_eq!(refused(&bytes), Some(Status::Wiring(Wiring::NoSuchPin(48))));
+}
+
+#[test]
+fn a_reserved_pin_is_refused() {
+    let bytes = rewired(&nape(), &mut |w, x| w[x.at + 1] = 9);
+    let s = Status::Wiring(Wiring::Reserved(9));
+    assert_eq!(refused(&bytes), Some(s));
+    assert_eq!(
+        text(&s),
+        "cannot start: the program uses pin P0_09, which the engine reserves"
+    );
+}
+
+#[test]
+fn the_other_reserved_pins_are_refused() {
+    for pin in [10, 18] {
+        let bytes = rewired(&nape(), &mut |w, x| w[x.at + 1] = pin);
+        assert_eq!(refused(&bytes), Some(Status::Wiring(Wiring::Reserved(pin))));
+    }
 }
 
 #[test]
 fn a_pin_two_keys_share_is_refused() {
-    let bytes = rewired(&nape(), &mut |w, x| w[x.at + 4] = w[x.at + 1]);
-    assert!(refused(&bytes));
+    let mut shared = 0;
+    let bytes = rewired(&nape(), &mut |w, x| {
+        shared = w[x.at + 1];
+        w[x.at + 4] = shared;
+    });
+    assert_eq!(
+        refused(&bytes),
+        Some(Status::Wiring(Wiring::UsedTwice(shared)))
+    );
 }
 
 #[test]
 fn an_indicator_on_a_key_pin_is_refused() {
+    let mut shared = 0;
     let bytes = rewired(&nape(), &mut |w, x| {
-        w[x.at + x.keys * 3 + x.encoders * 2] = w[x.at + 1];
+        shared = w[x.at + 1];
+        w[x.at + x.keys * 3 + x.encoders * 2] = shared;
     });
-    assert!(refused(&bytes));
+    assert_eq!(
+        refused(&bytes),
+        Some(Status::Wiring(Wiring::UsedTwice(shared)))
+    );
 }
 
 #[test]
@@ -136,7 +168,32 @@ fn a_key_on_no_direct_pin_is_refused() {
         w[x.at + 1] = 0;
         w[x.at + 2] = 0;
     });
-    assert!(refused(&bytes));
+    assert_eq!(refused(&bytes), Some(Status::Wiring(Wiring::NotDirect)));
+}
+
+#[test]
+fn the_wiring_problems_are_described() {
+    let said = |w| text(&Status::Wiring(w));
+    assert_eq!(
+        said(Wiring::Unreadable),
+        "cannot start: the program's wiring does not read"
+    );
+    assert_eq!(
+        said(Wiring::NotDirect),
+        "cannot start: a key of the program is on no direct pin, the only scan method the engine has"
+    );
+    assert_eq!(
+        said(Wiring::NoSuchPin(48)),
+        "cannot start: the program uses pin P1_16, which the MCU does not have"
+    );
+    assert_eq!(
+        said(Wiring::UsedTwice(35)),
+        "cannot start: the program uses pin P1_03 twice"
+    );
+    assert_eq!(
+        said(Wiring::Reserved(18)),
+        "cannot start: the program uses pin P0_18, which the engine reserves"
+    );
 }
 
 #[test]
@@ -221,7 +278,7 @@ fn a_marked_start_reports_the_panic_and_runs_nothing() {
 #[test]
 fn an_unmarked_start_runs() {
     assert_eq!(start_run(false, || Ok(7)), Ok(7));
-    let bad = Status::Start(Start::Bytecode);
+    let bad = Status::Wiring(Wiring::Unreadable);
     assert_eq!(start_run::<()>(false, || Err(bad)), Err(bad));
 }
 
