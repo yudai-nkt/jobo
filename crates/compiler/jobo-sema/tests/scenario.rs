@@ -271,3 +271,24 @@ fn a_name_of_the_wrong_kind_is_an_error() {
         [("unknown_name", "K0")]
     );
 }
+
+#[test]
+fn the_entry_module_shadows_a_built_in_in_a_timeline() {
+    // A timeline apart from any module sees the entry module's names
+    // (Rule 10.15), so the module's own `A` hides the built-in one, which
+    // is then written qualified (Rule 7.17).
+    let program = PROGRAM
+        .replace("K0 => A;", "K0 => HostKey.A;")
+        .replace("main = ", "const A: Int = 1;\nmain = ");
+    let a = common::check(&program);
+    assert!(a.is_accepted(), "{:?}", a.lines(&program));
+    let bare = "at 0 { expect { kb A } }";
+    let err = a.scenario(bare).unwrap_err();
+    assert_eq!(err.len(), 1);
+    assert_eq!(err[0].code, "unknown_name");
+    assert_eq!(
+        &bare[err[0].span.start as usize..err[0].span.end as usize],
+        "A"
+    );
+    assert!(a.scenario("at 0 { expect { kb HostKey.A } }").is_ok());
+}
