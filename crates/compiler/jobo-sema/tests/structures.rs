@@ -87,6 +87,116 @@ fn flows_through_a_record_field() {
     );
 }
 
+const HOP: &str =
+    "behavior hop(tap t: Behavior) { match await { release(self) => become tap t; }; }\n";
+
+/// The findings of `body`, the body of a behavior `g(b: Behavior)` after
+/// `hop`, and the line of `site` in it
+/// (https://github.com/yudai-nkt/jobo/issues/97).
+fn rewrapped(body: &str, site: &str) -> (Vec<(u32, &'static str)>, u32) {
+    let src = source(&format!(
+        "{HOP}behavior g(b: Behavior) {{\n{body}\n}}\nkeymap keys {{ K0 => g(b: A); _ => A; }}"
+    ));
+    (found(&src), line_of(&src, site))
+}
+
+#[test]
+fn a_var_rewrapped_in_a_loop_grows() {
+    // The program of https://github.com/yudai-nkt/jobo/issues/97: the
+    // values are followed through the variable whatever the loop's
+    // bound, so `hop(tap: cur)` can contain a value it made.
+    let (found, line) = rewrapped(
+        "var cur: Behavior = b;\n\
+         for i in 0..3 { cur := hop(tap: cur); };\n\
+         become tap cur;",
+        "hop(tap: cur)",
+    );
+    assert_eq!(found, [(line, "growing_behavior_value")]);
+}
+
+#[test]
+fn a_var_rewrapped_once_grows() {
+    // Values are followed per declaration, not in order: one assignment
+    // is the same place as the loop's.
+    let (found, line) = rewrapped(
+        "var cur: Behavior = b;\n\
+         cur := hop(tap: cur);\n\
+         become tap cur;",
+        "hop(tap: cur)",
+    );
+    assert_eq!(found, [(line, "growing_behavior_value")]);
+}
+
+#[test]
+fn a_var_rewrapped_in_nested_loops_grows() {
+    let (found, line) = rewrapped(
+        "var cur: Behavior = b;\n\
+         for i in 0..3 { for j in 0..2 { cur := hop(tap: cur); }; };\n\
+         become tap cur;",
+        "hop(tap: cur)",
+    );
+    assert_eq!(found, [(line, "growing_behavior_value")]);
+}
+
+#[test]
+fn a_var_rewrapped_in_a_match_grows() {
+    let (found, line) = rewrapped(
+        "var cur: Behavior = b;\n\
+         match await {\n\
+           press(other) => { take; cur := hop(tap: cur); };\n\
+           release(self) => ();\n\
+         };\n\
+         become tap cur;",
+        "hop(tap: cur)",
+    );
+    assert_eq!(found, [(line, "growing_behavior_value")]);
+}
+
+#[test]
+fn two_vars_rewrapped_from_each_other_grow() {
+    let (found, line) = rewrapped(
+        "var cur: Behavior = b;\n\
+         var other: Behavior = b;\n\
+         for i in 0..3 { other := cur; cur := hop(tap: other); };\n\
+         become tap cur;",
+        "hop(tap: other)",
+    );
+    assert_eq!(found, [(line, "growing_behavior_value")]);
+}
+
+#[test]
+fn a_record_var_rewrapped_in_a_loop_grows() {
+    let src = source(&format!(
+        "{HOP}type Box = {{ b: Behavior }};\n\
+         behavior g(b: Behavior) {{\n\
+           var cur: Box = Box {{ b: b }};\n\
+           for i in 0..3 {{ cur := Box {{ b: hop(tap: cur.b) }}; }};\n\
+           become tap cur.b;\n\
+         }}\n\
+         keymap keys {{ K0 => g(b: A); _ => A; }}"
+    ));
+    assert_eq!(
+        found(&src),
+        [(line_of(&src, "hop(tap: cur.b)"), "growing_behavior_value")]
+    );
+}
+
+#[test]
+fn a_var_assigned_from_itself_without_a_wrap_is_finite() {
+    // No place makes a value containing one it made, so the program is
+    // accepted and lowered (https://github.com/yudai-nkt/jobo/issues/97).
+    let src = source(&format!(
+        "{HOP}behavior g(b: Behavior) {{\n\
+           var cur: Behavior = b;\n\
+           for i in 0..3 {{ cur := if i == 1 {{ cur; }} else {{ hop(tap: b); }}; }};\n\
+           become tap cur;\n\
+         }}\n\
+         keymap keys {{ K0 => g(b: A); _ => A; }}"
+    ));
+    assert_eq!(found(&src), []);
+    assert!(check(&src).ir.is_some());
+}
+
 #[test]
 fn data_words_of_a_tap_hold() {
     let a = check(&source(TV_7_64));
