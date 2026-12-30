@@ -4,14 +4,14 @@
 
 mod common;
 
-use common::{ORDER_MD, compile, compile_with_symbols, program};
+use common::{ORDER_MD, compile, program};
 use jobo_runtime::{KeyboardReport, Output};
 use jobo_scenario::{compare, run_scenario};
 
 fn scenario(src: &str, lines: &str) -> (jobo_ir::Program, jobo_ir::Scenario) {
-    let (ir, symbols) = compile_with_symbols(src);
-    let s = jobo_sema::scenario(&symbols, lines).expect("the lines resolve");
-    (ir, s)
+    let a = common::analysis(src);
+    let s = a.scenario(lines).expect("the lines resolve");
+    (a.ir.expect("an IR"), s)
 }
 
 #[test]
@@ -245,4 +245,20 @@ fn a_bootloader_still_ends_the_scenario() {
         run_scenario(&ir, &s).expect("well-formed IR"),
         [(0, Output::Bootloader)]
     );
+}
+
+#[test]
+fn a_timeline_with_qualified_names_passes() {
+    // https://github.com/yudai-nkt/jobo/issues/129: the names resolve as
+    // in the entry module (Rules 7.17, 10.5).
+    let lines = "at 0 { press K0; expect { kb HostKey.A } }\n\
+        at 30 { release K0; expect { kb } }\n\
+        at 100 { press K1; expect { kb Modifier.LCtrl HostKey.C } }\n\
+        at 130 { release K1; expect { kb } }\n\
+        at 200 { step E0 cw; expect { cc ConsumerControl.VolumeUp; cc } }\n\
+        at 400 { press K2; expect { kb HostKey.CapsLock } }\n\
+        at 405 { led HostLed.Caps on; expect { ind CapsInd on } }";
+    let (ir, s) = scenario(ORDER_MD, lines);
+    let got = run_scenario(&ir, &s).expect("well-formed IR");
+    assert_eq!(compare(&s, &got), None);
 }

@@ -48,6 +48,13 @@ pub fn compile(src: &str) -> jobo_ir::Program {
     a.ir.expect("an accepted entry module has an IR")
 }
 
+/// The analysis of `src`, which must be accepted.
+pub fn analysis(src: &str) -> jobo_sema::Analysis {
+    let a = jobo_sema::check(src, &Modules(STD));
+    assert!(a.is_accepted(), "{:?}", a.lines(src));
+    a
+}
+
 /// The IR and the symbols of `src`, which must be accepted.
 pub fn compile_with_symbols(src: &str) -> (jobo_ir::Program, jobo_ir::Symbols) {
     let a = jobo_sema::check(src, &Modules(STD));

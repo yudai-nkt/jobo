@@ -200,7 +200,7 @@ impl Checker for FrontEndChecker {
     }
 
     /// Runs a vector's timeline. It is read as a scenario's timeline
-    /// (`jobo_sema::scenario`), so vector notation in it is a syntax
+    /// (`Analysis::scenario`), so vector notation in it is a syntax
     /// error, reported as `BadScenario`.
     fn run_dynamic(&self, program: &str, timeline: &str) -> DynamicOutcome {
         let analysis = jobo_sema::check(program, &self.0);
@@ -215,10 +215,10 @@ impl Checker for FrontEndChecker {
             );
         }
         // An accepted program has an IR unless it has no `main`.
-        let (Some(ir), Some(symbols)) = (analysis.ir, analysis.symbols) else {
+        let (Some(ir), Some(symbols)) = (&analysis.ir, &analysis.symbols) else {
             return DynamicOutcome::NoMain;
         };
-        let s = match jobo_sema::scenario(&symbols, timeline) {
+        let s = match analysis.scenario(timeline) {
             Ok(s) => s,
             Err(errors) => {
                 let messages: Vec<String> = errors
@@ -228,17 +228,17 @@ impl Checker for FrontEndChecker {
                 return DynamicOutcome::BadScenario(messages.join("; "));
             }
         };
-        let got = match jobo_scenario::run_scenario(&ir, &s) {
+        let got = match jobo_scenario::run_scenario(ir, &s) {
             Ok(got) => got,
             Err(f) => return DynamicOutcome::Fault(crate::run::fault(f).into()),
         };
         match jobo_scenario::compare(&s, &got) {
-            None => burst_fits(&ir, &got),
+            None => burst_fits(ir, &got),
             Some(m) => {
                 let show = |x: &Option<(u64, jobo_ir::Expected)>| match x {
                     Some((t, e)) => format!(
                         "{} at {}",
-                        crate::timeline::output_text(&symbols, e),
+                        crate::timeline::output_text(symbols, e),
                         crate::timeline::ms(*t)
                     ),
                     None => "nothing".into(),

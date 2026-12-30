@@ -105,15 +105,15 @@ fn a_small_frame_is_a_fault() {
 #[test]
 fn garbled_bytecode_never_panics_in_a_scenario() {
     let src = source("keymap keys { K0 => tapor(t: A, h: LShift); K1 => B; _ => nothing(); }");
-    let ir = compile(&src);
-    let (_, symbols) = common::compile_with_symbols(&src);
+    let a = common::analysis(&src);
+    let ir = a.ir.clone().expect("an IR");
     let lines = "at 0 { press K0 }\n\
                  at 50 { press K1 }\n\
                  at 60 { release K1 }\n\
                  at 70 { release K0 }\n\
                  at 300 { press K0 }\n\
                  at 500 { release K0 }\n";
-    let s = jobo_sema::scenario(&symbols, lines).expect("the lines resolve");
+    let s = a.scenario(lines).expect("the lines resolve");
     let bytes = to_bytecode(&ir).expect("within the limits");
     assert!(run_bytecode(&bytes, &s, AfterReset::NewRun).is_ok());
     let words: Vec<u32> = bytes

@@ -14,8 +14,8 @@ fn runs(imports: &str, keymap: &str, modules: &[(&str, &str)], lines: &str) {
     let src = format!("{imports}{pre}{keymap}{MAIN}");
     let a = check(&src, &Modules(modules));
     assert!(a.is_accepted(), "{:?}", a.lines(&src));
-    let (ir, symbols) = (a.ir.expect("an IR"), a.symbols.expect("symbols"));
-    let s = jobo_sema::scenario(&symbols, lines).expect("the lines resolve");
+    let s = a.scenario(lines).expect("the lines resolve");
+    let ir = a.ir.expect("an IR");
     let got = run_scenario(&ir, &s).unwrap_or_else(|f| panic!("{f:?} in {keymap}"));
     assert_eq!(compare(&s, &got), None, "{got:?}");
 }

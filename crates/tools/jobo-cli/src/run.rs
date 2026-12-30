@@ -29,7 +29,7 @@ pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCod
         eprintln!("{}", report.summary);
         return Ok(ExitCode::from(1));
     }
-    let (Some(ir), Some(symbols)) = (analysis.ir, analysis.symbols) else {
+    let (Some(ir), Some(symbols)) = (&analysis.ir, &analysis.symbols) else {
         // An accepted program has an IR unless it has no `main`.
         return Err(format!(
             "{program}: it has no `main`, so there is nothing to run"
@@ -44,7 +44,7 @@ pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCod
     } else {
         std::fs::read_to_string(inputs).map_err(|e| format!("{inputs}: {e}"))?
     };
-    let scenario = match jobo_sema::scenario(&symbols, &lines) {
+    let scenario = match analysis.scenario(&lines) {
         Ok(s) => s,
         Err(errors) => {
             let index = jobo_syntax::LineIndex::new(&lines);
@@ -60,7 +60,7 @@ pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCod
             return Ok(ExitCode::from(1));
         }
     };
-    let got = run_scenario(&ir, &scenario).map_err(|f| {
+    let got = run_scenario(ir, &scenario).map_err(|f| {
         format!(
             "{program}: internal error: the interpreter met ill-formed IR ({})",
             fault(f)
@@ -74,7 +74,7 @@ pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCod
                 .entry(l.at)
                 .or_default()
                 .0
-                .push(input_text(&symbols, i));
+                .push(input_text(symbols, i));
         }
     }
     for (t, o) in &got {
@@ -82,14 +82,14 @@ pub fn run_file(program: &str, inputs: &str, std_dir: &StdDir) -> Result<ExitCod
             .entry(*t)
             .or_default()
             .1
-            .push(output_text(&symbols, &observed(o)));
+            .push(output_text(symbols, &observed(o)));
     }
     let lines: Vec<_> = by_time.into_iter().map(|(t, (i, o))| (t, i, o)).collect();
     print!("{}", write_timeline(&lines));
     let any_expectation = scenario.lines.iter().any(|l| !l.expect.is_empty());
     if any_expectation && let Some(m) = compare(&scenario, &got) {
         let show = |x: &Option<(u64, Expected)>| match x {
-            Some((t, e)) => format!("{} at {}", output_text(&symbols, e), ms(*t)),
+            Some((t, e)) => format!("{} at {}", output_text(symbols, e), ms(*t)),
             None => "nothing".into(),
         };
         // The `at` node the mismatch belongs to.

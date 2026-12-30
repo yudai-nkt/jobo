@@ -496,6 +496,36 @@ fn run_output_reads_back() {
 }
 
 #[test]
+fn run_reads_qualified_names_and_writes_bare_ones() {
+    // https://github.com/yudai-nkt/jobo/issues/129: a timeline's names
+    // resolve as the entry module's, qualified ones too; the output
+    // writes the bare names, and reads back.
+    let src = "import intrinsic.mcu;\nboard Bd { mcu: mcu.Virtual; pins { D2 = P2; }; }\nhardware Pad { board: Bd; keys { K0 = direct(D2, active: Low); }; debounce: debounce(press: eager(5ms), release: eager(5ms)); host: usb(); }\nkeymap keys { K0 => LShift + A; }\nmain = Firmware { hardware: Pad, keymap: keys };\n";
+    let program = temp_file("run_qualified.jobo", src.as_bytes());
+    let inputs = temp_file(
+        "run_qualified.txt",
+        b"at 0 { press K0; expect { kb Modifier.LShift HostKey.A } }\nat 30 { release K0; expect { kb } }\n",
+    );
+    let out = jobo(&["run", program.to_str().unwrap(), inputs.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let written = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        written,
+        "at 0 {\n    press K0\n    expect { kb LShift A }\n}\nat 30 {\n    release K0\n    expect { kb }\n}\n"
+    );
+    let back = temp_file("run_qualified_back.txt", written.as_bytes());
+    let out = jobo(&["run", program.to_str().unwrap(), back.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), written);
+    // A qualified name that names nothing.
+    let nothing = temp_file("run_qualified_nothing.txt", b"at 0 { press std.K0 }\n");
+    let out = jobo(&["run", program.to_str().unwrap(), nothing.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("[unknown_name]: `std.K0`"), "{stderr}");
+}
+
+#[test]
 fn a_wrong_expect_exits_1() {
     let program = one_key_program("wrong.jobo");
     let inputs = temp_file("wrong.txt", b"at 0 { press K0; expect { kb B } }\n");

@@ -633,6 +633,14 @@ A test block (Rule 6.12) or a scenario (Rule 6.13) may stand in any
 module and refers to the names in scope in it, private ones included.
 Test blocks and scenarios are not part of any firmware.
 
+A timeline given apart from any module, as a tool of the implementation
+may take one to run a program, refers to the names in scope in the
+program's entry module (Rule 10.11), as a scenario standing there would.
+In either, a name in the timeline is resolved as a value path in an
+expression is (Rules 7.17, 10.5), and must then denote what its node
+takes: a key, encoder or indicator of the program's keyset, a host LED,
+host keys and modifiers, or consumer controls (Rule 11.21).
+
 Besides the parts Rule 6.13 lists, a scenario may state a **keyset**, a
 **deferral capacity**, and its keymap either written in place, as in
 Rule 6.13, or as the name of a keymap declaration with no further
@@ -1805,6 +1813,23 @@ Revisions to earlier chapters made with this chapter:
   with and without one. Clock, external flash and power get no words
   yet: firmware for the first boards needs none of them, and a word is
   added when a board does.
+- *Revised for qualified names in timelines:* decided with the owner
+  (2026-12-29 and 2026-12-30, #129), a timeline's names are resolved as
+  value paths are in expressions, so a qualified name (`HostKey.A`,
+  `Modifier.LShift`) works there as it does elsewhere, and a module's
+  own declaration shadows a built-in constant there too (Rule 7.17): `kb
+  A` in a module that declares `A` names that declaration, and the host
+  key is written `kb HostKey.A`. `std.A` names nothing, since `std` is a
+  package and the built-in constants are none of its declarations (Rules
+  10.2, 10.14); ch. 11's example of a value path in a timeline was
+  `std.A` and is now `HostKey.A`. A timeline given apart from any
+  module, such as one `jobo run` reads, is resolved in the entry
+  module's names, so a timeline means the same in a scenario block of
+  the entry module and given to the tool. Rejected: limiting timelines
+  to bare names, which would leave a shadowed built-in unwritable there;
+  and resolving a timeline given apart from a module in the built-in
+  names and the keyset alone, under which a scenario block and the tool
+  would accept different names.
 
 ## Open questions left
 

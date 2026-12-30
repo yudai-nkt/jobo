@@ -383,24 +383,15 @@ impl Resolver<'_> {
     /// The type, keyset or module `e` names, if it is a name or a
     /// qualified name of one (`m.V` in `m.V.Vy`), recorded.
     fn qualifier(&mut self, e: &Expr) -> Option<Entity> {
-        let b = match &e.kind {
-            ExprKind::Name(n) if self.local(&n.text).is_none() => {
-                match self.table.lookup(&n.text) {
-                    Some(Lookup::Found(b)) => b,
-                    _ => return None,
-                }
-            }
-            ExprKind::Field { expr, name } => {
-                let base = self.qualifier(expr)?;
-                self.table.qualified(base, &name.text)?
-            }
-            _ => return None,
-        };
-        if !is_qualifier(b) {
-            return None;
+        let local = |name: &str| self.local(name).is_some();
+        let mut found = Vec::new();
+        let b = self
+            .table
+            .qualifier(e, &local, &mut |span, entity| found.push((span, entity)));
+        for (span, entity) in found {
+            self.record(span, entity);
         }
-        self.record(e.span, b);
-        Some(b)
+        b
     }
 
     /// The type named by a record literal's path (`Firmware { … }`).
@@ -545,13 +536,6 @@ impl Resolver<'_> {
             [] => {}
         }
     }
-}
-
-fn is_qualifier(e: Entity) -> bool {
-    matches!(
-        e,
-        Entity::BuiltinType(_) | Entity::Type(_) | Entity::Keyset(_) | Entity::Module(_)
-    )
 }
 
 fn alternatives(p: &Pattern) -> Vec<&Pattern> {

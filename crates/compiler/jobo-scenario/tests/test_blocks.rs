@@ -117,12 +117,10 @@ fn a_scenario_stops_at_reset() {
     }
     // `jobo run` simulates the keyboard, which goes on in a new run.
     let a = jobo_sema::check(&src, &Modules(STD));
-    let (ir, symbols) = (a.ir.expect("ir"), a.symbols.expect("symbols"));
-    let s = jobo_sema::scenario(
-        &symbols,
-        "at 0 { press K1; expect { reset } }\nat 10 { press K0; expect { kb A } }",
-    )
-    .expect("lines");
+    let s = a
+        .scenario("at 0 { press K1; expect { reset } }\nat 10 { press K0; expect { kb A } }")
+        .expect("lines");
+    let ir = a.ir.expect("ir");
     let got = run_scenario(&ir, &s).expect("well-formed IR");
     assert_eq!(jobo_scenario::compare(&s, &got), None);
 }
