@@ -1,6 +1,6 @@
 //! The numbers of the target MCU and bootloader (header words 4 and 5).
 
-use jobo_bytecode::target::{Bootloader, Mcu, NO_BOOTLOADER, Target};
+use jobo_bytecode::target::{Bootloader, Mcu, NO_BOOTLOADER, PinNaming, Target};
 
 /// The numbers are part of the format: an engine built earlier reads
 /// them, so they never change.
@@ -78,4 +78,11 @@ fn the_nrf52840_reserves_only_its_own_pins() {
             assert!(p < Mcu::Nrf52840.pins());
         }
     }
+}
+
+/// How `intrinsic.mcu` names each MCU's pins (Rule 10.10).
+#[test]
+fn each_mcu_names_its_pins() {
+    assert_eq!(Mcu::Virtual.naming(), PinNaming::Flat);
+    assert_eq!(Mcu::Nrf52840.naming(), PinNaming::Port { per_port: 32 });
 }

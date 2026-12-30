@@ -8,7 +8,7 @@ use jobo_syntax::ast::{Decl, DeclKind, Expr, ExprKind, Name, Part, PartKind, Typ
 
 use jobo_bytecode::target::{Bootloader, Mcu, Target};
 
-use super::mcu::{desc, mcu_pin};
+use super::mcu::mcu_pin;
 use super::{entity_of, lookup};
 use crate::diag::{DiagKind, Diagnostic, Expected, Setting};
 use crate::names::{DeclId, Entity};
@@ -64,7 +64,7 @@ impl Board {
 
     /// The MCU pin a printed name or an MCU pin name denotes.
     pub(crate) fn pin(&self, name: &str) -> Option<u32> {
-        mcu_pin(desc(self.mcu), name).or_else(|| {
+        mcu_pin(self.mcu, name).or_else(|| {
             self.printed
                 .iter()
                 .find(|(n, _)| n == name)
@@ -349,7 +349,7 @@ fn board(
                         continue;
                     };
                     if section.text == "pins" {
-                        if mcu_pin(desc(board.mcu), &name.text).is_some() {
+                        if mcu_pin(board.mcu, &name.text).is_some() {
                             out.push(Diagnostic::new(name.span, DiagKind::ShadowsPin));
                             continue;
                         }

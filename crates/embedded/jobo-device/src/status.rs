@@ -3,7 +3,7 @@
 //! text is built in pieces, without `format!`, so the engine can write
 //! it as it goes.
 
-use jobo_bytecode::target::{Bootloader, Mcu, NO_BOOTLOADER};
+use jobo_bytecode::target::{Bootloader, Mcu, NO_BOOTLOADER, PinNaming};
 use jobo_bytecode::{Bytecode, BytecodeError};
 use jobo_interp::Fault;
 
@@ -25,8 +25,8 @@ pub enum Status {
         engine: (u32, u32),
         program: (u32, u32),
     },
-    /// The program's wiring is one the engine cannot set up.
-    Wiring(Wiring),
+    /// The program's wiring is one the engine, for `mcu`, cannot set up.
+    Wiring { mcu: Mcu, problem: Wiring },
     /// The run could not start.
     Start(Start),
     /// The interpreter found the bytecode ill-formed while running.
@@ -48,7 +48,7 @@ pub fn open<'a>(region: &'a [u8], d: &Descriptor) -> Result<Bytecode<'a>, Status
     }
     // An MCU this crate does not know has no pins it may use.
     let mcu = Mcu::from_word(d.mcu).unwrap_or_default();
-    wired(&code, mcu).map_err(Status::Wiring)?;
+    wired(&code, mcu).map_err(|problem| Status::Wiring { mcu, problem })?;
     Ok(code)
 }
 
@@ -91,23 +91,23 @@ pub fn describe(s: &Status, out: &mut dyn FnMut(&str)) {
             out(", the program for ");
             target(*program, out);
         }
-        Status::Wiring(w) => {
+        Status::Wiring { mcu, problem } => {
             out("cannot start: ");
-            match w {
+            match problem {
                 Wiring::Unreadable => out("the program's wiring does not read"),
                 Wiring::NotDirect => out(
                     "a key of the program is on no direct pin, the only scan method the engine has",
                 ),
                 Wiring::NoSuchPin(p) => {
-                    pin(*p, out);
+                    pin(*mcu, *p, out);
                     out(", which the MCU does not have");
                 }
                 Wiring::Reserved(p) => {
-                    pin(*p, out);
+                    pin(*mcu, *p, out);
                     out(", which the engine reserves");
                 }
                 Wiring::UsedTwice(p) => {
-                    pin(*p, out);
+                    pin(*mcu, *p, out);
                     out(" twice");
                 }
             }
@@ -137,18 +137,24 @@ pub fn describe(s: &Status, out: &mut dyn FnMut(&str)) {
     }
 }
 
-/// "the program uses pin P<port>_<pin>", as `intrinsic.mcu` names the
-/// nRF52840's pins: port `n / 32`, pin `n % 32` in two digits.
-fn pin(n: u32, out: &mut dyn FnMut(&str)) {
+/// "the program uses pin P…", with pin `n` named as `intrinsic.mcu`
+/// names the pins of `mcu` (`Mcu::naming`).
+fn pin(mcu: Mcu, n: u32, out: &mut dyn FnMut(&str)) {
     let mut buf = [0u8; 20];
     out("the program uses pin P");
-    out(decimal(u64::from(n / 32), &mut buf));
-    out("_");
-    let low = n % 32;
-    if low < 10 {
-        out("0");
+    match mcu.naming() {
+        PinNaming::Flat => out(decimal(u64::from(n), &mut buf)),
+        PinNaming::Port { per_port } => {
+            let per_port = per_port.max(1);
+            out(decimal(u64::from(n / per_port), &mut buf));
+            out("_");
+            let low = n % per_port;
+            if low < 10 {
+                out("0");
+            }
+            out(decimal(u64::from(low), &mut buf));
+        }
     }
-    out(decimal(u64::from(low), &mut buf));
 }
 
 /// A target's MCU and bootloader words as names, or as numbers this
