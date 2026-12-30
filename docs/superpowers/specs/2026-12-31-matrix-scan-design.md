@@ -274,6 +274,23 @@ about ten, and are checked at bring-up (§7.3). Since step 2.1 polls,
 the usual wait is the actual rise time, not *T*<sub>rec</sub>; the
 bound only matters for a line that is held low by a fault.
 
+**Written so that R2 moves it, not redoes it.** The HALs' `Flex`
+differ in small ways (`embassy-nrf` takes the pull in `set_as_input`
+and a drive strength in `set_as_output`; `embassy-rp` sets the pull
+separately). So the per-MCU part is exactly four items, kept together
+in today's `pins.rs` (the nRF52840's), which RP §5.4's restructure
+(plan R2) moves into `mcu/nrf52840.rs` as a whole:
+- `fn line_idle(&mut Flex)`: input with pull-up;
+- `fn line_low(&mut Flex)`: output level low, then output;
+- `T_SET_US` and `T_REC_US`;
+- the core clock in Hz, for the busy-wait.
+
+`scan.rs`'s `Lines` implementation, the probe and the diagnostics call
+only these and `Flex::is_high`, through one `use` of the pins module
+that R2 changes to `crate::mcu`. R3 then adds the RP2040's four items
+and nothing else for matrices. So matrix scanning can land on the
+nRF52840 engine before R2 (§10).
+
 Pin setup: every line as an input with pull-up; `select` sets the
 output level low before switching the pin to an output, so no high
 glitch is driven. Busy-waiting uses a cycle-counted delay at the known
@@ -439,31 +456,66 @@ matrix firmware for each engine.
 ### 7.3 Hardware
 
 The Nape's keys are on direct pins and its XIAO is soldered in, so it
-cannot test a matrix. A bare MCU board on a breadboard can: a 2×2 (or
-2×3) matrix of jumper wires, each in series with a silicon signal diode
-(1N4148), on two row and two or three column pins; touching a wire's
-ends closes the switch. The RP2040 bring-up (RP §8, plan R4) already
-uses a bare XIAO RP2040, so the matrix checks go there; on the
-nRF52840 they need a spare bare XIAO nRF52840, if the owner has one
-(D4).
+cannot test a matrix. A bare MCU board on a breadboard can, and the
+owner has spare dev boards for both MCUs: a bare XIAO nRF52840, a
+SparkFun Pro Micro RP2040 and a Waveshare RP2040-Tiny. The order (D4)
+keeps faults apart:
 
-Checks, appended to the bring-up procedure of the board:
-1. each key types its letter; the diagnostics show no hint and the
-   scan time;
-2. two keys on one row, then on one column, then three keys at three
-   corners of the 2×2: exactly those type, the fourth does not (the
-   classic ghost pattern, which the diodes must stop);
-3. hold a key on the first row and watch the key below it on the next
-   row: it never types (the recovery wait works). Optionally, with a
-   bring-up feature that sets *T*<sub>rec</sub> to 0, see whether it
-   does, to learn the margin;
+1. **On the spare XIAO nRF52840, in plan M2,** before any RP2040 work.
+   The nRF52840 engine is the one already brought up, so a failure here
+   is a matrix fault, not an RP2040 one.
+2. **On the Pro Micro RP2040 (or the RP2040-Tiny), in the RP2040
+   bring-up,** with the same breadboard matrix, after that bring-up's
+   direct-pin checks pass. A failure here, with the nRF checks passed,
+   is an RP2040 fault (pins, pulls, the two constants).
+3. **On the keyboard PCB last.** By then the scan is known good on both
+   MCUs, so a key that fails there points at the board's pin map, its
+   diode direction or its soldering.
+
+The checks are added to `bring-up.md` by M2 and referred to by the
+RP2040's bring-up document; the program is the same apart from its
+board and pins.
+
+**The breadboard matrix:** 2 rows × 3 columns on five GPIOs. Five
+crossings are declared as keys, each a jumper wire in series with a
+silicon signal diode facing as `diodes:` says; the sixth crossing is
+left undeclared (for check 5). A switch is "pressed" while its jumper
+is plugged in, so any number of keys can be held at once without
+hands.
+
+**Parts** (for the owner to buy if missing):
+
+| part | quantity | note |
+|---|---|---|
+| 1N4148 signal diodes, through-hole | 10 (packs are cheap) | 6 used, the rest spares; any silicon small-signal diode works. Not Schottky diodes: they are not needed here, and §5.6 is about them |
+| solderless breadboard, half size or larger | 1 per board under test, or one reused | |
+| male–male jumper wires | about 20 | the switches, and the row and column runs |
+| pin headers for the dev boards | 2 × 7 for the XIAO nRF52840; 2 × 12 for the Pro Micro RP2040; the RP2040-Tiny's per its pinout | soldered on, so the board sits in the breadboard. Without a soldering iron, hook-clip leads on the pads work, less reliably |
+| 6 × 6 mm tactile switches | 6, optional | only to type by hand; plugged jumpers test everything below |
+| USB cable for each board | 1 | |
+| multimeter with a continuity mode | 1, optional here | needed anyway to trace the keyboard PCB (RP §8, check 1) |
+
+**Checks,** each recorded with its result:
+1. each declared key types its letter; the diagnostics show no hint,
+   and the `scan:` line's value is recorded;
+2. two keys on one row, then two on one column, then three keys at
+   three corners of a 2×2 square: exactly those type, the fourth does
+   not (the classic ghost pattern, which the diodes must stop);
+3. hold a key on the first row and watch the key below it on the
+   second row: it never types (the recovery wait works). Optionally,
+   with a bring-up feature that sets *T*<sub>rec</sub> to 0, see whether
+   it does, to learn the margin;
 4. turn one diode around: that key does not type, and the hint
    "conducts … against the diodes" names its pins; replace a diode
    with a plain wire: the key types, and the same hint appears;
-5. connect a row and a column where no key is declared: the hint
-   "where no key is declared" names them;
+5. plug a jumper (with a diode) at the undeclared crossing: the hint
+   "where no key is declared" names its pins;
 6. declare the matrix with `diodes:` the wrong way round: no key types,
-   and touching any key gives the "against the diodes" hint.
+   and plugging any key gives the "against the diodes" hint;
+7. connect a column's line to GND with a jumper, then plug the board
+   in: the "stays low" hint appears, and the keys on that column type
+   nothing, since they read closed from the start of the run (Rule
+   4.16); unplugging the jumper releases them silently.
 
 ## 8. Owner decides
 
@@ -503,19 +555,24 @@ sees.
   *User sees:* on the serial port, for example `wiring: pin GPIO3
   conducts to pin GPIO26 against the diodes`.
 
-- **D4. Order, and the hardware to test on** (§10). (a) host side (M1)
-  now, in parallel with R1; the engine part (M2) after R2's engine
-  restructure, so it is written once into the shared `scan.rs`; the
-  hardware checks inside R4, on the bare XIAO RP2040 with a breadboard
-  matrix. (b) M1 and M2 now on the nRF engine, before R2, tested on a
-  spare bare XIAO nRF52840. (c) everything after R4, tested on the
-  keyboard PCB itself. *Recommended:* (a); (b) as well if a spare
-  nRF52840 board is at hand, for an earlier check; not (c): a first
-  test on the PCB cannot tell a scan bug from a PCB or soldering
-  fault. *User sees:* the keyboard can be flashed once R4 and M2 are
-  in, plus its board declaration (§10). Needs from the owner: diodes
-  and jumper wires for a breadboard, and whether a spare bare XIAO
-  nRF52840 exists.
+- **D4. Order, and the hardware to test on** (§7.3, §10). Open:
+  the owner decides. (a) M1 now, in parallel with R1; M2 next, on the
+  nRF52840 engine, *before* R2, with §7.3's checks on the spare XIAO
+  nRF52840; then R2 moves M2's four per-MCU items with the rest of
+  `pins.rs` (§5.3) and R3 adds the RP2040's; the RP2040 matrix checks
+  run on the Pro Micro RP2040 (or the RP2040-Tiny) in the RP2040
+  bring-up, before the keyboard PCB. (b) M2 after R2, written straight
+  into the restructured engine; the same checks, a few days later.
+  (c) no breadboard: test matrices first on the keyboard PCB.
+  *Recommended:* (a). Matrix scanning is then verified on the MCU whose
+  engine is already proven, before any RP2040 work, so a matrix fault
+  and an RP2040 fault are never debugged at once; and §5.3's split
+  means R2 only moves the code. Not (c): on the PCB a scan bug, a wrong
+  pin map and a bad solder joint all look like a dead key. *User sees:*
+  nothing different in the end; with (a) a matrix keyboard on an
+  nRF52840 board works as soon as M2 lands. *Needs from the owner:*
+  the parts of §7.3 (diodes, jumper wires, a breadboard, pin headers
+  on the dev boards), if not on hand.
 
 *Claude's calls,* listed for review: the drive-low, pull-up, one
 line at a time scheme (§4, §5.2); ascending pin order of selections;
@@ -539,20 +596,26 @@ plain matrices.
 
 ## 10. Plans, written one at a time after approval
 
+The RP2040 plans are those of PR #150 (R1, R2, R3, and its bring-up,
+which is being revised to bring up a dev board first and the keyboard
+PCB after it). This table follows D4's recommendation.
+
 | # | Plan | After | Needs hardware |
 |---|---|---|---|
 | M1 | Host side: the pair kind in `jobo-ir`'s writer, `jobo-bytecode`'s reader and `from_bytecode`; sema lowers matrix keys to pairs; `jobo-device`'s plan, scan sequence and hints over `Lines`, with the simulated matrix; `wired` for lines; `bytecode-format.md`. `jobo build` still refuses matrices | — (parallel with R1) | no |
-| M2 | Engine: `Lines` over `Flex` pins in the shared `scan.rs`, the per-MCU constants (nRF52840), the probe and the diagnostics lines; `DeviceLimit::Matrix` removed, `DeviceLimit::Duplex` added (D1); the 3×3 test program; `engine.md` | R2 | no (CI builds it) |
-| R3 | As RP §10, plus the RP2040's two constants | M2 | no |
-| R4 | As RP §10, plus §7.3's matrix checks on the bare XIAO RP2040 | R3 | yes |
-| K | The keyboard: its board declaration (MCU pins directly, RP D3's flash chip), its hardware and keymap, flashed and typed on | R4 | yes |
+| M2 | nRF52840 engine: `Lines` over `Flex` pins in `scan.rs`, the four per-MCU items in `pins.rs` (§5.3), the probe and the diagnostics lines; `DeviceLimit::Matrix` removed, `DeviceLimit::Duplex` added (D1); the 2×3 breadboard program and a 3×3 test program; `engine.md`; §7.3's checks added to `bring-up.md` and run on the spare XIAO nRF52840 | M1 | yes: the spare XIAO nRF52840 and the parts of §7.3 |
+| R2 | As PR #150, moving M2's per-MCU items into `mcu/nrf52840.rs` with the rest of `pins.rs`; a quick check that the breadboard matrix still types on the XIAO nRF52840 | M2 | a check |
+| R3 | As PR #150, plus the RP2040's four per-MCU items (§5.3) | R2 | no (built, not run) |
+| R4 | The RP2040 bring-up as PR #150 revises it: on the Pro Micro RP2040 (or the RP2040-Tiny) the direct-pin checks, then §7.3's matrix checks on the same breadboard; then the keyboard PCB | R3 | yes |
+| K | The keyboard: its board declaration from the traced pin map (RP §5.1), its hardware and keymap, typed on | R4 | yes |
 
-Order: R1 ‖ M1 → R2 → M2 → R3 → R4 → K. M1 touches the Hardware
+Order: M1 ‖ R1 → M2 → R2 → R3 → R4 → K. M1 touches the Hardware
 section and `jobo-device`, R1 the `target` module, the CLI's engine
 lookup and the boards, so the two run in parallel lanes with little
-overlap. If D4 (b) is chosen, M2's nRF part moves before R2 and §7.3's
-checks run on the spare nRF board right after it; R2 then moves the
-matrix code into the shared layout with the rest.
+overlap. M2 and R1 both touch `jobo-sema`'s `device.rs` (M2 the matrix
+limit, R1 the remote-wakeup refusal); whichever lands second rebases.
+With D4 (b), M2 moves after R2 and writes its per-MCU items straight
+into `mcu/nrf52840.rs`.
 
 ## 11. Issues
 
