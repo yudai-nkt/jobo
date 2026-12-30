@@ -622,7 +622,7 @@ impl Cx<'_> {
     /// an on-board part (only for a key).
     fn use_pin(&mut self, pins: &Pins, pin: u32, span: Span, key: bool) {
         if let Pins::Board(b) = pins {
-            if desc(b.mcu).reserved.contains(&pin) {
+            if b.mcu.is_reserved(pin) {
                 self.report(span, DiagKind::ReservedPin { by: Reserver::Mcu });
                 return;
             }

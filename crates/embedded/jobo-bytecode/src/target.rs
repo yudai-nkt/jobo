@@ -13,6 +13,17 @@
 /// every program that runs has a board (Rule 10.10).
 pub const NO_BOOTLOADER: u32 = 0;
 
+/// How an MCU's pins are named in `intrinsic.mcu` (Rule 10.10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PinNaming {
+    /// `P0`, `P1`, …: pin *n* is `P{n}`, without leading zeros.
+    Flat,
+    /// `P0_00`, `P0_01`, …, `P1_00`, …: two digits after the port; pin
+    /// `P{p}_{n}` is `per_port × p + n`, which is also how `embassy-nrf`
+    /// numbers it.
+    Port { per_port: u32 },
+}
+
 /// An MCU of `intrinsic.mcu` (Rule 10.10). `Virtual` is 0 and the
 /// default: the MCU of no device, which programs without a board, such
 /// as tests, run on.
@@ -50,6 +61,37 @@ impl Mcu {
         match self {
             Mcu::Virtual => 0,
             Mcu::Nrf52840 => 48,
+        }
+    }
+
+    /// How `intrinsic.mcu` names its pins. The compiler reads the names
+    /// with it, and the engine writes them, so the two name a pin alike.
+    pub const fn naming(self) -> PinNaming {
+        match self {
+            Mcu::Virtual => PinNaming::Flat,
+            Mcu::Nrf52840 => PinNaming::Port { per_port: 32 },
+        }
+    }
+
+    /// Its pins that no program may use, one bit each (pin `n` is bit
+    /// `n`): the reset and NFC pins of the nRF52840, whose use as GPIO
+    /// would rewrite the UICR, which the bootloader owns; `Virtual`'s
+    /// `P24` and `P25`, which stand for USB (Rule 10.10). The compiler
+    /// refuses a program that uses one (Rule 4.3), and the engine
+    /// refuses a bytecode that does and never hands one out, so the two
+    /// agree because both ask here.
+    pub const fn reserved(self) -> u64 {
+        match self {
+            Mcu::Virtual => 1 << 24 | 1 << 25,
+            Mcu::Nrf52840 => 1 << 9 | 1 << 10 | 1 << 18,
+        }
+    }
+
+    /// Whether pin `pin` is one of [`Mcu::reserved`].
+    pub const fn is_reserved(self, pin: u32) -> bool {
+        match 1u64.checked_shl(pin) {
+            Some(bit) => self.reserved() & bit != 0,
+            None => false,
         }
     }
 
