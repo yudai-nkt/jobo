@@ -464,11 +464,12 @@ keeps faults apart:
 1. **On the spare XIAO nRF52840, in plan M2,** before any RP2040 work.
    The nRF52840 engine is the one already brought up, so a failure here
    is a matrix fault, not an RP2040 one.
-2. **On the Pro Micro RP2040 (or the RP2040-Tiny), in the RP2040
-   bring-up,** with the same breadboard matrix, after that bring-up's
-   direct-pin checks pass. A failure here, with the nRF checks passed,
+2. **On the Pro Micro RP2040 (or the RP2040-Tiny), in plan R4a,** with
+   the same breadboard matrix, after that plan's direct-pin checks
+   pass. A failure here, with the nRF checks passed,
    is an RP2040 fault (pins, pulls, the two constants).
-3. **On the keyboard PCB last.** By then the scan is known good on both
+3. **On the keyboard PCB last, in plan R4c,** with the board
+   declaration that R4b wrote from the traced pin map. By then the scan is known good on both
    MCUs, so a key that fails there points at the board's pin map, its
    diode direction or its soldering.
 
@@ -560,8 +561,8 @@ sees.
   nRF52840 engine, *before* R2, with §7.3's checks on the spare XIAO
   nRF52840; then R2 moves M2's four per-MCU items with the rest of
   `pins.rs` (§5.3) and R3 adds the RP2040's; the RP2040 matrix checks
-  run on the Pro Micro RP2040 (or the RP2040-Tiny) in the RP2040
-  bring-up, before the keyboard PCB. (b) M2 after R2, written straight
+  run on the Pro Micro RP2040 (or the RP2040-Tiny) in R4a, before the
+  keyboard PCB (R4b, R4c). (b) M2 after R2, written straight
   into the restructured engine; the same checks, a few days later.
   (c) no breadboard: test matrices first on the keyboard PCB.
   *Recommended:* (a). Matrix scanning is then verified on the MCU whose
@@ -596,26 +597,29 @@ plain matrices.
 
 ## 10. Plans, written one at a time after approval
 
-The RP2040 plans are those of PR #150 (R1, R2, R3, and its bring-up,
-which is being revised to bring up a dev board first and the keyboard
-PCB after it). This table follows D4's recommendation.
+The R plans are those of the RP2040 design,
+[PR #150](https://github.com/yudai-nkt/jobo/pull/150), whose §10 gives
+the same combined order. This table follows D4's recommendation.
 
 | # | Plan | After | Needs hardware |
 |---|---|---|---|
 | M1 | Host side: the pair kind in `jobo-ir`'s writer, `jobo-bytecode`'s reader and `from_bytecode`; sema lowers matrix keys to pairs; `jobo-device`'s plan, scan sequence and hints over `Lines`, with the simulated matrix; `wired` for lines; `bytecode-format.md`. `jobo build` still refuses matrices | — (parallel with R1) | no |
-| M2 | nRF52840 engine: `Lines` over `Flex` pins in `scan.rs`, the four per-MCU items in `pins.rs` (§5.3), the probe and the diagnostics lines; `DeviceLimit::Matrix` removed, `DeviceLimit::Duplex` added (D1); the 2×3 breadboard program and a 3×3 test program; `engine.md`; §7.3's checks added to `bring-up.md` and run on the spare XIAO nRF52840 | M1 | yes: the spare XIAO nRF52840 and the parts of §7.3 |
-| R2 | As PR #150, moving M2's per-MCU items into `mcu/nrf52840.rs` with the rest of `pins.rs`; a quick check that the breadboard matrix still types on the XIAO nRF52840 | M2 | a check |
+| R1 | As PR #150 (host side of the RP2040) | — (parallel with M1) | no |
+| M2 | nRF52840 engine: `Lines` over `Flex` pins in `scan.rs`, the four per-MCU items in `pins.rs` (§5.3), the probe and the diagnostics lines; `DeviceLimit::Matrix` removed, `DeviceLimit::Duplex` added (D1); the 2×3 breadboard program and a 3×3 test program; `engine.md`; §7.3's checks added to `bring-up.md` and run on the spare XIAO nRF52840 | M1 | the spare XIAO nRF52840 and the parts of §7.3 |
+| R2 | As PR #150, moving M2's per-MCU items into `mcu/nrf52840.rs` with the rest of `pins.rs`; its quick check on the spare XIAO nRF52840 includes the breadboard matrix | M2 | the spare XIAO nRF52840 |
 | R3 | As PR #150, plus the RP2040's four per-MCU items (§5.3) | R2 | no (built, not run) |
-| R4 | The RP2040 bring-up as PR #150 revises it: on the Pro Micro RP2040 (or the RP2040-Tiny) the direct-pin checks, then §7.3's matrix checks on the same breadboard; then the keyboard PCB | R3 | yes |
-| K | The keyboard: its board declaration from the traced pin map (RP §5.1), its hardware and keymap, typed on | R4 | yes |
+| R4a | As PR #150 on the dev board (checks 1–9), then §7.3's breadboard matrix checks on the same board, after its direct-pin checks | R3 | the dev board and the parts of §7.3 |
+| R4b | As PR #150 on the keyboard PCB before matrix scanning: inspection, boot, flash, backup, enumeration, panic; it writes the keyboard's board declaration from the traced pin map, which R4c needs | R4a | the keyboard PCB |
+| R4c | As PR #150: the PCB's matrix keys, with R4b's board declaration (its checks include §7.3's checks 1 and 2 on the real matrix) | R4b | the keyboard PCB |
+| K | The keyboard's program: its hardware declaration and keymap on R4c's board declaration, typed on | R4c | the keyboard PCB |
 
-Order: M1 ‖ R1 → M2 → R2 → R3 → R4 → K. M1 touches the Hardware
-section and `jobo-device`, R1 the `target` module, the CLI's engine
-lookup and the boards, so the two run in parallel lanes with little
-overlap. M2 and R1 both touch `jobo-sema`'s `device.rs` (M2 the matrix
-limit, R1 the remote-wakeup refusal); whichever lands second rebases.
-With D4 (b), M2 moves after R2 and writes its per-MCU items straight
-into `mcu/nrf52840.rs`.
+Order: M1 ‖ R1 → M2 → R2 → R3 → R4a → R4b → R4c → K. M1 touches the
+Hardware section and `jobo-device`, R1 the `target` module, the CLI's
+engine lookup and the boards, so the two run in parallel lanes with
+little overlap. M2 and R1 both touch `jobo-sema`'s `device.rs` (M2 the
+matrix limit, R1 the remote-wakeup refusal); whichever lands second
+rebases. With D4 (b), M2 moves after R2 and writes its per-MCU items
+straight into `mcu/nrf52840.rs`; the rest of the order stays.
 
 ## 11. Issues
 
