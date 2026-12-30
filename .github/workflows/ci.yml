@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: aquaproj/aqua-installer@c4b4103e24fc1a5271e45efb5e80190c7871362a # v4.2.0
         with:
-          aqua_version: v2.66.1
+          aqua_version: v2.66.7
       - name: Check with pinact
         run: pinact run --check --verify-comment
         env:
@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - uses: aquaproj/aqua-installer@c4b4103e24fc1a5271e45efb5e80190c7871362a # v4.2.0
         with:
-          aqua_version: v2.66.1
+          aqua_version: v2.66.7
       - name: Dependencies have permissive licenses
         run: cargo-deny check licenses bans sources
       - name: The engine's dependencies have permissive licenses
