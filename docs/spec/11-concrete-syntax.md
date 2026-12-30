@@ -900,8 +900,8 @@ reads it as the same nodes.
   line break ends something (Rule 11.7).
 - **Spacing.** Whitespace or a block comment separates a node's name
   and each of its arguments, as KDL requires. No trivia stands
-  inside a time (`25.001`) or a value path (`std.A`), which KDL would
-  read as several values.
+  inside a time (`25.001`) or a value path (`HostKey.A`), which KDL
+  would read as several values.
 - **Comments** are those of Rule 11.3, restricted so that KDL reads
   them alike. A line comment in a timeline contains no character that
   KDL v2 reads as a line break and Rule 11.3 does not: no vertical tab
