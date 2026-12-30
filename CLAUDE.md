@@ -100,10 +100,18 @@ passes their storage as slices, sized from the program's bounds (Rule
 7.27). The interpreter and the reader never panic, whatever the
 bytecode holds; the boundary never panics, whatever its readings,
 delivery whatever it is told, and `jobo-usb` and `jobo-device` whatever
-the bytecode or the engine binary holds. The runtime still panics when a
-bytecode's bounds are too small for its program
-([#114](https://github.com/yudai-nkt/jobo/issues/114)). CI also builds them
-for `thumbv7em-none-eabihf`.
+the bytecode or the engine binary holds. CI also builds them for
+`thumbv7em-none-eabihf`.
+
+A panic marks a bug of Jobo itself, never a defect of a firmware
+([#114](https://github.com/yudai-nkt/jobo/issues/114)). A program that
+is wrong, or that does not fit its engine, is a compile error or a
+start-up status (`jobo_device::Status`), never a panic. The runtime
+panics only when something Jobo guarantees fails: the bounds the
+compiler computed (Rule 7.27), a check sema made (such as Rule 5.13),
+the layout the bytecode writer produced, or the order of time its
+caller keeps. Flash damage that the checksum misses is treated the
+same. A new check in these crates follows the same line.
 
 The engine itself is the `crates/engine/` workspace, separate from
 the compiler's so that `cargo test` does not build Embassy (the root

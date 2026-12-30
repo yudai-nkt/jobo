@@ -6,9 +6,9 @@
 //!
 //! It is linked into every firmware, so it uses no `std` and no
 //! allocator, and has no `unsafe`. It never panics itself, whatever the
-//! bytecode or the descriptor holds; `jobo-runtime`, which it drives,
-//! still panics when a bytecode's bounds are too small for what its
-//! program does (#114).
+//! bytecode or the descriptor holds. `jobo-runtime`, which it drives,
+//! panics only on a bug of Jobo itself, such as bounds the compiler got
+//! wrong (CLAUDE.md; <https://github.com/yudai-nkt/jobo/issues/114>).
 #![no_std]
 
 mod descriptor;
