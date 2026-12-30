@@ -429,6 +429,15 @@ impl<'p> Check<'p> {
                 self.expr(end)?;
                 self.expr(body)
             }
+            // The variable holds an element of the set.
+            ExprKind::ForIn { var, set, body, .. } => {
+                let Type::Set(x) = self.p.types.get(set.ty) else {
+                    return self.fail(Problem::Operator);
+                };
+                self.local(*var, *x)?;
+                self.expr(set)?;
+                self.expr(body)
+            }
             ExprKind::Intent { key, add, suppress } => {
                 self.expr(key)?;
                 self.expr(add)?;

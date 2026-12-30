@@ -541,6 +541,32 @@ impl<'p> Machine<'p, '_> {
                 }
                 self.fit(base, ty)
             }
+            // The set's words stay below the body; each element is the
+            // index of its bit, lowest first, which is the order of its
+            // type's values (Rule 7.11).
+            Expr::ForIn { var, set, body } => {
+                if !matches!(self.ty(self.type_of(set)?)?, Ty::Set(_)) {
+                    return self.fail(Fault::Operand);
+                }
+                self.eval(set)?;
+                let top = self.sp;
+                for w in base..top {
+                    let mut bits = self.stack[w];
+                    while bits != 0 {
+                        let i = ((w - base) as u32)
+                            .saturating_mul(32)
+                            .saturating_add(bits.trailing_zeros());
+                        bits &= bits - 1;
+                        self.push(i)?;
+                        self.store_local(var, top, 1)?;
+                        self.sp = top;
+                        self.eval(body)?;
+                        self.sp = top;
+                    }
+                }
+                self.sp = base;
+                self.fit(base, ty)
+            }
             Expr::Coerce(kind, x) => self.coerce(kind, x, ty),
             Expr::Host(read) => {
                 let on = if read == 0x100 {

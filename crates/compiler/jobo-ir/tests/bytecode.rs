@@ -253,6 +253,15 @@ fn every_expression_round_trips() {
                 site: 0,
             },
         ),
+        e(
+            unit,
+            ExprKind::ForIn {
+                var: 1,
+                set: b(e(mods, ExprKind::Set(vec![]))),
+                body: b(e(unit, ExprKind::Block(vec![], None))),
+                site: 0,
+            },
+        ),
         e(bool_, ExprKind::Host(HostRead::Led(2))),
         e(bool_, ExprKind::Host(HostRead::Suspended)),
         e(

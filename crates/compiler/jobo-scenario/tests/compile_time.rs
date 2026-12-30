@@ -128,6 +128,14 @@ const CASES: &[Case] = &[
         "Int.MAX",
     ),
     case("enum", "x: Int", "E", "if x > 0 { Hi; } else { Lo; }", "-1"),
+    // Rule 7.11: a loop over a set, in the order of Rule 7.3's table.
+    case(
+        "set_loop",
+        "s: Set<HostKey>",
+        "Int",
+        "var n = 0; for k in s { n := n * 10 + match k { A => 1; Z => 2; Home => 3; _ => 9; }; }; n",
+        "#{Home, A, Z}",
+    ),
 ];
 
 /// The module of every case: a function, a constant that calls it, and

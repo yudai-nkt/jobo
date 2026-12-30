@@ -49,6 +49,7 @@ behavior build(x: Behavior, y: Behavior) involves reads, writes, await, x, y {
   if count > 1 { become opt(o: Some(x)); } else { become pair(p: Pair { a: x, b: y }); };
 }
 behavior build2(x: Behavior) involves x { become choice(e: Has(x)); }
+fn tally() -> Int { var n = 0; for k in #{A, Home} { if k in layer { n := n + 1; }; }; n; }
 keymap keys {
   K0 => opt(o: Some(A));
   K1 => opt(o: None);

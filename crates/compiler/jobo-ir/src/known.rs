@@ -207,6 +207,20 @@ impl Machine<'_> {
                 }
                 Value::Unit
             }
+            // A set's elements are sorted, which is their type's order.
+            ExprKind::ForIn {
+                var, set: s, body, ..
+            } => {
+                let Value::Set(vs) = self.expr(s, env)? else {
+                    return Err(Stop::Unknown);
+                };
+                for v in vs {
+                    self.tick()?;
+                    set(*var, v, env);
+                    self.expr(body, env)?;
+                }
+                Value::Unit
+            }
             ExprKind::Coerce(kind, x) => self.expr(x, env)?.coerced(*kind),
             ExprKind::Intent { key, add, suppress } => {
                 let key = match self.expr(key, env)? {
@@ -529,7 +543,7 @@ fn known_locals_of<'e>(
     for e in all {
         match &e.kind {
             ExprKind::Block(stmts, _) => stmts.iter().for_each(|s| write(s, &mut writes)),
-            ExprKind::For { var, .. } => mark(*var, &mut other),
+            ExprKind::For { var, .. } | ExprKind::ForIn { var, .. } => mark(*var, &mut other),
             ExprKind::Match(_, arms) => arms.iter().for_each(|a| bound(&a.pattern, &mut other)),
             _ => {}
         }

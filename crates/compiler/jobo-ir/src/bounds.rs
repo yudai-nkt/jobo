@@ -35,7 +35,7 @@ pub struct Bounds {
     pub burst: u32,
 }
 
-/// A `for` loop that can begin claims, whose bounds the analysis cannot
+/// A `for i in a..b` loop that can begin claims, whose bounds the analysis cannot
 /// evaluate: a bound that depends on more than constants and the
 /// arguments its callers give.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -313,6 +313,15 @@ impl<'p> Analysis<'p> {
                 .max(self.expr(body))
                 .max(Need::words(1))
                 .max(own),
+            // The set's words stay; each element on top of them, taken
+            // off; then the body on top of them.
+            ExprKind::ForIn { set, body, .. } => {
+                let n = self.words(set.ty);
+                self.expr(set)
+                    .max(Need::words(n.saturating_add(1)))
+                    .max(self.expr(body).above(n))
+                    .max(own)
+            }
             // `Machine::coerce`: the operand, and at most one word more
             // or an output item held (three words) before the fit.
             ExprKind::Coerce(_, x) => {
@@ -598,6 +607,24 @@ impl<'p> Analysis<'p> {
                     bounds.saturating_add(inner.saturating_mul(times))
                 }
             }
+            // Once per element: the set's size where it is known, or
+            // else every value of the element type, which is finite
+            // (Rule 7.11). So such a loop is always counted.
+            ExprKind::ForIn { var, set, body, .. } => {
+                let own = self.claims_of(set, env)?;
+                let times = match evaluate(self.p, set, env) {
+                    Some(Value::Set(vs)) => u32::try_from(vs.len()).unwrap_or(u32::MAX),
+                    _ => match self.p.types.get(set.ty) {
+                        Type::Set(x) => self.p.cardinality(*x).unwrap_or(u32::MAX),
+                        _ => u32::MAX,
+                    },
+                };
+                if let Some(x) = env.get_mut(*var as usize) {
+                    *x = None;
+                }
+                let inner = self.claims_of(body, env)?;
+                own.saturating_add(inner.saturating_mul(times))
+            }
             ExprKind::Block(stmts, tail) => {
                 let mut n = 0u32;
                 for s in stmts {
@@ -745,6 +772,7 @@ pub(crate) fn children<'e>(e: &'e Expr, out: &mut Vec<&'e Expr>) {
         ExprKind::For {
             start, end, body, ..
         } => out.extend([&**start, &**end, &**body]),
+        ExprKind::ForIn { set, body, .. } => out.extend([&**set, &**body]),
         ExprKind::Intent { key, add, suppress } => out.extend([&**key, &**add, &**suppress]),
         ExprKind::Const(_)
         | ExprKind::Local(_)

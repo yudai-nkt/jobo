@@ -374,6 +374,11 @@ impl Flow<'_> {
                 self.expr(owner, body);
                 Nodes::new()
             }
+            K::ForIn { set, body, .. } => {
+                self.expr(owner, set);
+                self.expr(owner, body);
+                Nodes::new()
+            }
             K::Intent { key, add, suppress } => {
                 self.expr(owner, key);
                 self.expr(owner, add);

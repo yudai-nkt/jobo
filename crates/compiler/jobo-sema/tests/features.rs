@@ -71,10 +71,10 @@ fn become_tap_passes_the_gate() {
 
 #[test]
 fn the_not_run_phrase_reads() {
-    // A loop over a set is not run yet; any `NotRun` gap will do.
+    // Two timeouts in one wait are not run yet; any `NotRun` gap will do.
     let src = program(
-        "fn f() -> Int { var n = 0; for k in #{A, B} { n := n + 1; }; n; }\n\
-         keymap keys { _ => B; }",
+        "behavior w() { match await { after(10ms) => (); after(20ms) => (); release(self) => (); }; }\n\
+         keymap keys { K0 => w(); _ => B; }",
     );
     let lines = check(&src).lines(&src);
     assert!(
@@ -83,6 +83,18 @@ fn the_not_run_phrase_reads() {
             .any(|l| l.message == "running this construct is not implemented yet (Rule 7.26)"),
         "{lines:?}"
     );
+}
+
+#[test]
+fn a_loop_over_a_set_is_lowered() {
+    // Rule 7.16 (https://github.com/yudai-nkt/jobo/issues/110).
+    let src = program(
+        "fn f() -> Int { var n = 0; for k in #{A, B} { n := n + 1; }; n; }\n\
+         keymap keys { _ => B; }",
+    );
+    let a = check(&src);
+    assert_eq!(a.lines(&src), []);
+    assert!(a.ir.is_some());
 }
 
 #[test]

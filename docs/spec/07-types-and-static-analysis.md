@@ -102,7 +102,8 @@ Every type is one of:
 | built-in containers | `Set<T>`, `Option<T>` | 7.11 |
 | functions | `(T₁, …, Tₙ) -> T` | 7.13 |
 
-`Bool` has the values `true` and `false`; `()` has the single value
+`Bool` has the values `false` and `true`, listed in that order (the
+order `for x in s` visits them, Rule 7.11); `()` has the single value
 `()`, returned by functions that return nothing else. Types are
 *nominal*: two user-defined types with the same structure are different
 types. There is no subtyping. A program cannot define types with type
@@ -2366,6 +2367,16 @@ Rule 7.23's warning). Follows from: Rules 5.17, 7.20.
   firing each timer only once when catching up, which would always lose
   the iterations a stall skipped, and would make their number depend on
   how long a pending activation took to decide (TV 5.7).
+- *Revised when `for x in s` was implemented:* decided with the owner
+  (2026-12-30, #110), `Bool` lists `false` before `true` (Rule 7.1), so
+  a loop over a `Set<Bool>` visits `false` first. Rule 7.11 visits
+  elements in the order their type lists them, and Rule 7.1 had named
+  the values `true` and `false` without saying that this was an order.
+  `false` first is the usual order of truth values, and the one Jobo's
+  implementation already uses for `Bool` everywhere else, so no
+  evaluator treats `Bool` as a special case. Rejected: `true` first,
+  which follows the earlier wording but would make `Bool`'s loop order
+  differ from its order everywhere else.
 
 ## Open questions left
 

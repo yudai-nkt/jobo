@@ -250,6 +250,10 @@ impl Writer<'_> {
                 let (s, en, b) = (self.expr(start), self.expr(end), self.expr(body));
                 vec![14, e.ty, *var, s, en, b]
             }
+            ExprKind::ForIn { var, set, body, .. } => {
+                let (s, b) = (self.expr(set), self.expr(body));
+                vec![23, e.ty, *var, s, b]
+            }
             ExprKind::Coerce(k, x) => vec![15, e.ty, ix(&COERCIONS, k), self.expr(x)],
             ExprKind::Host(h) => {
                 let code = match h {
@@ -756,6 +760,12 @@ impl Reader<'_, '_> {
                 var,
                 start: x(start)?,
                 end: x(end)?,
+                body: x(body)?,
+                site: 0,
+            },
+            E::ForIn { var, set, body } => ExprKind::ForIn {
+                var,
+                set: x(set)?,
                 body: x(body)?,
                 site: 0,
             },

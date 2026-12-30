@@ -1081,6 +1081,26 @@ impl<'c, 'a, 'p> Lx<'c, 'a, 'p> {
                     },
                 )
             }
+            // Over a set (Rule 7.16).
+            ExprKind::For {
+                var,
+                start: set,
+                end: None,
+                body,
+            } => {
+                let v = self.slot_of(var);
+                let s = self.expr(set);
+                let b = self.block(body, None);
+                mk(
+                    n.it(ir::Type::Unit),
+                    ir::ExprKind::ForIn {
+                        var: v,
+                        set: Box::new(s),
+                        body: Box::new(b),
+                        site: n.site(e.span),
+                    },
+                )
+            }
             _ => self.give_up(),
         }
     }

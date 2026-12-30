@@ -100,6 +100,15 @@ pub enum ExprKind {
         /// not in the bytecode, which reads it back as 0.
         site: u32,
     },
+    /// `for x in s` over a set (Rules 7.11, 7.16): the body once per
+    /// element of `set`, in the order of the element type's values.
+    ForIn {
+        var: u32,
+        set: Box<Expr>,
+        body: Box<Expr>,
+        /// As `For`'s.
+        site: u32,
+    },
     Coerce(CoerceKind, Box<Expr>),
     Host(HostRead),
     /// A declared behavior with its arguments, as a value. `site`
