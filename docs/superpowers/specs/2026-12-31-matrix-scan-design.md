@@ -259,26 +259,35 @@ the hints of D3; a direct key next to a matrix (TV 4.17's program).
 ### 5.3 The engine's part per MCU
 
 The owner chose, for the RP2040 design's D4 (RP §5.4), an engine
-made of a **shared library crate** and **one binary crate per MCU**,
-all in the `crates/engine/` workspace. The library holds what is the
-same on every MCU, generic over the MCU's types; each binary crate holds
-init, pins, the concrete Embassy tasks, `memory.x`, the panic marker,
-the flash region, the wake function, and the matrix's per-MCU items
-below. (This document says "the shared library" and "the nRF52840
-binary crate"; the crate names are PR #150's.)
+made of a shared library crate and one binary crate per MCU, all in
+the `crates/engine/` workspace. RP §5.4 proposes the names, which R2
+settles:
+- **`jobo-engine`** (`crates/engine/lib/`), the library: what is the
+  same on every MCU, generic over the MCU's types, including
+  `scan.rs`, and `flash.rs` and `stack.rs`, which hold the engine's
+  only `unsafe`;
+- **`jobo-engine-nrf52840`** (`crates/engine/nrf52840/`) and
+  **`jobo-engine-rp2040`** (`crates/engine/rp2040/`), the binaries:
+  init, pins, the concrete Embassy tasks, `memory.x`, the panic marker,
+  the flash region's symbols, the wake function, and the matrix's
+  per-MCU items below;
+- later, `jobo-engine-usbip` for the development machine
+  ([#117](https://github.com/yudai-nkt/jobo/issues/117)), which has no
+  pins to scan.
 
 **Two boundaries, two traits.**
 - **`jobo_device::Lines`** (§5.2) is the boundary between the scan
   algorithm and pins. It is what the host tests drive with the
   simulated matrix, so it stays in `crates/embedded/`, free of any HAL.
-- **A pin trait in the shared library** is the boundary between the
-  library and each MCU's binary crate. The library implements `Lines`
+- **A pin trait in `jobo-engine`** is the boundary between the library
+  and each MCU's binary crate. The library implements `Lines`
   once, generic over it: the table of lines by MCU pin number, `select`
   and `deselect`, the reads, the polled recovery and the busy-wait. The
   binary crate implements the pin trait for its HAL's `Flex` pin and
   hands the library its pins and a timing value.
 
-So the per-MCU matrix part is four items, all in the binary crate:
+So the per-MCU matrix part is four items, all in the binary crate
+(`jobo-engine-nrf52840`, `jobo-engine-rp2040`):
 1. making a pin a line at rest: input with pull-up (the pin trait);
 2. driving it low: output level low, then output (the pin trait, which
    also reads a pin's level);
@@ -287,8 +296,15 @@ So the per-MCU matrix part is four items, all in the binary crate:
    the busy-wait (a cycle-counted delay from the `cortex-m` crate, the
    same on both MCUs, so it is the library's).
 
-Items 3 and 4 travel as one `const` value of a timing struct the
-library defines. The HALs' `Flex` differ in small ways (`embassy-nrf`
+Items 3 and 4 travel as one `const` value of a timing struct that
+`jobo-engine` defines, beside the pin trait; each binary crate defines
+its value.
+
+**No `unsafe` in the binary crates.** The trait implementations call
+only the HALs' safe `Flex` methods, the busy-wait is `cortex-m`'s safe
+cycle delay in `jobo-engine`, and pins are read one by one, never
+through raw port registers. The engine's `unsafe` stays in
+`jobo-engine`'s `flash.rs` and `stack.rs`, as RP §5.4 keeps it. The HALs' `Flex` differ in small ways (`embassy-nrf`
 takes the pull in `set_as_input` and a drive strength in
 `set_as_output`; `embassy-rp` sets the pull separately), which is why
 items 1 and 2 are the binary crate's.
@@ -318,18 +334,18 @@ single-crate engine, laid out the way R2 splits it:
 - `scan.rs` holds the pin trait, the timing struct, the `Lines`
   implementation, the probe's bookkeeping and the direct-key and
   encoder reads, all generic over the pin trait, with no `embassy_nrf`
-  import. R2 moves the file into the shared library as it is.
+  import. R2 moves the file into `jobo-engine` as it is.
 - `pins.rs`, already the only file that knows the nRF52840's pins,
   gains the trait's implementation for `embassy_nrf::gpio::Flex` and the
   nRF52840's timing value. Today's per-pin `Input` and `Output` become
   `Flex` there, so every pin goes through the trait. R2 moves the file
-  into the nRF52840 binary crate as it is.
+  into `jobo-engine-nrf52840` as it is.
 - `main.rs` creates the scan with the concrete pin type and timing;
   R2 splits it like the rest of `main.rs`.
 
 R2 then changes paths and `use` lines in these files, not their code,
 and R3 writes the RP2040's trait implementation and timing value in
-the RP2040 binary crate and nothing else for matrices. The one risk of
+`jobo-engine-rp2040` and nothing else for matrices. The one risk of
 rework is that R2's own design of the pin trait differs from M2's; the
 plan for M2 therefore takes the trait's name and methods from PR #150's
 §5.4 as it stands when M2 is written, and R2's plan reuses M2's trait.
@@ -715,8 +731,8 @@ the same combined order. The order is the same whichever test D4 chooses.
 | M1 | Host side: the pair kind in `jobo-ir`'s writer, `jobo-bytecode`'s reader and `from_bytecode`; sema lowers matrix keys to pairs; `jobo-device`'s plan, scan sequence and hints over `Lines`, with the simulated matrix; `wired` for lines; `bytecode-format.md`. `jobo build` still refuses matrices | — (parallel with R1) | no |
 | R1 | As PR #150 (host side of the RP2040) | — (parallel with M1) | no |
 | M2 | nRF52840 engine, laid out as R2 will split it (§5.3): in `scan.rs`, the pin trait, the timing struct and `Lines` generic over the trait, the probe and the diagnostics lines; in `pins.rs`, the trait for `embassy_nrf`'s `Flex` (every pin, not only lines) and the nRF52840's timing value; `DeviceLimit::Matrix` removed, `DeviceLimit::Duplex` added (D1); a 3×3 test program; `engine.md`; D4's chosen test (§7.3) added to `bring-up.md` with its program, and run on the spare XIAO nRF52840 (none with D4 (c)) | M1, R1 | with D4 (a) or (b): the spare XIAO nRF52840 and that option's parts |
-| R2 | As PR #150: `scan.rs` moves into the shared library and `pins.rs`, with M2's trait implementation and timing value, into the nRF52840 binary crate, each as it is (§5.3); its quick check on the spare XIAO nRF52840 repeats D4's test, if one was chosen | M2 | the spare XIAO nRF52840 |
-| R3 | As PR #150, plus, in the RP2040 binary crate, the pin trait for `embassy_rp`'s `Flex` and the RP2040's timing value (§5.3) | R2 | no (built, not run) |
+| R2 | As PR #150: `scan.rs` moves into `jobo-engine` and `pins.rs`, with M2's trait implementation and timing value, into `jobo-engine-nrf52840`, each as it is (§5.3); its quick check on the spare XIAO nRF52840 repeats D4's test, if one was chosen | M2 | the spare XIAO nRF52840 |
+| R3 | As PR #150, plus, in `jobo-engine-rp2040`, the pin trait for `embassy_rp`'s `Flex` and the RP2040's timing value (§5.3) | R2 | no (built, not run) |
 | R4a | As PR #150 on the dev board (checks 1–9), then D4's matrix test (§7.3), if one was chosen, on the same board after its direct-pin checks | R3 | the dev board, and that option's parts |
 | R4b | As PR #150 on the keyboard PCB before matrix scanning: inspection, boot, flash, backup, enumeration, panic; it writes the keyboard's board declaration from the traced pin map, which R4c needs | R4a | the keyboard PCB |
 | R4c | As PR #150: the PCB's matrix keys, with R4b's board declaration (its checks include §7.3 (a)'s checks 1 and 2 on the real matrix, whatever D4 chose: every key, then rows, columns and the three-key ghost pattern) | R4b | the keyboard PCB |
@@ -732,9 +748,10 @@ side, as PR #150's table has it.
 
 **M2 before R2 still avoids rework** with the library-and-binaries
 engine. M2 writes the generic code and the nRF52840's items in the two
-files R2 moves whole (§5.3); R2 adds crates and moves files, as it would
-for the rest of the engine. Were M2 after R2 instead, it would write the
-same code straight into the two crates; the code is the same either
+files R2 moves whole (§5.3), `scan.rs` into `jobo-engine` and `pins.rs`
+into `jobo-engine-nrf52840`; R2 adds crates and moves files, as it
+would for the rest of the engine. Were M2 after R2 instead, it would
+write the same code straight into those two crates; the code is the same either
 way, so the order is chosen by D4's test alone: M2 first puts the
 matrix on the proven nRF52840 engine before any engine restructuring.
 
