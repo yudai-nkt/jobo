@@ -1,7 +1,7 @@
 # Matrix scanning
 
 Date: 2026-12-31
-Status: draft, for the owner's review (no plan or code before approval)
+Status: draft; D1–D4 decided by the owner (2026-12-31, §8); plans M1 and M2 follow approval
 
 This document designs matrix scanning: the engine reads keys wired in a
 diode matrix (Rule 4.6), not only keys on direct pins. It extends the
@@ -389,7 +389,13 @@ is: up to 10 selections for a 10×4 `RowToCol`).
 
 So a scan takes some 10–60 µs typically, and at most about 10 × (1 +
 50 + 2) ≈ 0.5 ms in the worst case of ten selections each waiting the
-full *T*<sub>rec</sub> on the RP2040, which only a fault reaches. The
+full *T*<sub>rec</sub> on the RP2040, which only a fault reaches. Every
+`PROBE_EVERY`-th scan (§5.8) also runs the reverse probe, one selection
+per read pin: on a 4×10 `ColToRow` matrix, 4 + 10 = 14 selections,
+some 70 µs typically, and 14 × 53 µs ≈ 0.75 ms in the same fault case.
+That still fits the 1 ms period, but leaves the rest of the loop little
+room on such a scan; a stuck line is reported by its hint, and the
+plan for M2 measures the probe scan with the `scan:` line. The
 scan period is 1 ms on both MCUs, and the rest of the loop (the
 runtime, the interpreter, USB) runs in the remainder. *Claude's call:*
 the diagnostics gain a line with the longest scan since start
@@ -471,15 +477,28 @@ up to one **wiring hint** per kind:
 Every selection reads all the other lines, not only the read pins of
 its own keys; a line that reads low where no declared key explains it
 sets a hint and is never handed to the boundary as a key. The
-**reverse probe**: every 64th scan, after the normal selections, the
-engine selects each read pin once and reads every other line. In a
+**reverse probe**: every `PROBE_EVERY`-th scan, with `PROBE_EVERY` = 16
+(D3), after the normal selections, the engine selects each read pin
+once and reads every other line. In a
 plain matrix with correct diodes nothing can conduct to a read-side
 line (§4: every diode has its anode there), nor from one drive-side
 line to another, so any such reading is evidence of a fault, never a
 false alarm. A crossing declared in both
 directions (duplex) is skipped. Probe readings never reach the input
 boundary; they only set the hint. Cost: up to *c* extra selections
-every 64 ms.
+every 16 ms, *c* being the number of read pins.
+
+*Why every 16th scan.* The faults the probe finds (one reversed or
+missing diode, a wrong `diodes:`) show only while the affected key is
+held: an unpressed key conducts in neither direction. So the probe
+must run while keys are held, at an interval shorter than a typical
+tap, which lasts some tens of milliseconds; at every 64th scan (64 ms)
+a short tap could fall between two probes and its fault go unseen.
+A probe costs *c* selections of a few µs each, tens of µs against the
+1 ms scan period, so every 16th scan is cheap; probing every scan
+would add that time to every scan for no gain. `PROBE_EVERY` is a named
+constant of `jobo-device`, so a measurement can change it in one
+place.
 
 Pins are named as `intrinsic.mcu` names them (`P0_02`, `GPIO26`),
 as the start-up statuses already do. The engine has no key names, so
@@ -522,17 +541,22 @@ matrix firmware for each engine.
 The Nape's keys are on direct pins and its XIAO is soldered in, so it
 cannot test a matrix. The owner has spare boards for both MCUs (a bare
 XIAO nRF52840, a SparkFun Pro Micro RP2040, a Waveshare RP2040-Tiny)
-but may not have time to build a breadboard matrix. So a hardware test
-before the keyboard PCB is optional, offered at three costs (D4). In
-each, the RP2040's test runs on the dev board in plan R4a after its
-direct-pin checks, and the PCB's matrix is tested in R4c with the board
-declaration R4b wrote from the traced pin map.
+but may not have time to build a breadboard matrix. So the hardware
+test before the keyboard PCB was offered at three costs (D4).
+
+**Decided by the owner (D4, 2026-12-31): (b), the minimal wire test,
+with the fourth pin**, on the spare XIAO nRF52840 in plan M2 and on
+the SparkFun Pro Micro RP2040 in plan R4a, after R4a's direct-pin
+checks. The RP2040-Tiny is not used for it. No breadboard, no diodes,
+no soldering. The PCB's matrix is tested in R4c with the board
+declaration R4b wrote from the traced pin map. (a) and (c) are kept
+below as the alternatives that were weighed.
 
 The order of boards keeps faults apart: a failure on the XIAO nRF52840,
 whose engine is already proven, is a matrix fault; a failure on the
-RP2040 dev board after that is an RP2040 fault (its pin driver items
-or constants); a failure on the PCB after both points at its pin map,
-its diodes or its soldering.
+Pro Micro RP2040 after that is an RP2040 fault (its pin trait
+implementation or timing value); a failure on the PCB after both points
+at its pin map, its diodes or its soldering.
 
 #### (a) Full breadboard, about an hour, a few parts
 
@@ -559,37 +583,37 @@ any number can be held at once. Checks:
    "stays low" hint appears, and that column's keys type nothing
    (Rule 4.16: they read closed from the start of the run).
 
-#### (b) Minimal wire test, about ten minutes, no breadboard, no diodes
+#### (b) Minimal wire test, about ten minutes, no breadboard, no diodes (chosen)
 
-One drive pin *d* and two read pins *r1*, *r2*; the program declares a
-one-row matrix, `rows: [d], cols: [r1, r2], diodes: ColToRow`, with two
-keys. A key is pressed by touching a jumper or any bare wire from *d* to
-*r1* or *r2*. Checks:
-1. *d*–*r1* types the first letter, *d*–*r2* the second, once per touch;
-   the `scan:` value is recorded. This proves the scan path on real
-   pins: the pin driver items (§5.3), *T*<sub>set</sub>, the
+Two drive pins *d1*, *d2* and two read pins *r1*, *r2*: the program
+declares `rows: [d1, d2], cols: [r1, r2], diodes: ColToRow` with three
+keys, at (*d1*, *r1*), (*d1*, *r2*) and (*d2*, *r1*); the crossing
+(*d2*, *r2*) is left undeclared. A key is pressed by touching a jumper
+or any bare wire between its two pins. Checks:
+1. each of the three keys types its letter, once per touch; the
+   `scan:` value is recorded. This proves the scan path on real pins:
+   the pin trait's implementation (§5.3), *T*<sub>set</sub>, the
    one-line-low sequence and the per-key reading into the boundary;
-2. every touch also gives the "against the diodes" hint, as it must: a
-   bare wire conducts both ways, which is exactly what the reverse probe
-   reports. This proves the probe and that hint;
-3. *r1*–*r2* touched together, with no *d*: the "where no key is
-   declared" hint names them (the probe sees the short between two read
-   lines);
-4. *r1* touched to GND while plugging the board in: the "stays low"
-   hint appears and the key types nothing.
+2. every touch held for a moment also gives the "against the diodes"
+   hint, as it must: a bare wire conducts both ways, which is exactly
+   what the reverse probe reports. This proves the probe and that hint;
+3. hold *d1*–*r1*: the key at (*d2*, *r1*) never types, since *r1*
+   must be back high before *d2* is selected. This proves the
+   recovery wait (*T*<sub>rec</sub>), which the fourth pin, *d2*, is
+   there for;
+4. *d2*–*r2*, the undeclared crossing, and *r1*–*r2* touched together:
+   each gives the "where no key is declared" hint naming its pins;
+5. *r1* touched to GND while plugging the board in: the "stays low"
+   hint appears and the keys on *r1* type nothing.
 
 It cannot test, and leaves to the PCB:
 - **diode polarity**: with bare wires a scan that drives the wrong side
   works just as well, so only real diodes show that the engine drives
   the cathode side;
 - **ghosting** and keys held together across rows and columns (two
-  wires on *d* at once is possible but fiddly, and shows only one row);
-- **the recovery wait** (*T*<sub>rec</sub>): it needs a second drive
-  line. Adding a fourth pin as a second drive line, with one more key,
-  tests it in a minute more (a key on one line never types on the
-  other);
-- the hints are all exercised, but "against the diodes" only in its
-  missing-diode form, never for a reversed diode or a wrong `diodes:`.
+  wires at once is possible but fiddly);
+- "against the diodes" is exercised only in its missing-diode form,
+  never for a reversed diode or a wrong `diodes:`.
 
 **Headers.** None are needed. The XIAO's pins are castellated
 half-holes on a 2.54 mm pitch: a jumper's male pin or a stripped wire
@@ -598,8 +622,7 @@ touches. Debounce absorbs a contact that chatters briefly. A
 letter repeated while a wire is held means the contact broke for longer
 than the debounce duration, not a scan bug: hold firmly, or use small
 hook clips. The Pro Micro RP2040 has plated through-holes, into which a
-male pin can be pushed at a slight angle; the RP2040-Tiny's pads are
-checked against its pinout in R4a.
+male pin can be pushed at a slight angle.
 
 #### (c) No hardware test before the PCB
 
@@ -620,7 +643,7 @@ one dead line a trace or joint, every key dead an engine fault.
 |---|---|---|---|
 | 1N4148 signal diodes, through-hole | about 10 (6 used) | — | — |
 | solderless breadboard, half size or larger | 1 | — | — |
-| male–male jumper wires | about 20 | 2–3, or any bare wire offcut | — |
+| male–male jumper wires | about 20 | 3–4, or any bare wire offcut | — |
 | pin headers soldered onto the dev boards | yes (2 × 7 for the XIAO, 2 × 12 for the Pro Micro) | no | — |
 | small hook clips | instead of headers, less reliable | optional, for steadier contact | — |
 | 6 × 6 mm tactile switches | optional, to type by hand | — | — |
@@ -630,9 +653,10 @@ one dead line a trace or joint, every key dead an engine fault.
 ## 8. Owner decides
 
 Each item: what, the alternatives, the recommendation, what a user
-sees.
+sees, and the owner's decision.
 
-- **D1. Scope: which matrices the device builds.**
+- **D1. Scope: which matrices the device builds.** *Decided by the
+  owner (2026-12-31): (a).*
   (a) plain matrices only; duplex refused by `jobo build` until the
   specification settles §5.6; round-robin later (it is a left-out
   feature in sema). (b) plain and duplex now, accepting §5.6's
@@ -645,60 +669,63 @@ sees.
   matrix builds; `diodes: PerKey` gives `device_cannot` naming the
   issue; `jobo check` accepts both.
 
-- **D2. How the bytecode carries a matrix key.** (a) a pair of pins
-  per key, drive and read (§5.1), with the matrix's lines derived;
-  (b) a matrix table (rows, columns, diode direction) and per key a
-  matrix, row and column index. *Recommended:* (a): the engine needs no
-  notion of rows, columns or direction, the section's shape does not
-  change, and round-robin keys fit it as they are. (b) would let the
-  engine name "row 2, column 3" in hints and set up keyless lines, but
-  rows and columns are not in the language either, and an unused line
-  needs no setup. *User sees:* nothing; hints name pins either way.
+- **D2. How the bytecode carries a matrix key.** *Decided by the owner
+  (2026-12-31): (a).* (a) a pair of pins per key, drive and read
+  (§5.1), with the matrix's lines derived; (b) a matrix table (rows,
+  columns, diode direction) and per key a matrix, row and column
+  index. *Recommended:* (a): the engine needs no notion of rows,
+  columns or direction, the section's shape does not change, and
+  round-robin keys fit it as they are. (b) would let the engine name
+  "row 2, column 3" in hints and set up keyless lines, but rows and
+  columns are not in the language either, and an unused line needs no
+  setup. *User sees:* nothing; hints name pins either way.
 
-- **D3. Wiring hints in the diagnostics** (§5.8). (a) the scan-time
-  line and the three hints, with the reverse probe every 64th scan;
-  (b) the scan-time line and the stuck-line hint only, no probe; (c)
-  nothing new. *Recommended:* (a): a wrong `diodes:` otherwise looks
-  like a dead keyboard with `running` on the diagnostics, and a new
-  PCB is exactly when that happens; the probe costs a few selections
-  every 64 ms and cannot raise a false alarm on a plain matrix.
-  *User sees:* on the serial port, for example `wiring: pin GPIO3
-  conducts to pin GPIO26 against the diodes`.
+- **D3. Wiring hints in the diagnostics** (§5.8). *Decided by the
+  owner (2026-12-31): (a), with the reverse probe every 16th scan
+  (`PROBE_EVERY` = 16) instead of the proposed 64th.* (a) the
+  scan-time line and the three hints, with the reverse probe; (b) the
+  scan-time line and the stuck-line hint only, no probe; (c) nothing
+  new. *Recommended:* (a): a wrong `diodes:` otherwise looks like a
+  dead keyboard with `running` on the diagnostics, and a new PCB is
+  exactly when that happens; the probe cannot raise a false alarm on a
+  plain matrix. Every 16th scan because the faults it finds show only
+  while a key is held, so it must run within a short tap; it costs up
+  to *c* selections every 16 ms (§5.8). *User sees:* on the serial
+  port, for example `wiring: pin GPIO3 conducts to pin GPIO26 against
+  the diodes`.
 
-- **D4. The hardware test before the keyboard PCB** (§7.3). Open: the
-  owner decides. The plan order is the same for every option (§10);
-  only how much M2 and R4a test on hardware changes.
+- **D4. The hardware test before the keyboard PCB** (§7.3).
+  *Decided by the owner (2026-12-31): (b), the minimal wire test with
+  the fourth pin, on the spare XIAO nRF52840 in M2 and on the SparkFun
+  Pro Micro RP2040 in R4a; not on the RP2040-Tiny. No breadboard, no
+  diodes, no soldering.* The plan order is the same for every option
+  (§10); only how much M2 and R4a test on hardware changes.
   - (a) **Full breadboard**, about an hour per board plus soldering
     headers and buying diodes: everything, including ghosting, diode
     polarity and the recovery wait, is proven before the PCB.
   - (b) **Minimal wire test**, about ten minutes per board, nothing to
-    buy or solder: the scan path on real pins, the settle time and the
-    hints are proven on each MCU; diode polarity, ghosting and the
-    recovery wait are left to the PCB.
+    buy or solder: the scan path on real pins, the settle time, the
+    recovery wait (with the fourth pin) and the hints are proven on
+    each MCU; diode polarity and ghosting are left to the PCB.
   - (c) **None**: the host simulation only; the PCB in R4c is the first
     matrix on hardware, with R4b's multimeter tracing as the safeguard.
 
-  *Recommended:* (b) on the XIAO nRF52840 in M2 and again on the dev
-  board in R4a, with the fourth pin if a minute can be spared. It costs
-  about twenty minutes in total and removes the most likely class of
-  first-hardware failure, an engine that does not drive or read real
-  pins as designed, from the PCB's list of suspects. What it leaves
-  (polarity, ghosting, recovery) the host tests already cover, and on
-  the PCB they show up as distinct symptoms. (c) is acceptable if even
-  that time is not there, because D3's hints and R4b's tracing narrow
-  most failures; (a) adds little over (b) for its cost.
+  *Recommended:* (b) with the fourth pin. It costs about twenty minutes
+  in total and removes the most likely class of first-hardware failure,
+  an engine that does not drive or read real pins as designed, from the
+  PCB's list of suspects. What it leaves (polarity, ghosting) the host
+  tests already cover, and on the PCB they show up as distinct
+  symptoms.
 
   *User sees,* when the PCB's keys misbehave in R4c:
   - with (a): the engine is proven on both MCUs, so a fault is the PCB
     or its declaration;
   - with (b): the same, except that every key dead with "against the
     diodes" hints is either a wrong `diodes:` or an engine polarity bug;
-    R4b's traced diode direction decides which. Phantom keys on the next
-    row would be a too-short *T*<sub>rec</sub> on the RP2040;
+    R4b's traced diode direction decides which;
   - with (c): every key dead, keys typing wrongly or phantom keys could
     each be the engine on real pins or the PCB; the patterns above and
-    R4b's tracing narrow it, but a whole-matrix failure stays ambiguous
-    until the engine is checked by (b) after all.
+    R4b's tracing narrow it, but a whole-matrix failure stays ambiguous.
 
 *Claude's calls,* listed for review: the drive-low, pull-up, one
 line at a time scheme (§4, §5.2); ascending pin order of selections;
@@ -724,18 +751,18 @@ plain matrices.
 
 The R plans are those of the RP2040 design,
 [PR #150](https://github.com/yudai-nkt/jobo/pull/150), whose §10 gives
-the same combined order. The order is the same whichever test D4 chooses.
+the same combined order. D4 chose the minimal wire test (§7.3 (b)).
 
 | # | Plan | After | Needs hardware |
 |---|---|---|---|
 | M1 | Host side: the pair kind in `jobo-ir`'s writer, `jobo-bytecode`'s reader and `from_bytecode`; sema lowers matrix keys to pairs; `jobo-device`'s plan, scan sequence and hints over `Lines`, with the simulated matrix; `wired` for lines; `bytecode-format.md`. `jobo build` still refuses matrices | — (parallel with R1) | no |
 | R1 | As PR #150 (host side of the RP2040) | — (parallel with M1) | no |
-| M2 | nRF52840 engine, laid out as R2 will split it (§5.3): in `scan.rs`, the pin trait, the timing struct and `Lines` generic over the trait, the probe and the diagnostics lines; in `pins.rs`, the trait for `embassy_nrf`'s `Flex` (every pin, not only lines) and the nRF52840's timing value; `DeviceLimit::Matrix` removed, `DeviceLimit::Duplex` added (D1); a 3×3 test program; `engine.md`; D4's chosen test (§7.3) added to `bring-up.md` with its program, and run on the spare XIAO nRF52840 (none with D4 (c)) | M1, R1 | with D4 (a) or (b): the spare XIAO nRF52840 and that option's parts |
-| R2 | As PR #150: `scan.rs` moves into `jobo-engine` and `pins.rs`, with M2's trait implementation and timing value, into `jobo-engine-nrf52840`, each as it is (§5.3); its quick check on the spare XIAO nRF52840 repeats D4's test, if one was chosen | M2 | the spare XIAO nRF52840 |
+| M2 | nRF52840 engine, laid out as R2 will split it (§5.3): in `scan.rs`, the pin trait, the timing struct and `Lines` generic over the trait, the probe and the diagnostics lines; in `pins.rs`, the trait for `embassy_nrf`'s `Flex` (every pin, not only lines) and the nRF52840's timing value; `DeviceLimit::Matrix` removed, `DeviceLimit::Duplex` added (D1); a 3×3 test program; `engine.md`; §7.3 (b)'s wire test and its program added to `bring-up.md`, and run on the spare XIAO nRF52840 | M1, R1 | the spare XIAO nRF52840 and three or four jumper wires |
+| R2 | As PR #150: `scan.rs` moves into `jobo-engine` and `pins.rs`, with M2's trait implementation and timing value, into `jobo-engine-nrf52840`, each as it is (§5.3); its quick check on the spare XIAO nRF52840 repeats §7.3 (b)'s wire test | M2 | the spare XIAO nRF52840 |
 | R3 | As PR #150, plus, in `jobo-engine-rp2040`, the pin trait for `embassy_rp`'s `Flex` and the RP2040's timing value (§5.3) | R2 | no (built, not run) |
-| R4a | As PR #150 on the dev board (checks 1–9), then D4's matrix test (§7.3), if one was chosen, on the same board after its direct-pin checks | R3 | the dev board, and that option's parts |
+| R4a | As PR #150 on the dev board (checks 1–9), then §7.3 (b)'s wire test on the SparkFun Pro Micro RP2040 after its direct-pin checks | R3 | the Pro Micro RP2040 and three or four jumper wires |
 | R4b | As PR #150 on the keyboard PCB before matrix scanning: inspection, boot, flash, backup, enumeration, panic; it writes the keyboard's board declaration from the traced pin map, which R4c needs | R4a | the keyboard PCB |
-| R4c | As PR #150: the PCB's matrix keys, with R4b's board declaration (its checks include §7.3 (a)'s checks 1 and 2 on the real matrix, whatever D4 chose: every key, then rows, columns and the three-key ghost pattern) | R4b | the keyboard PCB |
+| R4c | As PR #150: the PCB's matrix keys, with R4b's board declaration (its checks include §7.3 (a)'s checks 1 and 2 on the real matrix: every key, then rows, columns and the three-key ghost pattern, which the wire test left to the PCB, and the diode polarity with them) | R4b | the keyboard PCB |
 | K | The keyboard's program: its hardware declaration and keymap on R4c's board declaration, typed on | R4c | the keyboard PCB |
 
 Order: M1 ‖ R1 → M2 → R2 → R3 → R4a → R4b → R4c → K. M1 touches the
@@ -752,7 +779,7 @@ files R2 moves whole (§5.3), `scan.rs` into `jobo-engine` and `pins.rs`
 into `jobo-engine-nrf52840`; R2 adds crates and moves files, as it
 would for the rest of the engine. Were M2 after R2 instead, it would
 write the same code straight into those two crates; the code is the same either
-way, so the order is chosen by D4's test alone: M2 first puts the
+way, so the order is chosen by the hardware test alone: M2 first puts the
 matrix on the proven nRF52840 engine before any engine restructuring.
 
 ## 11. Issues
